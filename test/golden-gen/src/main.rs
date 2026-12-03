@@ -1375,14 +1375,14 @@ fn precise_artifact_section() -> Value {
     })
 }
 
-const CORE_REV: &str = "339ca5dc4eef6809be6f4ba386a8ca7720ca100e";
+const CORE_REV: &str = "af54f0127ab3ca6ffdf0ff7297ca2740f38807d7";
 
 fn main() {
     let rev = CORE_REV;
     let (velocity, range_rates) = velocity_section();
     let doc = json!({
         "source": format!(
-            "sidereon-core 4.2.0 ({rev})"
+            "sidereon-core 4.3.0 ({rev})"
         ),
         "coreRev": rev,
         "velocity": velocity,

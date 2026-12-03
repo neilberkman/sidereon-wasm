@@ -15,7 +15,7 @@ checked against IGS products.
 ## Install
 
 ```sh
-npm install @neilberkman/sidereon@4.2.0
+npm install @neilberkman/sidereon@4.3.0
 ```
 
 The package is dual ESM/CJS and ships prebuilt wasm with bundled TypeScript
@@ -509,7 +509,9 @@ osculating conversions, Cartesian states and sampled ephemerides.
 `scoreOrbit` compares a `PredictedSp3`, `BroadcastOrbit`, or
 `OrbitTrajectory` against a precise SP3 reference. With the default inertial
 triad, it uses a Hermite reference through up to 11 records in IERS
-2010 GCRF with zero EOP corrections. Pass an `Iers2010EarthOrientationProvider` to
+2010 GCRF with zero daily EOP corrections and direct subdaily tidal
+corrections. Prediction horizons use elapsed SI seconds when the source
+supplies the original UTC origin. Pass an `Iers2010EarthOrientationProvider` to
 `scoreOrbitWithEarthOrientation` to use supplied EOP data. Orientation failures
 carry the `OrbitScoreError` detail `earthOrientation`. Both functions use
 finite-difference reference velocity for the Earth-fixed triad.
@@ -526,23 +528,26 @@ covariance variants (`fitInertialOrbitParametersWithFormalCovariance`,
 `fitSp3EcefOrbitParametersWithFormalCovariance`, and their `*AndValidity`
 forms) fit the initial state and selected named force parameters. The default
 normalized-QR Gauss–Newton estimator with Dormand–Prince 8(5,3) reproduces
-Orekit 13.1.10's batch estimator. The normalized-QR iteration count includes
-the initial evaluation and `maxIterations` defaults to 40.
+Orekit 13.1.10's batch estimator. `OrbitParameterFit.iterations` counts
+Gauss–Newton steps and `maxIterations` defaults to 40.
 
 Both estimators honor an explicit `integratorOptions.method` of Dormand–Prince
 8(5,3), Dormand–Prince 5(4), or RK4. The method is unset by default.
 When it is unset, `integrator: "rk4"` selects RK4. Otherwise the estimator
 selects DP853 for normalized QR or DP54 for column-scaled. Use
 `NormalizedQrOptions` to customize normalized QR. To restore the 4.2.0
-algorithm, select `OrbitParameterEstimator.columnScaled()`, use the standard
+estimator and integrator settings, select `OrbitParameterEstimator.columnScaled()`
+with `integrator: "dp54"`, use the standard
 `IntegratorOptions` defaults (`absTol: 1e-9`, `minStepS: 1e-6` and
 `maxStepS: 3600` in place of the fit-specific defaults), and set
 `maxIterations: 25`.
 
 Formal fits return
 `FormalOrbitParameterFit` with `FormalOrbitParameterCovariance`, `sigma(name)`,
-and `correlation(first, second)`. The estimate's epoch and any initial-state
-seed use TDB.
+and `correlation(first, second)`. Its `evaluations` getter reports Orekit's
+evaluation count, including the seed evaluation for normalized QR. For
+column-scaled fits, it returns `undefined`. The estimate's epoch and any
+initial-state seed use TDB.
 
 Compact secular reduced-orbit models expose structured elements via
 `ReducedOrbitElements` and `ReducedOrbit.orbitElements` (alongside the packed
@@ -551,9 +556,8 @@ elements to inertial GCRS samples with caller-supplied diagonal parameter
 scales, and `positionVelocityGcrsAtOffset` evaluates GCRS position and velocity
 at an offset from the reference epoch. Failures from reduced-orbit fitting
 and evaluation expose a typed `ReducedOrbitError` with a `detail` payload.
-Default SPP solving and reduced-orbit fitting run SciPy's trust-region
-reflective algorithm with Reference BLAS/LAPACK 3.12.1 numerics and match
-SciPy run with netlib.
+Default SPP solving and reduced-orbit fitting use SciPy's unbounded
+trust-region reflective algorithm with Reference BLAS/LAPACK 3.12.1.
 
 ## RTKLIB reference positioning, ARAIM and chi-square quantiles
 
@@ -562,14 +566,21 @@ SciPy run with netlib.
 `OnFailure`, `Always`), returning `RtklibSppSolution` or throwing typed
 `RtklibSppError` (`invalidInput`, `singular`, `iterationLimit`, `gdop`).
 Companion helpers include `Sp3.positionRtklib`, `Sp3.transmitStateRtklib`,
-`azimuthElevationRtklib`, `dopRtklib`, and `oceanTideLoadingRtklib`.
+`azimuthElevationRtklib`, `tryAzimuthElevationRtklib`, `dopRtklib`, and
+`oceanTideLoadingRtklib`. For coincident positions, `azimuthElevationRtklib`
+returns two NaNs and `tryAzimuthElevationRtklib` throws a `RangeError`.
 
 ARAIM exposes algorithm selection and per-mode status reporting through
-`AraimAlgorithm` (`Conservative`, `AddFirstPass`), `araimAlgorithmDefault`,
-`FaultModeStatus`, `araimWithAlgorithm`, and `araimDetailed`. Explicit
-chi-square inverse-CDF and inverse-survival-function implementations are
-available via `chi2InvAccurate`, `chi2IsfAccurate`, `chi2InvCephes`, and
-`chi2IsfCephes` (`chi2Inv(0, k)` and `chi2Isf(1, k)` return `0`).
+`AraimAlgorithm`, `araimAlgorithmDefault`, `FaultModeStatus`,
+`araimWithAlgorithm`, and `araimDetailed`. The default `Conservative`
+algorithm uses MAAST 0.4 and honors `maxFaultOrder`. `MaastAutomatic`
+derives the order from the event probabilities and the unmonitored-risk
+threshold. `AddFirstPass` uses the ADD v3.0 equations.
+
+`chi2Inv` and `chi2Isf` use the Cephes inverses with a compensated fallback
+for non-finite arithmetic. Explicit implementations are available via
+`chi2InvAccurate`, `chi2IsfAccurate`, `chi2InvCephes`, and `chi2IsfCephes`.
+`chi2Inv(0, k)` and `chi2Isf(1, k)` return `0` for positive degrees of freedom.
 
 ## Eclipse and GNSS attitude
 
@@ -579,15 +590,17 @@ status, including Orekit-convention lighting ratios
 `orekitEarthMoonLightingRatioM`, `orekitEarthMoonShadowFractionM`) and
 `SolarRadiationPressure.withPressureAndSpacecraft` /
 `accelerationWithOrekitEclipseM`. Gradient functions return the derivative with
-respect to the satellite position. `nominalYaw` and `dybAxes` evaluate
-instantaneous geometry. `GnssBlock` identifies satellite designs, and
+respect to the satellite position. `nominalYaw` uses Orekit 13.1.10's
+vector-pair rotation for nominal yaw, and `dybAxes` evaluates instantaneous
+solar axes. `GnssBlock` identifies satellite designs, and
 `GnssAttitudeLaw.forBlock` and `GnssAttitudeLaw.galileoIovYawRate` construct
 yaw laws.
 
 Use `gnssAttitude(law, trajectory, tS)`, `gnssAttitudeWithTurnTiming(law,
 trajectory, tS, timing)` (with `TurnTiming.Geometric` or
 `TurnTiming.OrekitSingleEpoch`), or a stateful `OrekitGnssAttitudeProvider`
-handle to evaluate yaw along an `OrbitAttitudeTrajectory`. Both `gnssAttitude`
+handle to evaluate yaw along an `OrbitAttitudeTrajectory`. `gnssAttitude`
+uses geometric turn timing. Both `gnssAttitude`
 and `trajectory.sample(tS)` take TDB seconds past J2000. The sample contains
 GCRF satellite position, velocity and Sun position in metres and metres per
 second. Analytic and numerical inputs must already be in GCRF. Earth-fixed

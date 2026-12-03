@@ -259,7 +259,7 @@
       "hplM": "4057f8ae26c7ce67",
       "vplM": "405608632ffc93e8",
       "emtM": "403f0dd2e2d1807b",
-      "pUnmonitored": "3e628516ae000000",
+      "pUnmonitored": "3e628516b31fefb8",
       "available": true,
       "modeStatuses": [
         0,
@@ -282,6 +282,38 @@
       "vplM": "405607e56742d714",
       "emtM": "403f0dd2e2d27599",
       "pUnmonitored": "3e628516b31ff400",
+      "available": true,
+      "modeStatuses": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ]
+    },
+    "conservativeOrderZero": {
+      "hplM": "7ff0000000000000",
+      "vplM": "7ff0000000000000",
+      "emtM": "3cb0000000000000",
+      "pUnmonitored": "3f33a89605670f4c",
+      "available": false,
+      "modeStatuses": [
+        0
+      ]
+    },
+    "maastAutomatic": {
+      "hplM": "4057f8ae26c7ce67",
+      "vplM": "405608632ffc93e8",
+      "emtM": "403f0dd2e2d1807b",
+      "pUnmonitored": "3e628516b31fefb8",
       "available": true,
       "modeStatuses": [
         0,
@@ -1012,7 +1044,8 @@
             "401e000000000279",
             "3fe0000000000153"
           ],
-          "iterations": 4
+          "iterations": 3,
+          "evaluations": 4
         },
         {
           "positionKm": [
@@ -1025,7 +1058,8 @@
             "401e00004a839907",
             "3fe0000027bda6f4"
           ],
-          "iterations": 4
+          "iterations": 3,
+          "evaluations": 4
         },
         {
           "positionKm": [
@@ -1038,7 +1072,8 @@
             "401dffffffffff76",
             "3fdfffffffffff6e"
           ],
-          "iterations": 4
+          "iterations": 3,
+          "evaluations": 4
         },
         {
           "positionKm": [
@@ -1051,7 +1086,8 @@
             "401e000000000279",
             "3fe0000000000153"
           ],
-          "iterations": 4
+          "iterations": 3,
+          "evaluations": 4
         },
         {
           "positionKm": [
@@ -1064,7 +1100,8 @@
             "401e00004a839907",
             "3fe0000027bda6f4"
           ],
-          "iterations": 4
+          "iterations": 3,
+          "evaluations": 4
         }
       ],
       [
@@ -1079,7 +1116,8 @@
             "401dffffffffff73",
             "3fdfffffffffff6e"
           ],
-          "iterations": 2
+          "iterations": 2,
+          "evaluations": null
         },
         {
           "positionKm": [
@@ -1092,7 +1130,8 @@
             "401e00004a839904",
             "3fe0000027bda6f3"
           ],
-          "iterations": 2
+          "iterations": 2,
+          "evaluations": null
         },
         {
           "positionKm": [
@@ -1105,7 +1144,8 @@
             "401dffffffffff73",
             "3fdfffffffffff6e"
           ],
-          "iterations": 2
+          "iterations": 2,
+          "evaluations": null
         },
         {
           "positionKm": [
@@ -1118,7 +1158,8 @@
             "401e000000000111",
             "3fe0000000000094"
           ],
-          "iterations": 2
+          "iterations": 2,
+          "evaluations": null
         },
         {
           "positionKm": [
@@ -1131,11 +1172,13 @@
             "401e00004a839904",
             "3fe0000027bda6f3"
           ],
-          "iterations": 2
+          "iterations": 2,
+          "evaluations": null
         }
       ]
     ],
     "inertialFormal": {
+      "evaluations": 4,
       "matrix": [
         "3ea4a421127fdbec",
         "3e2ee0c7c7dd40eb",
@@ -1218,11 +1261,13 @@
       "corrXVx": "bfeb62db4219a800"
     },
     "zeroDof": {
+      "evaluations": 4,
       "varianceFactor": null,
       "degreesOfFreedom": 0,
       "sigmaXKm": "3f50624dd2f1a9fa"
     },
     "sp3Formal": {
+      "evaluations": 4,
       "degreesOfFreedom": 66,
       "varianceFactor": "40a73e45e81e3897",
       "sigmaXKm": "3f3a4baa563767e4",
