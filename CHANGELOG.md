@@ -1,6 +1,6 @@
 # Changelog
 
-## [Unreleased]
+## [4.3.0] - 2026-12-03
 
 ### Added
 
@@ -14,16 +14,22 @@
 - Orbit scoring TNW projection (`tnwComponents`) and Hermite reference scoring (`scoreOrbitWithEarthOrientation` with an `Iers2010EarthOrientationProvider` and `scoreOrbitWithHermiteReference` for Hermite interpolation in either triad). Orientation failures include typed `OrbitScoreError` `earthOrientation` detail.
 - Dormand–Prince 8(5,3) integration (`IntegrationMethod` on `IntegratorOptions.method`), normalized QR orbit-parameter estimation (`NormalizedQrOptions`, `OrbitParameterEstimator`), and formal covariance reporting (`FormalOrbitParameterCovariance`, `FormalOrbitParameterFit`, `fitInertialOrbitParametersWithFormalCovariance`, `fitInertialOrbitParametersWithFormalCovarianceAndValidity`, `fitSp3EcefOrbitParametersWithFormalCovariance`, `fitSp3EcefOrbitParametersWithFormalCovarianceAndValidity`).
 - Structured reduced-orbit elements (`ReducedOrbitElements`, `ReducedOrbit.orbitElements`) and trust-region GCRS fitting (`fitGcrsTrustRegion`, `positionVelocityGcrsAtOffset`). Reduced-orbit fits and evaluations expose typed `ReducedOrbitError` details.
+- `FormalOrbitParameterFit.evaluations` reports Orekit's evaluation count, including the seed evaluation for normalized QR. It is `undefined` for column-scaled fits.
+- `AraimAlgorithm.MaastAutomatic` derives the maximum fault order from the event probabilities and the unmonitored-risk threshold.
+- `tryAzimuthElevationRtklib` throws a `RangeError` when azimuth and elevation are undefined, including for coincident positions.
 
 ### Changed
 
-- Default orbit-parameter fitting uses normalized-QR Gauss–Newton with Dormand–Prince 8(5,3) and reproduces Orekit 13.1.10's batch estimator. The iteration count includes the initial evaluation and `maxIterations` defaults to 40. Both estimators honor any explicit `integratorOptions.method`. With the method unset, `integrator: "rk4"` selects RK4. The estimator otherwise selects DP853 for normalized QR or DP54 for column-scaled. Restore the 4.2.0 algorithm with `OrbitParameterEstimator.columnScaled()`, the standard `IntegratorOptions` defaults and `maxIterations: 25`.
-- Default SPP solving and reduced-orbit fitting use SciPy's trust-region reflective algorithm with Reference BLAS/LAPACK 3.12.1 numerics and match SciPy run with netlib.
-- `scoreOrbit` with the inertial triad always uses a Hermite reference in IERS 2010 GCRF with zero EOP corrections. `rtnComponents` uses Orekit's QSW quaternion.
-- `chi2Inv` and `chi2Isf` use the Cephes incomplete-gamma inverses with an accurate fallback for underflow or non-finite intermediates. RAIM, FDE and EKF thresholds change accordingly. The boundary queries `chi2Inv(0, k)` and `chi2Isf(1, k)` return `0` for positive degrees of freedom.
+- Engine update to `sidereon` and `sidereon-core` 4.3.0.
+- Default orbit-parameter fitting uses normalized-QR Gauss–Newton with Dormand–Prince 8(5,3) and reproduces Orekit 13.1.10's batch estimator. `OrbitParameterFit.iterations` counts Gauss–Newton steps and `maxIterations` defaults to 40. Both estimators honor any explicit `integratorOptions.method`. With the method unset, `integrator: "rk4"` selects RK4. The estimator otherwise selects DP853 for normalized QR or DP54 for column-scaled. Restore the 4.2.0 estimator and integrator settings with `OrbitParameterEstimator.columnScaled()`, `integrator: "dp54"`, the standard `IntegratorOptions` defaults and `maxIterations: 25`.
+- Default SPP solving and reduced-orbit fitting use SciPy's unbounded trust-region reflective algorithm with Reference BLAS/LAPACK 3.12.1. The SPP comparisons cover frozen residual replays, and the reduced-orbit comparisons cover pinned fits.
+- Default ARAIM uses the MAAST 0.4 baseline with two-pass integrity allocation and honors the caller's `maxFaultOrder`.
+- `scoreOrbit` with the inertial triad uses a Hermite reference in IERS 2010 GCRF with zero daily EOP corrections and direct subdaily tidal corrections. Prediction horizons for UTC products with an original UTC origin use elapsed SI seconds. `rtnComponents` uses Orekit's QSW quaternion.
+- `chi2Inv` and `chi2Isf` use the Cephes incomplete-gamma inverses. A finite density cutoff retains the Cephes seed. Non-finite arithmetic uses the compensated inverse. Thresholds in RAIM, FDE, PPP RAIM and the navigation filters change accordingly. The boundary queries `chi2Inv(0, k)` and `chi2Isf(1, k)` return `0` for positive degrees of freedom.
 - Topocentric angles use Skyfield's station coordinates and angle formulas, with zero azimuth at the zenith and nadir. This affects `sunAzEl`, `moonAzEl`, `observe`, `observeSpkBody` and their validity variants, as well as `moonElevationDeg`, `findMoonElevationCrossings` and `findMoonTransits`.
-- GCRS ↔ mean-of-date transforms use the EME2000 frame bias and IAU 2006 precession at split TT, following Orekit 13.1.10's IERS 2010 mean-of-date rotation. The GCRS-to-true-of-date rotation applies IAU 2000A nutation at the same TT epoch.
-- Eckstein–Hechler mean-element propagation accepts semi-major axes below the reference radius. Analytic Sun and Moon positions, GNSS nominal yaw, ARAIM, SRP, J2, gravity, VMF1 and station tides reflect updated core models.
+- GCRS ↔ mean-of-date transforms use the EME2000 frame bias and IAU 2006 precession at split TT, following Orekit 13.1.10's IERS 2010 mean-of-date rotation. The GCRS-to-true-of-date rotation applies IAU 2000A nutation at the same TT epoch. GCRS-to-ITRS uses Skyfield's celestial factors.
+- GNSS nominal yaw and nominal-mode body axes use Orekit 13.1.10's vector-pair rotation. `gnssAttitude` uses geometric turn timing by default.
+- Eckstein–Hechler mean-element propagation accepts semi-major axes below the reference radius. Analytic Sun and Moon positions, SRP, J2, gravity, VMF1 and station tides reflect updated core models.
 
 ## [4.2.0] - 2026-11-26
 

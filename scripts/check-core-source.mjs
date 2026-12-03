@@ -6,8 +6,8 @@ import { fileURLToPath } from "node:url";
 
 const root = dirname(dirname(fileURLToPath(import.meta.url)));
 const registry = "registry+https://github.com/rust-lang/crates.io-index";
-const coreVersion = "4.2.0";
-const coreRevision = "17b493fe8cf6d1b45ecc0982e7d594b88cdd2b7b";
+const coreVersion = "4.3.0";
+const coreRevision = "af54f0127ab3ca6ffdf0ff7297ca2740f38807d7";
 
 for (const manifest of ["Cargo.toml", "test/golden-gen/Cargo.toml"]) {
   const metadata = JSON.parse(
@@ -39,7 +39,7 @@ for (const manifest of ["Cargo.toml", "test/golden-gen/Cargo.toml"]) {
     const vcs = JSON.parse(readFileSync(join(directory, ".cargo_vcs_info.json"), "utf8"));
     assert.equal(vcs.git.sha1, coreRevision, `${name}: published revision`);
     if (name !== "sidereon-core") continue;
-    for (const filename of ["mod.rs", "ocean.rs", "pole.rs"]) {
+    for (const filename of ["mod.rs", "ocean.rs", "ocean_rtklib.rs", "pole.rs"]) {
       assert.deepEqual(
         readFileSync(join(root, `third_party_source/sidereon-core-${coreVersion}/tides`, filename)),
         readFileSync(join(directory, "src/tides", filename)),
