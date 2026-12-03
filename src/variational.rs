@@ -178,7 +178,7 @@ fn decode_options(
     reject_integrator_option_keys(&options)?;
     let options: Option<IntegratorOptionsInput> = serde_wasm_bindgen::from_value(options)
         .map_err(|error| type_error(&format!("invalid integrator options: {error}")))?;
-    Ok(options.unwrap_or_default().to_core())
+    options.unwrap_or_default().to_core()
 }
 
 #[wasm_bindgen(typescript_custom_section)]
@@ -197,5 +197,7 @@ export interface IntegratorOptions {
     maxStepS?: number;
     /** Limit on the number of steps. */
     maxSteps?: number;
+    /** Explicit integration method override, or null to use the entry point's integrator. */
+    method?: IntegrationMethod | null;
 }
 "#;

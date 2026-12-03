@@ -1041,6 +1041,26 @@ impl SolarRadiationPressure {
             .map_err(propagation_error)
     }
 
+    /// Construct with explicit cross-section, mass, solar pressure, and reference distance in metres.
+    #[wasm_bindgen(js_name = withPressureAndSpacecraft)]
+    pub fn with_pressure_and_spacecraft(
+        cr: f64,
+        area_m2: f64,
+        mass_kg: f64,
+        pressure_n_m2: f64,
+        reference_distance_m: f64,
+    ) -> JsResult<Self> {
+        forces::SolarRadiationPressure::with_pressure_and_spacecraft(
+            cr,
+            area_m2,
+            mass_kg,
+            pressure_n_m2,
+            reference_distance_m,
+        )
+        .map(Self)
+        .map_err(propagation_error)
+    }
+
     /// Reflectivity coefficient.
     #[wasm_bindgen(getter)]
     pub fn cr(&self) -> f64 {
@@ -1124,6 +1144,24 @@ impl SolarRadiationPressure {
                 vec3("positionKm", position_km)?.into(),
                 vec3("sunPositionKm", sun_position_km)?.into(),
                 vec3("moonPositionKm", moon_position_km)?.into(),
+            )
+            .map(|value| value.as_slice().to_vec())
+            .map_err(propagation_error)
+    }
+
+    /// Evaluate acceleration in SI metres per square second using Orekit's eclipse masking.
+    #[wasm_bindgen(js_name = accelerationWithOrekitEclipseM)]
+    pub fn acceleration_with_orekit_eclipse_m(
+        &self,
+        position_m: &[f64],
+        sun_position_m: &[f64],
+        moon_position_m: &[f64],
+    ) -> JsResult<Vec<f64>> {
+        self.0
+            .acceleration_with_orekit_eclipse_m(
+                vec3("positionM", position_m)?.into(),
+                vec3("sunPositionM", sun_position_m)?.into(),
+                vec3("moonPositionM", moon_position_m)?.into(),
             )
             .map(|value| value.as_slice().to_vec())
             .map_err(propagation_error)

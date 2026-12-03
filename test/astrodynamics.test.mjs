@@ -204,43 +204,40 @@ test("nominal GNSS yaw, solar axes and block-specific yaw laws", () => {
   assert.ok(!axes.equals(otherAxes));
 
   const radians = (degrees) => (degrees * Math.PI) / 180;
-  const constants = {
-    GPS_IIA_DEFAULT_YAW_BIAS_RAD: 0.5,
-    GPS_IIR_DEFAULT_YAW_RATE_RAD_S: 0.2,
-    GPS_IIF_DEFAULT_YAW_RATE_RAD_S: 0.11,
-    GPS_IIF_DEFAULT_YAW_BIAS_RAD: -0.7,
-    GPS_SHADOW_LIMIT_RAD: 166.75,
-    GLONASS_M_DEFAULT_YAW_RATE_RAD_S: 0.25,
-    GLONASS_M_SHADOW_LIMIT_RAD: 165.8,
-    GALILEO_IOV_BETA_X_RAD: 15,
-    GALILEO_IOV_BETA_Y_RAD: 2,
-    GPS_III_BETA_X_RAD: 15,
-    GPS_III_BETA_Y_RAD: 5.8,
-    BEIDOU3_SECM_BETA0_RAD: 3,
-    BEIDOU2_YS_TO_ON_BETA_RAD: 4.1,
-    BEIDOU2_ON_TO_YS_BETA_RAD: 3.9,
-  };
-  for (const [name, degrees] of Object.entries(constants)) {
-    assert.equal(orbit[name](), radians(degrees), name);
+  for (const [name, expectedRad] of Object.entries(golden.attitude.constants)) {
+    assert.equal(orbit[name](), expectedRad, name);
   }
-  for (const [constant, beta, inclusive, angle, threshold, period] of [
-    [orbit.GALILEO_FOC_TURN, 4.1, false, orbit.CosineTurnStartAngle.Colinearity, 10, 5656],
-    [orbit.BEIDOU3_CAST_MEO_TURN, 3, true, orbit.CosineTurnStartAngle.OrbitAngle, 6, 3090],
-    [orbit.BEIDOU3_CAST_IGSO_TURN, 3, true, orbit.CosineTurnStartAngle.OrbitAngle, 6, 5740],
+  for (const [constant, key, inclusive, angle, period] of [
+    [
+      orbit.GALILEO_FOC_TURN,
+      "GALILEO_FOC_TURN",
+      false,
+      orbit.CosineTurnStartAngle.Colinearity,
+      5656,
+    ],
+    [
+      orbit.BEIDOU3_CAST_MEO_TURN,
+      "BEIDOU3_CAST_MEO_TURN",
+      true,
+      orbit.CosineTurnStartAngle.OrbitAngle,
+      3090,
+    ],
+    [
+      orbit.BEIDOU3_CAST_IGSO_TURN,
+      "BEIDOU3_CAST_IGSO_TURN",
+      true,
+      orbit.CosineTurnStartAngle.OrbitAngle,
+      5740,
+    ],
   ]) {
+    const [betaRad, thresholdRad] = golden.attitude.turns[key];
     using turn = constant();
-    using same = new orbit.CosineTurnParameters(
-      radians(beta),
-      inclusive,
-      angle,
-      radians(threshold),
-      period,
-    );
+    using same = new orbit.CosineTurnParameters(betaRad, inclusive, angle, thresholdRad, period);
     using other = new orbit.CosineTurnParameters(
-      radians(beta),
+      betaRad,
       inclusive,
       angle,
-      radians(threshold),
+      thresholdRad,
       period + 1,
     );
     assert.deepEqual(
@@ -251,7 +248,7 @@ test("nominal GNSS yaw, solar axes and block-specific yaw laws", () => {
         turn.startAngleRad,
         turn.periodS,
       ],
-      [radians(beta), inclusive, angle, radians(threshold), period],
+      [betaRad, inclusive, angle, thresholdRad, period],
     );
     assert.ok(turn.equals(same));
     assert.ok(!turn.equals(other));
@@ -285,41 +282,72 @@ test("nominal GNSS yaw, solar axes and block-specific yaw laws", () => {
     [
       orbit.GnssBlock.GPS_IIA,
       "BLOCK IIA",
-      () => orbit.GnssAttitudeLaw.gpsIia(radians(0.1211), radians(0.5), radians(166.75)),
+      () =>
+        orbit.GnssAttitudeLaw.gpsIia(
+          0.1211 * (Math.PI / 180),
+          orbit.GPS_IIA_DEFAULT_YAW_BIAS_RAD(),
+          orbit.GPS_SHADOW_LIMIT_RAD(),
+        ),
       1,
     ],
-    [orbit.GnssBlock.GPS_IIRM, "BLOCK IIR-M", () => orbit.GnssAttitudeLaw.gpsIir(radians(0.2))],
+    [
+      orbit.GnssBlock.GPS_IIRM,
+      "BLOCK IIR-M",
+      () => orbit.GnssAttitudeLaw.gpsIir(orbit.GPS_IIR_DEFAULT_YAW_RATE_RAD_S()),
+    ],
     [
       orbit.GnssBlock.GPS_IIF,
       "BLOCK IIF",
-      () => orbit.GnssAttitudeLaw.gpsIif(radians(0.11), radians(-0.7), radians(166.75)),
+      () =>
+        orbit.GnssAttitudeLaw.gpsIif(
+          orbit.GPS_IIF_DEFAULT_YAW_RATE_RAD_S(),
+          orbit.GPS_IIF_DEFAULT_YAW_BIAS_RAD(),
+          orbit.GPS_SHADOW_LIMIT_RAD(),
+        ),
     ],
     [
       orbit.GnssBlock.GPS_III,
       "BLOCK IIIA",
-      () => orbit.GnssAttitudeLaw.galileoIov(radians(15), radians(5.8)),
+      () =>
+        orbit.GnssAttitudeLaw.galileoIov(orbit.GPS_III_BETA_X_RAD(), orbit.GPS_III_BETA_Y_RAD()),
     ],
     [
       orbit.GnssBlock.GLONASS_M,
       "GLONASS-M",
-      () => orbit.GnssAttitudeLaw.glonassM(radians(0.25), radians(165.8)),
+      () =>
+        orbit.GnssAttitudeLaw.glonassM(
+          orbit.GLONASS_M_DEFAULT_YAW_RATE_RAD_S(),
+          orbit.GLONASS_M_SHADOW_LIMIT_RAD(),
+        ),
     ],
     [
       orbit.GnssBlock.GALILEO_IOV,
       "GALILEO-1",
-      () => orbit.GnssAttitudeLaw.galileoIov(radians(15), radians(2)),
+      () =>
+        orbit.GnssAttitudeLaw.galileoIov(
+          orbit.GALILEO_IOV_BETA_X_RAD(),
+          orbit.GALILEO_IOV_BETA_Y_RAD(),
+        ),
     ],
     [orbit.GnssBlock.GALILEO_FOC, "GALILEO-2", () => orbit.GnssAttitudeLaw.cosineTurn(focTurn)],
     [orbit.GnssBlock.BEIDOU2_GEO, "BEIDOU-2G", orbit.GnssAttitudeLaw.orbitNormal],
     [
       orbit.GnssBlock.BEIDOU2_IGSO,
       "BEIDOU-2I",
-      () => orbit.GnssAttitudeLaw.beidouOrbitNormalSwitch(radians(4.1), radians(3.9)),
+      () =>
+        orbit.GnssAttitudeLaw.beidouOrbitNormalSwitch(
+          orbit.BEIDOU2_YS_TO_ON_BETA_RAD(),
+          orbit.BEIDOU2_ON_TO_YS_BETA_RAD(),
+        ),
     ],
     [
       orbit.GnssBlock.BEIDOU2_MEO,
       "BEIDOU-2M",
-      () => orbit.GnssAttitudeLaw.beidouOrbitNormalSwitch(radians(4.1), radians(3.9)),
+      () =>
+        orbit.GnssAttitudeLaw.beidouOrbitNormalSwitch(
+          orbit.BEIDOU2_YS_TO_ON_BETA_RAD(),
+          orbit.BEIDOU2_ON_TO_YS_BETA_RAD(),
+        ),
     ],
     [orbit.GnssBlock.BEIDOU3_GEO, "BEIDOU-3G-CAST", orbit.GnssAttitudeLaw.orbitNormal],
     [orbit.GnssBlock.BEIDOU3_IGSO, "BEIDOU-3I", () => orbit.GnssAttitudeLaw.cosineTurn(igsoTurn)],
@@ -610,7 +638,7 @@ test("table-driven propagation rejects unknown request, drag and weather keys", 
     timesS: [30],
   };
   const keys =
-    "epochS, positionKm, velocityKmS, timesS, forceModel, integrator, absTol, relTol, initialStepS, minStepS, maxStepS, maxSteps, muKm3S2, drag, additionalForces";
+    "epochS, positionKm, velocityKmS, timesS, forceModel, integrator, absTol, relTol, initialStepS, minStepS, maxStepS, maxSteps, method, muKm3S2, drag, additionalForces";
   using table = orbit.parseSpaceWeather(fixture("space_weather/SW-All-20260702-trim.csv"));
   using context = new orbit.PropagationContext();
   const propagate = (extra) =>
@@ -704,7 +732,7 @@ test("orbit parameter fit options reject unknown keys at each level", () => {
   assert.throws(() => new orbit.OrbitParameterFitOptions({ estimatedParameter: ["Cr"] }), {
     name: "TypeError",
     message:
-      "unknown orbit parameter fit options property 'estimatedParameter'; expected one of forceModel, additionalForces, drag, estimatedParameters, integrator, integratorOptions, observationSigmaM, maxIterations, convergenceThreshold, maxConditionNumber, minLedgerSamples",
+      "unknown orbit parameter fit options property 'estimatedParameter'; expected one of forceModel, additionalForces, drag, estimatedParameters, integrator, integratorOptions, observationSigmaM, maxIterations, convergenceThreshold, maxConditionNumber, minLedgerSamples, estimator",
   });
   assert.throws(() => new orbit.OrbitParameterFitOptions({ drag: { bcFactor: 0.02 } }), {
     name: "TypeError",
@@ -725,7 +753,7 @@ test("integration options reject unknown keys in new propagation and fitting API
     const integratorOptions = { [key]: value };
     const refusal = {
       name: "TypeError",
-      message: `unknown integrator options property '${key}'; expected one of absTol, relTol, initialStepS, minStepS, maxStepS, maxSteps`,
+      message: `unknown integrator options property '${key}'; expected one of absTol, relTol, initialStepS, minStepS, maxStepS, maxSteps, method`,
     };
     assert.throws(
       () => orbit.propagateVariational(initial, [], equations, "dp54", integratorOptions, context),

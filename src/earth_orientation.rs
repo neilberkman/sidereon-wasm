@@ -2,6 +2,7 @@
 
 use std::sync::Arc;
 
+use sidereon_core::astro::frames::iau2006::Iau2006Rotation as CoreIau2006Rotation;
 use sidereon_core::astro::frames::{
     EarthOrientation as CoreEarthOrientation, EarthOrientationProvider,
     Iers2010EarthOrientationProvider as CoreProvider, Iers2010EopSample as CoreEopSample,
@@ -12,8 +13,14 @@ use wasm_bindgen::prelude::*;
 use crate::de::DeEphemeris;
 use crate::domain_error::frame_error;
 use crate::error::{range_error, type_error, ut1_validity};
-use crate::marshal::mat3_flat;
+use crate::marshal::{mat3_flat, vec3};
 use crate::spp::degrade_reason_label;
+
+fn vec2(name: &str, values: &[f64]) -> Result<[f64; 2], JsValue> {
+    values
+        .try_into()
+        .map_err(|_| type_error(&format!("{name} must have length 2, got {}", values.len())))
+}
 
 fn parse_mjd(mjd: f64) -> Result<i32, JsValue> {
     if mjd.fract() == 0.0 && (f64::from(i32::MIN)..=f64::from(i32::MAX)).contains(&mjd) {
@@ -172,6 +179,73 @@ impl EarthOrientation {
     #[wasm_bindgen(js_name = itrfToGcrfRotationRateMatrix)]
     pub fn itrf_to_gcrf_rotation_rate_matrix(&self) -> Vec<f64> {
         mat3_flat(&self.0.itrf_to_gcrf_rotation_rate_matrix())
+    }
+
+    /// Rotate a terrestrial ITRF position vector in metres into GCRF.
+    #[wasm_bindgen(js_name = itrfToGcrfPositionM)]
+    pub fn itrf_to_gcrf_position_m(&self, position_itrf_m: &[f64]) -> Result<Vec<f64>, JsValue> {
+        self.0
+            .itrf_to_gcrf_position_m(vec3("positionItrfM", position_itrf_m)?)
+            .map(|position| position.to_vec())
+            .map_err(frame_error)
+    }
+}
+
+/// IAU 2006 orientation with separate celestial and terrestrial rotations through CIRS.
+#[wasm_bindgen]
+#[derive(Clone, Copy)]
+pub struct Iau2006Rotation(CoreIau2006Rotation);
+
+#[wasm_bindgen]
+impl Iau2006Rotation {
+    /// Evaluate orientation from two-part TT and UT1 Julian dates and polar motion `[xp, yp]` in radians.
+    #[wasm_bindgen(constructor)]
+    pub fn new(tt: &[f64], ut1: &[f64], polar_motion_rad: &[f64]) -> Result<Self, JsValue> {
+        CoreIau2006Rotation::new(
+            vec2("tt", tt)?,
+            vec2("ut1", ut1)?,
+            vec2("polarMotionRad", polar_motion_rad)?,
+        )
+        .map(Self)
+        .map_err(frame_error)
+    }
+
+    /// Evaluate orientation from a two-part UTC Julian date and bracketing IERS samples.
+    #[wasm_bindgen(js_name = fromUtc)]
+    pub fn from_utc(
+        utc: &[f64],
+        before: &Iers2010EopSample,
+        after: &Iers2010EopSample,
+    ) -> Result<Self, JsValue> {
+        CoreIau2006Rotation::from_utc(vec2("utc", utc)?, before.0, after.0)
+            .map(Self)
+            .map_err(frame_error)
+    }
+
+    /// GCRS-to-CIRS rotation matrix, flat row-major.
+    #[wasm_bindgen(js_name = gcrsToCirsMatrix)]
+    pub fn gcrs_to_cirs_matrix(&self) -> Vec<f64> {
+        mat3_flat(self.0.gcrs_to_cirs_matrix())
+    }
+
+    /// CIRS-to-ITRS rotation matrix, flat row-major.
+    #[wasm_bindgen(js_name = cirsToItrsMatrix)]
+    pub fn cirs_to_itrs_matrix(&self) -> Vec<f64> {
+        mat3_flat(self.0.cirs_to_itrs_matrix())
+    }
+
+    /// Rotate a geocentric vector from GCRS to ITRS, preserving its units.
+    #[allow(clippy::wrong_self_convention)]
+    #[wasm_bindgen(js_name = toItrs)]
+    pub fn to_itrs(&self, position: &[f64]) -> Result<Vec<f64>, JsValue> {
+        Ok(self.0.to_itrs(vec3("position", position)?).to_vec())
+    }
+
+    /// Rotate a geocentric vector from ITRS to GCRS, preserving its units.
+    #[allow(clippy::wrong_self_convention)]
+    #[wasm_bindgen(js_name = toGcrs)]
+    pub fn to_gcrs(&self, position: &[f64]) -> Result<Vec<f64>, JsValue> {
+        Ok(self.0.to_gcrs(vec3("position", position)?).to_vec())
     }
 }
 

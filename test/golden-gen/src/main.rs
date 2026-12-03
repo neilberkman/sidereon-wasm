@@ -3,7 +3,7 @@
 //! Each section specifies the inputs and expected output of one API scenario.
 //! Floating-point values use hexadecimal IEEE-754 binary64 bit patterns;
 //! comparisons against those values require exact bits, without a tolerance.
-//! `coreRev` identifies the published crate's source revision. The static
+//! `coreRev` identifies the core source revision. The static
 //! reference-station section records its elevation-weighting convention.
 
 use std::collections::BTreeMap;
@@ -1375,7 +1375,7 @@ fn precise_artifact_section() -> Value {
     })
 }
 
-const CORE_REV: &str = "17b493fe8cf6d1b45ecc0982e7d594b88cdd2b7b";
+const CORE_REV: &str = "339ca5dc4eef6809be6f4ba386a8ca7720ca100e";
 
 fn main() {
     let rev = CORE_REV;

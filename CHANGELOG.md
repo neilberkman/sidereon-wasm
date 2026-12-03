@@ -1,5 +1,30 @@
 # Changelog
 
+## [Unreleased]
+
+### Added
+
+- RTKLIB single-frequency broadcast SPP and time/geometry primitives: `RtklibEpoch`, `Sp3.positionRtklib`, `Sp3.transmitStateRtklib`, `RtklibFaultExclusion`, `RtklibSppOptions`, `RtklibSppSolution`, `solveRtklib` (with typed `RtklibSppError` variants `invalidInput`, `singular`, `iterationLimit`, and `gdop`), `azimuthElevationRtklib`, `dopRtklib`, and `oceanTideLoadingRtklib`.
+- ARAIM algorithm selection and per-mode status inspection: `AraimAlgorithm`, `araimAlgorithmDefault`, `FaultModeStatus`, `araimWithAlgorithm`, and `araimDetailed`.
+- Explicit chi-square quantile pairs: `chi2InvAccurate`, `chi2IsfAccurate`, `chi2InvCephes`, and `chi2IsfCephes`.
+- GNSS attitude turn-timing selection and stateful caching: `TurnTiming`, `turnTimingDefault`, `GnssAttitudeLaw.galileoIovYawRate`, `GnssAttitudeEvaluation`, `gnssAttitudeWithTurnTiming`, and `OrekitGnssAttitudeProvider`.
+- Orekit-convention eclipse lighting ratios and SRP spacecraft inputs: `orekitEarthLightingRatioM`, `orekitMoonLightingRatioM`, `orekitEarthMoonLightingRatioM`, `orekitEarthMoonShadowFractionM`, `SolarRadiationPressure.withPressureAndSpacecraft`, and `SolarRadiationPressure.accelerationWithOrekitEclipseM`.
+- Frame and Earth-orientation helpers: `gcrsToMeanOfDateVector`, `meanOfDateToGcrsVector`, `itrsToTopocentricSkyfield`, `Iau2006Rotation`, and `EarthOrientation.itrfToGcrfPositionM`.
+- Brouwer–Lyddane Orekit-term propagation and conversions (`BrouwerLyddanePropagator.newWithOrekitTerms`, `fromMeanElementsWithOrekitTerms`, `brouwerLyddaneMeanElementsWithOrekitTerms`, `brouwerLyddaneOsculatingElementsWithOrekitTerms`) and SI spherical-harmonic perturbation (`SphericalHarmonicGravity.bodyFixedPerturbationAtSi`).
+- Orbit scoring TNW projection (`tnwComponents`) and Hermite reference scoring (`scoreOrbitWithEarthOrientation` with an `Iers2010EarthOrientationProvider` and `scoreOrbitWithHermiteReference` for Hermite interpolation in either triad). Orientation failures include typed `OrbitScoreError` `earthOrientation` detail.
+- Dormand–Prince 8(5,3) integration (`IntegrationMethod` on `IntegratorOptions.method`), normalized QR orbit-parameter estimation (`NormalizedQrOptions`, `OrbitParameterEstimator`), and formal covariance reporting (`FormalOrbitParameterCovariance`, `FormalOrbitParameterFit`, `fitInertialOrbitParametersWithFormalCovariance`, `fitInertialOrbitParametersWithFormalCovarianceAndValidity`, `fitSp3EcefOrbitParametersWithFormalCovariance`, `fitSp3EcefOrbitParametersWithFormalCovarianceAndValidity`).
+- Structured reduced-orbit elements (`ReducedOrbitElements`, `ReducedOrbit.orbitElements`) and trust-region GCRS fitting (`fitGcrsTrustRegion`, `positionVelocityGcrsAtOffset`). Reduced-orbit fits and evaluations expose typed `ReducedOrbitError` details.
+
+### Changed
+
+- Default orbit-parameter fitting uses normalized-QR Gauss–Newton with Dormand–Prince 8(5,3) and reproduces Orekit 13.1.10's batch estimator. The iteration count includes the initial evaluation and `maxIterations` defaults to 40. Both estimators honor any explicit `integratorOptions.method`. With the method unset, `integrator: "rk4"` selects RK4. The estimator otherwise selects DP853 for normalized QR or DP54 for column-scaled. Restore the 4.2.0 algorithm with `OrbitParameterEstimator.columnScaled()`, the standard `IntegratorOptions` defaults and `maxIterations: 25`.
+- Default SPP solving and reduced-orbit fitting use SciPy's trust-region reflective algorithm with Reference BLAS/LAPACK 3.12.1 numerics and match SciPy run with netlib.
+- `scoreOrbit` with the inertial triad always uses a Hermite reference in IERS 2010 GCRF with zero EOP corrections. `rtnComponents` uses Orekit's QSW quaternion.
+- `chi2Inv` and `chi2Isf` use the Cephes incomplete-gamma inverses with an accurate fallback for underflow or non-finite intermediates. RAIM, FDE and EKF thresholds change accordingly. The boundary queries `chi2Inv(0, k)` and `chi2Isf(1, k)` return `0` for positive degrees of freedom.
+- Topocentric angles use Skyfield's station coordinates and angle formulas, with zero azimuth at the zenith and nadir. This affects `sunAzEl`, `moonAzEl`, `observe`, `observeSpkBody` and their validity variants, as well as `moonElevationDeg`, `findMoonElevationCrossings` and `findMoonTransits`.
+- GCRS ↔ mean-of-date transforms use the EME2000 frame bias and IAU 2006 precession at split TT, following Orekit 13.1.10's IERS 2010 mean-of-date rotation. The GCRS-to-true-of-date rotation applies IAU 2000A nutation at the same TT epoch.
+- Eckstein–Hechler mean-element propagation accepts semi-major axes below the reference radius. Analytic Sun and Moon positions, GNSS nominal yaw, ARAIM, SRP, J2, gravity, VMF1 and station tides reflect updated core models.
+
 ## [4.2.0] - 2026-11-26
 
 ### Added

@@ -1,0 +1,1263 @@
+{
+  "rtklib": {
+    "epoch": {
+      "e0Parts": [
+        "646272000",
+        "3fd0000000000000"
+      ],
+      "e1Parts": [
+        "646272002",
+        "3fc0000000000000"
+      ],
+      "eCivilParts": [
+        "646315212",
+        "3fe0000000000000"
+      ],
+      "secondsSince": "3ffe000000000000"
+    },
+    "sp3": {
+      "positionM": [
+        "c16bda45703f14f6",
+        "417378a6fe5ba414",
+        "415e2ba654f03308"
+      ],
+      "velocityMS": [
+        "4068b4c426e80000",
+        "c0906a338bc60000",
+        "40a79f30b88d0000"
+      ],
+      "clockS": "3ef0c7a2ad296495",
+      "clockRateSS": "0000000000000000",
+      "txEpochParts": [
+        "646322400",
+        "3fc6d17a1379281a"
+      ],
+      "txPositionM": [
+        "c16bda4735ee9a89",
+        "417378abb414327c",
+        "415e2b701bfde17e"
+      ],
+      "txClockS": "3ef0c7a2db87c4aa"
+    },
+    "spp": {
+      "observations": [
+        [
+          "G02",
+          "4178a663dbeb851f"
+        ],
+        [
+          "G05",
+          "4173fa164ee56042"
+        ],
+        [
+          "G07",
+          "4174c4b1e4c08312"
+        ],
+        [
+          "G08",
+          "4177d413a483126f"
+        ],
+        [
+          "G09",
+          "4177688b4e147ae1"
+        ],
+        [
+          "G13",
+          "4174b0c52f0624dd"
+        ],
+        [
+          "G15",
+          "4176efab1f26e979"
+        ],
+        [
+          "G18",
+          "4177058e24a3d70a"
+        ],
+        [
+          "G21",
+          "41791332888b4396"
+        ],
+        [
+          "G27",
+          "41779bc953a5e354"
+        ],
+        [
+          "G28",
+          "41765ace62cccccd"
+        ],
+        [
+          "G30",
+          "4173aa8312083127"
+        ]
+      ],
+      "rxEpochParts": [
+        "646315200",
+        "0000000000000000"
+      ],
+      "nominal": {
+        "positionM": [
+          "414b544bbdadbfd0",
+          "412040dbaa7f13ce",
+          "4153f61d16b80874"
+        ],
+        "gpsClockS": "3f3f84a4384cc81c",
+        "interSystemClockS": [
+          "0000000000000000",
+          "0000000000000000",
+          "0000000000000000",
+          "0000000000000000",
+          "0000000000000000"
+        ],
+        "iterations": 4,
+        "chiSquare": "3fc15196035440b3",
+        "usedSatellites": [
+          "G05",
+          "G07",
+          "G09",
+          "G13",
+          "G15",
+          "G18",
+          "G27",
+          "G28",
+          "G30"
+        ],
+        "residualsM": [
+          "bfc1c66710000000",
+          "3fd7f2375c000000",
+          "bfee4f3864000000",
+          "bfc00fceb8000000",
+          "bfc3fba840000000",
+          "3fd36d9cc0000000",
+          "3f9db5f200000000",
+          "3fe66bf118000000",
+          "bfc47915e8000000"
+        ],
+        "variancesM2": [
+          "4020c147a6e5a133",
+          "40215c34bc7353d0",
+          "402d091dbfbe8ded",
+          "4021ecfefc58df58",
+          "402b631248b3cf11",
+          "402a90ebd8c11be5",
+          "40306e2697808637",
+          "4027b5af6946bdee",
+          "40204dc60aa1d4c2"
+        ],
+        "excluded": null,
+        "dop": [
+          "3ffb3539314e679c",
+          "3ff887e10fc178cc",
+          "3fed6fc5826d558a",
+          "3ff39fef42c44c03",
+          "3fe789c3562fe979"
+        ]
+      },
+      "excludedAlways": {
+        "positionM": [
+          "414b544bdb005632",
+          "412040dbd619ac9d",
+          "4153f61cba32b230"
+        ],
+        "gpsClockS": "3f3f8497f8f1abd5",
+        "interSystemClockS": [
+          "0000000000000000",
+          "0000000000000000",
+          "0000000000000000",
+          "0000000000000000",
+          "0000000000000000"
+        ],
+        "iterations": 4,
+        "chiSquare": "3f8dc0c68a808456",
+        "usedSatellites": [
+          "G05",
+          "G07",
+          "G09",
+          "G13",
+          "G15",
+          "G18",
+          "G27",
+          "G30"
+        ],
+        "residualsM": [
+          "3fbb4f22c0000000",
+          "3fcb164838000000",
+          "bfa89b4880000000",
+          "bfc106ada8000000",
+          "3fbefba430000000",
+          "3f975b4a80000000",
+          "bfc2d9a3a8000000",
+          "bfc575f000000000"
+        ],
+        "variancesM2": [
+          "4020c147a02a039c",
+          "40215c34beb4bdae",
+          "402d091d68325be4",
+          "4021ecfefbebd942",
+          "402b63124fdd0bcf",
+          "402a90ec21e8d794",
+          "40306e26defd3389",
+          "40204dc60866f424"
+        ],
+        "excluded": "G28",
+        "dop": [
+          "400113b6c97f84d7",
+          "3ffe5b32a389deb1",
+          "3ff36f3a36e4176a",
+          "3ff751cf4794fb7f",
+          "3fef4dfe08ff61a3"
+        ]
+      }
+    },
+    "azel": [
+      [
+        "4000ea9056da6e38",
+        "3ff1e32a2865df7d"
+      ],
+      [
+        "3fe2351af93ae547",
+        "3f6cc3221e782098"
+      ],
+      [
+        "40130e437318d41d",
+        "3fe32eb4d17e12f0"
+      ],
+      [
+        "40176981464927ae",
+        "bf8c4aa39c357a59"
+      ],
+      [
+        "4011895fea71419a",
+        "3fede9c6d6d85fc2"
+      ],
+      [
+        "3feeb78e7d950fca",
+        "3fc0011cc8d1b4b4"
+      ]
+    ],
+    "dop0": [
+      "402e5197df22e9b3",
+      "402b310e306eb334",
+      "4022069bffd8f410",
+      "40245bafaa6f638e",
+      "401ad228df33bb1b"
+    ],
+    "dop10": [
+      "0000000000000000",
+      "0000000000000000",
+      "0000000000000000",
+      "0000000000000000",
+      "0000000000000000"
+    ],
+    "oceanTideM": [
+      "bf3490e9125a38ec",
+      "3f3c8cde365ce81a",
+      "bf3e3e03ba0a942c"
+    ]
+  },
+  "araim": {
+    "conservative": {
+      "hplM": "4057f8ae26c7ce67",
+      "vplM": "405608632ffc93e8",
+      "emtM": "403f0dd2e2d1807b",
+      "pUnmonitored": "3e628516ae000000",
+      "available": true,
+      "modeStatuses": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ]
+    },
+    "addFirstPass": {
+      "hplM": "4057f7e84972a288",
+      "vplM": "405607e56742d714",
+      "emtM": "403f0dd2e2d27599",
+      "pUnmonitored": "3e628516b31ff400",
+      "available": true,
+      "modeStatuses": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ]
+    },
+    "smallStatuses": [
+      0,
+      1,
+      0,
+      0,
+      0,
+      0,
+      0
+    ]
+  },
+  "chi2": {
+    "invAcc095_4": "4022f9b79ecc91bd",
+    "isfAcc005_4": "4022f9b79ecc91be",
+    "invCeph095_4": "4022f9b79ecc91bc",
+    "isfCeph005_4": "4022f9b79ecc91be",
+    "isfAccTail": "4095e28ff5af7827",
+    "isfCephTail": "4095e28ff5af7826",
+    "invAccTail": "2720b2ed518fa886",
+    "invCephTail": "2720b2ed518fa8d1"
+  },
+  "attitude": {
+    "geometric": {
+      "mode": 1,
+      "yawRad": "3fd08290631cf685",
+      "nominalYawRad": "4009000debbf93ef",
+      "betaRad": "bf1c51e98f54c000",
+      "orbitAngleRad": "c00914a09759723a",
+      "bodyX": [
+        "3fee65f328dfb4bf",
+        "3fd11532819d15e8",
+        "bfc4c802b353983a"
+      ],
+      "bodyY": [
+        "bfd00a65b943bc77",
+        "3fd5d0aa434a0de6",
+        "bfecfead0a8e0386"
+      ],
+      "bodyZ": [
+        "bfc7df9f7054a467",
+        "3fecd87a9c4cdba8",
+        "3fd901331416a8fa"
+      ],
+      "dyb": {
+        "d": [
+          "3fc70d88dd61a392",
+          "bfece11cd6f9844c",
+          "bfd90a9d222a13d3"
+        ],
+        "y": [
+          "bf90abf29dde5b5a",
+          "bfd9a1192bef2951",
+          "3fed514508b66193"
+        ],
+        "b": [
+          "bfef78f1381192c8",
+          "bfc44e12343d9e27",
+          "bfb639903c66b37b"
+        ]
+      }
+    },
+    "orekitSingle": {
+      "mode": 1,
+      "yawRad": "3fd07dc66f09fd46",
+      "nominalYawRad": "4009000debbf93ef",
+      "betaRad": "bf1c51e98f54c000",
+      "orbitAngleRad": "c00914a09759723a",
+      "bodyX": [
+        "3fee668cb52e369c",
+        "3fd1139094326791",
+        "bfc4bf54ff825356"
+      ],
+      "bodyY": [
+        "bfd005d917260d4d",
+        "3fd5d1f16e87ffdc",
+        "bfecff107aab6c8b"
+      ],
+      "bodyZ": [
+        "bfc7df9f7054a468",
+        "3fecd87a9c4cdba7",
+        "3fd901331416a900"
+      ],
+      "dyb": {
+        "d": [
+          "3fc70d88dd61a392",
+          "bfece11cd6f9844c",
+          "bfd90a9d222a13d3"
+        ],
+        "y": [
+          "bf90abf29dde5b5a",
+          "bfd9a1192bef2951",
+          "3fed514508b66193"
+        ],
+        "b": [
+          "bfef78f1381192c8",
+          "bfc44e12343d9e27",
+          "bfb639903c66b37b"
+        ]
+      }
+    },
+    "galileoIovYawRate": {
+      "mode": 1,
+      "yawRad": "3ffa90b9f05bd534",
+      "nominalYawRad": "4009000debbf93ef",
+      "betaRad": "bf1c51e98f54c000",
+      "orbitAngleRad": "c00914a09759723a",
+      "bodyX": [
+        "bfb67cd6a8abe828",
+        "3fd85ebe469271da",
+        "bfed7497fd8587aa"
+      ],
+      "bodyY": [
+        "bfef50047cfecc53",
+        "bfca5e3c6403cdac",
+        "3f80b7b1ca7b17e0"
+      ],
+      "bodyZ": [
+        "bfc7df9f7054a466",
+        "3fecd87a9c4cdba8",
+        "3fd901331416a8f8"
+      ],
+      "dyb": {
+        "d": [
+          "3fc70d88dd61a392",
+          "bfece11cd6f9844c",
+          "bfd90a9d222a13d3"
+        ],
+        "y": [
+          "bf90abf29dde5b5a",
+          "bfd9a1192bef2951",
+          "3fed514508b66193"
+        ],
+        "b": [
+          "bfef78f1381192c8",
+          "bfc44e12343d9e27",
+          "bfb639903c66b37b"
+        ]
+      }
+    },
+    "seqEpochs": [
+      "c082c00000000000",
+      "0000000000000000",
+      "4079000000000000",
+      "4089000000000000"
+    ],
+    "seqReused": [
+      {
+        "mode": 0,
+        "yawRad": "3f55dcfd45bc0695",
+        "nominalYawRad": "3f55dcfd45bc0695",
+        "betaRad": "bf1c4340da4f8000",
+        "orbitAngleRad": "40087c55cae0c72c",
+        "bodyX": [
+          "3fefd6ff7d0ed430",
+          "3fb79ae08fc0019a",
+          "3fa3b7ac67292f28"
+        ],
+        "bodyY": [
+          "bf55bf46873a4da0",
+          "3fd97186447dd588",
+          "bfed5ccc2c80d279"
+        ],
+        "bodyZ": [
+          "bfb9942be53d68d4",
+          "3fed36c19b9a562b",
+          "3fd952edbfd3487c"
+        ],
+        "dyb": {
+          "d": [
+            "3fc70a0fa6b4ff97",
+            "bfece1422c08f508",
+            "bfd90abd817129fa"
+          ],
+          "y": [
+            "bf55bf46873a449c",
+            "3fd97186447dd58b",
+            "bfed5ccc2c80d277"
+          ],
+          "b": [
+            "3fef7a329d8fa50d",
+            "3fc534f2d7eb0c60",
+            "3fb203169e98f9c9"
+          ]
+        }
+      },
+      {
+        "mode": 1,
+        "yawRad": "3fd07dc66f09fd46",
+        "nominalYawRad": "4009000debbf93ef",
+        "betaRad": "bf1c51e98f54c000",
+        "orbitAngleRad": "c00914a09759723a",
+        "bodyX": [
+          "3fee668cb52e369c",
+          "3fd1139094326791",
+          "bfc4bf54ff825356"
+        ],
+        "bodyY": [
+          "bfd005d917260d4d",
+          "3fd5d1f16e87ffdc",
+          "bfecff107aab6c8b"
+        ],
+        "bodyZ": [
+          "bfc7df9f7054a468",
+          "3fecd87a9c4cdba7",
+          "3fd901331416a900"
+        ],
+        "dyb": {
+          "d": [
+            "3fc70d88dd61a392",
+            "bfece11cd6f9844c",
+            "bfd90a9d222a13d3"
+          ],
+          "y": [
+            "bf90abf29dde5b5a",
+            "bfd9a1192bef2951",
+            "3fed514508b66193"
+          ],
+          "b": [
+            "bfef78f1381192c8",
+            "bfc44e12343d9e27",
+            "bfb639903c66b37b"
+          ]
+        }
+      },
+      {
+        "mode": 1,
+        "yawRad": "3ffa72a43775e7aa",
+        "nominalYawRad": "40091e91a17dd48f",
+        "betaRad": "bf1c488bf7968000",
+        "orbitAngleRad": "c0089d4b122977b6",
+        "bodyX": [
+          "bfb461e6ec0a3240",
+          "3fd8310f2374ace6",
+          "bfed841ece6a47a8"
+        ],
+        "bodyY": [
+          "bfeeeea273eba86d",
+          "bfd056cf6a7029ec",
+          "bf95b12dde857890"
+        ],
+        "bodyZ": [
+          "bfcf2aa5d52bfb3a",
+          "3fec7a28442361b4",
+          "3fd8af6db7cb4e98"
+        ],
+        "dyb": {
+          "d": [
+            "3fc70fd9a4da4ed8",
+            "bfece103f0b2c11c",
+            "bfd90a878ac23ddc"
+          ],
+          "y": [
+            "bf5aa570fa9d4932",
+            "bfd979a68793dade",
+            "3fed5b082dabf626"
+          ],
+          "b": [
+            "bfef79edd8380124",
+            "bfc5131e305eac9a",
+            "bfb2bc3e8146cb02"
+          ]
+        }
+      },
+      {
+        "mode": 1,
+        "yawRad": "4008020a6489917f",
+        "nominalYawRad": "4009203007a310bd",
+        "betaRad": "bf1c305e8b51c000",
+        "orbitAngleRad": "c00825f58be7c54b",
+        "bodyX": [
+          "bfee3a77e80471ed",
+          "bfcbb590a9128a06",
+          "bfcf8fa86b3f037e"
+        ],
+        "bodyY": [
+          "bfc11d5bdac21fd8",
+          "bfdbaa7bff4603be",
+          "3fec89636a04d948"
+        ],
+        "bodyZ": [
+          "bfd32d41e3afa51d",
+          "3fec03058984aa20",
+          "3fd84824cccfdbf0"
+        ],
+        "dyb": {
+          "d": [
+            "3fc7122abe34366b",
+            "bfece0eb0466b9f2",
+            "bfd90a71ee1a7466"
+          ],
+          "y": [
+            "bf4bd68e067e4230",
+            "bfd97784e1e06f51",
+            "3fed5b80bbd8f487"
+          ],
+          "b": [
+            "bfef79d4bae61fb2",
+            "bfc51f8adb76a4d5",
+            "bfb28e9b8e8c9f75"
+          ]
+        }
+      }
+    ],
+    "seqSingle": [
+      {
+        "mode": 0,
+        "yawRad": "3f55dcfd45bc0695",
+        "nominalYawRad": "3f55dcfd45bc0695",
+        "betaRad": "bf1c4340da4f8000",
+        "orbitAngleRad": "40087c55cae0c72c",
+        "bodyX": [
+          "3fefd6ff7d0ed430",
+          "3fb79ae08fc0019a",
+          "3fa3b7ac67292f28"
+        ],
+        "bodyY": [
+          "bf55bf46873a4da0",
+          "3fd97186447dd588",
+          "bfed5ccc2c80d279"
+        ],
+        "bodyZ": [
+          "bfb9942be53d68d4",
+          "3fed36c19b9a562b",
+          "3fd952edbfd3487c"
+        ],
+        "dyb": {
+          "d": [
+            "3fc70a0fa6b4ff97",
+            "bfece1422c08f508",
+            "bfd90abd817129fa"
+          ],
+          "y": [
+            "bf55bf46873a449c",
+            "3fd97186447dd58b",
+            "bfed5ccc2c80d277"
+          ],
+          "b": [
+            "3fef7a329d8fa50d",
+            "3fc534f2d7eb0c60",
+            "3fb203169e98f9c9"
+          ]
+        }
+      },
+      {
+        "mode": 1,
+        "yawRad": "3fd07dc66f09fd46",
+        "nominalYawRad": "4009000debbf93ef",
+        "betaRad": "bf1c51e98f54c000",
+        "orbitAngleRad": "c00914a09759723a",
+        "bodyX": [
+          "3fee668cb52e369c",
+          "3fd1139094326791",
+          "bfc4bf54ff825356"
+        ],
+        "bodyY": [
+          "bfd005d917260d4d",
+          "3fd5d1f16e87ffdc",
+          "bfecff107aab6c8b"
+        ],
+        "bodyZ": [
+          "bfc7df9f7054a468",
+          "3fecd87a9c4cdba7",
+          "3fd901331416a900"
+        ],
+        "dyb": {
+          "d": [
+            "3fc70d88dd61a392",
+            "bfece11cd6f9844c",
+            "bfd90a9d222a13d3"
+          ],
+          "y": [
+            "bf90abf29dde5b5a",
+            "bfd9a1192bef2951",
+            "3fed514508b66193"
+          ],
+          "b": [
+            "bfef78f1381192c8",
+            "bfc44e12343d9e27",
+            "bfb639903c66b37b"
+          ]
+        }
+      },
+      {
+        "mode": 0,
+        "yawRad": "40091e91a17dd48f",
+        "nominalYawRad": "40091e91a17dd48f",
+        "betaRad": "bf1c488bf7968000",
+        "orbitAngleRad": "c0089d4b122977b6",
+        "bodyX": [
+          "bfef097088b5fdf1",
+          "bfcc82c15f10961e",
+          "bfb92ea6ef66d6aa"
+        ],
+        "bodyY": [
+          "bf5aa570fa9d54c0",
+          "bfd979a68793dae0",
+          "3fed5b082dabf628"
+        ],
+        "bodyZ": [
+          "bfcf2aa5d52bfb43",
+          "3fec7a28442361b4",
+          "3fd8af6db7cb4ea4"
+        ],
+        "dyb": {
+          "d": [
+            "3fc70fd9a4da4ed8",
+            "bfece103f0b2c11c",
+            "bfd90a878ac23ddc"
+          ],
+          "y": [
+            "bf5aa570fa9d4932",
+            "bfd979a68793dade",
+            "3fed5b082dabf626"
+          ],
+          "b": [
+            "bfef79edd8380124",
+            "bfc5131e305eac9a",
+            "bfb2bc3e8146cb02"
+          ]
+        }
+      },
+      {
+        "mode": 0,
+        "yawRad": "4009203007a310bd",
+        "nominalYawRad": "4009203007a310bd",
+        "betaRad": "bf1c305e8b51c000",
+        "orbitAngleRad": "c00825f58be7c54b",
+        "bodyX": [
+          "bfee8799c45b5dc6",
+          "bfd19291a3feb684",
+          "bfbeb6b38c512ec8"
+        ],
+        "bodyY": [
+          "bf4bd68e067e3b00",
+          "bfd97784e1e06f4c",
+          "3fed5b80bbd8f488"
+        ],
+        "bodyZ": [
+          "bfd32d41e3afa51c",
+          "3fec03058984aa20",
+          "3fd84824cccfdbe8"
+        ],
+        "dyb": {
+          "d": [
+            "3fc7122abe34366b",
+            "bfece0eb0466b9f2",
+            "bfd90a71ee1a7466"
+          ],
+          "y": [
+            "bf4bd68e067e4230",
+            "bfd97784e1e06f51",
+            "3fed5b80bbd8f487"
+          ],
+          "b": [
+            "bfef79d4bae61fb2",
+            "bfc51f8adb76a4d5",
+            "bfb28e9b8e8c9f75"
+          ]
+        }
+      }
+    ],
+    "radialSunR0Km": [
+      "40a9440ba4d6ff76",
+      "c0cfa6c082fee456",
+      "c0bb71f23335fd16"
+    ],
+    "radialSunV0KmS": [
+      "3ff9edc641884eeb",
+      "3fd4b29f73c91ca4",
+      "0000000000000000"
+    ],
+    "radialSunEval": {
+      "mode": 4,
+      "yawRad": "bc8100cdd9e3d326",
+      "nominalYawRad": null,
+      "betaRad": "0000000000000000",
+      "orbitAngleRad": "400921fb54442d18",
+      "bodyX": [
+        "3fef61974928f454",
+        "3fc90cd665412db7",
+        "0000000000000000"
+      ],
+      "bodyY": [
+        "bfb39a562de58fb2",
+        "3fd88ea65d168cb4",
+        "bfed72e41686126e"
+      ],
+      "bodyZ": [
+        "bfc70d9294a522a7",
+        "3fece11c72ae3b54",
+        "3fd90a9cb4632428"
+      ],
+      "dyb": null
+    }
+  },
+  "eclipseSrp": {
+    "earthUmbraSph": "0000000000000000",
+    "earthPenumbraWgs84": "3feeacee5ae4dc1b",
+    "earthSunlitSph": "3ff0000000000000",
+    "moonPartial": "0000000000000000",
+    "earthMoonLighting": "3f6462726b300a00",
+    "earthMoonShadow": "3fefeb9d8d94cff6",
+    "srpAccMoon": [
+      "bde85d2cf906eff8",
+      "3d011a5c40adf89f",
+      "0000000000000000"
+    ],
+    "srpAccNoMoon": [
+      "be7254fa4cd20e80",
+      "3d89bcbc10f5e772",
+      "0000000000000000"
+    ]
+  },
+  "frames": {
+    "gcrsToMod": [
+      "40bb56a4aa33ba00",
+      "c0923fc895f90b80",
+      "40aaabda776b52ae"
+    ],
+    "modToGcrs": [
+      "40bb57fffffffffe",
+      "c092c00000000002",
+      "40aa900000000002"
+    ],
+    "topocentricSkyfield": [
+      "40578e45dee237a2",
+      "4026a1d4894beea9",
+      "40932ca3ea3bbd68"
+    ],
+    "iauNew": {
+      "gcrsToCirs": [
+        "3feffffbfbaa366b",
+        "3e48a95c4d880000",
+        "bf6008a8ba3c61e4",
+        "3dfd301e30800000",
+        "3feffffffffd74be",
+        "3ed9850d7ce0e763",
+        "3f6008a8ba3d90ee",
+        "bed9850a834a0001",
+        "3feffffbfba7ab29"
+      ],
+      "cirsToItrs": [
+        "bfa95dccf29d34e8",
+        "3feff5f099947bf0",
+        "3eb0c6f7a0b5ea7a",
+        "bfeff5f099946896",
+        "bfa95dccf299d817",
+        "beb92a737110cc1e",
+        "beb84dc01dfe297e",
+        "beb200e04c31258d",
+        "3fefffffffffc6d3"
+      ],
+      "toItrs": [
+        "c09823e9bfaf2942",
+        "c0bb0d4c22aa3e7d",
+        "40aaab62acab6c5e"
+      ],
+      "toGcrs": [
+        "408ad2f1e10ef6cb",
+        "40bb8ad4f55dcac6",
+        "40aa8cc19ed332d3"
+      ]
+    },
+    "iauUtcToItrs": [
+      "c09823d7a19bb7f8",
+      "c0bb0d4d5f8ecebe",
+      "40aaab61c0784e64"
+    ],
+    "iauUpperToGcrs": [
+      "c0888335fb10dc24",
+      "c0bb91efc114101f",
+      "40aa930350deda3c"
+    ],
+    "iauPre72ToItrs": [
+      "c0b9f802f7c24f06",
+      "40a3c6550d5ed2a6",
+      "40aa5fee199601eb"
+    ],
+    "itrfToGcrfPositionM": [
+      "c125c65dfcd9be50",
+      "41510cea5939e0d8",
+      "41512bee909ff8fc"
+    ]
+  },
+  "analyticGravityScoring": {
+    "blOrekit": {
+      "s0": [
+        [
+          "40b114701b3efdce",
+          "40b1b4a94f3b5562",
+          "40a3fa33d353453c"
+        ],
+        [
+          "c016cedba1230dc1",
+          "400a98912577a5fc",
+          "401063abc0508ada"
+        ]
+      ],
+      "s600": [
+        [
+          "406f40a38f604176",
+          "40b513c714c5c5d6",
+          "40b0b5c0760f4116"
+        ],
+        [
+          "c01e08b59f7e9192",
+          "bfe0fbaeebd459ca",
+          "3ff7040341d84da2"
+        ]
+      ],
+      "fromStateMean": [
+        "40bb57ffffffffe8",
+        "3f9eb851eb8514ae",
+        "3fe6666666666665",
+        "3fc99999999901fc",
+        "3fd3333333333302",
+        "3fd999999999e5ed"
+      ],
+      "meanIterations": 8,
+      "meanElements": [
+        "40bb57ffffffffe7",
+        "3f9eb851eb851474",
+        "3fe6666666666665",
+        "3fc999999999018a",
+        "3fd3333333333304",
+        "3fd999999999e624"
+      ],
+      "oscElements": [
+        "40bb598d9cbafac8",
+        "3fa0160a8a4f7c45",
+        "3fe66755e00fc55f",
+        "3fcdc20a03524d62",
+        "3fd33bbfc6fb4853",
+        "3fd7867bd4663905"
+      ]
+    },
+    "gravitySi": {
+      "potential": "40d1251214f86e21",
+      "acceleration": [
+        "bf75c5f0864bfc4a",
+        "bf50295cec7377ac",
+        "bf7deab5d86e63ef"
+      ]
+    },
+    "tnw": [
+      "bff883045170b165",
+      "3fde336c0e5b9820",
+      "40026d3957aa810b"
+    ],
+    "hermiteInertialBin": {
+      "radialRms": "3feeee1baf0140ee",
+      "transverseRms": "3fdd28568bfbc002",
+      "normalRms": "3fda7101a0de6fe1",
+      "rms3d": "3ff2548eb9151e85"
+    },
+    "hermiteEfBin": {
+      "radialRms": "3feeee1baf0140ee",
+      "transverseRms": "3fd070ae28c89758",
+      "normalRms": "3fe1e1bd579a26d3"
+    }
+  },
+  "fitsAndReducedOrbit": {
+    "dp853State": [
+      [
+        "40b9ed0b9bfd28fd",
+        "40a145f069247ccc",
+        "40626cbc2be2a740"
+      ],
+      [
+        "c003313e7a8d2a81",
+        "401c71a050844525",
+        "3fde571166f37cf5"
+      ]
+    ],
+    "inertialSamples": [
+      [
+        "415ab3f000000000",
+        "0000000000000000",
+        "0000000000000000"
+      ],
+      [
+        "415a7ad177dec1e3",
+        "412b63a7a18f58c7",
+        "40ed371934dd2b84"
+      ],
+      [
+        "4159d064a0d569fd",
+        "413b290d5817d6bb",
+        "40fcf896c45db1db"
+      ],
+      [
+        "4158b772670cc503",
+        "414415fdeccfc157",
+        "41056cca9632f05e"
+      ],
+      [
+        "41573493dcb914e9",
+        "414a415f96d9f098",
+        "410c0177074ede82"
+      ]
+    ],
+    "integratorFits": [
+      [
+        {
+          "positionKm": [
+            "40bb57fffffff9ee",
+            "bde4e5edf59d1621",
+            "bda64abf67e252a6"
+          ],
+          "velocityKmS": [
+            "3d878b2283958106",
+            "401e000000000279",
+            "3fe0000000000153"
+          ],
+          "iterations": 4
+        },
+        {
+          "positionKm": [
+            "40bb5800002d490a",
+            "beb8c1d577b74125",
+            "be7a685af59b6111"
+          ],
+          "velocityKmS": [
+            "3e517586f45770a4",
+            "401e00004a839907",
+            "3fe0000027bda6f4"
+          ],
+          "iterations": 4
+        },
+        {
+          "positionKm": [
+            "40bb57ffffffffe6",
+            "3dd2c3c2f7245665",
+            "3d940e88101f3598"
+          ],
+          "velocityKmS": [
+            "3d9af04c0178d4fe",
+            "401dffffffffff76",
+            "3fdfffffffffff6e"
+          ],
+          "iterations": 4
+        },
+        {
+          "positionKm": [
+            "40bb57fffffff9ee",
+            "bde4e5edf59d1621",
+            "bda64abf67e252a6"
+          ],
+          "velocityKmS": [
+            "3d878b2283958106",
+            "401e000000000279",
+            "3fe0000000000153"
+          ],
+          "iterations": 4
+        },
+        {
+          "positionKm": [
+            "40bb5800002d490a",
+            "beb8c1d577b74125",
+            "be7a685af59b6111"
+          ],
+          "velocityKmS": [
+            "3e517586f45770a4",
+            "401e00004a839907",
+            "3fe0000027bda6f4"
+          ],
+          "iterations": 4
+        }
+      ],
+      [
+        {
+          "positionKm": [
+            "40bb57ffffffffe7",
+            "3dd2c94282aaf451",
+            "3d9400ad0776ac9e"
+          ],
+          "velocityKmS": [
+            "3d9af1c18a1c4929",
+            "401dffffffffff73",
+            "3fdfffffffffff6e"
+          ],
+          "iterations": 2
+        },
+        {
+          "positionKm": [
+            "40bb5800002d490a",
+            "beb8c1d53e747fa2",
+            "be7a685ade16c32f"
+          ],
+          "velocityKmS": [
+            "3e5175871746e2bd",
+            "401e00004a839904",
+            "3fe0000027bda6f3"
+          ],
+          "iterations": 2
+        },
+        {
+          "positionKm": [
+            "40bb57ffffffffe7",
+            "3dd2c94282aaf451",
+            "3d9400ad0776ac9e"
+          ],
+          "velocityKmS": [
+            "3d9af1c18a1c4929",
+            "401dffffffffff73",
+            "3fdfffffffffff6e"
+          ],
+          "iterations": 2
+        },
+        {
+          "positionKm": [
+            "40bb580000000000",
+            "3dca4f2028385034",
+            "3d8c3952d018b378"
+          ],
+          "velocityKmS": [
+            "bd4414119c4280a0",
+            "401e000000000111",
+            "3fe0000000000094"
+          ],
+          "iterations": 2
+        },
+        {
+          "positionKm": [
+            "40bb5800002d490a",
+            "beb8c1d53e747fa2",
+            "be7a685ade16c32f"
+          ],
+          "velocityKmS": [
+            "3e5175871746e2bd",
+            "401e00004a839904",
+            "3fe0000027bda6f3"
+          ],
+          "iterations": 2
+        }
+      ]
+    ],
+    "inertialFormal": {
+      "matrix": [
+        "3ea4a421127fdbec",
+        "3e2ee0c7c7dd40eb",
+        "3df077e20431bc2c",
+        "be1ffe465e32ebed",
+        "bdbe64c08e590c19",
+        "bd8035bc07a6f565",
+        "3e2ee0c7c7dd4031",
+        "3ea3e208dce31c6f",
+        "3dc800adf80e7e57",
+        "bdbf02619fe8d5d7",
+        "be1b01b17e2d1f0c",
+        "bd4f2cd7c6c537b9",
+        "3df077e20431bc1b",
+        "3dc800adf80e7df6",
+        "3ea3dc6f1ab1c3ba",
+        "bd8089cdaa9e500e",
+        "bd4f2cd7c6c53714",
+        "be1af325197b0751",
+        "be1ffe465e32ebee",
+        "bdbf02619fe8d612",
+        "bd8089cdaa9e5010",
+        "3da0ed2022d15cb7",
+        "3d21c1fbd31bbaf7",
+        "3ce2f10c9cea615a",
+        "bdbe64c08e590bc1",
+        "be1b01b17e2d1f0f",
+        "bd4f2cd7c6c53739",
+        "3d21c1fbd31bbaa3",
+        "3d9d168b810e25f1",
+        "bcd37970b4fec1c9",
+        "bd8035bc07a6f562",
+        "bd4f2cd7c6c53795",
+        "be1af325197b0751",
+        "3ce2f10c9cea615d",
+        "bcd37970b4fec1d6",
+        "3d9d28b894ea46f1"
+      ],
+      "correlation": [
+        "3ff0000000000000",
+        "3f7863225fac33bd",
+        "3f3a07028a5397d7",
+        "bfeb62db4219a800",
+        "bf8c1117dde28831",
+        "bf4de6c3529cdbe5",
+        "3f7863225fac33bd",
+        "3ff0000000000000",
+        "3f135367d2cff5c0",
+        "bf8b0b953ed8535c",
+        "bfe968ffed8b2028",
+        "bf1d4beb26d93cda",
+        "3f3a07028a5397d7",
+        "3f135367d2cff5c0",
+        "3ff0000000000000",
+        "bf4cdd38b60fcda1",
+        "bf1d593362feecfb",
+        "bfe956f92f2a8613",
+        "bfeb62db4219a800",
+        "bf8b0b953ed8535c",
+        "bf4cdd38b60fcda1",
+        "3ff0000000000000",
+        "3f721bcd085cd9ac",
+        "3f334ad497e7c721",
+        "bf8c1117dde28831",
+        "bfe968ffed8b2028",
+        "bf1d593362feecfb",
+        "3f721bcd085cd9ac",
+        "3ff0000000000000",
+        "bf2565d6c773c772",
+        "bf4de6c3529cdbe5",
+        "bf1d4beb26d93cda",
+        "bfe956f92f2a8613",
+        "3f334ad497e7c721",
+        "bf2565d6c773c772",
+        "3ff0000000000000"
+      ],
+      "varianceFactor": "3d649f325301b61c",
+      "degreesOfFreedom": 9,
+      "sigmaXKm": "3f49b3548a2343be",
+      "corrXVx": "bfeb62db4219a800"
+    },
+    "zeroDof": {
+      "varianceFactor": null,
+      "degreesOfFreedom": 0,
+      "sigmaXKm": "3f50624dd2f1a9fa"
+    },
+    "sp3Formal": {
+      "degreesOfFreedom": 66,
+      "varianceFactor": "40a73e45e81e3897",
+      "sigmaXKm": "3f3a4baa563767e4",
+      "corrXY": "3fb52b286cbdadf5"
+    },
+    "reducedOrbitGcrs": {
+      "fitted": [
+        "4179545fffffff8b",
+        "3feeb851eb851ee2",
+        "3ff333333333333e",
+        "be4e1094d63a5013",
+        "3f789374bc6a67b7",
+        "3f80624dd2f18718",
+        "3fd99999999999b9",
+        "3f231de9f5d2801b",
+        "3e7dcec68c9d9882",
+        "3e8dd6496668c7bf"
+      ],
+      "evalPosM": [
+        "41119a178bb86070",
+        "41766aab0353bfa7",
+        "41667932c7889cf8"
+      ],
+      "evalVelMS": [
+        "c0a3bc27d8df0068",
+        "c09490f3b6672058",
+        "40a4f4204f3365f8"
+      ]
+    }
+  },
+  "pppTide": {
+    "epoch0VectorM": [
+      "bfb09c7d73d44ff1",
+      "bf59ed785a4f8358",
+      "bfbf91400ae62595"
+    ]
+  }
+}

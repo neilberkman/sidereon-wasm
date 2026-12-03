@@ -13,14 +13,14 @@ use wasm_bindgen::prelude::*;
 use sidereon_core::astro::time::ValidityMode;
 use sidereon_core::frame::{FrameValueError, Wgs84Geodetic};
 use sidereon_core::tides::{
-    ocean_tide_loading, parse_ocean_loading_blq_block, parse_ocean_loading_blq_blocks,
-    solid_earth_pole_tide, solid_earth_tide, station_displacement_ecef_m_batch,
-    station_displacement_ecef_m_batch_with_validity, station_displacement_ecef_m_with_validity,
-    write_ocean_loading_blq_blocks, BlqParseErrorKind, BlqWriteErrorKind, OceanLoadingBlq,
-    OceanLoadingBlqBlock, OceanLoadingBlqComment, OceanLoadingBlqCommentPlacement,
-    StationDisplacementEpoch, StationDisplacementOptions, StationDisplacementPosition,
-    StationPolarMotion, StationTideConstants as CoreStationTideConstants, TideError,
-    NUM_OCEAN_CONSTITUENTS,
+    ocean_tide_loading, ocean_tide_loading_rtklib, parse_ocean_loading_blq_block,
+    parse_ocean_loading_blq_blocks, solid_earth_pole_tide, solid_earth_tide,
+    station_displacement_ecef_m_batch, station_displacement_ecef_m_batch_with_validity,
+    station_displacement_ecef_m_with_validity, write_ocean_loading_blq_blocks, BlqParseErrorKind,
+    BlqWriteErrorKind, OceanLoadingBlq, OceanLoadingBlqBlock, OceanLoadingBlqComment,
+    OceanLoadingBlqCommentPlacement, StationDisplacementEpoch, StationDisplacementOptions,
+    StationDisplacementPosition, StationPolarMotion,
+    StationTideConstants as CoreStationTideConstants, TideError, NUM_OCEAN_CONSTITUENTS,
 };
 
 use crate::error::{
@@ -189,6 +189,32 @@ pub fn ocean_tide_loading_js(
     };
     let d =
         ocean_tide_loading(&xsta, year, month, day, fractional_hour, &blq).map_err(tide_error)?;
+    Ok(d.to_vec())
+}
+
+/// Ocean tide loading displacement of an ITRF station in metres (ECEF) using
+/// RTKLIB's HARDISP model across 342 tidal constituents.
+///
+/// `stationEcefM` is a length-3 geocentric ECEF metre vector, `year`/`month`/`day`
+/// and `fractionalHour` give the UTC epoch, and `amplitudeM`/`phaseDeg` are flat
+/// row-major `(3, 11)` `Float64Array`s of the 11 BLQ coefficients.
+#[wasm_bindgen(js_name = oceanTideLoadingRtklib)]
+pub fn ocean_tide_loading_rtklib_js(
+    station_ecef_m: &[f64],
+    year: i32,
+    month: i32,
+    day: i32,
+    fractional_hour: f64,
+    amplitude_m: &[f64],
+    phase_deg: &[f64],
+) -> Result<Vec<f64>, JsValue> {
+    let xsta = crate::marshal::vec3("stationEcefM", station_ecef_m)?;
+    let blq = OceanLoadingBlq {
+        amplitude_m: ocean_grid("amplitudeM", amplitude_m)?,
+        phase_deg: ocean_grid("phaseDeg", phase_deg)?,
+    };
+    let d = ocean_tide_loading_rtklib(&xsta, year, month, day, fractional_hour, &blq)
+        .map_err(tide_error)?;
     Ok(d.to_vec())
 }
 

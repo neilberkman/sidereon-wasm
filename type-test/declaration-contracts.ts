@@ -3709,3 +3709,530 @@ export function orbitAttitudeDeclarations(
   // @ts-expect-error An interpolant is required.
   NodeBindings.OrbitAttitudeTrajectory.fromDenseOutput(result);
 }
+
+export function referenceModelContracts(
+  nav: NodeBindings.BroadcastEphemeris,
+  precise: NodeBindings.Sp3,
+  orientation: NodeBindings.Iers2010EarthOrientationProvider,
+  earthOrientation: NodeBindings.EarthOrientation,
+  eopSample: NodeBindings.Iers2010EopSample,
+  instant: NodeBindings.Instant,
+  trajectory: NodeBindings.OrbitAttitudeTrajectory,
+  initial: NodeBindings.CartesianState,
+  mean: NodeBindings.KeplerianElements,
+  gravity: NodeBindings.ZonalHarmonics,
+  meanOptions: NodeBindings.MeanConversionOptions,
+  harmonicGravity: NodeBindings.SphericalHarmonicGravity,
+  scoreOptions: NodeBindings.OrbitScoreOptions,
+  reducedOrbit: NodeBindings.ReducedOrbit,
+  reducedSample: NodeBindings.GcrsPositionSample,
+  inertialSample: NodeBindings.InertialPositionSample,
+  araimGeometry: NodeBindings.AraimGeometry,
+  araimIsm: NodeBindings.AraimIsm,
+  araimAllocation: NodeBindings.AraimAllocation,
+) {
+  const vec3 = new Float64Array([1, 2, 3]);
+  const modVec: Float64Array = NodeBindings.gcrsToMeanOfDateVector(vec3, instant);
+  const gcrsVec: Float64Array = NodeBindings.meanOfDateToGcrsVector(vec3, instant);
+  const topoSkyfield: Float64Array = NodeBindings.itrsToTopocentricSkyfield(vec3, 40, -105);
+  const topoSkyfieldAlt: Float64Array = NodeBindings.itrsToTopocentricSkyfield(vec3, 40, -105, 1.5);
+  const gcrfPos: Float64Array = earthOrientation.itrfToGcrfPositionM(vec3);
+
+  using epoch = new NodeBindings.RtklibEpoch(100n, 0.25);
+  using epochZero = new NodeBindings.RtklibEpoch(100n, 0);
+  // @ts-expect-error The fractional second is required.
+  new NodeBindings.RtklibEpoch(100n);
+  // @ts-expect-error The fractional second must be numeric.
+  new NodeBindings.RtklibEpoch(100n, null);
+  using epochCivil = NodeBindings.RtklibEpoch.fromCivil(2025, 1, 1, 12, 0, 0.5);
+  const epochParts: [bigint, number] = epoch.parts();
+  using epochPlus = epoch.checkedAddSeconds(1.5);
+  const epochDiff: number = epochPlus.secondsSince(epochZero);
+  const epochEq: boolean = epoch.equals(epochCivil);
+
+  using iau = new NodeBindings.Iau2006Rotation(
+    new Float64Array([2451545, 0.5]),
+    new Float64Array([2451545, 0.5]),
+    new Float64Array([0, 0]),
+  );
+  using iauUtc = NodeBindings.Iau2006Rotation.fromUtc(
+    new Float64Array([2451545, 0.5]),
+    eopSample,
+    eopSample,
+  );
+  const m1: Float64Array = iau.gcrsToCirsMatrix();
+  const m2: Float64Array = iau.cirsToItrsMatrix();
+  const vItrs: Float64Array = iau.toItrs(vec3);
+  const vGcrs: Float64Array = iauUtc.toGcrs(vec3);
+
+  using sp3Rtk = precise.positionRtklib("G01", epoch);
+  const sp3Tx: NodeBindings.RtklibTransmitState = precise.transmitStateRtklib("G01", epoch, 2e7);
+  const sp3TxEpoch: NodeBindings.RtklibEpoch = sp3Tx.transmitEpoch;
+  const sp3TxState: NodeBindings.Sp3State = sp3Tx.state;
+
+  using rtkOptsDefault = NodeBindings.RtklibSppOptions.default();
+  using rtkOptsEmpty = new NodeBindings.RtklibSppOptions();
+  using rtkOptsCustom = new NodeBindings.RtklibSppOptions(
+    0.1,
+    NodeBindings.RtklibFaultExclusion.OnFailure,
+  );
+  const rtkMask: number = rtkOptsDefault.elevationMaskRad;
+  const rtkExcl: NodeBindings.RtklibFaultExclusion = rtkOptsCustom.faultExclusion;
+  const rtkReq: NodeBindings.RtklibSppRequest = {
+    observations: [{ satelliteId: "G01", pseudorangeM: 2e7 }],
+    initialPositionM: [0, 0, 0],
+    corrections: { ionosphere: true, troposphere: true },
+    pseudorangeCode: "singleFrequency",
+  };
+  using rtkSol: NodeBindings.RtklibSppSolution = NodeBindings.solveRtklib(
+    nav,
+    rtkReq,
+    epoch,
+    rtkOptsEmpty,
+  );
+  const rtkPos: Float64Array = rtkSol.positionM;
+  const rtkClk: number = rtkSol.gpsClockS;
+  const rtkIsc: Float64Array = rtkSol.interSystemClockS;
+  const rtkIter: number = rtkSol.iterations;
+  const rtkChi2: number = rtkSol.chiSquare;
+  const rtkSats: string[] = rtkSol.usedSatellites;
+  const rtkRes: Float64Array = rtkSol.residualsM;
+  const rtkVar: Float64Array = rtkSol.variancesM2;
+  const rtkExcluded: string | undefined = rtkSol.excluded;
+  using rtkDop: NodeBindings.Dop = rtkSol.dop;
+  const rtkErrObject: NodeBindings.RtklibSppError = {
+    message: "GDOP exceeds the limit",
+    name: "RtklibSppError",
+    kind: "gdop",
+    detail: { kind: "gdop" },
+  };
+  const rtkErrName: "RtklibSppError" = rtkErrObject.name;
+  const rtkErrKind: NodeBindings.RtklibSppErrorDetail["kind"] = rtkErrObject.kind;
+  const rtkErr: NodeBindings.RtklibSppErrorDetail = rtkErrObject.detail;
+  // @ts-expect-error The error detail is required.
+  const incompleteRtkError: NodeBindings.RtklibSppError = {
+    message: "GDOP exceeds the limit",
+    name: "RtklibSppError",
+    kind: "gdop",
+  };
+  void incompleteRtkError;
+
+  using dopRtk: NodeBindings.Dop = NodeBindings.dopRtklib(new Float64Array([0, 0.5]), 0.1);
+  const azElRtk: Float64Array = NodeBindings.azimuthElevationRtklib(vec3, vec3);
+  const checkedAzElRtk: Float64Array = NodeBindings.tryAzimuthElevationRtklib(vec3, vec3);
+  const otlRtk: Float64Array = NodeBindings.oceanTideLoadingRtklib(
+    vec3,
+    2025,
+    1,
+    1,
+    0,
+    new Float64Array(33),
+    new Float64Array(33),
+  );
+
+  const algDefault: NodeBindings.AraimAlgorithm = NodeBindings.araimAlgorithmDefault();
+  const araimRes: NodeBindings.AraimResult = NodeBindings.araimWithAlgorithm(
+    araimGeometry,
+    araimIsm,
+    araimAllocation,
+    NodeBindings.AraimAlgorithm.MaastAutomatic,
+  );
+  const araimDet: NodeBindings.AraimDetailedResult = NodeBindings.araimDetailed(
+    araimGeometry,
+    araimIsm,
+    null,
+    algDefault,
+  );
+  const modeStatuses: NodeBindings.FaultModeStatus[] = araimDet.modeStatuses;
+
+  const c1: number = NodeBindings.chi2InvAccurate(0.95, 3);
+  const c2: number = NodeBindings.chi2IsfAccurate(0.05, 3);
+  const c3: number = NodeBindings.chi2InvCephes(0.95, 3);
+  const c4: number = NodeBindings.chi2IsfCephes(0.05, 3);
+
+  const timingDefault: NodeBindings.TurnTiming = NodeBindings.turnTimingDefault();
+  using iovLaw: NodeBindings.GnssAttitudeLaw =
+    NodeBindings.GnssAttitudeLaw.galileoIovYawRate(0.002);
+  using attEval: NodeBindings.GnssAttitudeEvaluation = NodeBindings.gnssAttitudeWithTurnTiming(
+    iovLaw,
+    trajectory,
+    0,
+    timingDefault,
+  );
+  const attEq: boolean = attEval.equals(attEval);
+  const attMode: NodeBindings.AttitudeMode = attEval.mode;
+  const attYaw: number = attEval.yawRad;
+  const attNom: number | undefined = attEval.nominalYawRad;
+  const attBeta: number = attEval.betaRad;
+  const attMu: number | undefined = attEval.orbitAngleRad;
+  const attDyb: NodeBindings.DybAxes | undefined = attEval.dyb;
+  using provider = new NodeBindings.OrekitGnssAttitudeProvider(iovLaw);
+  using provEval: NodeBindings.GnssAttitudeEvaluation = provider.attitude(trajectory, 0);
+
+  const l1: number = NodeBindings.orekitEarthLightingRatioM(
+    vec3,
+    vec3,
+    NodeBindings.EarthShadowModel.Spherical,
+  );
+  const l2: number = NodeBindings.orekitMoonLightingRatioM(vec3, vec3, vec3);
+  const l3: number = NodeBindings.orekitEarthMoonLightingRatioM(
+    vec3,
+    vec3,
+    vec3,
+    NodeBindings.EarthShadowModel.Wgs84Oblate,
+  );
+  const l4: number = NodeBindings.orekitEarthMoonShadowFractionM(
+    vec3,
+    vec3,
+    vec3,
+    NodeBindings.EarthShadowModel.Wgs84Oblate,
+  );
+  using srp = NodeBindings.SolarRadiationPressure.withPressureAndSpacecraft(
+    1.2,
+    20,
+    1500,
+    4.56e-6,
+    1.495978707e11,
+  );
+  const srpAcc: Float64Array = srp.accelerationWithOrekitEclipseM(vec3, vec3, vec3);
+
+  using blProp1 = NodeBindings.BrouwerLyddanePropagator.newWithOrekitTerms(
+    initial,
+    gravity,
+    0,
+    meanOptions,
+  );
+  using blProp2 = NodeBindings.BrouwerLyddanePropagator.fromMeanElementsWithOrekitTerms(
+    0,
+    mean,
+    gravity,
+    0,
+  );
+  using blMean: NodeBindings.MeanElements = NodeBindings.brouwerLyddaneMeanElementsWithOrekitTerms(
+    initial,
+    gravity,
+    meanOptions,
+  );
+  using blOsc: NodeBindings.KeplerianElements =
+    NodeBindings.brouwerLyddaneOsculatingElementsWithOrekitTerms(mean, gravity);
+
+  const pert: NodeBindings.BodyFixedPerturbationSi = harmonicGravity.bodyFixedPerturbationAtSi(
+    vec3,
+    0,
+  );
+  const pertPot: number = pert.potentialM2S2;
+  const pertAcc: Float64Array = pert.accelerationMS2;
+
+  const tnw: Float64Array = NodeBindings.tnwComponents(vec3, vec3, vec3);
+  const orbitTrajectory = new NodeBindings.OrbitTrajectory(
+    "IGb20",
+    NodeBindings.ClockInstant.fromNanos(NodeBindings.TimeScale.Gpst, 0n),
+    [],
+  );
+  using orientationScore = NodeBindings.scoreOrbitWithEarthOrientation(
+    orbitTrajectory,
+    precise,
+    ["G01"],
+    scoreOptions,
+    orientation,
+  );
+  // @ts-expect-error Earth orientation scoring requires a provider.
+  NodeBindings.scoreOrbitWithEarthOrientation(orbitTrajectory, precise, ["G01"], scoreOptions);
+  using hermiteScore: NodeBindings.OrbitScoreReport = NodeBindings.scoreOrbitWithHermiteReference(
+    orbitTrajectory,
+    precise,
+    ["G01"],
+    scoreOptions,
+    orientation,
+  );
+  using hermiteScoreNoEop: NodeBindings.OrbitScoreReport =
+    NodeBindings.scoreOrbitWithHermiteReference(
+      orbitTrajectory,
+      precise,
+      ["G01"],
+      scoreOptions,
+      null,
+    );
+  const scoreEopErr: NodeBindings.OrbitScoreErrorDetail = {
+    kind: "earthOrientation",
+    error: { kind: "invalidInput", field: "tt", reason: "non-finite" },
+  };
+
+  using qrOpts = new NodeBindings.NormalizedQrOptions({ maxEvaluations: 25 });
+  using qrOptsDef = NodeBindings.NormalizedQrOptions.default();
+  const qrEq: boolean = qrOpts.equals(qrOptsDef);
+  const qrPositionScale: number = qrOpts.positionScaleM;
+  const qrPositionTolerance: number | undefined = qrOpts.positionToleranceM;
+  const qrThreshold: number = qrOpts.qrThreshold;
+  const qrCovarianceThreshold: number = qrOpts.covarianceThreshold;
+  const qrMaxEvaluations: number = qrOpts.maxEvaluations;
+  const qrParameterScales: Record<string, number> = qrOpts.forceParameterScales;
+  using estCol = NodeBindings.OrbitParameterEstimator.columnScaled();
+  using estQr = NodeBindings.OrbitParameterEstimator.normalizedQr(qrOpts);
+  using estDef = NodeBindings.OrbitParameterEstimator.default();
+  const estEq: boolean = estCol.equals(estDef);
+  const estKind: "columnScaled" | "normalizedQr" = estQr.kind;
+  using estimatorQrOptions: NodeBindings.NormalizedQrOptions | undefined =
+    estQr.normalizedQrOptions;
+  using fitOpts = new NodeBindings.OrbitParameterFitOptions({
+    integratorOptions: { method: NodeBindings.IntegrationMethod.DormandPrince853 },
+    estimator: estQr,
+  });
+  fitOpts.setEstimator(estCol);
+  const fitEst: NodeBindings.OrbitParameterEstimator = fitOpts.estimator;
+  const fitMethod: NodeBindings.IntegrationMethod | null = fitOpts.integratorOptions.method;
+
+  using formalInertial: NodeBindings.FormalOrbitParameterFit =
+    NodeBindings.fitInertialOrbitParametersWithFormalCovariance(
+      [inertialSample],
+      "G01",
+      initial,
+      fitOpts,
+    );
+  const formalInertialVal: NodeBindings.Ut1Validated<NodeBindings.FormalOrbitParameterFit> =
+    NodeBindings.fitInertialOrbitParametersWithFormalCovarianceAndValidity(
+      [inertialSample],
+      "G01",
+      null,
+      fitOpts,
+      "strict",
+    );
+  using formalSp3: NodeBindings.FormalOrbitParameterFit =
+    NodeBindings.fitSp3EcefOrbitParametersWithFormalCovariance(
+      precise,
+      "G01",
+      orientation,
+      null,
+      fitOpts,
+    );
+  const formalSp3Val: NodeBindings.Ut1Validated<NodeBindings.FormalOrbitParameterFit> =
+    NodeBindings.fitSp3EcefOrbitParametersWithFormalCovarianceAndValidity(
+      precise,
+      "G01",
+      orientation,
+      initial,
+      fitOpts,
+      "permissive",
+    );
+  const formalEq: boolean = formalInertial.equals(formalSp3);
+  const formalEvaluations: number | undefined = formalInertial.evaluations;
+  const formalSigma: number | undefined = formalInertial.sigma("x_m");
+  const formalCorr: number | undefined = formalInertial.correlation("x_m", "y_m");
+  using formalCov: NodeBindings.FormalOrbitParameterCovariance | undefined =
+    formalInertial.formalCovariance;
+  if (formalCov !== undefined) {
+    const matrix: Float64Array = formalCov.matrix;
+    const correlation: Float64Array = formalCov.correlation;
+    const varianceFactor: number | undefined = formalCov.varianceFactor;
+    const degreesOfFreedom: number = formalCov.degreesOfFreedom;
+    void [matrix, correlation, varianceFactor, degreesOfFreedom];
+  }
+
+  const roElementsInput: NodeBindings.ReducedOrbitElementsInput = {
+    model: "eccentric_secular",
+    epoch: { year: 2026, month: 4, day: 30, hour: 10, minute: 0, second: 0 },
+    aM: 26560000,
+    e: 0.01,
+    iRad: 0.96,
+    raanRad: 0.1,
+    raanRateRadS: 0,
+    raanRateJ2RadS: 0,
+    argLatRad: 0.3,
+    meanMotionRadS: 1.45e-4,
+    h: 0.006,
+    k: 0.008,
+    argPerigeeRad: 0.2,
+  };
+  const { e, raanRateJ2RadS, h, k, argPerigeeRad, ...baseElements } = roElementsInput;
+  // @ts-expect-error Eccentricity is required.
+  new NodeBindings.ReducedOrbitElements({ ...baseElements, raanRateJ2RadS, h, k, argPerigeeRad });
+  // @ts-expect-error The J2 nodal regression rate is required.
+  new NodeBindings.ReducedOrbitElements({ ...baseElements, e, h, k, argPerigeeRad });
+  // @ts-expect-error The eccentricity vector component h is required.
+  new NodeBindings.ReducedOrbitElements({ ...baseElements, e, raanRateJ2RadS, k, argPerigeeRad });
+  // @ts-expect-error The eccentricity vector component k is required.
+  new NodeBindings.ReducedOrbitElements({ ...baseElements, e, raanRateJ2RadS, h, argPerigeeRad });
+  // @ts-expect-error The argument of perigee is required.
+  new NodeBindings.ReducedOrbitElements({ ...baseElements, e, raanRateJ2RadS, h, k });
+  using roEl = new NodeBindings.ReducedOrbitElements(roElementsInput);
+  using roElFromOrbit: NodeBindings.ReducedOrbitElements = reducedOrbit.orbitElements;
+  const roElEq: boolean = roEl.equals(roElFromOrbit);
+  const roModel: "circular_secular" | "eccentric_secular" = roEl.model;
+  const roEpoch: NodeBindings.ReducedOrbitCalendarEpoch = roEl.epoch;
+  const roAxis: number = roEl.aM;
+  const roEccentricity: number = roEl.e;
+  const roInclination: number = roEl.iRad;
+  const roRaan: number = roEl.raanRad;
+  const roRaanRate: number = roEl.raanRateRadS;
+  const roRaanRateJ2: number = roEl.raanRateJ2RadS;
+  const roArgLat: number = roEl.argLatRad;
+  const roMeanMotion: number = roEl.meanMotionRadS;
+  const roH: number = roEl.h;
+  const roK: number = roEl.k;
+  const roArgPerigee: number = roEl.argPerigeeRad;
+  const roErrorDetail: NodeBindings.ReducedOrbitErrorDetail = {
+    kind: "singular",
+    source: { kind: "invalidInput", field: "max_nfev", reason: "not positive" },
+  };
+  using trfOrbit: NodeBindings.ReducedOrbit = NodeBindings.fitGcrsTrustRegion(
+    [reducedSample],
+    roEl,
+    NodeBindings.TimeScale.Gpst,
+    new Float64Array(8),
+    { xtol: 1e-10, ftol: 1e-10, gtol: 1e-10, maxNfev: 100 },
+  );
+  const roState: NodeBindings.ReducedOrbitState = NodeBindings.positionVelocityGcrsAtOffset(
+    roEl,
+    300,
+    NodeBindings.TimeScale.Tt,
+  );
+
+  // WebBindings signature agreement on key functions
+  type _WebSolveRtklib = Assert<
+    Equal<ReturnType<typeof WebBindings.solveRtklib>, WebBindings.RtklibSppSolution>
+  >;
+  type _WebAraimDetailed = Assert<
+    Equal<ReturnType<typeof WebBindings.araimDetailed>, WebBindings.AraimDetailedResult>
+  >;
+  type _WebAraimAutomatic = Assert<
+    Equal<
+      typeof WebBindings.AraimAlgorithm.MaastAutomatic,
+      WebBindings.AraimAlgorithm.MaastAutomatic
+    >
+  >;
+  type _WebCheckedAzEl = Assert<
+    Equal<ReturnType<typeof WebBindings.tryAzimuthElevationRtklib>, Float64Array>
+  >;
+  type _WebFormalEvaluations = Assert<
+    Equal<WebBindings.FormalOrbitParameterFit["evaluations"], number | undefined>
+  >;
+  type _WebFormalFit = Assert<
+    Equal<
+      ReturnType<typeof WebBindings.fitInertialOrbitParametersWithFormalCovariance>,
+      WebBindings.FormalOrbitParameterFit
+    >
+  >;
+  type _WebOrientationScore = Assert<
+    Equal<
+      ReturnType<typeof WebBindings.scoreOrbitWithEarthOrientation>,
+      WebBindings.OrbitScoreReport
+    >
+  >;
+  type _WebHermiteScore = Assert<
+    Equal<
+      ReturnType<typeof WebBindings.scoreOrbitWithHermiteReference>,
+      WebBindings.OrbitScoreReport
+    >
+  >;
+  type _WebFitTrf = Assert<
+    Equal<ReturnType<typeof WebBindings.fitGcrsTrustRegion>, WebBindings.ReducedOrbit>
+  >;
+
+  // @ts-expect-error RtklibSppRequest does not accept unsupported policy fields.
+  const badRtkReq: NodeBindings.RtklibSppRequest = { observations: [], maxPdop: 10 };
+  void badRtkReq;
+
+  return {
+    modVec,
+    gcrsVec,
+    topoSkyfield,
+    topoSkyfieldAlt,
+    gcrfPos,
+    epochParts,
+    epochDiff,
+    epochEq,
+    m1,
+    m2,
+    vItrs,
+    vGcrs,
+    sp3Rtk,
+    sp3TxEpoch,
+    sp3TxState,
+    rtkMask,
+    rtkExcl,
+    rtkPos,
+    rtkClk,
+    rtkIsc,
+    rtkIter,
+    rtkChi2,
+    rtkSats,
+    rtkRes,
+    rtkVar,
+    rtkExcluded,
+    rtkDop,
+    rtkErrName,
+    rtkErrKind,
+    rtkErr,
+    dopRtk,
+    azElRtk,
+    checkedAzElRtk,
+    otlRtk,
+    araimRes,
+    modeStatuses,
+    c1,
+    c2,
+    c3,
+    c4,
+    attEq,
+    attMode,
+    attYaw,
+    attNom,
+    attBeta,
+    attMu,
+    attDyb,
+    provEval,
+    l1,
+    l2,
+    l3,
+    l4,
+    srpAcc,
+    blProp1,
+    blProp2,
+    blMean,
+    blOsc,
+    pertPot,
+    pertAcc,
+    tnw,
+    orientationScore,
+    hermiteScore,
+    hermiteScoreNoEop,
+    scoreEopErr,
+    qrPositionScale,
+    qrPositionTolerance,
+    qrThreshold,
+    qrCovarianceThreshold,
+    qrMaxEvaluations,
+    qrParameterScales,
+    estimatorQrOptions,
+    qrEq,
+    estEq,
+    estKind,
+    fitEst,
+    fitMethod,
+    formalInertialVal,
+    formalSp3Val,
+    formalEq,
+    formalEvaluations,
+    formalSigma,
+    formalCorr,
+    formalCov,
+    roModel,
+    roEpoch,
+    roAxis,
+    roEccentricity,
+    roInclination,
+    roRaan,
+    roRaanRate,
+    roRaanRateJ2,
+    roArgLat,
+    roMeanMotion,
+    roH,
+    roK,
+    roArgPerigee,
+    roErrorDetail,
+    roElEq,
+    trfOrbit,
+    roState,
+  };
+}
+void referenceModelContracts;

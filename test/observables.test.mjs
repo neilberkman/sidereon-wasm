@@ -562,10 +562,14 @@ test("chi-square inverse CDF delegates typed validation to core", () => {
   // checks a valid quantile without fitting a decimal tolerance.
   const median = chi2Inv(0.5, 2);
   assert.ok(Number.isFinite(median) && median > 1 && median < 2);
-  assert.throws(
-    () => chi2Inv(0.0, 1),
-    (error) => error.detail?.kind === "INVALID_PROBABILITY",
-  );
+  assert.equal(chi2Inv(0.0, 1), 0);
+  for (const p of [-0.1, 1.0, Number.NaN]) {
+    assert.throws(
+      () => chi2Inv(p, 1),
+      (error) => error.detail?.kind === "INVALID_PROBABILITY",
+      `p=${p}`,
+    );
+  }
   for (const dof of [-1, 1.5, 2 ** 32, Number.POSITIVE_INFINITY]) {
     assert.throws(
       () => chi2Inv(0.95, dof),

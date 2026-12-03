@@ -711,6 +711,36 @@ impl SphericalHarmonicGravity {
             .map_err(propagation_error)
     }
 
+    /// Evaluate degree >= 2 potential (`m^2/s^2`) and acceleration (`m/s^2`) at a
+    /// body-fixed SI position and TT epoch.
+    #[wasm_bindgen(
+        js_name = bodyFixedPerturbationAtSi,
+        unchecked_return_type = "BodyFixedPerturbationSi"
+    )]
+    pub fn body_fixed_perturbation_at_si(
+        &self,
+        position_body_fixed_m: &[f64],
+        epoch_tt_seconds: f64,
+    ) -> JsResult<JsValue> {
+        let (potential_m2_s2, acceleration_m_s2) = self
+            .0
+            .body_fixed_perturbation_at_si(
+                vec3("positionBodyFixedM", position_body_fixed_m)?,
+                epoch_tt_seconds,
+            )
+            .map_err(propagation_error)?;
+        crate::error::result_object(
+            &[
+                ("potentialM2S2", &JsValue::from_f64(potential_m2_s2)),
+                (
+                    "accelerationMS2",
+                    &js_sys::Float64Array::from(acceleration_m_s2.as_slice()).into(),
+                ),
+            ],
+            "body-fixed perturbation",
+        )
+    }
+
     /// Fully normalized coefficient at a TT epoch, if in the truncation.
     #[wasm_bindgen(js_name = coefficientAt)]
     pub fn coefficient_at(
@@ -763,6 +793,12 @@ export interface IcgemError extends Error {
     readonly name: "IcgemError";
     readonly kind: IcgemErrorDetail["kind"];
     readonly detail: IcgemErrorDetail;
+}
+
+/** Degree >= 2 spherical-harmonic perturbation in SI units. */
+export interface BodyFixedPerturbationSi {
+    potentialM2S2: number;
+    accelerationMS2: Float64Array;
 }
 "#;
 

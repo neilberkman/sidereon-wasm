@@ -57,7 +57,7 @@ fn propagation_source(error: &PropagationError) -> serde_json::Value {
     }
 }
 
-fn solve_source(error: &SolveError) -> serde_json::Value {
+pub(crate) fn solve_source(error: &SolveError) -> serde_json::Value {
     match error {
         SolveError::SingularJacobian => serde_json::json!({"kind":"singularJacobian"}),
         SolveError::InvalidInput { field, reason } => {

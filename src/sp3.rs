@@ -53,7 +53,7 @@ use crate::data_distribution::GnssProductIdentity;
 use crate::error::{
     engine_error, error_with_detail, range_error, safe_integer_number, type_error, u64_bigint,
 };
-use crate::frames::ExactEpochQueryValue;
+use crate::frames::{ExactEpochQueryValue, RtklibEpoch};
 use crate::spp::{self, SppSolution};
 
 #[derive(Serialize)]
@@ -1133,6 +1133,15 @@ pub fn validate_exact_sp3(
         .map_err(exact_sp3_validation_error_js)
 }
 
+#[wasm_bindgen(typescript_custom_section)]
+const TS_SP3_RTKLIB: &str = r#"
+/** SP3 transmission epoch and state returned by `Sp3.transmitStateRtklib`. */
+export interface RtklibTransmitState {
+    transmitEpoch: RtklibEpoch;
+    state: Sp3State;
+}
+"#;
+
 /// A parsed SP3-c or SP3-d precise-ephemeris product.
 ///
 /// Create with [`load_sp3`]. Query interpolated states with
@@ -1435,6 +1444,47 @@ impl Sp3 {
             .position_at_epoch_query(satellite, &query.core())
             .map(sp3_state_from_core)
             .map_err(engine_error)
+    }
+
+    /// Evaluate a GPS-time SP3 product using RTKLIB's 11-point Neville interpolant
+    /// in metres, linear clock interpolation, and 1 ms velocity difference.
+    #[wasm_bindgen(js_name = positionRtklib)]
+    pub fn position_rtklib(
+        &self,
+        satellite: &str,
+        epoch: &RtklibEpoch,
+    ) -> Result<Sp3State, JsValue> {
+        let satellite = parse_sat(satellite)?;
+        self.inner
+            .position_rtklib(satellite, epoch.0)
+            .map(sp3_state_from_core)
+            .map_err(|error| crate::core_error::core_error_js(&error))
+    }
+
+    /// Evaluate an SP3 transmission state with RTKLIB's light-time and SP3 clock
+    /// subtraction. Returns `{ transmitEpoch, state }`.
+    #[wasm_bindgen(
+        js_name = transmitStateRtklib,
+        unchecked_return_type = "RtklibTransmitState"
+    )]
+    pub fn transmit_state_rtklib(
+        &self,
+        satellite: &str,
+        receive_epoch: &RtklibEpoch,
+        pseudorange_m: f64,
+    ) -> Result<JsValue, JsValue> {
+        let satellite = parse_sat(satellite)?;
+        let (tx, state) = self
+            .inner
+            .transmit_state_rtklib(satellite, receive_epoch.0, pseudorange_m)
+            .map_err(|error| crate::core_error::core_error_js(&error))?;
+        crate::error::result_object(
+            &[
+                ("transmitEpoch", &RtklibEpoch(tx).into()),
+                ("state", &sp3_state_from_core(state).into()),
+            ],
+            "RTKLIB transmit state",
+        )
     }
 
     #[wasm_bindgen(js_name = ephemerisVarianceAtExactQuery)]

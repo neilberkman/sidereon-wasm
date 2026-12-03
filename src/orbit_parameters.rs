@@ -1,15 +1,21 @@
 //! Estimation of an initial state and selected force-model parameters.
 
+use std::collections::BTreeMap;
+
 use serde::Deserialize;
 use serde_json::json;
 use sidereon_core::orbit_determination as core;
 use wasm_bindgen::prelude::*;
 
 use crate::earth_orientation::{Iers2010EarthOrientationProvider, PropagationContext};
-use crate::error::{reject_unknown_keys, type_error, typed_error, ut1_validity, validated_object};
+use crate::error::{
+    range_error, reject_unknown_keys, to_plain_js, type_error, typed_error, ut1_validity,
+    validated_object,
+};
 use crate::force_model_input::{
     force_model_kind, integrator_kind, reject_drag_property, reject_force_model_property,
-    reject_integrator_options_property, DragInput, ForceModelInput, IntegratorOptionsInput,
+    reject_integrator_options_property, DragInput, ForceModelInput, IntegrationMethod,
+    IntegratorOptionsInput,
 };
 use crate::force_models::ForceModel;
 use crate::forces::DragForce;
@@ -213,7 +219,7 @@ impl OrbitParameterFit {
         self.0.seed_rms_3d_m
     }
 
-    /// Number of Gauss-Newton iterations.
+    /// Number of Gauss–Newton steps, excluding the initial evaluation.
     #[wasm_bindgen(getter)]
     pub fn iterations(&self) -> usize {
         self.0.iterations
@@ -309,6 +315,267 @@ impl OrbitParameterCovariance {
     }
 }
 
+#[derive(Default, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+struct NormalizedQrOptionsInput {
+    position_scale_m: Option<f64>,
+    position_tolerance_m: Option<f64>,
+    qr_threshold: Option<f64>,
+    covariance_threshold: Option<f64>,
+    max_evaluations: Option<usize>,
+    force_parameter_scales: Option<BTreeMap<String, f64>>,
+}
+
+/// Driver scales and factorization thresholds for normalized Gauss-Newton.
+#[wasm_bindgen]
+#[derive(Clone, PartialEq)]
+pub struct NormalizedQrOptions(core::NormalizedQrOptions);
+
+#[wasm_bindgen]
+impl NormalizedQrOptions {
+    #[wasm_bindgen(js_name = __cloneHandle, skip_typescript)]
+    pub fn clone_handle(&self) -> Self {
+        self.clone()
+    }
+
+    /// Compare the stored value.
+    pub fn equals(&self, other: &NormalizedQrOptions) -> bool {
+        self.0 == other.0
+    }
+
+    /// Configure driver scales and QR thresholds, using core defaults for omitted fields.
+    #[wasm_bindgen(constructor)]
+    pub fn new(
+        #[wasm_bindgen(unchecked_optional_param_type = "NormalizedQrOptionsInput | null")]
+        input: JsValue,
+    ) -> JsResult<Self> {
+        let mut inner = core::NormalizedQrOptions::default();
+        if input.is_null() || input.is_undefined() {
+            return Ok(Self(inner));
+        }
+        reject_unknown_keys(
+            &input,
+            "normalized QR options",
+            &[
+                "positionScaleM",
+                "positionToleranceM",
+                "qrThreshold",
+                "covarianceThreshold",
+                "maxEvaluations",
+                "forceParameterScales",
+            ],
+        )?;
+        let input: NormalizedQrOptionsInput = serde_wasm_bindgen::from_value(input)
+            .map_err(|error| type_error(&format!("invalid normalized QR options: {error}")))?;
+        if let Some(value) = input.position_scale_m {
+            inner.position_scale_m = value;
+        }
+        if let Some(value) = input.position_tolerance_m {
+            inner.position_tolerance_m = Some(value);
+        }
+        if let Some(value) = input.qr_threshold {
+            inner.qr_threshold = value;
+        }
+        if let Some(value) = input.covariance_threshold {
+            inner.covariance_threshold = value;
+        }
+        if let Some(value) = input.max_evaluations {
+            inner.max_evaluations = value;
+        }
+        if let Some(value) = input.force_parameter_scales {
+            inner.force_parameter_scales = value;
+        }
+        Ok(Self(inner))
+    }
+
+    /// Core default normalized QR options.
+    #[wasm_bindgen(js_name = default)]
+    pub fn default_value() -> Self {
+        Self(core::NormalizedQrOptions::default())
+    }
+
+    /// Position driver scale in metres.
+    #[wasm_bindgen(getter, js_name = positionScaleM)]
+    pub fn position_scale_m(&self) -> f64 {
+        self.0.position_scale_m
+    }
+
+    /// Optional Cartesian position tolerance in metres for DP853 step control.
+    #[wasm_bindgen(getter, js_name = positionToleranceM)]
+    pub fn position_tolerance_m(&self) -> Option<f64> {
+        self.0.position_tolerance_m
+    }
+
+    /// Absolute threshold on the QR diagonal of the normalized design matrix.
+    #[wasm_bindgen(getter, js_name = qrThreshold)]
+    pub fn qr_threshold(&self) -> f64 {
+        self.0.qr_threshold
+    }
+
+    /// Absolute threshold on the QR diagonal of the formal normal matrix.
+    #[wasm_bindgen(getter, js_name = covarianceThreshold)]
+    pub fn covariance_threshold(&self) -> f64 {
+        self.0.covariance_threshold
+    }
+
+    /// Maximum number of evaluations of measurements and their Jacobian.
+    #[wasm_bindgen(getter, js_name = maxEvaluations)]
+    pub fn max_evaluations(&self) -> usize {
+        self.0.max_evaluations
+    }
+
+    /// Per-parameter scale overrides by name.
+    #[wasm_bindgen(
+        getter,
+        js_name = forceParameterScales,
+        unchecked_return_type = "Record<string, number>"
+    )]
+    pub fn force_parameter_scales(&self) -> JsResult<JsValue> {
+        to_plain_js(&self.0.force_parameter_scales, "force parameter scales")
+    }
+}
+
+/// Estimator selection for a force-parameter orbit fit.
+#[wasm_bindgen]
+#[derive(Clone, PartialEq)]
+pub struct OrbitParameterEstimator(core::OrbitParameterEstimator);
+
+#[wasm_bindgen]
+impl OrbitParameterEstimator {
+    #[wasm_bindgen(js_name = __cloneHandle, skip_typescript)]
+    pub fn clone_handle(&self) -> Self {
+        self.clone()
+    }
+
+    /// Compare the stored value.
+    pub fn equals(&self, other: &OrbitParameterEstimator) -> bool {
+        self.0 == other.0
+    }
+
+    /// Column-scaled least squares with line search.
+    #[wasm_bindgen(js_name = columnScaled)]
+    pub fn column_scaled() -> Self {
+        Self(core::OrbitParameterEstimator::ColumnScaled)
+    }
+
+    /// Direct Gauss-Newton with normalized drivers and QR factorization.
+    #[wasm_bindgen(js_name = normalizedQr)]
+    pub fn normalized_qr(options: Option<NormalizedQrOptions>) -> Self {
+        Self(core::OrbitParameterEstimator::NormalizedQr(
+            options.map(|o| o.0).unwrap_or_default(),
+        ))
+    }
+
+    /// Core default estimator.
+    #[wasm_bindgen(js_name = default)]
+    pub fn default_value() -> Self {
+        Self(core::OrbitParameterEstimator::default())
+    }
+
+    /// Estimator variant name: `"columnScaled"` or `"normalizedQr"`.
+    #[wasm_bindgen(getter, unchecked_return_type = "\"columnScaled\" | \"normalizedQr\"")]
+    pub fn kind(&self) -> JsResult<String> {
+        match &self.0 {
+            core::OrbitParameterEstimator::ColumnScaled => Ok("columnScaled".to_owned()),
+            core::OrbitParameterEstimator::NormalizedQr(_) => Ok("normalizedQr".to_owned()),
+            _ => Err(range_error("unsupported OrbitParameterEstimator variant")),
+        }
+    }
+
+    /// Normalized QR options, or `undefined` for the column-scaled estimator.
+    #[wasm_bindgen(getter, js_name = normalizedQrOptions)]
+    pub fn normalized_qr_options(&self) -> Option<NormalizedQrOptions> {
+        match &self.0 {
+            core::OrbitParameterEstimator::NormalizedQr(options) => {
+                Some(NormalizedQrOptions(options.clone()))
+            }
+            _ => None,
+        }
+    }
+}
+
+/// Unscaled physical formal covariance `(H^T W H)^-1` of a force-parameter orbit fit.
+#[wasm_bindgen]
+#[derive(Clone, PartialEq)]
+pub struct FormalOrbitParameterCovariance(core::FormalOrbitParameterCovariance);
+
+#[wasm_bindgen]
+impl FormalOrbitParameterCovariance {
+    /// Compare the stored value.
+    pub fn equals(&self, other: &FormalOrbitParameterCovariance) -> bool {
+        self.0 == other.0
+    }
+
+    /// Unscaled physical formal covariance matrix in parameter order, flat row-major.
+    #[wasm_bindgen(getter)]
+    pub fn matrix(&self) -> Vec<f64> {
+        row_major(&self.0.matrix)
+    }
+
+    /// Matrix of parameter correlation coefficients, flat row-major.
+    #[wasm_bindgen(getter)]
+    pub fn correlation(&self) -> Vec<f64> {
+        row_major(&self.0.correlation)
+    }
+
+    /// A-posteriori variance factor `s0^2`, or `undefined` when `degreesOfFreedom == 0`.
+    #[wasm_bindgen(getter, js_name = varianceFactor)]
+    pub fn variance_factor(&self) -> Option<f64> {
+        self.0.variance_factor
+    }
+
+    /// Residual components minus estimated parameters.
+    #[wasm_bindgen(getter, js_name = degreesOfFreedom)]
+    pub fn degrees_of_freedom(&self) -> usize {
+        self.0.degrees_of_freedom
+    }
+}
+
+/// Orbit-parameter fit together with its unscaled physical formal covariance.
+#[wasm_bindgen]
+#[derive(Clone, PartialEq)]
+pub struct FormalOrbitParameterFit(core::FormalOrbitParameterFit);
+
+#[wasm_bindgen]
+impl FormalOrbitParameterFit {
+    /// Compare the stored value.
+    pub fn equals(&self, other: &FormalOrbitParameterFit) -> bool {
+        self.0 == other.0
+    }
+
+    /// Fitted initial state, force parameters, residuals, and a-posteriori scaled covariance.
+    #[wasm_bindgen(getter)]
+    pub fn fit(&self) -> OrbitParameterFit {
+        OrbitParameterFit(self.0.fit.clone())
+    }
+
+    /// Orekit's evaluation count, including the seed evaluation for normalized
+    /// QR. Returns `undefined` for the column-scaled estimator.
+    #[wasm_bindgen(getter)]
+    pub fn evaluations(&self) -> Option<usize> {
+        self.0.evaluations
+    }
+
+    /// Unscaled physical formal covariance `(H^T W H)^-1`, when defined and finite.
+    #[wasm_bindgen(getter, js_name = formalCovariance)]
+    pub fn formal_covariance(&self) -> Option<FormalOrbitParameterCovariance> {
+        self.0
+            .formal_covariance
+            .clone()
+            .map(FormalOrbitParameterCovariance)
+    }
+
+    /// Unscaled formal standard deviation for a named parameter, if available.
+    pub fn sigma(&self, name: &str) -> Option<f64> {
+        self.0.sigma(name)
+    }
+
+    /// Correlation between two named parameters from the formal covariance, if available.
+    pub fn correlation(&self, first: &str, second: &str) -> Option<f64> {
+        self.0.correlation(first, second)
+    }
+}
+
 fn exact_float(value: f64) -> serde_json::Value {
     json!({"decimal":value.to_string(),"bitsHex":format!("{:016x}",value.to_bits())})
 }
@@ -377,6 +644,21 @@ struct FitOptionsInput {
 }
 
 /// Force composition, integration and estimation controls.
+///
+/// By default, normalized-QR Gauss–Newton with Dormand–Prince 8(5,3) reproduces
+/// the Orekit 13.1.10 batch estimator. The default iteration limit is 40.
+/// `OrbitParameterFit.iterations` counts steps. The formal result's
+/// `evaluations` includes the seed evaluation.
+///
+/// For either estimator, an explicit `integratorOptions.method` takes
+/// precedence, followed by `integrator: "rk4"`. Otherwise normalized QR uses
+/// DP853 and column-scaled uses DP54.
+/// Both estimators support DP853, DP54 and RK4. The default options leave
+/// `integratorOptions.method` unset.
+///
+/// To select the 4.2.0 estimator and integrator settings, use
+/// `OrbitParameterEstimator.columnScaled()`, `integrator: "dp54"`,
+/// the standard `IntegratorOptions` defaults and `maxIterations: 25`.
 #[wasm_bindgen]
 #[derive(Default)]
 pub struct OrbitParameterFitOptions {
@@ -395,6 +677,8 @@ impl OrbitParameterFitOptions {
         #[wasm_bindgen(unchecked_optional_param_type = "ForceModel[]")] force_handles: Option<
             Vec<ForceModel>,
         >,
+        #[wasm_bindgen(unchecked_optional_param_type = "OrbitParameterEstimator | null")]
+        estimator_handle: Option<OrbitParameterEstimator>,
     ) -> JsResult<Self> {
         let mut options = Self::default();
         options.inner.additional_forces = force_handles
@@ -402,6 +686,9 @@ impl OrbitParameterFitOptions {
             .into_iter()
             .map(|force| force.0)
             .collect();
+        if let Some(estimator) = estimator_handle {
+            options.inner.estimator = estimator.0;
+        }
         if input.is_null() || input.is_undefined() {
             return Ok(options);
         }
@@ -420,6 +707,7 @@ impl OrbitParameterFitOptions {
                 "convergenceThreshold",
                 "maxConditionNumber",
                 "minLedgerSamples",
+                "estimator",
             ],
         )?;
         reject_force_model_property(&input, "forceModel")?;
@@ -436,7 +724,8 @@ impl OrbitParameterFitOptions {
         defaults.estimated_parameters = input.estimated_parameters.unwrap_or_default();
         defaults.integrator = integrator_kind(input.integrator.as_deref())?;
         if let Some(integrator_options) = input.integrator_options {
-            defaults.integrator_options = integrator_options.to_core();
+            defaults.integrator_options =
+                integrator_options.apply_to(defaults.integrator_options)?;
         }
         defaults.observation_sigma_m = input
             .observation_sigma_m
@@ -475,6 +764,12 @@ impl OrbitParameterFitOptions {
     pub fn set_propagation_context(&mut self, context: &PropagationContext) {
         self.context = context.clone();
         self.inner.propagation_context = context.inner.clone();
+    }
+
+    /// Set the estimator algorithm and normalized QR controls.
+    #[wasm_bindgen(js_name = setEstimator)]
+    pub fn set_estimator(&mut self, estimator: &OrbitParameterEstimator) {
+        self.inner.estimator = estimator.0.clone();
     }
 
     /// Build the fit's configured gravity and other built-in forces.
@@ -522,7 +817,7 @@ impl OrbitParameterFitOptions {
         self.context.clone()
     }
 
-    /// Integrator used for the trajectory and derivatives.
+    /// Integrator fallback for the trajectory and derivatives when `integratorOptions.method` is unset.
     #[wasm_bindgen(getter, unchecked_return_type = "'rk4' | 'dp54'")]
     pub fn integrator(&self) -> String {
         match self.inner.integrator {
@@ -533,14 +828,20 @@ impl OrbitParameterFitOptions {
     }
 
     /// Integration step and tolerance controls.
-    #[wasm_bindgen(getter, js_name = integratorOptions, unchecked_return_type = "Required<IntegratorOptions>")]
+    #[wasm_bindgen(getter, js_name = integratorOptions, unchecked_return_type = "Required<Omit<IntegratorOptions, \"method\">> & { method: IntegrationMethod | null }")]
     pub fn integrator_options(&self) -> JsResult<JsValue> {
         let options = &self.inner.integrator_options;
+        let method = options
+            .method
+            .map(IntegrationMethod::try_from)
+            .transpose()?
+            .map(|value| value as u32);
         crate::error::to_plain_js(
             &json!({
                 "absTol": options.abs_tol, "relTol": options.rel_tol,
                 "initialStepS": options.initial_step, "minStepS": options.min_step,
                 "maxStepS": options.max_step, "maxSteps": options.max_steps,
+                "method": method,
             }),
             "integrator options",
         )
@@ -574,6 +875,12 @@ impl OrbitParameterFitOptions {
     #[wasm_bindgen(getter, js_name = minLedgerSamples)]
     pub fn min_ledger_samples(&self) -> usize {
         self.inner.min_ledger_samples
+    }
+
+    /// Estimator algorithm and normalized QR controls.
+    #[wasm_bindgen(getter)]
+    pub fn estimator(&self) -> OrbitParameterEstimator {
+        OrbitParameterEstimator(self.inner.estimator.clone())
     }
 }
 
@@ -663,8 +970,120 @@ pub fn fit_sp3_ecef_orbit_parameters_with_validity(
     validated_object(&OrbitParameterFit(result.value).into(), result.degraded)
 }
 
+/// Fit initial state and force parameters to inertial observations, returning the
+/// unscaled physical formal covariance alongside the scaled fit.
+/// The sample handles and the optional seed are consumed.
+#[wasm_bindgen(js_name = fitInertialOrbitParametersWithFormalCovariance)]
+pub fn fit_inertial_orbit_parameters_with_formal_covariance(
+    samples: Vec<InertialPositionSample>,
+    satellite: &str,
+    initial_state: Option<CartesianState>,
+    options: &OrbitParameterFitOptions,
+) -> JsResult<FormalOrbitParameterFit> {
+    let samples: Vec<_> = samples.into_iter().map(|sample| sample.0).collect();
+    core::fit_inertial_orbit_parameters_with_formal_covariance(
+        &samples,
+        parse_sat(satellite)?,
+        initial_state.map(|state| state.0),
+        &options.inner,
+    )
+    .map(FormalOrbitParameterFit)
+    .map_err(fit_error)
+}
+
+/// Fit initial state and force parameters to inertial observations with formal
+/// covariance under a UT1 coverage policy.
+/// The sample handles and the optional seed are consumed.
+#[wasm_bindgen(
+    js_name = fitInertialOrbitParametersWithFormalCovarianceAndValidity,
+    unchecked_return_type = "Ut1Validated<FormalOrbitParameterFit>"
+)]
+pub fn fit_inertial_orbit_parameters_with_formal_covariance_and_validity(
+    samples: Vec<InertialPositionSample>,
+    satellite: &str,
+    initial_state: Option<CartesianState>,
+    options: &OrbitParameterFitOptions,
+    #[wasm_bindgen(unchecked_param_type = "Ut1Validity")] mode: String,
+) -> JsResult<JsValue> {
+    let samples: Vec<_> = samples.into_iter().map(|sample| sample.0).collect();
+    let result = core::fit_inertial_orbit_parameters_with_formal_covariance_and_validity(
+        &samples,
+        parse_sat(satellite)?,
+        initial_state.map(|state| state.0),
+        &options.inner,
+        ut1_validity(Some(mode))?,
+    )
+    .map_err(fit_error)?;
+    validated_object(
+        &FormalOrbitParameterFit(result.value).into(),
+        result.degraded,
+    )
+}
+
+/// Fit initial state and force parameters to Earth-fixed SP3 positions, returning
+/// the unscaled physical formal covariance alongside the scaled fit.
+/// The optional seed is consumed.
+#[wasm_bindgen(js_name = fitSp3EcefOrbitParametersWithFormalCovariance)]
+pub fn fit_sp3_ecef_orbit_parameters_with_formal_covariance(
+    product: &Sp3,
+    satellite: &str,
+    orientation_provider: &Iers2010EarthOrientationProvider,
+    initial_state: Option<CartesianState>,
+    options: &OrbitParameterFitOptions,
+) -> JsResult<FormalOrbitParameterFit> {
+    core::fit_sp3_ecef_orbit_parameters_with_formal_covariance(
+        &product.inner,
+        parse_sat(satellite)?,
+        orientation_provider.0.as_ref(),
+        initial_state.map(|state| state.0),
+        &options.inner,
+    )
+    .map(FormalOrbitParameterFit)
+    .map_err(fit_error)
+}
+
+/// Fit initial state and force parameters to Earth-fixed SP3 positions with formal
+/// covariance under a UT1 coverage policy.
+/// The optional seed is consumed.
+#[wasm_bindgen(
+    js_name = fitSp3EcefOrbitParametersWithFormalCovarianceAndValidity,
+    unchecked_return_type = "Ut1Validated<FormalOrbitParameterFit>"
+)]
+pub fn fit_sp3_ecef_orbit_parameters_with_formal_covariance_and_validity(
+    product: &Sp3,
+    satellite: &str,
+    orientation_provider: &Iers2010EarthOrientationProvider,
+    initial_state: Option<CartesianState>,
+    options: &OrbitParameterFitOptions,
+    #[wasm_bindgen(unchecked_param_type = "Ut1Validity")] mode: String,
+) -> JsResult<JsValue> {
+    let result = core::fit_sp3_ecef_orbit_parameters_with_formal_covariance_and_validity(
+        &product.inner,
+        parse_sat(satellite)?,
+        orientation_provider.0.as_ref(),
+        initial_state.map(|state| state.0),
+        &options.inner,
+        ut1_validity(Some(mode))?,
+    )
+    .map_err(fit_error)?;
+    validated_object(
+        &FormalOrbitParameterFit(result.value).into(),
+        result.degraded,
+    )
+}
+
 #[wasm_bindgen(typescript_custom_section)]
 const PARAMETER_FIT_TYPES: &str = r#"
+/** Optional controls for normalized-driver Gauss-Newton QR estimation. */
+export interface NormalizedQrOptionsInput {
+    positionScaleM?: number;
+    positionToleranceM?: number | null;
+    qrThreshold?: number;
+    covarianceThreshold?: number;
+    maxEvaluations?: number;
+    forceParameterScales?: Record<string, number>;
+}
+
 /** Controls for a force-parameter fit. */
 export interface OrbitParameterFitInput {
     forceModel?: NumericalForceModel;
@@ -678,6 +1097,7 @@ export interface OrbitParameterFitInput {
     convergenceThreshold?: number;
     maxConditionNumber?: number;
     minLedgerSamples?: number;
+    estimator?: OrbitParameterEstimator;
 }
 
 /** Binary64 diagnostic value, including infinities. */

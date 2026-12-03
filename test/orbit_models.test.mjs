@@ -153,8 +153,8 @@ test("closed-form zonal propagation and Cartesian element conversions", () => {
   using fromOsculatingBl = new orbit.BrouwerLyddanePropagator(blAt60, gravity, 0, blDefaults);
   using ehInitial = fromOsculatingEh.meanElements();
   using blInitial = fromOsculatingBl.meanElements();
-  assert.deepEqual(circularFields(ehInitial), golden.ehMean.elements);
-  assert.deepEqual(keplerianFields(blInitial), golden.blMean.elements);
+  assert.deepEqual(circularFields(ehInitial), golden.ehPropagatorMean);
+  assert.deepEqual(keplerianFields(blInitial), golden.blPropagatorMean);
 
   using fromCartesianCircle = orbit.CircularElements.fromCartesian(
     vector(4, 0, 0),
@@ -192,11 +192,18 @@ test("analytic propagation refusal details identify the state or theory domain",
     );
   };
   refuse([NaN, 0, 0, 0.9, 0, 0], { kind: "nonFinite", field: "mean elements" });
-  refuse([6300, 0, 0, 0.9, 0, 0], {
-    kind: "insideReferenceSphere",
-    semiMajorAxisKm: 6300,
-    referenceRadiusKm: expected.analytic.gravity[1],
-  });
+  using subRadiusCircle = new orbit.CircularElements(6300, 0, 0, 0.9, 0, 0);
+  using subRadiusEh = orbit.EcksteinHechlerPropagator.fromMeanElements(0, subRadiusCircle, gravity);
+  assert.equal(subRadiusEh.epochTdbSeconds(), 0);
+  using subRadiusKepler = new orbit.KeplerianElements(6300, 0.01, 0.9, 0, 0, 0);
+  assert.throws(
+    () => orbit.BrouwerLyddanePropagator.fromMeanElements(0, subRadiusKepler, gravity, 0),
+    typed("AnalyticPropagationError", {
+      kind: "insideReferenceSphere",
+      semiMajorAxisKm: 6300,
+      referenceRadiusKm: expected.analytic.gravity[1],
+    }),
+  );
   refuse([7000, 0.2, 0, 0.9, 0, 0], {
     kind: "eccentricityTooLarge",
     eccentricity: 0.2,

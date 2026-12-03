@@ -529,6 +529,12 @@ impl GnssAttitudeLaw {
         })
     }
 
+    /// Construct Orekit's orbital-rate-dependent Galileo IOV yaw law.
+    #[wasm_bindgen(js_name = galileoIovYawRate)]
+    pub fn galileo_iov_yaw_rate(yaw_rate_rad_s: f64) -> Self {
+        Self(gnss::GnssAttitudeLaw::GalileoIovYawRate { yaw_rate_rad_s })
+    }
+
     /// Construct the cosine turn yaw law.
     #[wasm_bindgen(js_name = cosineTurn)]
     pub fn cosine_turn(parameters: &CosineTurnParameters) -> Self {
@@ -759,6 +765,147 @@ impl GnssAttitude {
     }
 }
 
+/// Turn-boundary timing convention for GNSS attitude evaluation.
+#[wasm_bindgen]
+#[derive(Clone, Copy, PartialEq, Eq, Hash)]
+pub enum TurnTiming {
+    /// Solve turn boundaries along the trajectory using the published laws.
+    Geometric,
+    /// Evaluate as a fresh Orekit 13.1.10 provider at each epoch.
+    OrekitSingleEpoch,
+}
+
+impl From<TurnTiming> for gnss::TurnTiming {
+    fn from(value: TurnTiming) -> Self {
+        match value {
+            TurnTiming::Geometric => Self::Geometric,
+            TurnTiming::OrekitSingleEpoch => Self::OrekitSingleEpoch,
+        }
+    }
+}
+
+impl TryFrom<gnss::TurnTiming> for TurnTiming {
+    type Error = JsValue;
+
+    fn try_from(value: gnss::TurnTiming) -> JsResult<Self> {
+        match value {
+            gnss::TurnTiming::Geometric => Ok(Self::Geometric),
+            gnss::TurnTiming::OrekitSingleEpoch => Ok(Self::OrekitSingleEpoch),
+            _ => Err(range_error("unsupported TurnTiming value")),
+        }
+    }
+}
+
+/// Core default turn timing.
+#[wasm_bindgen(js_name = turnTimingDefault)]
+pub fn turn_timing_default() -> JsResult<TurnTiming> {
+    gnss::TurnTiming::default().try_into()
+}
+
+fn parse_turn_timing(value: f64) -> JsResult<gnss::TurnTiming> {
+    const VALUES: [gnss::TurnTiming; 2] = [
+        gnss::TurnTiming::Geometric,
+        gnss::TurnTiming::OrekitSingleEpoch,
+    ];
+    VALUES
+        .get(index_arg(value, "timing")?)
+        .copied()
+        .ok_or_else(|| range_error("timing must be a TurnTiming value"))
+}
+
+/// GNSS satellite attitude evaluation with optional nominal yaw and orbit angle.
+#[wasm_bindgen]
+#[derive(Clone, PartialEq)]
+pub struct GnssAttitudeEvaluation(gnss::GnssAttitudeEvaluation);
+
+#[wasm_bindgen]
+impl GnssAttitudeEvaluation {
+    /// Compare the stored value.
+    pub fn equals(&self, other: &GnssAttitudeEvaluation) -> bool {
+        self.0 == other.0
+    }
+
+    /// Active mode of the yaw law.
+    #[wasm_bindgen(getter)]
+    pub fn mode(&self) -> JsResult<AttitudeMode> {
+        self.0.mode.try_into()
+    }
+
+    /// Yaw in radians.
+    #[wasm_bindgen(getter, js_name = yawRad)]
+    pub fn yaw_rad(&self) -> f64 {
+        self.0.yaw_rad
+    }
+
+    /// Nominal yaw in radians, or `undefined` where undefined.
+    #[wasm_bindgen(getter, js_name = nominalYawRad)]
+    pub fn nominal_yaw_rad(&self) -> Option<f64> {
+        self.0.nominal_yaw_rad
+    }
+
+    /// Sun elevation in radians.
+    #[wasm_bindgen(getter, js_name = betaRad)]
+    pub fn beta_rad(&self) -> f64 {
+        self.0.beta_rad
+    }
+
+    /// Orbit angle from midnight in radians, or `undefined` when the Sun lies along the orbit normal.
+    #[wasm_bindgen(getter, js_name = orbitAngleRad)]
+    pub fn orbit_angle_rad(&self) -> Option<f64> {
+        self.0.orbit_angle_rad
+    }
+
+    /// Unit positive X body axis.
+    #[wasm_bindgen(getter, js_name = bodyX)]
+    pub fn body_x(&self) -> Vec<f64> {
+        self.0.body_x.to_vec()
+    }
+
+    /// Unit positive Y body axis.
+    #[wasm_bindgen(getter, js_name = bodyY)]
+    pub fn body_y(&self) -> Vec<f64> {
+        self.0.body_y.to_vec()
+    }
+
+    /// Unit positive Z body axis.
+    #[wasm_bindgen(getter, js_name = bodyZ)]
+    pub fn body_z(&self) -> Vec<f64> {
+        self.0.body_z.to_vec()
+    }
+
+    /// Sun-fixed axes if defined.
+    #[wasm_bindgen(getter)]
+    pub fn dyb(&self) -> Option<DybAxes> {
+        self.0.dyb.map(DybAxes)
+    }
+}
+
+/// Stateful GNSS attitude provider retaining Orekit 13.1.10's turn-span cache across calls.
+#[wasm_bindgen]
+pub struct OrekitGnssAttitudeProvider(gnss::OrekitGnssAttitudeProvider);
+
+#[wasm_bindgen]
+impl OrekitGnssAttitudeProvider {
+    /// Create a provider for `law` with an empty turn cache.
+    #[wasm_bindgen(constructor)]
+    pub fn new(law: &GnssAttitudeLaw) -> Self {
+        Self(gnss::OrekitGnssAttitudeProvider::new(law.0))
+    }
+
+    /// Evaluate attitude at `tS` (TDB seconds past J2000), updating the turn cache.
+    pub fn attitude(
+        &mut self,
+        trajectory: &OrbitAttitudeTrajectory,
+        t_s: f64,
+    ) -> JsResult<GnssAttitudeEvaluation> {
+        trajectory
+            .evaluate(|trajectory| self.0.attitude(&trajectory, t_s))
+            .map_err(score_error)?
+            .map(GnssAttitudeEvaluation)
+            .map_err(attitude_error)
+    }
+}
+
 #[derive(Clone)]
 enum EarthFixedOrbit {
     Sp3(Arc<ephemeris::Sp3>),
@@ -971,6 +1118,24 @@ pub fn gnss_attitude(
         .evaluate(|trajectory| gnss::gnss_attitude(&law.0, &trajectory, t_s))
         .map_err(score_error)?
         .map(GnssAttitude)
+        .map_err(attitude_error)
+}
+
+/// Evaluate a GNSS yaw law in GCRF at TDB seconds past J2000 with explicit turn timing.
+#[wasm_bindgen(js_name = gnssAttitudeWithTurnTiming)]
+pub fn gnss_attitude_with_turn_timing(
+    law: &GnssAttitudeLaw,
+    trajectory: &OrbitAttitudeTrajectory,
+    t_s: f64,
+    #[wasm_bindgen(unchecked_param_type = "TurnTiming")] timing: f64,
+) -> JsResult<GnssAttitudeEvaluation> {
+    let timing = parse_turn_timing(timing)?;
+    trajectory
+        .evaluate(|trajectory| {
+            gnss::gnss_attitude_with_turn_timing(&law.0, &trajectory, t_s, timing)
+        })
+        .map_err(score_error)?
+        .map(GnssAttitudeEvaluation)
         .map_err(attitude_error)
 }
 

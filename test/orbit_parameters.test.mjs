@@ -12,6 +12,12 @@ const seed = () =>
     Float64Array.from(expected.seed[0]),
     Float64Array.from(expected.seed[1]),
   );
+const columnSeed = () =>
+  new orbit.CartesianState(
+    expected.columnSeedEpoch,
+    Float64Array.from(expected.seed[0]),
+    Float64Array.from(expected.seed[1]),
+  );
 const samples = () =>
   expected.positionsM.map((position, i) => {
     using epoch = orbit.ClockInstant.fromNanos(orbit.TimeScale.Tt, BigInt(expected.nanos[i]));
@@ -59,18 +65,20 @@ test("fit a radial acceleration parameter and Cartesian state to inertial positi
   assert.equal(configuredContext.ut1Departure(), undefined);
   assert.equal(configured.parameterCount(), 1);
   assert.equal(optionsValue.observationSigmaM, 1);
-  assert.equal(optionsValue.maxIterations, 25);
+  assert.equal(optionsValue.maxIterations, 40);
   assert.equal(optionsValue.convergenceThreshold, 1e-3);
   assert.equal(optionsValue.maxConditionNumber, 1e12);
   assert.equal(optionsValue.minLedgerSamples, 3);
   assert.equal(optionsValue.integrator, "dp54");
+  assert.equal(optionsValue.estimator.kind, "normalizedQr");
   assert.deepEqual(optionsValue.integratorOptions, {
-    absTol: 1e-9,
+    absTol: 1e-6 / 1000,
     relTol: 1e-12,
     initialStepS: 60,
-    minStepS: 1e-6,
-    maxStepS: 3600,
+    minStepS: 1e-3,
+    maxStepS: 300,
     maxSteps: 1000000,
+    method: null,
   });
 
   const observations = samples();
@@ -243,11 +251,13 @@ test("parameter fit diagnoses rank, convergence and numerical failures", () => {
     [orbit.RtnAxis.Radial, orbit.EmpiricalHarmonic.Constant],
   ]);
   using force = model.asForceModel();
+  using columnScaled = orbit.OrbitParameterEstimator.columnScaled();
   const configure = (fields) => {
     const settings = new orbit.OrbitParameterFitOptions({
       forceModel: { kind: "composite", twoBody: false },
       estimatedParameters: [parameterName],
       additionalForces: [force],
+      estimator: columnScaled,
       ...fields,
     });
     return settings;
@@ -257,7 +267,7 @@ test("parameter fit diagnoses rank, convergence and numerical failures", () => {
   observations.pop().free();
   observations.pop().free();
   assert.throws(
-    () => orbit.fitInertialOrbitParameters(observations, "G02", seed(), normal),
+    () => orbit.fitInertialOrbitParameters(observations, "G02", columnSeed(), normal),
     typed({
       kind: "singularNormalEquations",
       satellite: "G02",
@@ -267,20 +277,21 @@ test("parameter fit diagnoses rank, convergence and numerical failures", () => {
   );
   using illConditioned = configure({ maxConditionNumber: 2 });
   assert.throws(
-    () => orbit.fitInertialOrbitParameters(samples(), "G02", seed(), illConditioned),
+    () => orbit.fitInertialOrbitParameters(samples(), "G02", columnSeed(), illConditioned),
     typed({ kind: "illConditionedNormalEquations", satellite: "G02", ...expected.illConditioned }),
   );
   using nonconvergent = configure({ maxIterations: 1, convergenceThreshold: 1e-20 });
   assert.throws(
-    () => orbit.fitInertialOrbitParameters(samples(), "G02", seed(), nonconvergent),
+    () => orbit.fitInertialOrbitParameters(samples(), "G02", columnSeed(), nonconvergent),
     typed({ kind: "didNotConverge", satellite: "G02", ...expected.nonconvergent }),
   );
 
   using tinyForce = new orbit.SolarRadiationPressure(1, Number.MIN_VALUE);
   using radiation = tinyForce.asForceModel();
   using srp = options(["srp.cr"], [radiation]);
+  srp.setEstimator(columnScaled);
   assert.throws(
-    () => orbit.fitInertialOrbitParameters(samples(), "G02", seed(), srp),
+    () => orbit.fitInertialOrbitParameters(samples(), "G02", columnSeed(), srp),
     typed({ kind: "unobservableParameter", satellite: "G02", name: "srp.cr" }),
   );
 
@@ -289,7 +300,7 @@ test("parameter fit diagnoses rank, convergence and numerical failures", () => {
     return new orbit.InertialPositionSample(epoch, Float64Array.of(1e308, 1e308, 1e308));
   });
   assert.throws(
-    () => orbit.fitInertialOrbitParameters(huge, "G02", seed(), normal),
+    () => orbit.fitInertialOrbitParameters(huge, "G02", columnSeed(), normal),
     typed({ kind: "numericalFailure", satellite: "G02", quantity: "sum of squared residuals" }),
   );
 });
@@ -353,9 +364,13 @@ test("parameter fits report invalid input, frame, propagation and residual geome
       },
     ),
   );
+  using columnEstimator = orbit.OrbitParameterEstimator.columnScaled();
   using defaults = new orbit.OrbitParameterFitOptions();
   const badEpoch = new orbit.CartesianState(1, position, zero);
-  using overflow = new orbit.OrbitParameterFitOptions({ forceModel: { twoBody: false } });
+  using overflow = new orbit.OrbitParameterFitOptions({
+    forceModel: { twoBody: false },
+    estimator: columnEstimator,
+  });
   assert.throws(
     () =>
       orbit.fitInertialOrbitParameters(
@@ -369,13 +384,17 @@ test("parameter fits report invalid input, frame, propagation and residual geome
       "satellite G02 propagation failed: Numerical failure: state not finite within a step",
       {
         satellite,
-        source: { kind: "numericalFailure", message: "state not finite within a step" },
+        source: {
+          kind: "numericalFailure",
+          message: "state not finite within a step",
+        },
       },
     ),
   );
   using weather = new orbit.SpaceWeather(120, 130, 5);
   using drag = orbit.DragForce.fromBcFactor(0.02, weather, 90);
   settings.setDrag(drag);
+  settings.setEstimator(columnEstimator);
   const initial = () => new orbit.CartesianState(2 ** -36, position, zero);
   const sourceFailure = "space weather: space-weather lookup before coverage";
   assert.throws(
@@ -434,6 +453,7 @@ test("parameter fits report invalid input, frame, propagation and residual geome
   ]) {
     using noGravity = new orbit.OrbitParameterFitOptions({
       forceModel: { kind: "two_body", muKm3S2: mu },
+      estimator: columnEstimator,
     });
     const initial = new orbit.CartesianState(2 ** -36, Float64Array.of(r, 0, 0), zero);
     const nodes = [0, 120, 240].map((epoch) => sample(epoch, Float64Array.of(r * 1000, 0, 0)));

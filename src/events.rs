@@ -527,6 +527,70 @@ pub fn shadow_fraction_with_model_moon_and_gradient(
     .map_err(shadow_gradient_error)
 }
 
+/// Earth-only apparent-disc lighting ratio in SI metres with Orekit's masking rule.
+#[wasm_bindgen(js_name = orekitEarthLightingRatioM)]
+pub fn orekit_earth_lighting_ratio_m(
+    satellite_position_m: &[f64],
+    sun_position_m: &[f64],
+    #[wasm_bindgen(unchecked_param_type = "EarthShadowModel")] model: f64,
+) -> Result<f64, JsValue> {
+    sidereon_core::astro::events::eclipse::orekit_earth_lighting_ratio_m(
+        crate::marshal::vec3("satellitePositionM", satellite_position_m)?,
+        crate::marshal::vec3("sunPositionM", sun_position_m)?,
+        earth_shadow_model(model)?,
+    )
+    .map_err(eclipse_error)
+}
+
+/// Moon-only apparent-disc lighting ratio in SI metres with Orekit's masking rule.
+#[wasm_bindgen(js_name = orekitMoonLightingRatioM)]
+pub fn orekit_moon_lighting_ratio_m(
+    satellite_position_m: &[f64],
+    sun_position_m: &[f64],
+    moon_position_m: &[f64],
+) -> Result<f64, JsValue> {
+    sidereon_core::astro::events::eclipse::orekit_moon_lighting_ratio_m(
+        crate::marshal::vec3("satellitePositionM", satellite_position_m)?,
+        crate::marshal::vec3("sunPositionM", sun_position_m)?,
+        crate::marshal::vec3("moonPositionM", moon_position_m)?,
+    )
+    .map_err(eclipse_error)
+}
+
+/// Combined Earth and Moon lighting ratio in SI metres with Orekit's mutual-eclipse term.
+#[wasm_bindgen(js_name = orekitEarthMoonLightingRatioM)]
+pub fn orekit_earth_moon_lighting_ratio_m(
+    satellite_position_m: &[f64],
+    sun_position_m: &[f64],
+    moon_position_m: &[f64],
+    #[wasm_bindgen(unchecked_param_type = "EarthShadowModel")] model: f64,
+) -> Result<f64, JsValue> {
+    sidereon_core::astro::events::eclipse::orekit_earth_moon_lighting_ratio_m(
+        crate::marshal::vec3("satellitePositionM", satellite_position_m)?,
+        crate::marshal::vec3("sunPositionM", sun_position_m)?,
+        crate::marshal::vec3("moonPositionM", moon_position_m)?,
+        earth_shadow_model(model)?,
+    )
+    .map_err(eclipse_error)
+}
+
+/// Shadow fraction equal to `1.0 - orekitEarthMoonLightingRatioM(...)`.
+#[wasm_bindgen(js_name = orekitEarthMoonShadowFractionM)]
+pub fn orekit_earth_moon_shadow_fraction_m(
+    satellite_position_m: &[f64],
+    sun_position_m: &[f64],
+    moon_position_m: &[f64],
+    #[wasm_bindgen(unchecked_param_type = "EarthShadowModel")] model: f64,
+) -> Result<f64, JsValue> {
+    sidereon_core::astro::events::eclipse::orekit_earth_moon_shadow_fraction_m(
+        crate::marshal::vec3("satellitePositionM", satellite_position_m)?,
+        crate::marshal::vec3("sunPositionM", sun_position_m)?,
+        crate::marshal::vec3("moonPositionM", moon_position_m)?,
+        earth_shadow_model(model)?,
+    )
+    .map_err(eclipse_error)
+}
+
 impl From<CoreEarthShadowModel> for EarthShadowModel {
     fn from(model: CoreEarthShadowModel) -> Self {
         match model {

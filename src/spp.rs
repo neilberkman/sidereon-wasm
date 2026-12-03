@@ -29,8 +29,10 @@ use sidereon_core::ssr::{MissingCorrectionAction, SsrCorrectedEphemeris, SsrFall
 use sidereon_core::{GnssSatelliteId, GnssSystem};
 
 use crate::dop::Dop;
-use crate::error::{engine_error, range_error, type_error};
-use crate::frames::ExactEpochValue;
+use crate::error::{
+    engine_error, index_arg, range_error, reject_unknown_keys, type_error, typed_error,
+};
+use crate::frames::{ExactEpochValue, RtklibEpoch};
 use crate::geometry_quality::GeometryQuality;
 use crate::marshal::mat3_flat;
 use crate::observables::VelocitySolution;
@@ -1429,3 +1431,323 @@ mod drift_tests {
         .is_err());
     }
 }
+
+/// When to run RTKLIB's ordered leave-one-out fault exclusion search.
+#[wasm_bindgen]
+#[derive(Clone, Copy, PartialEq, Eq, Hash)]
+pub enum RtklibFaultExclusion {
+    /// Run the full solve alone.
+    Off,
+    /// Run exclusion when the full solve fails, as in `pntpos`.
+    OnFailure,
+    /// Run exclusion even when the full solve succeeds.
+    Always,
+}
+
+impl From<RtklibFaultExclusion> for sidereon_core::positioning::RtklibFaultExclusion {
+    fn from(value: RtklibFaultExclusion) -> Self {
+        match value {
+            RtklibFaultExclusion::Off => Self::Off,
+            RtklibFaultExclusion::OnFailure => Self::OnFailure,
+            RtklibFaultExclusion::Always => Self::Always,
+        }
+    }
+}
+
+impl TryFrom<sidereon_core::positioning::RtklibFaultExclusion> for RtklibFaultExclusion {
+    type Error = JsValue;
+
+    fn try_from(value: sidereon_core::positioning::RtklibFaultExclusion) -> Result<Self, JsValue> {
+        use sidereon_core::positioning::RtklibFaultExclusion as Core;
+        match value {
+            Core::Off => Ok(Self::Off),
+            Core::OnFailure => Ok(Self::OnFailure),
+            Core::Always => Ok(Self::Always),
+            _ => Err(range_error("unsupported RtklibFaultExclusion value")),
+        }
+    }
+}
+
+fn parse_rtklib_fault_exclusion(
+    value: f64,
+) -> Result<sidereon_core::positioning::RtklibFaultExclusion, JsValue> {
+    use sidereon_core::positioning::RtklibFaultExclusion as Core;
+    const VALUES: [Core; 3] = [Core::Off, Core::OnFailure, Core::Always];
+    VALUES
+        .get(index_arg(value, "faultExclusion")?)
+        .copied()
+        .ok_or_else(|| range_error("faultExclusion must be an RtklibFaultExclusion value"))
+}
+
+/// Options for RTKLIB's single-frequency broadcast SPP estimator.
+#[wasm_bindgen]
+#[derive(Clone, Copy)]
+pub struct RtklibSppOptions(sidereon_core::positioning::RtklibSppOptions);
+
+#[wasm_bindgen]
+impl RtklibSppOptions {
+    #[wasm_bindgen(js_name = __cloneHandle, skip_typescript)]
+    pub fn clone_handle(&self) -> Self {
+        *self
+    }
+
+    /// Build RTKLIB SPP options, using core defaults for any omitted argument.
+    #[wasm_bindgen(constructor)]
+    pub fn new(
+        #[wasm_bindgen(unchecked_optional_param_type = "number | null")] elevation_mask_rad: Option<
+            f64,
+        >,
+        #[wasm_bindgen(unchecked_optional_param_type = "RtklibFaultExclusion | null")]
+        fault_exclusion: Option<f64>,
+    ) -> Result<Self, JsValue> {
+        let mut inner = sidereon_core::positioning::RtklibSppOptions::default();
+        if let Some(mask) = elevation_mask_rad {
+            inner.elevation_mask_rad = mask;
+        }
+        if let Some(exclusion) = fault_exclusion {
+            inner.fault_exclusion = parse_rtklib_fault_exclusion(exclusion)?;
+        }
+        Ok(Self(inner))
+    }
+
+    /// Core default options.
+    #[wasm_bindgen(js_name = default)]
+    pub fn default_value() -> Self {
+        Self(sidereon_core::positioning::RtklibSppOptions::default())
+    }
+
+    /// Inclusive elevation cutoff in radians.
+    #[wasm_bindgen(getter, js_name = elevationMaskRad)]
+    pub fn elevation_mask_rad(&self) -> f64 {
+        self.0.elevation_mask_rad
+    }
+
+    /// Policy for trying one-satellite exclusions.
+    #[wasm_bindgen(getter, js_name = faultExclusion)]
+    pub fn fault_exclusion(&self) -> Result<RtklibFaultExclusion, JsValue> {
+        self.0.fault_exclusion.try_into()
+    }
+}
+
+/// Single-frequency broadcast SPP estimate and diagnostics from RTKLIB's estimator.
+#[wasm_bindgen]
+#[derive(Clone)]
+pub struct RtklibSppSolution(sidereon_core::positioning::RtklibSppSolution);
+
+#[wasm_bindgen]
+impl RtklibSppSolution {
+    /// Receiver ECEF position in metres as a length-3 `Float64Array`, after the last update.
+    #[wasm_bindgen(getter, js_name = positionM)]
+    pub fn position_m(&self) -> Vec<f64> {
+        self.0.position_m.to_vec()
+    }
+
+    /// GPS clock offset in seconds.
+    #[wasm_bindgen(getter, js_name = gpsClockS)]
+    pub fn gps_clock_s(&self) -> f64 {
+        self.0.gps_clock_s
+    }
+
+    /// Inter-system clock offsets in seconds (GLONASS, Galileo, BeiDou, NavIC, QZSS).
+    #[wasm_bindgen(getter, js_name = interSystemClockS)]
+    pub fn inter_system_clock_s(&self) -> Vec<f64> {
+        self.0.inter_system_clock_s.to_vec()
+    }
+
+    /// Count of least-squares updates in the selected solve.
+    #[wasm_bindgen(getter)]
+    pub fn iterations(&self) -> usize {
+        self.0.iterations
+    }
+
+    /// Reverse-order dot product of the pre-update whitened residuals.
+    #[wasm_bindgen(getter, js_name = chiSquare)]
+    pub fn chi_square(&self) -> f64 {
+        self.0.chi_square
+    }
+
+    /// Satellites retained at the last pre-update iterate, in observation order.
+    #[wasm_bindgen(getter, js_name = usedSatellites)]
+    pub fn used_satellites(&self) -> Vec<String> {
+        self.0
+            .used_satellites
+            .iter()
+            .map(ToString::to_string)
+            .collect()
+    }
+
+    /// Unweighted residuals in metres at the last pre-update iterate.
+    #[wasm_bindgen(getter, js_name = residualsM)]
+    pub fn residuals_m(&self) -> Vec<f64> {
+        self.0.residuals_m.clone()
+    }
+
+    /// Pseudorange variances in square metres at the last pre-update iterate.
+    #[wasm_bindgen(getter, js_name = variancesM2)]
+    pub fn variances_m2(&self) -> Vec<f64> {
+        self.0.variances_m2.clone()
+    }
+
+    /// Satellite dropped by a successful fault exclusion, if any.
+    #[wasm_bindgen(getter)]
+    pub fn excluded(&self) -> Option<String> {
+        self.0.excluded.map(|sat| sat.to_string())
+    }
+
+    /// Single-clock geometry at the last pre-update iterate.
+    #[wasm_bindgen(getter)]
+    pub fn dop(&self) -> Dop {
+        self.0.dop.clone().into()
+    }
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct RtklibSppRequestInput {
+    observations: Vec<ObservationInput>,
+    #[serde(default)]
+    initial_position_m: Option<Vec<f64>>,
+    #[serde(default)]
+    corrections: CorrectionsInput,
+    #[serde(default)]
+    klobuchar: KlobucharInput,
+    #[serde(default)]
+    pseudorange_code: PseudorangeCodeInput,
+}
+
+fn rtklib_spp_error(error: sidereon_core::positioning::RtklibSppError) -> JsValue {
+    use sidereon_core::positioning::RtklibSppError as E;
+    let kind = match error {
+        E::InvalidInput => "invalidInput",
+        E::Singular => "singular",
+        E::IterationLimit => "iterationLimit",
+        E::Gdop => "gdop",
+        _ => "unknown",
+    };
+    typed_error(
+        "RtklibSppError",
+        &error.to_string(),
+        serde_json::json!({"kind": kind}),
+    )
+}
+
+/// Solve a single-frequency broadcast epoch with RTKLIB's iterative normal equations.
+///
+/// `receiveEpoch` in GPST supplies reception time for ephemeris selection, light time
+/// and ionosphere corrections. `request` carries only the fields this solver reads:
+/// `observations`, optional `initialPositionM`, `corrections`, `klobuchar`, and
+/// `pseudorangeCode` (must be `"singleFrequency"`).
+#[wasm_bindgen(js_name = solveRtklib)]
+pub fn solve_rtklib(
+    source: &BroadcastEphemeris,
+    #[wasm_bindgen(unchecked_param_type = "RtklibSppRequest")] request: JsValue,
+    receive_epoch: &RtklibEpoch,
+    options: Option<RtklibSppOptions>,
+) -> Result<RtklibSppSolution, JsValue> {
+    reject_unknown_keys(
+        &request,
+        "RTKLIB SPP request",
+        &[
+            "observations",
+            "initialPositionM",
+            "corrections",
+            "klobuchar",
+            "pseudorangeCode",
+        ],
+    )?;
+    if let Ok(corrections) = js_sys::Reflect::get(&request, &JsValue::from_str("corrections")) {
+        if !corrections.is_null() && !corrections.is_undefined() {
+            reject_unknown_keys(&corrections, "corrections", &["ionosphere", "troposphere"])?;
+        }
+    }
+    if let Ok(klobuchar) = js_sys::Reflect::get(&request, &JsValue::from_str("klobuchar")) {
+        if !klobuchar.is_null() && !klobuchar.is_undefined() {
+            reject_unknown_keys(&klobuchar, "klobuchar", &["alpha", "beta"])?;
+        }
+    }
+    let input: RtklibSppRequestInput = serde_wasm_bindgen::from_value(request)
+        .map_err(|error| type_error(&format!("invalid RTKLIB SPP request: {error}")))?;
+    let initial_position = match input.initial_position_m {
+        Some(values) => crate::marshal::vec3("initialPositionM", &values)?,
+        None => [0.0; 3],
+    };
+    let observations: Vec<Observation> = input
+        .observations
+        .iter()
+        .map(|obs| {
+            let satellite_id = GnssSatelliteId::from_str(&obs.satellite_id).map_err(|e| {
+                type_error(&format!("invalid satelliteId {:?}: {e}", obs.satellite_id))
+            })?;
+            Ok(Observation {
+                satellite_id,
+                pseudorange_m: obs.pseudorange_m,
+            })
+        })
+        .collect::<Result<Vec<_>, JsValue>>()?;
+    let corrections = Corrections {
+        ionosphere: input.corrections.ionosphere.unwrap_or(false),
+        troposphere: input.corrections.troposphere.unwrap_or(false),
+    };
+    let solve_inputs = SolveInputs {
+        observations,
+        t_rx_j2000_s: 0.0,
+        t_rx_second_of_day_s: 0.0,
+        day_of_year: 1.0,
+        initial_guess: [
+            initial_position[0],
+            initial_position[1],
+            initial_position[2],
+            0.0,
+        ],
+        corrections,
+        klobuchar: KlobucharCoeffs {
+            alpha: input.klobuchar.alpha,
+            beta: input.klobuchar.beta,
+        },
+        beidou_klobuchar: None,
+        galileo_nequick: None,
+        sbas_iono: None,
+        glonass_channels: BTreeMap::new(),
+        met: SurfaceMet {
+            pressure_hpa: 1013.25,
+            temperature_k: 288.15,
+            relative_humidity: 0.5,
+        },
+        robust: None,
+        pseudorange_code: input.pseudorange_code.into(),
+        qzss_clock: QzssClock::Gps,
+        troposphere_model: TroposphereModel::Rtklib,
+    };
+    let opts = options.map(|opt| opt.0).unwrap_or_default();
+    sidereon_core::positioning::solve_rtklib(&source.inner, &solve_inputs, receive_epoch.0, opts)
+        .map(RtklibSppSolution)
+        .map_err(rtklib_spp_error)
+}
+
+#[wasm_bindgen(typescript_custom_section)]
+const RTKLIB_SPP_TYPES: &str = r#"
+/** Input request for `solveRtklib`, carrying only the fields the estimator reads. */
+export interface RtklibSppRequest {
+    observations: SppObservation[];
+    initialPositionM?: Vec3;
+    corrections?: SppCorrections;
+    klobuchar?: { alpha?: Vec4; beta?: Vec4 };
+    /** Defaults to "singleFrequency"; any other code is refused with RtklibSppError("invalidInput"). */
+    pseudorangeCode?: PseudorangeCode;
+}
+
+/** Details returned by `RtklibSppError`. */
+export type RtklibSppErrorDetail =
+    | { kind: "invalidInput" }
+    | { kind: "singular" }
+    | { kind: "iterationLimit" }
+    | { kind: "gdop" }
+    | { kind: "unknown" };
+
+/** Error thrown by `solveRtklib`. */
+export interface RtklibSppError extends Error {
+    readonly name: "RtklibSppError";
+    readonly kind: RtklibSppErrorDetail["kind"];
+    readonly detail: RtklibSppErrorDetail;
+}
+"#;

@@ -1285,6 +1285,124 @@ pub fn mean_of_date_to_gcrs_matrix(instant: &Instant) -> Result<Vec<f64>, JsValu
         .map_err(frame_error)
 }
 
+/// Rotate a vector from GCRS into the mean equator and equinox of date at TT.
+#[wasm_bindgen(js_name = gcrsToMeanOfDateVector)]
+pub fn gcrs_to_mean_of_date_vector(vector: &[f64], instant: &Instant) -> Result<Vec<f64>, JsValue> {
+    let vector = crate::marshal::vec3("vector", vector)?;
+    sidereon_core::astro::frames::transforms::gcrs_to_mean_of_date_vector(
+        vector,
+        &instant.time_scales()?,
+    )
+    .map(|out| out.to_vec())
+    .map_err(frame_error)
+}
+
+/// Rotate a vector from the mean equator and equinox of date into GCRS at TT.
+#[wasm_bindgen(js_name = meanOfDateToGcrsVector)]
+pub fn mean_of_date_to_gcrs_vector(vector: &[f64], instant: &Instant) -> Result<Vec<f64>, JsValue> {
+    let vector = crate::marshal::vec3("vector", vector)?;
+    sidereon_core::astro::frames::transforms::mean_of_date_to_gcrs_vector(
+        vector,
+        &instant.time_scales()?,
+    )
+    .map(|out| out.to_vec())
+    .map_err(frame_error)
+}
+
+/// Geometrical topocentric `[azimuthDeg, elevationDeg, rangeKm]` from ITRS
+/// kilometres using astronomical-unit station coordinates.
+#[wasm_bindgen(js_name = itrsToTopocentricSkyfield)]
+pub fn itrs_to_topocentric_skyfield(
+    target_itrs_km: &[f64],
+    latitude_deg: f64,
+    longitude_deg: f64,
+    altitude_km: Option<f64>,
+) -> Result<Vec<f64>, JsValue> {
+    let target = crate::marshal::vec3("targetItrsKm", target_itrs_km)?;
+    let station = sidereon_core::astro::frames::transforms::GeodeticStationKm {
+        latitude_deg,
+        longitude_deg,
+        altitude_km: altitude_km.unwrap_or(0.0),
+    };
+    let (az, el, range) =
+        sidereon_core::astro::frames::transforms::itrs_to_topocentric_skyfield(target, &station)
+            .map_err(frame_error)?;
+    Ok(vec![az, el, range])
+}
+
+/// A continuous epoch with separate integer and fractional seconds for RTKLIB
+/// time arithmetic.
+#[wasm_bindgen]
+#[derive(Clone, Copy, PartialEq)]
+pub struct RtklibEpoch(pub(crate) sidereon_core::astro::time::RtklibEpoch);
+
+#[wasm_bindgen]
+impl RtklibEpoch {
+    /// Construct an epoch from whole J2000 seconds (`bigint`) and a fractional
+    /// second in `[0, 1)`.
+    #[wasm_bindgen(constructor)]
+    pub fn new(
+        whole_j2000_s: i64,
+        #[wasm_bindgen(unchecked_param_type = "number")] fraction_s: JsValue,
+    ) -> Result<RtklibEpoch, JsValue> {
+        let fraction_s = fraction_s
+            .as_f64()
+            .ok_or_else(|| type_error("fractionS must be a number"))?;
+        let inner = sidereon_core::astro::time::RtklibEpoch::new(whole_j2000_s, fraction_s)
+            .ok_or_else(|| range_error("fractionS must be finite and in [0.0, 1.0)"))?;
+        Ok(Self(inner))
+    }
+
+    /// Construct from a civil date and time in a continuous time scale such as GPST.
+    #[wasm_bindgen(js_name = fromCivil)]
+    pub fn from_civil(
+        year: i32,
+        month: i32,
+        day: i32,
+        hour: Option<i32>,
+        minute: Option<i32>,
+        seconds: Option<f64>,
+    ) -> Result<RtklibEpoch, JsValue> {
+        let inner = sidereon_core::astro::time::RtklibEpoch::from_civil(
+            year,
+            month,
+            day,
+            hour.unwrap_or(0),
+            minute.unwrap_or(0),
+            seconds.unwrap_or(0.0),
+        )
+        .ok_or_else(|| range_error("civil fields do not name a representable RTKLIB epoch"))?;
+        Ok(Self(inner))
+    }
+
+    /// Return `[wholeJ2000S, fractionS]`.
+    #[wasm_bindgen(unchecked_return_type = "[bigint, number]")]
+    pub fn parts(&self) -> JsValue {
+        let (whole, fraction) = self.0.parts();
+        js_sys::Array::of2(&JsValue::from(whole), &JsValue::from_f64(fraction)).into()
+    }
+
+    /// Add elapsed seconds to the fractional part, carrying into whole seconds.
+    #[wasm_bindgen(js_name = checkedAddSeconds)]
+    pub fn checked_add_seconds(&self, seconds: f64) -> Result<RtklibEpoch, JsValue> {
+        self.0
+            .checked_add_seconds(seconds)
+            .map(Self)
+            .ok_or_else(|| range_error("addition does not produce a representable epoch"))
+    }
+
+    /// Difference in seconds from `earlier`, keeping separate fractional seconds.
+    #[wasm_bindgen(js_name = secondsSince)]
+    pub fn seconds_since(&self, earlier: &RtklibEpoch) -> f64 {
+        self.0.seconds_since(earlier.0)
+    }
+
+    /// Compare both integer and fractional parts.
+    pub fn equals(&self, other: &RtklibEpoch) -> bool {
+        self.0 == other.0
+    }
+}
+
 pub(crate) fn time_scale_arg(value: f64) -> Result<TimeScale, JsValue> {
     const SCALES: [TimeScale; 11] = [
         TimeScale::Utc,

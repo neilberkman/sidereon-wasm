@@ -480,50 +480,118 @@ Atmospheric drag uses the UT1 Earth rotation and UTC space-weather epochs.
 Moon states and file constants. `sunMoonGcrs` and its epoch-specific
 variants evaluate analytic Sun and Moon positions on GCRS axes.
 `sunMoonEci` returns mean equator and equinox of date positions.
+`gcrsToMeanOfDateVector` and `meanOfDateToGcrsVector` rotate vectors between
+GCRS and mean of date; `itrsToTopocentricSkyfield` computes topocentric look
+angles with the Skyfield WGS84 geodetic convention.
 `Iers2010EarthOrientationProvider` uses daily EOP samples for GCRF–ITRF
-orientation and rotation rates. Attach either data source to a
+orientation, rotation rates, and `EarthOrientation.itrfToGcrfPositionM`.
+`Iau2006Rotation` exposes separate GCRS–CIRS and CIRS–ITRS matrices from TT/UT1
+or bracketing UTC EOP rows. Attach either data source to a
 `PropagationContext` for propagation, covariance, decay or estimation.
 
 `IcgemGravityField.parse` and `fromBytes` read static and time-variable
 spherical harmonics, coefficient uncertainties and tide-system metadata.
 Field truncation controls the stored degree and order. Gravity built from
 the field evaluates the geopotential and perturbing acceleration with the
-Holmes–Featherstone recursion.
+Holmes–Featherstone recursion, including SI-unit perturbations via
+`SphericalHarmonicGravity.bodyFixedPerturbationAtSi`.
 
 `EcksteinHechlerPropagator` handles near-circular zonal orbits using
 `CircularElements`. `BrouwerLyddanePropagator` uses `KeplerianElements` for
-elliptic zonal orbits. Both expose mean and osculating conversions, Cartesian
-states and sampled ephemerides.
+elliptic zonal orbits, with optional Orekit-term constructors and element
+conversions (`newWithOrekitTerms`, `fromMeanElementsWithOrekitTerms`,
+`brouwerLyddaneMeanElementsWithOrekitTerms`,
+`brouwerLyddaneOsculatingElementsWithOrekitTerms`). Both expose mean and
+osculating conversions, Cartesian states and sampled ephemerides.
 
-## Orbit scoring and parameter estimation
+## Orbit scoring, parameter estimation and reduced orbits
 
 `scoreOrbit` compares a `PredictedSp3`, `BroadcastOrbit`, or
-`OrbitTrajectory` against a precise SP3 reference. Reports include
-per-satellite and per-constellation horizon bins, radial/transverse/normal
-errors, SISRE, clock errors and coverage counts. Configure missing-data
-handling with `GapPolicy` and frame reconciliation with
+`OrbitTrajectory` against a precise SP3 reference. With the default inertial
+triad, it uses a Hermite reference through up to 11 records in IERS
+2010 GCRF with zero EOP corrections. Pass an `Iers2010EarthOrientationProvider` to
+`scoreOrbitWithEarthOrientation` to use supplied EOP data. Orientation failures
+carry the `OrbitScoreError` detail `earthOrientation`. Both functions use
+finite-difference reference velocity for the Earth-fixed triad.
+`scoreOrbitWithHermiteReference` also supports Hermite reference velocity
+in the Earth-fixed triad. `rtnComponents` uses Orekit's QSW quaternion and
+`tnwComponents` uses the tangential–normal–out-of-plane frame.
+Reports include per-satellite and per-constellation horizon bins,
+radial/transverse/normal errors, SISRE, clock errors and coverage counts.
+Configure missing-data handling with `GapPolicy` and frame reconciliation with
 `Sp3FrameReconciliationOptions`.
 
-`fitInertialOrbitParameters` and `fitSp3EcefOrbitParameters` fit the initial
-state and selected named force parameters. Results include the fit
-covariance, RTN residuals, and standard deviations and correlations by
-parameter name. The estimate's epoch and any initial-state seed use TDB.
+`fitInertialOrbitParameters`, `fitSp3EcefOrbitParameters`, and their formal
+covariance variants (`fitInertialOrbitParametersWithFormalCovariance`,
+`fitSp3EcefOrbitParametersWithFormalCovariance`, and their `*AndValidity`
+forms) fit the initial state and selected named force parameters. The default
+normalized-QR Gauss–Newton estimator with Dormand–Prince 8(5,3) reproduces
+Orekit 13.1.10's batch estimator. The normalized-QR iteration count includes
+the initial evaluation and `maxIterations` defaults to 40.
+
+Both estimators honor an explicit `integratorOptions.method` of Dormand–Prince
+8(5,3), Dormand–Prince 5(4), or RK4. The method is unset by default.
+When it is unset, `integrator: "rk4"` selects RK4. Otherwise the estimator
+selects DP853 for normalized QR or DP54 for column-scaled. Use
+`NormalizedQrOptions` to customize normalized QR. To restore the 4.2.0
+algorithm, select `OrbitParameterEstimator.columnScaled()`, use the standard
+`IntegratorOptions` defaults (`absTol: 1e-9`, `minStepS: 1e-6` and
+`maxStepS: 3600` in place of the fit-specific defaults), and set
+`maxIterations: 25`.
+
+Formal fits return
+`FormalOrbitParameterFit` with `FormalOrbitParameterCovariance`, `sigma(name)`,
+and `correlation(first, second)`. The estimate's epoch and any initial-state
+seed use TDB.
+
+Compact secular reduced-orbit models expose structured elements via
+`ReducedOrbitElements` and `ReducedOrbit.orbitElements` (alongside the packed
+`Float64Array` on `ReducedOrbit.elements`). `fitGcrsTrustRegion` fits secular
+elements to inertial GCRS samples with caller-supplied diagonal parameter
+scales, and `positionVelocityGcrsAtOffset` evaluates GCRS position and velocity
+at an offset from the reference epoch. Failures from reduced-orbit fitting
+and evaluation expose a typed `ReducedOrbitError` with a `detail` payload.
+Default SPP solving and reduced-orbit fitting run SciPy's trust-region
+reflective algorithm with Reference BLAS/LAPACK 3.12.1 numerics and match
+SciPy run with netlib.
+
+## RTKLIB reference positioning, ARAIM and chi-square quantiles
+
+`solveRtklib` runs RTKLIB's single-frequency broadcast SPP estimator using
+`RtklibEpoch`, `RtklibSppOptions`, and `RtklibFaultExclusion` (`Off`,
+`OnFailure`, `Always`), returning `RtklibSppSolution` or throwing typed
+`RtklibSppError` (`invalidInput`, `singular`, `iterationLimit`, `gdop`).
+Companion helpers include `Sp3.positionRtklib`, `Sp3.transmitStateRtklib`,
+`azimuthElevationRtklib`, `dopRtklib`, and `oceanTideLoadingRtklib`.
+
+ARAIM exposes algorithm selection and per-mode status reporting through
+`AraimAlgorithm` (`Conservative`, `AddFirstPass`), `araimAlgorithmDefault`,
+`FaultModeStatus`, `araimWithAlgorithm`, and `araimDetailed`. Explicit
+chi-square inverse-CDF and inverse-survival-function implementations are
+available via `chi2InvAccurate`, `chi2IsfAccurate`, `chi2InvCephes`, and
+`chi2IsfCephes` (`chi2Inv(0, k)` and `chi2Isf(1, k)` return `0`).
 
 ## Eclipse and GNSS attitude
 
 Earth and Moon eclipse functions return shadow fraction or illumination
-status. Gradient functions return the derivative with respect to the
-satellite position. `nominalYaw` and `dybAxes` evaluate instantaneous
-geometry. `GnssBlock` identifies satellite designs, and
-`GnssAttitudeLaw.forBlock` returns the published yaw law and defaults
-for the selected block.
+status, including Orekit-convention lighting ratios
+(`orekitEarthLightingRatioM`, `orekitMoonLightingRatioM`,
+`orekitEarthMoonLightingRatioM`, `orekitEarthMoonShadowFractionM`) and
+`SolarRadiationPressure.withPressureAndSpacecraft` /
+`accelerationWithOrekitEclipseM`. Gradient functions return the derivative with
+respect to the satellite position. `nominalYaw` and `dybAxes` evaluate
+instantaneous geometry. `GnssBlock` identifies satellite designs, and
+`GnssAttitudeLaw.forBlock` and `GnssAttitudeLaw.galileoIovYawRate` construct
+yaw laws.
 
-Use `gnssAttitude(law, trajectory, tS)` to evaluate a yaw law along an
-`OrbitAttitudeTrajectory`. Both `gnssAttitude` and `trajectory.sample(tS)`
-take TDB seconds past J2000. The sample contains GCRF satellite position,
-velocity and Sun position in metres and metres per second. Analytic and
-numerical inputs must already be in GCRF. Earth-fixed positions must align
-with the provider's ITRF.
+Use `gnssAttitude(law, trajectory, tS)`, `gnssAttitudeWithTurnTiming(law,
+trajectory, tS, timing)` (with `TurnTiming.Geometric` or
+`TurnTiming.OrekitSingleEpoch`), or a stateful `OrekitGnssAttitudeProvider`
+handle to evaluate yaw along an `OrbitAttitudeTrajectory`. Both `gnssAttitude`
+and `trajectory.sample(tS)` take TDB seconds past J2000. The sample contains
+GCRF satellite position, velocity and Sun position in metres and metres per
+second. Analytic and numerical inputs must already be in GCRF. Earth-fixed
+positions must align with the provider's ITRF.
 
 Construct the trajectory with `fromSp3`, `fromBroadcast`, `fromOrbitSource`,
 `fromEcksteinHechler`, `fromBrouwerLyddane` or `fromDenseOutput`.

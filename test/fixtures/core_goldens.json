@@ -1,6 +1,6 @@
 {
-  "source": "sidereon-core 4.2.0 (17b493fe8cf6d1b45ecc0982e7d594b88cdd2b7b)",
-  "coreRev": "17b493fe8cf6d1b45ecc0982e7d594b88cdd2b7b",
+  "source": "sidereon-core 4.2.0 (339ca5dc4eef6809be6f4ba386a8ca7720ca100e)",
+  "coreRev": "339ca5dc4eef6809be6f4ba386a8ca7720ca100e",
   "velocity": {
     "tRxJ2000S": "0x41c342aa00000000",
     "receiverEcefM": [
@@ -234,49 +234,49 @@
       }
     ],
     "receiver": {
-      "rxClockDriftSS": "0x3e11348f9d331689",
+      "rxClockDriftSS": "0x3e11348f9d332f9b",
       "positionM": [
-        "0x41512a87fff86e26",
-        "0x411e84800029e57f",
-        "0x41512a87fff93c12"
+        "0x41512a87fff86e28",
+        "0x411e84800029e568",
+        "0x41512a87fff93c14"
       ],
       "positionCovarianceEcefM2": [
-        "0x4054f272ea0027bb",
-        "0xc0246acace6ea1c3",
-        "0x404614ef70165fad",
-        "0xc0246acace6ea1c3",
+        "0x4054f272ea0027b4",
+        "0xc0246acace6ea1bf",
+        "0x404614ef70165f99",
+        "0xc0246acace6ea1bf",
         "0x4032a29cc3006c87",
-        "0x3ff782834dd7e42c",
-        "0x404614ef70165fad",
-        "0x3ff782834dd7e42c",
-        "0x4052685b7988ad25"
+        "0x3ff782834dd7e440",
+        "0x404614ef70165f99",
+        "0x3ff782834dd7e440",
+        "0x4052685b7988ad17"
       ]
     },
     "velocity": {
       "velocityMS": [
-        "0x4028004d15d309c0",
-        "0xc01bffcc31048777",
-        "0x4008000ca20e6160"
+        "0x4028004d15d30a88",
+        "0xc01bffcc31048704",
+        "0x4008000ca20e6740"
       ],
-      "speedMS": "0x402c6d1820fdaa88",
-      "clockDriftSS": "0x3e11348f9d331689",
+      "speedMS": "0x402c6d1820fdab64",
+      "clockDriftSS": "0x3e11348f9d332f9b",
       "stateCovariance": [
-        "0x400276afd27291a0",
-        "0xbfd2d9a7e6e3f8ad",
-        "0x3ff35eadd0c5e7c3",
-        "0x3e3a3af46cf18711",
-        "0xbfd2d9a7e6e3f8aa",
-        "0x3fe0638dc5d5a855",
-        "0x3fa01c2744c23b00",
-        "0xbdfa4894ac209596",
-        "0x3ff35eadd0c5e7c9",
-        "0x3fa01c2744c23b17",
+        "0x400276afd272919c",
+        "0xbfd2d9a7e6e3f8a9",
+        "0x3ff35eadd0c5e7b9",
+        "0x3e3a3af46cf18708",
+        "0xbfd2d9a7e6e3f8a9",
+        "0x3fe0638dc5d5a84f",
+        "0x3fa01c2744c23afa",
+        "0xbdfa4894ac20958d",
+        "0x3ff35eadd0c5e7bc",
+        "0x3fa01c2744c23b11",
         "0x400037899dc320b8",
-        "0x3e379558eb15d716",
-        "0x3e3a3af46cf18711",
-        "0xbdfa4894ac209594",
-        "0x3e379558eb15d716",
-        "0x3c78971fc9869654"
+        "0x3e379558eb15d709",
+        "0x3e3a3af46cf18707",
+        "0xbdfa4894ac209592",
+        "0x3e379558eb15d70b",
+        "0x3c78971fc986964a"
       ]
     }
   },
@@ -495,13 +495,13 @@
   },
   "sppTrace": {
     "positionM": [
-      "0x41511b0a63f49487",
-      "0x4120cd6408329d2f",
-      "0x41511e646761efc5"
+      "0x41511b0a63f4948a",
+      "0x4120cd6408329d26",
+      "0x41511e646761efcb"
     ],
-    "rxClockS": "0x3f1a3cfb33cd8027",
+    "rxClockS": "0x3f1a3cfb33cd82d5",
     "metadata": {
-      "iterations": 8,
+      "iterations": 7,
       "converged": true,
       "status": "SelectionSettled",
       "outerIterations": 0,
@@ -546,7 +546,7 @@
     "faultDetected": false,
     "dof": 1,
     "worstSat": "G07",
-    "testStatistic": "0x400979912b05587c"
+    "testStatistic": "0x400979912afe6f51"
   },
   "navStore": {
     "satellite": "G01",

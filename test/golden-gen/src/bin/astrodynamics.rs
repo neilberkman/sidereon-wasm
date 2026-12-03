@@ -94,7 +94,28 @@ fn attitude() -> Value {
     json!({
         "yaw": yaw.yaw_rad, "beta": yaw.beta_rad,
         "body": [yaw.body_x, yaw.body_y, yaw.body_z],
-        "dyb": [dyb.d, dyb.y, dyb.b]
+        "dyb": [dyb.d, dyb.y, dyb.b],
+        "constants": {
+            "GPS_IIA_DEFAULT_YAW_BIAS_RAD": gnss::GPS_IIA_DEFAULT_YAW_BIAS_RAD,
+            "GPS_IIR_DEFAULT_YAW_RATE_RAD_S": gnss::GPS_IIR_DEFAULT_YAW_RATE_RAD_S,
+            "GPS_IIF_DEFAULT_YAW_RATE_RAD_S": gnss::GPS_IIF_DEFAULT_YAW_RATE_RAD_S,
+            "GPS_IIF_DEFAULT_YAW_BIAS_RAD": gnss::GPS_IIF_DEFAULT_YAW_BIAS_RAD,
+            "GPS_SHADOW_LIMIT_RAD": gnss::GPS_SHADOW_LIMIT_RAD,
+            "GLONASS_M_DEFAULT_YAW_RATE_RAD_S": gnss::GLONASS_M_DEFAULT_YAW_RATE_RAD_S,
+            "GLONASS_M_SHADOW_LIMIT_RAD": gnss::GLONASS_M_SHADOW_LIMIT_RAD,
+            "GALILEO_IOV_BETA_X_RAD": gnss::GALILEO_IOV_BETA_X_RAD,
+            "GALILEO_IOV_BETA_Y_RAD": gnss::GALILEO_IOV_BETA_Y_RAD,
+            "GPS_III_BETA_X_RAD": gnss::GPS_III_BETA_X_RAD,
+            "GPS_III_BETA_Y_RAD": gnss::GPS_III_BETA_Y_RAD,
+            "BEIDOU3_SECM_BETA0_RAD": gnss::BEIDOU3_SECM_BETA0_RAD,
+            "BEIDOU2_YS_TO_ON_BETA_RAD": gnss::BEIDOU2_YS_TO_ON_BETA_RAD,
+            "BEIDOU2_ON_TO_YS_BETA_RAD": gnss::BEIDOU2_ON_TO_YS_BETA_RAD,
+        },
+        "turns": {
+            "GALILEO_FOC_TURN": [gnss::GALILEO_FOC_TURN.beta_limit_rad, gnss::GALILEO_FOC_TURN.start_angle_rad],
+            "BEIDOU3_CAST_MEO_TURN": [gnss::BEIDOU3_CAST_MEO_TURN.beta_limit_rad, gnss::BEIDOU3_CAST_MEO_TURN.start_angle_rad],
+            "BEIDOU3_CAST_IGSO_TURN": [gnss::BEIDOU3_CAST_IGSO_TURN.beta_limit_rad, gnss::BEIDOU3_CAST_IGSO_TURN.start_angle_rad],
+        },
     })
 }
 
@@ -136,6 +157,21 @@ fn analytic_orbits() -> Value {
         analytic::MeanConversionOptions::BROUWER_LYDDANE_DEFAULT,
     )
     .unwrap();
+    let eh_prop_mean = analytic::EcksteinHechlerPropagator::new(
+        &eh_state,
+        &gravity,
+        analytic::MeanConversionOptions::ECKSTEIN_HECHLER_DEFAULT,
+    )
+    .unwrap()
+    .mean_elements();
+    let bl_prop_mean = analytic::BrouwerLyddanePropagator::new(
+        &bl_state,
+        &gravity,
+        0.0,
+        analytic::MeanConversionOptions::BROUWER_LYDDANE_DEFAULT,
+    )
+    .unwrap()
+    .mean_elements();
     let circular_values = |e: analytic::CircularElements| {
         [
             e.a_km,
@@ -164,6 +200,8 @@ fn analytic_orbits() -> Value {
         "blOsculating": keplerian_values(bl.osculating_elements(0.0).unwrap()),
         "ehMean": {"iterations":eh_mean.iterations,"elements":circular_values(eh_mean.elements)},
         "blMean": {"iterations":bl_mean.iterations,"elements":keplerian_values(bl_mean.elements)},
+        "ehPropagatorMean": circular_values(eh_prop_mean),
+        "blPropagatorMean": keplerian_values(bl_prop_mean),
         "keplerianCartesian": [bl_r, bl_v],
         "eh": [eh_state.position_array(), eh_state.velocity_array()],
         "bl": [bl_state.position_array(), bl_state.velocity_array()],
@@ -284,7 +322,7 @@ fn parameter_fit() -> Value {
     use sidereon_core::astro::time::model::{Instant, TimeScale};
     use sidereon_core::orbit_determination::{
         fit_inertial_orbit_parameters, InertialPositionSample, OrbitParameterCovariance,
-        OrbitParameterFitOptions,
+        OrbitParameterEstimator, OrbitParameterFitOptions,
     };
     use std::sync::Arc;
 
@@ -297,7 +335,12 @@ fn parameter_fit() -> Value {
             j2000_seconds_from_split(scales.jd_whole, scales.tt_fraction),
         )
     });
-    let initial = CartesianState::new(times[0].0, [7000.0, 1.0, 2.0], [0.0, 7.5, 1.0]);
+    let initial_col = CartesianState::new(times[0].0, [7000.0, 1.0, 2.0], [0.0, 7.5, 1.0]);
+    let initial = CartesianState::new(
+        tdb_from_tt_j2000_seconds(0.0),
+        [7000.0, 1.0, 2.0],
+        [0.0, 7.5, 1.0],
+    );
     let truth = forces::EmpiricalRtnAcceleration::new()
         .with_term(
             forces::RtnAxis::Radial,
@@ -310,7 +353,7 @@ fn parameter_fit() -> Value {
         elapsed_tt_s: tt - times[0].1,
     });
     let states = propagate_variational(
-        initial,
+        initial_col,
         &epochs,
         &VariationalEquations {
             force: &truth,
@@ -347,11 +390,12 @@ fn parameter_fit() -> Value {
     use sidereon_core::orbit_determination::OrbitParameterFitError;
 
     let mut ill_conditioned = options.clone();
+    ill_conditioned.estimator = OrbitParameterEstimator::ColumnScaled;
     ill_conditioned.max_condition_number = 2.0;
     let ill_conditioned = match fit_inertial_orbit_parameters(
         &samples,
         satellite,
-        Some(initial),
+        Some(initial_col),
         &ill_conditioned,
     )
     .unwrap_err()
@@ -367,12 +411,13 @@ fn parameter_fit() -> Value {
         error => panic!("expected ill-conditioned equations: {error}"),
     };
     let mut nonconvergent = options.clone();
+    nonconvergent.estimator = OrbitParameterEstimator::ColumnScaled;
     nonconvergent.max_iterations = 1;
     nonconvergent.convergence_threshold = 1e-20;
     let nonconvergent = match fit_inertial_orbit_parameters(
         &samples,
         satellite,
-        Some(initial),
+        Some(initial_col),
         &nonconvergent,
     )
     .unwrap_err()
@@ -399,6 +444,7 @@ fn parameter_fit() -> Value {
         "positionsM": samples.iter().map(|sample| sample.position_gcrf_m).collect::<Vec<_>>(),
         "nanos": nanos.map(|value| value.to_string()),
         "seed": [initial.position_array(), initial.velocity_array()], "seedEpoch": initial.epoch_tdb_seconds,
+        "columnSeedEpoch": initial_col.epoch_tdb_seconds,
         "state": [fit.initial_state.position_array(), fit.initial_state.velocity_array()],
         "stateEpoch": fit.initial_state.epoch_tdb_seconds,
         "iterations": fit.iterations, "conditionNumber": fit.condition_number, "variance": variance,
