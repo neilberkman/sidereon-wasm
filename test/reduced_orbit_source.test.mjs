@@ -2,11 +2,14 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 
 import {
+  TimeScale,
   Tle,
   fitPiecewiseReducedOrbitSp3,
   fitPiecewiseReducedOrbitTle,
+  fitReducedOrbit,
   fitReducedOrbitSp3,
   fitReducedOrbitTle,
+  gcrsToItrs,
   loadSp3,
 } from "../pkg-node/sidereon.js";
 import { fixture } from "./helpers.mjs";
@@ -95,3 +98,77 @@ test("source-backed reduced-orbit fit and drift sample SP3 and TLE sources", () 
   assert.ok(tlePiecewiseFit.orbit.segmentCount >= 1);
   finiteDrift(tlePiecewiseFit.orbit.driftTle(tle, { ...tleWindow, thresholdM: 1.0e9 }), 7);
 });
+
+test("sample-backed reduced-orbit fits report plane, node and UT1 failures", () => {
+  const model = "circular_secular";
+  const zeroSamples = Array.from({ length: 4 }, (_, index) => ({
+    epoch: epochForNode(index),
+    xM: 0,
+    yM: 0,
+    zM: 0,
+  }));
+  assert.throws(
+    () => fitReducedOrbit(zeroSamples, TimeScale.Utc, model),
+    reducedError({ kind: "singularPlaneFit" }),
+  );
+
+  const equatorialGcrs = Float64Array.of(7000, 0, 0, 0, 7000, 0, -7000, 0, 0, 0, -7000, 0);
+  const startUs = BigInt(Date.UTC(2020, 5, 24)) * 1000n;
+  const epochsUs = BigInt64Array.from(
+    zeroSamples.map((_, index) => startUs + BigInt(index * NODE_STEP_S) * 1_000_000n),
+  );
+  const ecef = gcrsToItrs(equatorialGcrs, epochsUs, false);
+  const equatorialSamples = zeroSamples.map(({ epoch }, index) => ({
+    epoch,
+    xM: 1000 * ecef[index * 3],
+    yM: 1000 * ecef[index * 3 + 1],
+    zM: 1000 * ecef[index * 3 + 2],
+  }));
+  assert.throws(
+    () => fitReducedOrbit(equatorialSamples, TimeScale.Utc, model),
+    reducedError({ kind: "raanAmbiguous" }),
+  );
+
+  const futureSamples = zeroSamples.map((sample) => ({
+    ...sample,
+    epoch: { ...sample.epoch, year: 2099 },
+  }));
+  assert.throws(
+    () => fitReducedOrbit(futureSamples, TimeScale.Utc, model),
+    reducedError({ kind: "ut1OutsideCoverage", reason: "afterCoverage" }),
+  );
+});
+
+test("source and piecewise drift preserve typed reduced-orbit errors", () => {
+  const { sp3, satellite } = sp3Source();
+  try {
+    using fit = fitReducedOrbitSp3(sp3, satellite, sp3Options());
+    using orbit = fit.orbit;
+    using piecewiseFit = fitPiecewiseReducedOrbitSp3(sp3, satellite, {
+      ...sp3Options(),
+      segmentSeconds: 5400,
+    });
+    using piecewise = piecewiseFit.orbit;
+    const refuse = reducedError({
+      kind: "invalidInput",
+      field: "threshold_m",
+      reason: "must be finite",
+    });
+    assert.throws(() => orbit.drift([], Number.NaN), refuse);
+    assert.throws(() => piecewise.drift([], Number.NaN), refuse);
+    const options = { ...sp3DriftOptions(), thresholdM: Number.NaN };
+    assert.throws(() => orbit.driftSp3(sp3, satellite, options), refuse);
+    assert.throws(() => piecewise.driftSp3(sp3, satellite, options), refuse);
+  } finally {
+    sp3.free();
+  }
+});
+
+function reducedError(detail) {
+  return (error) => {
+    assert.equal(error.name, "ReducedOrbitError");
+    assert.equal(error.kind, detail.kind);
+    assert.deepEqual(error.detail, detail);
+    return true;
+  };
+}

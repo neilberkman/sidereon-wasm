@@ -566,6 +566,21 @@ impl BrouwerLyddanePropagator {
             .map_err(analytic_error)
     }
 
+    /// Build from an osculating Cartesian state using Orekit's periodic terms.
+    #[wasm_bindgen(js_name = newWithOrekitTerms)]
+    pub fn new_with_orekit_terms(
+        initial: &CartesianState,
+        gravity: &ZonalHarmonics,
+        m2_rad_s2: f64,
+        options: &MeanConversionOptions,
+    ) -> JsResult<Self> {
+        analytic::BrouwerLyddanePropagator::new_with_orekit_terms(
+            &initial.0, &gravity.0, m2_rad_s2, options.0,
+        )
+        .map(Self)
+        .map_err(analytic_error)
+    }
+
     /// Build from mean orbital elements at a TDB epoch.
     #[wasm_bindgen(js_name = fromMeanElements)]
     pub fn from_mean_elements(
@@ -575,6 +590,24 @@ impl BrouwerLyddanePropagator {
         m2_rad_s2: f64,
     ) -> JsResult<Self> {
         analytic::BrouwerLyddanePropagator::from_mean_elements(
+            epoch_tdb_seconds,
+            mean.0,
+            &gravity.0,
+            m2_rad_s2,
+        )
+        .map(Self)
+        .map_err(analytic_error)
+    }
+
+    /// Build from mean orbital elements at a TDB epoch using Orekit's periodic terms.
+    #[wasm_bindgen(js_name = fromMeanElementsWithOrekitTerms)]
+    pub fn from_mean_elements_with_orekit_terms(
+        epoch_tdb_seconds: f64,
+        mean: &KeplerianElements,
+        gravity: &ZonalHarmonics,
+        m2_rad_s2: f64,
+    ) -> JsResult<Self> {
+        analytic::BrouwerLyddanePropagator::from_mean_elements_with_orekit_terms(
             epoch_tdb_seconds,
             mean.0,
             &gravity.0,
@@ -652,6 +685,29 @@ pub fn brouwer_lyddane_osculating_elements(
     gravity: &ZonalHarmonics,
 ) -> JsResult<KeplerianElements> {
     analytic::brouwer_lyddane_osculating_elements(&mean.0, &gravity.0)
+        .map(KeplerianElements)
+        .map_err(analytic_error)
+}
+
+/// Convert osculating Cartesian state to Brouwer-Lyddane mean elements using Orekit's periodic terms.
+#[wasm_bindgen(js_name = brouwerLyddaneMeanElementsWithOrekitTerms)]
+pub fn brouwer_lyddane_mean_elements_with_orekit_terms(
+    osculating: &CartesianState,
+    gravity: &ZonalHarmonics,
+    options: &MeanConversionOptions,
+) -> JsResult<MeanElements> {
+    analytic::brouwer_lyddane_mean_elements_with_orekit_terms(&osculating.0, &gravity.0, options.0)
+        .map(|result| MeanElements(MeanElementsValue::Keplerian(result)))
+        .map_err(analytic_error)
+}
+
+/// Convert Brouwer-Lyddane mean elements to osculating elements using Orekit's periodic terms.
+#[wasm_bindgen(js_name = brouwerLyddaneOsculatingElementsWithOrekitTerms)]
+pub fn brouwer_lyddane_osculating_elements_with_orekit_terms(
+    mean: &KeplerianElements,
+    gravity: &ZonalHarmonics,
+) -> JsResult<KeplerianElements> {
+    analytic::brouwer_lyddane_osculating_elements_with_orekit_terms(&mean.0, &gravity.0)
         .map(KeplerianElements)
         .map_err(analytic_error)
 }

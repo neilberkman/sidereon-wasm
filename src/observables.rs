@@ -665,10 +665,18 @@ pub fn chi2_inv(p: f64, dof: f64) -> Result<f64, JsValue> {
 /// Chi-square inverse survival function for upper-tail probability `p` and degrees of freedom `dof`.
 #[wasm_bindgen(js_name = chi2Isf)]
 pub fn chi2_isf(p: f64, dof: f64) -> Result<f64, JsValue> {
+    chi2_call(p, dof, quality::chi2_isf)
+}
+
+fn chi2_call(
+    p: f64,
+    dof: f64,
+    eval: fn(f64, usize) -> Result<f64, QualityError>,
+) -> Result<f64, JsValue> {
     let max_exact_dof = (usize::MAX as f64).min(9_007_199_254_740_991.0);
     if !dof.is_finite() || dof.fract() != 0.0 || dof < 0.0 || dof > max_exact_dof {
         // Let core validate probability first, preserving its error ordering.
-        return match quality::chi2_isf(p, 0) {
+        return match eval(p, 0) {
             Err(error) => Err(crate::positioning_error::quality_error(error)),
             Ok(_) => unreachable!("zero degrees of freedom is rejected by core"),
         };
@@ -678,7 +686,31 @@ pub fn chi2_isf(p: f64, dof: f64) -> Result<f64, JsValue> {
             QualityError::InvalidDof,
         ));
     };
-    quality::chi2_isf(p, dof).map_err(crate::positioning_error::quality_error)
+    eval(p, dof).map_err(crate::positioning_error::quality_error)
+}
+
+/// Compensated extreme-tail chi-square inverse CDF.
+#[wasm_bindgen(js_name = chi2InvAccurate)]
+pub fn chi2_inv_accurate(p: f64, dof: f64) -> Result<f64, JsValue> {
+    chi2_call(p, dof, quality::chi2_inv_accurate)
+}
+
+/// Compensated extreme-tail chi-square inverse survival function.
+#[wasm_bindgen(js_name = chi2IsfAccurate)]
+pub fn chi2_isf_accurate(p: f64, dof: f64) -> Result<f64, JsValue> {
+    chi2_call(p, dof, quality::chi2_isf_accurate)
+}
+
+/// Unguarded Cephes chi-square inverse CDF.
+#[wasm_bindgen(js_name = chi2InvCephes)]
+pub fn chi2_inv_cephes(p: f64, dof: f64) -> Result<f64, JsValue> {
+    chi2_call(p, dof, quality::chi2_inv_cephes)
+}
+
+/// Unguarded Cephes chi-square inverse survival function.
+#[wasm_bindgen(js_name = chi2IsfCephes)]
+pub fn chi2_isf_cephes(p: f64, dof: f64) -> Result<f64, JsValue> {
+    chi2_call(p, dof, quality::chi2_isf_cephes)
 }
 
 /// Satellite-keyed measurement sigmas (metres) or inverse-variance weights.

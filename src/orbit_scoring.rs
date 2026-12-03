@@ -3,6 +3,7 @@
 use std::sync::Arc;
 
 use serde_json::json;
+use sidereon_core::astro::frames::transforms::FrameTransformError;
 use sidereon_core::astro::time::model::Instant as CoreInstant;
 use sidereon_core::ephemeris::{
     self, Sp3FrameLabelSet, Sp3FrameReconciliationOptions as CoreFrameOptions,
@@ -11,6 +12,7 @@ use sidereon_core::frame_catalog::FrameCatalogError;
 use sidereon_core::orbit_scoring::{self as scoring, OrbitSource as CoreSource};
 use wasm_bindgen::prelude::*;
 
+use crate::earth_orientation::Iers2010EarthOrientationProvider;
 use crate::error::{index_arg, range_error, type_error, typed_error};
 use crate::frame_catalog::TerrestrialFrame;
 use crate::frames::TimeScale;
@@ -1237,6 +1239,17 @@ pub(crate) fn score_error(error: scoring::OrbitScoreError) -> JsValue {
         E::NonFiniteResult { satellite } => {
             json!({"kind":"nonFiniteResult","satellite":satellite.to_string()})
         }
+        E::EarthOrientation(source) => {
+            let cause = match source {
+                FrameTransformError::InvalidInput { field, reason } => {
+                    json!({"kind":"invalidInput","field":field,"reason":reason})
+                }
+                FrameTransformError::Ut1OutsideCoverage { reason } => {
+                    json!({"kind":"ut1OutsideCoverage","reason":crate::spp::degrade_reason_label(*reason)})
+                }
+            };
+            json!({"kind":"earthOrientation","error":cause})
+        }
         _ => json!({"kind":"unknown"}),
     };
     typed_error("OrbitScoreError", &error.to_string(), detail)
@@ -1267,6 +1280,22 @@ pub fn rtn_components(
         vec3("velocityMS", velocity_m_s)?,
     )
     .map(RtnComponents)
+    .map_err(score_error)
+}
+
+/// Resolve a position difference on Orekit's tangential-normal-out-of-plane (`TNW`) frame.
+#[wasm_bindgen(js_name = tnwComponents)]
+pub fn tnw_components(
+    difference_m: &[f64],
+    position_m: &[f64],
+    velocity_m_s: &[f64],
+) -> JsResult<Vec<f64>> {
+    scoring::tnw_components(
+        vec3("differenceM", difference_m)?,
+        vec3("positionM", position_m)?,
+        vec3("velocityMS", velocity_m_s)?,
+    )
+    .map(|value| value.to_vec())
     .map_err(score_error)
 }
 
@@ -1551,6 +1580,72 @@ pub fn score_orbit(
         .map_err(score_error)
 }
 
+/// Score orbit and clock predictions with the supplied IERS 2010 provider.
+/// The inertial triad uses a Hermite reference in GCRF. The Earth-fixed triad
+/// uses the same finite-difference velocity as `scoreOrbit`.
+#[wasm_bindgen(js_name = scoreOrbitWithEarthOrientation)]
+pub fn score_orbit_with_earth_orientation(
+    source: &OrbitSource,
+    reference: &Sp3,
+    satellites: Vec<String>,
+    options: &OrbitScoreOptions,
+    orientation: &Iers2010EarthOrientationProvider,
+) -> JsResult<OrbitScoreReport> {
+    let satellites = satellites
+        .iter()
+        .map(|satellite| parse_sat(satellite))
+        .collect::<Result<Vec<_>, _>>()?;
+    source
+        .0
+        .with_source(|source| {
+            scoring::score_orbit_with_earth_orientation(
+                source,
+                &reference.inner,
+                &satellites,
+                &options.0,
+                &orientation.0,
+            )
+        })
+        .map(OrbitScoreReport)
+        .map_err(score_error)
+}
+
+/// Score predictions with an 11-record Hermite reference in either triad.
+/// The inertial triad requires an IERS 2010 Earth orientation provider.
+#[wasm_bindgen(js_name = scoreOrbitWithHermiteReference)]
+pub fn score_orbit_with_hermite_reference(
+    source: &OrbitSource,
+    reference: &Sp3,
+    satellites: Vec<String>,
+    options: &OrbitScoreOptions,
+    orientation: Option<Iers2010EarthOrientationProvider>,
+) -> JsResult<OrbitScoreReport> {
+    if let Some(provider) = orientation.as_ref() {
+        if options.0.triad == scoring::TriadVelocity::Inertial {
+            return score_orbit_with_earth_orientation(
+                source, reference, satellites, options, provider,
+            );
+        }
+    }
+    let satellites = satellites
+        .iter()
+        .map(|satellite| parse_sat(satellite))
+        .collect::<Result<Vec<_>, _>>()?;
+    source
+        .0
+        .with_source(|source| {
+            scoring::score_orbit_with_hermite_reference(
+                source,
+                &reference.inner,
+                &satellites,
+                &options.0,
+                None,
+            )
+        })
+        .map(OrbitScoreReport)
+        .map_err(score_error)
+}
+
 #[wasm_bindgen(typescript_custom_section)]
 const SCORE_ERROR_TYPES: &str = r#"
 declare const orbitSourceHandle: unique symbol;
@@ -1566,6 +1661,11 @@ export type OrbitScoreFrameError =
   | { kind: "noCatalogPath"; from: TerrestrialFrame; to: TerrestrialFrame }
   | { kind: "singularTransform"; from: TerrestrialFrame; to: TerrestrialFrame; epochYear: number };
 
+/** Detail of an Earth orientation failure during scoring. */
+export type OrbitScoreEarthOrientationError =
+  | { kind: "invalidInput"; field: string; reason: string }
+  | { kind: "ut1OutsideCoverage"; reason: "beforeCoverage" | "afterCoverage" };
+
 /** Orbit scoring input, coverage or evaluation failure. */
 export type OrbitScoreErrorDetail =
   | { kind: "invalidInput"; field: string; reason: string }
@@ -1573,6 +1673,7 @@ export type OrbitScoreErrorDetail =
   | { kind: "timeSystemLabelMismatch" | "frameMismatch"; orbitSource: string; reference: string }
   | { kind: "instantTimeSystemMismatch"; field: string; index: number; found: TimeScale; expected: TimeScale }
   | { kind: "frameTransform"; error: OrbitScoreFrameError }
+  | { kind: "earthOrientation"; error: OrbitScoreEarthOrientationError }
   | { kind: "missingSatellite"; product: ScoredProduct; satellite: string }
   | { kind: "missingEpoch"; product: ScoredProduct; satellite: string; epochIndex: number; error: CoreErrorDetail }
   | { kind: "noPredictionOrigin" | "undeterminedOrbitRegime" | "nonFiniteResult"; satellite: string }

@@ -2011,6 +2011,14 @@ const topLevelReplacements = [
     "export function scoreOrbit(source: OrbitSource, reference: Sp3, satellites: string[], options: OrbitScoreOptions): OrbitScoreReport;",
     "export function scoreOrbit(source: OrbitSource | PredictedSp3 | BroadcastOrbit | OrbitTrajectory, reference: Sp3, satellites: string[], options: OrbitScoreOptions): OrbitScoreReport;",
   ],
+  [
+    "export function scoreOrbitWithEarthOrientation(source: OrbitSource, reference: Sp3, satellites: string[], options: OrbitScoreOptions, orientation: Iers2010EarthOrientationProvider): OrbitScoreReport;",
+    "export function scoreOrbitWithEarthOrientation(source: OrbitSource | PredictedSp3 | BroadcastOrbit | OrbitTrajectory, reference: Sp3, satellites: string[], options: OrbitScoreOptions, orientation: Iers2010EarthOrientationProvider): OrbitScoreReport;",
+  ],
+  [
+    "export function scoreOrbitWithHermiteReference(source: OrbitSource, reference: Sp3, satellites: string[], options: OrbitScoreOptions, orientation?: Iers2010EarthOrientationProvider | null): OrbitScoreReport;",
+    "export function scoreOrbitWithHermiteReference(source: OrbitSource | PredictedSp3 | BroadcastOrbit | OrbitTrajectory, reference: Sp3, satellites: string[], options: OrbitScoreOptions, orientation?: Iers2010EarthOrientationProvider | null): OrbitScoreReport;",
+  ],
   ["export function sourceSolveModeToa(): string;", 'export function sourceSolveModeToa(): "toa";'],
   [
     "export function sourceSolveModeTdoa(reference_sensor: number): any;",
@@ -2446,6 +2454,7 @@ function insertOverlay(text, path) {
 function patchDeclarations(path) {
   let text = insertOverlay(readFileSync(path, "utf8"), path);
   text = text.replaceAll(/, force_handles\??: ForceModel\[\](?: \| null)?/g, "");
+  text = text.replaceAll(/, estimator_handle\??: OrbitParameterEstimator(?: \| null)?/g, "");
   for (const [from, to] of topLevelReplacements) {
     text = replaceExactly(text, from, to, `${path}: top-level declaration`);
   }
@@ -2563,9 +2572,26 @@ function patchOrbitAdapters(text, path) {
         additional_forces = __cloneAdditionalForces(additional_forces ?? undefined);`,
     ],
     [
-      "constructor(input, force_handles) {",
+      "constructor(input, force_handles, estimator_handle) {",
       `constructor(input) {
-        const force_handles = __cloneAdditionalForces(input?.additionalForces);`,
+        const estimator_handle = __cloneOrbitParameterEstimator(input?.estimator);
+        let force_handles;
+        try {
+            force_handles = __cloneAdditionalForces(input?.additionalForces);
+        } catch (error) {
+            estimator_handle?.free();
+            throw error;
+        }`,
+    ],
+    [
+      "static normalizedQr(options) {",
+      `static normalizedQr(options) {
+        options = __cloneNormalizedQrOptions(options);`,
+    ],
+    [
+      "function solveRtklib(source, request, receive_epoch, options) {",
+      `function solveRtklib(source, request, receive_epoch, options) {
+    options = __cloneRtklibSppOptions(options);`,
     ],
     ...[
       "static fromSp3(product, satellite, orientation) {",
@@ -2592,8 +2618,14 @@ function __cloneAdditionalForces(forces) {
 
 const __cloneContextHandle = PropagationContext.prototype.__cloneHandle;
 const __cloneOrientationHandle = Iers2010EarthOrientationProvider.prototype.__cloneHandle;
+const __cloneRtklibSppOptionsHandle = RtklibSppOptions.prototype.__cloneHandle;
+const __cloneNormalizedQrOptionsHandle = NormalizedQrOptions.prototype.__cloneHandle;
+const __cloneOrbitParameterEstimatorHandle = OrbitParameterEstimator.prototype.__cloneHandle;
 delete PropagationContext.prototype.__cloneHandle;
 delete Iers2010EarthOrientationProvider.prototype.__cloneHandle;
+delete RtklibSppOptions.prototype.__cloneHandle;
+delete NormalizedQrOptions.prototype.__cloneHandle;
+delete OrbitParameterEstimator.prototype.__cloneHandle;
 
 function __clonePropagationContext(context) {
     if (context == null) return undefined;
@@ -2606,12 +2638,40 @@ function __cloneAttitudeOrientation(orientation) {
     _assertClass(orientation, Iers2010EarthOrientationProvider);
     return __cloneOrientationHandle.call(orientation);
 }
+
+function __cloneRtklibSppOptions(options) {
+    if (options == null) return undefined;
+    _assertClass(options, RtklibSppOptions);
+    return __cloneRtklibSppOptionsHandle.call(options);
+}
+
+function __cloneNormalizedQrOptions(options) {
+    if (options == null) return undefined;
+    _assertClass(options, NormalizedQrOptions);
+    return __cloneNormalizedQrOptionsHandle.call(options);
+}
+
+function __cloneOrbitParameterEstimator(estimator) {
+    if (estimator == null) return undefined;
+    _assertClass(estimator, OrbitParameterEstimator);
+    return __cloneOrbitParameterEstimatorHandle.call(estimator);
+}
 `;
   for (const [signature, call, operation] of [
     [
       "function scoreOrbit(source, reference, satellites, options) {",
       "scoreOrbit(handle, reference, satellites, options)",
       "orbit source scoring",
+    ],
+    [
+      "function scoreOrbitWithEarthOrientation(source, reference, satellites, options, orientation) {",
+      "scoreOrbitWithEarthOrientation(handle, reference, satellites, options, orientation)",
+      "orbit source scoring with Earth orientation",
+    ],
+    [
+      "function scoreOrbitWithHermiteReference(source, reference, satellites, options, orientation) {",
+      "scoreOrbitWithHermiteReference(handle, reference, satellites, options, orientation)",
+      "orbit source hermite scoring",
     ],
     [
       "static fromOrbitSource(source, satellite, orientation) {",
@@ -2631,6 +2691,10 @@ function __cloneAttitudeOrientation(orientation) {
         } finally {
             handle.free();
         }
+    }${
+      operation === "orbit source hermite scoring"
+        ? "\n    orientation = __cloneAttitudeOrientation(orientation);"
+        : ""
     }`,
       `${path}: ${operation}`,
     );

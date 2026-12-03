@@ -6,26 +6,28 @@
 //! epochs, calls the core entry points, and re-encodes the results. Mirrors the
 //! Elixir `Sidereon.ReducedOrbit` fit/eval/drift surface.
 
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use wasm_bindgen::prelude::*;
 
+use sidereon_core::astro::math::least_squares::{NetlibNumerics, SolveOptions};
 use sidereon_core::astro::time::model::TimeScale as CoreTimeScale;
 use sidereon_core::orbit::{
     self as orbit, CalendarEpoch, DriftReport, EcefSample, Elements, Frame, Model,
     PiecewiseOrbit as CorePiecewiseOrbit, PiecewiseOrbitError, PiecewiseOrbitSourceFitOptions,
-    ReducedOrbit as CoreReducedOrbit, ReducedOrbitSource, ReducedOrbitSourceDriftOptions,
-    ReducedOrbitSourceFitOptions, ReducedOrbitSourceSampling,
+    ReducedOrbit as CoreReducedOrbit, ReducedOrbitError, ReducedOrbitSource,
+    ReducedOrbitSourceDriftOptions, ReducedOrbitSourceError, ReducedOrbitSourceFitOptions,
+    ReducedOrbitSourceSampling,
 };
 use sidereon_core::GnssSatelliteId;
 
-use crate::error::{engine_error, type_error};
-use crate::frames::TimeScale;
+use crate::error::{engine_error, reject_unknown_keys, to_plain_js, type_error, typed_error};
+use crate::frames::{time_scale_arg, TimeScale};
 use crate::sgp4::Tle;
 use crate::sp3::Sp3;
 
 /// A civil calendar epoch `{ year, month, day, hour, minute, second }`,
 /// interpreted in the model's time scale.
-#[derive(Deserialize)]
+#[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
 struct CalendarEpochInput {
     year: i32,
@@ -37,6 +39,17 @@ struct CalendarEpochInput {
 }
 
 impl CalendarEpochInput {
+    fn from_core(epoch: CalendarEpoch) -> Self {
+        Self {
+            year: epoch.year,
+            month: epoch.month,
+            day: epoch.day,
+            hour: epoch.hour,
+            minute: epoch.minute,
+            second: epoch.second,
+        }
+    }
+
     fn to_core(&self) -> CalendarEpoch {
         CalendarEpoch::new(
             self.year,
@@ -296,6 +309,12 @@ impl ReducedOrbit {
         elements_vec(&self.inner.elements)
     }
 
+    /// Fitted secular elements as a structured `ReducedOrbitElements` object.
+    #[wasm_bindgen(getter, js_name = orbitElements)]
+    pub fn orbit_elements(&self) -> ReducedOrbitElements {
+        ReducedOrbitElements(self.inner.elements)
+    }
+
     /// Fit residual RMS over the samples, metres.
     #[wasm_bindgen(getter, js_name = rmsM)]
     pub fn rms_m(&self) -> f64 {
@@ -321,7 +340,7 @@ impl ReducedOrbit {
             .map_err(|e| type_error(&format!("invalid query epoch: {e}")))?;
         let frame = frame_from_str(frame)?;
         let r = orbit::position(&self.inner.elements, query.to_core(), self.scale, frame)
-            .map_err(engine_error)?;
+            .map_err(reduced_orbit_error)?;
         Ok(r.to_vec())
     }
 
@@ -338,7 +357,7 @@ impl ReducedOrbit {
         let frame = frame_from_str(frame)?;
         let (r, v) =
             orbit::position_velocity(&self.inner.elements, query.to_core(), self.scale, frame)
-                .map_err(engine_error)?;
+                .map_err(reduced_orbit_error)?;
         Ok(ReducedOrbitState {
             position_m: r.to_vec(),
             velocity_m_s: v.to_vec(),
@@ -351,7 +370,7 @@ impl ReducedOrbit {
     pub fn drift(&self, truth: JsValue, threshold_m: f64) -> Result<ReducedOrbitDrift, JsValue> {
         let truth = decode_samples(truth)?;
         let report = orbit::drift(&self.inner.elements, &truth, self.scale, threshold_m)
-            .map_err(engine_error)?;
+            .map_err(reduced_orbit_error)?;
         Ok(drift_from_report(report, truth.len()))
     }
 
@@ -371,7 +390,7 @@ impl ReducedOrbit {
         };
         let result =
             orbit::drift_reduced_orbit_source(&self.inner.elements, source, options.to_core())
-                .map_err(engine_error)?;
+                .map_err(source_error)?;
         Ok(drift_from_report(result.report, result.requested_samples))
     }
 
@@ -386,7 +405,7 @@ impl ReducedOrbit {
         };
         let result =
             orbit::drift_reduced_orbit_source(&self.inner.elements, source, options.to_core())
-                .map_err(engine_error)?;
+                .map_err(source_error)?;
         Ok(drift_from_report(result.report, result.requested_samples))
     }
 }
@@ -405,7 +424,7 @@ pub fn fit_reduced_orbit(
     let samples = decode_samples(samples)?;
     let model = model_from_str(model)?;
     let scale: CoreTimeScale = scale.into();
-    let inner = orbit::fit_with_model(&samples, scale, model).map_err(engine_error)?;
+    let inner = orbit::fit_with_model(&samples, scale, model).map_err(reduced_orbit_error)?;
     Ok(ReducedOrbit { inner, scale })
 }
 
@@ -451,7 +470,7 @@ fn fit_source(
         source,
         ReducedOrbitSourceFitOptions::new(options.sampling(), model),
     )
-    .map_err(engine_error)?;
+    .map_err(source_error)?;
     Ok(ReducedOrbitSourceFit {
         inner: result.orbit,
         scale,
@@ -494,8 +513,41 @@ pub fn fit_reduced_orbit_tle(
     fit_source(source, CoreTimeScale::Utc, options)
 }
 
-/// Map the (non-`Display`) piecewise error onto a thrown JS `Error`, reusing the
-/// single-segment error's own message for the wrapped case.
+fn reduced_orbit_error(error: ReducedOrbitError) -> JsValue {
+    use serde_json::json;
+    use ReducedOrbitError as E;
+    let detail = match &error {
+        E::TooFewSamples { got, required } => {
+            json!({"kind":"tooFewSamples","got":got,"required":required})
+        }
+        E::InvalidWindow => json!({"kind":"invalidWindow"}),
+        E::SingularPlaneFit => json!({"kind":"singularPlaneFit"}),
+        E::RaanAmbiguous => json!({"kind":"raanAmbiguous"}),
+        E::Singular(source) => {
+            json!({"kind":"singular","source":crate::orbit_fit_error::solve_source(source)})
+        }
+        E::FitDidNotConverge => json!({"kind":"fitDidNotConverge"}),
+        E::InvalidInput { field, reason } => {
+            json!({"kind":"invalidInput","field":field,"reason":reason})
+        }
+        E::Ut1OutsideCoverage(reason) => {
+            json!({"kind":"ut1OutsideCoverage","reason":crate::spp::degrade_reason_label(*reason)})
+        }
+    };
+    typed_error("ReducedOrbitError", &error.to_string(), detail)
+}
+
+fn source_error(error: ReducedOrbitSourceError) -> JsValue {
+    match error {
+        ReducedOrbitSourceError::Reduced(inner)
+        | ReducedOrbitSourceError::Piecewise(PiecewiseOrbitError::Reduced(inner)) => {
+            reduced_orbit_error(inner)
+        }
+        other => engine_error(other),
+    }
+}
+
+/// Preserve the typed reduced-orbit error inside a piecewise failure.
 fn piecewise_err(error: PiecewiseOrbitError) -> JsValue {
     let message = match error {
         PiecewiseOrbitError::InvalidSegment => {
@@ -508,7 +560,7 @@ fn piecewise_err(error: PiecewiseOrbitError) -> JsValue {
         PiecewiseOrbitError::TooFewSamples { got, required } => {
             format!("only {got} usable samples; need at least {required}")
         }
-        PiecewiseOrbitError::Reduced(inner) => inner.to_string(),
+        PiecewiseOrbitError::Reduced(inner) => return reduced_orbit_error(inner),
     };
     engine_error(message)
 }
@@ -618,7 +670,7 @@ impl PiecewiseOrbit {
         };
         let result =
             orbit::drift_piecewise_reduced_orbit_source(&self.inner, source, options.to_core())
-                .map_err(engine_error)?;
+                .map_err(source_error)?;
         Ok(drift_from_report(result.report, result.requested_samples))
     }
 
@@ -633,7 +685,7 @@ impl PiecewiseOrbit {
         };
         let result =
             orbit::drift_piecewise_reduced_orbit_source(&self.inner, source, options.to_core())
-                .map_err(engine_error)?;
+                .map_err(source_error)?;
         Ok(drift_from_report(result.report, result.requested_samples))
     }
 }
@@ -734,7 +786,7 @@ fn fit_piecewise_source(
         source,
         PiecewiseOrbitSourceFitOptions::new(options.sampling(), model, options.segment_seconds),
     )
-    .map_err(engine_error)?;
+    .map_err(source_error)?;
     Ok(PiecewiseOrbitSourceFit {
         inner: result.orbit,
         scale,
@@ -776,3 +828,335 @@ pub fn fit_piecewise_reduced_orbit_tle(
     };
     fit_piecewise_source(source, CoreTimeScale::Utc, options)
 }
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct ReducedOrbitElementsInput {
+    model: String,
+    epoch: CalendarEpochInput,
+    a_m: f64,
+    e: f64,
+    i_rad: f64,
+    raan_rad: f64,
+    raan_rate_rad_s: f64,
+    raan_rate_j2_rad_s: f64,
+    arg_lat_rad: f64,
+    mean_motion_rad_s: f64,
+    h: f64,
+    k: f64,
+    arg_perigee_rad: f64,
+}
+
+/// Mean secular orbital elements for a reduced-orbit model.
+#[wasm_bindgen]
+#[derive(Clone, Copy, PartialEq)]
+pub struct ReducedOrbitElements(Elements);
+
+#[wasm_bindgen]
+impl ReducedOrbitElements {
+    /// Compare all element fields by value.
+    pub fn equals(&self, other: &ReducedOrbitElements) -> bool {
+        self.0 == other.0
+    }
+
+    /// Construct secular reduced-orbit elements from a plain object.
+    #[wasm_bindgen(constructor)]
+    pub fn new(
+        #[wasm_bindgen(unchecked_param_type = "ReducedOrbitElementsInput")] input: JsValue,
+    ) -> Result<Self, JsValue> {
+        reject_unknown_keys(
+            &input,
+            "reduced orbit elements",
+            &[
+                "model",
+                "epoch",
+                "aM",
+                "e",
+                "iRad",
+                "raanRad",
+                "raanRateRadS",
+                "raanRateJ2RadS",
+                "argLatRad",
+                "meanMotionRadS",
+                "h",
+                "k",
+                "argPerigeeRad",
+            ],
+        )?;
+        if let Ok(epoch) = js_sys::Reflect::get(&input, &JsValue::from_str("epoch")) {
+            if !epoch.is_null() && !epoch.is_undefined() {
+                reject_unknown_keys(
+                    &epoch,
+                    "epoch",
+                    &["year", "month", "day", "hour", "minute", "second"],
+                )?;
+            }
+        }
+        let input: ReducedOrbitElementsInput = serde_wasm_bindgen::from_value(input)
+            .map_err(|error| type_error(&format!("invalid reduced orbit elements: {error}")))?;
+        Ok(Self(Elements {
+            model: model_from_str(&input.model)?,
+            epoch: input.epoch.to_core(),
+            a_m: input.a_m,
+            e: input.e,
+            i_rad: input.i_rad,
+            raan_rad: input.raan_rad,
+            raan_rate_rad_s: input.raan_rate_rad_s,
+            raan_rate_j2_rad_s: input.raan_rate_j2_rad_s,
+            arg_lat_rad: input.arg_lat_rad,
+            mean_motion_rad_s: input.mean_motion_rad_s,
+            h: input.h,
+            k: input.k,
+            arg_perigee_rad: input.arg_perigee_rad,
+        }))
+    }
+
+    /// Model label, `"circular_secular"` or `"eccentric_secular"`.
+    #[wasm_bindgen(
+        getter,
+        unchecked_return_type = "\"circular_secular\" | \"eccentric_secular\""
+    )]
+    pub fn model(&self) -> String {
+        model_label(self.0.model).to_owned()
+    }
+
+    /// Reference epoch `t0`.
+    #[wasm_bindgen(getter, unchecked_return_type = "ReducedOrbitCalendarEpoch")]
+    pub fn epoch(&self) -> Result<JsValue, JsValue> {
+        to_plain_js(
+            &CalendarEpochInput::from_core(self.0.epoch),
+            "calendar epoch",
+        )
+    }
+
+    /// Semi-major axis `a`, metres.
+    #[wasm_bindgen(getter, js_name = aM)]
+    pub fn a_m(&self) -> f64 {
+        self.0.a_m
+    }
+
+    /// Eccentricity.
+    #[wasm_bindgen(getter)]
+    pub fn e(&self) -> f64 {
+        self.0.e
+    }
+
+    /// Inclination `i`, radians.
+    #[wasm_bindgen(getter, js_name = iRad)]
+    pub fn i_rad(&self) -> f64 {
+        self.0.i_rad
+    }
+
+    /// Right ascension of the ascending node at `t0`, radians.
+    #[wasm_bindgen(getter, js_name = raanRad)]
+    pub fn raan_rad(&self) -> f64 {
+        self.0.raan_rad
+    }
+
+    /// Nodal regression rate, radians per second.
+    #[wasm_bindgen(getter, js_name = raanRateRadS)]
+    pub fn raan_rate_rad_s(&self) -> f64 {
+        self.0.raan_rate_rad_s
+    }
+
+    /// J2 nodal-regression seed, radians per second.
+    #[wasm_bindgen(getter, js_name = raanRateJ2RadS)]
+    pub fn raan_rate_j2_rad_s(&self) -> f64 {
+        self.0.raan_rate_j2_rad_s
+    }
+
+    /// Argument of latitude at `t0`, radians.
+    #[wasm_bindgen(getter, js_name = argLatRad)]
+    pub fn arg_lat_rad(&self) -> f64 {
+        self.0.arg_lat_rad
+    }
+
+    /// Mean motion `n`, radians per second.
+    #[wasm_bindgen(getter, js_name = meanMotionRadS)]
+    pub fn mean_motion_rad_s(&self) -> f64 {
+        self.0.mean_motion_rad_s
+    }
+
+    /// Eccentricity vector component `h = e * sin(omega)`.
+    #[wasm_bindgen(getter)]
+    pub fn h(&self) -> f64 {
+        self.0.h
+    }
+
+    /// Eccentricity vector component `k = e * cos(omega)`.
+    #[wasm_bindgen(getter)]
+    pub fn k(&self) -> f64 {
+        self.0.k
+    }
+
+    /// Argument of perigee `omega`, radians.
+    #[wasm_bindgen(getter, js_name = argPerigeeRad)]
+    pub fn arg_perigee_rad(&self) -> f64 {
+        self.0.arg_perigee_rad
+    }
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct GcrsSampleInput {
+    elapsed_s: f64,
+    position_m: Vec<f64>,
+}
+
+#[derive(Default, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+struct TrustRegionOptionsInput {
+    gtol: Option<f64>,
+    ftol: Option<f64>,
+    xtol: Option<f64>,
+    max_nfev: Option<usize>,
+}
+
+/// Fit secular reduced-orbit elements to inertial GCRS positions
+/// `{ elapsedS, positionM }` with caller-supplied diagonal parameter scales using
+/// the core-provided `NetlibNumerics` backend.
+#[wasm_bindgen(js_name = fitGcrsTrustRegion)]
+pub fn fit_gcrs_trust_region(
+    #[wasm_bindgen(unchecked_param_type = "GcrsPositionSample[]")] samples: JsValue,
+    initial: &ReducedOrbitElements,
+    #[wasm_bindgen(unchecked_param_type = "TimeScale")] scale: f64,
+    parameter_scales: &[f64],
+    #[wasm_bindgen(unchecked_optional_param_type = "TrustRegionFitOptions | null")]
+    options: JsValue,
+) -> Result<ReducedOrbit, JsValue> {
+    let scale: CoreTimeScale = time_scale_arg(scale)?.into();
+    if js_sys::Array::is_array(&samples) {
+        for (index, item) in js_sys::Array::from(&samples).iter().enumerate() {
+            reject_unknown_keys(
+                &item,
+                &format!("samples[{index}]"),
+                &["elapsedS", "positionM"],
+            )?;
+        }
+    }
+    let sample_inputs: Vec<GcrsSampleInput> = serde_wasm_bindgen::from_value(samples)
+        .map_err(|error| type_error(&format!("invalid GCRS samples: {error}")))?;
+    let samples: Vec<(f64, [f64; 3])> = sample_inputs
+        .into_iter()
+        .enumerate()
+        .map(|(index, sample)| {
+            let pos =
+                crate::marshal::vec3(&format!("samples[{index}].positionM"), &sample.position_m)?;
+            Ok((sample.elapsed_s, pos))
+        })
+        .collect::<Result<Vec<_>, JsValue>>()?;
+
+    let mut solve_options = SolveOptions::default();
+    if !options.is_null() && !options.is_undefined() {
+        reject_unknown_keys(
+            &options,
+            "trust-region options",
+            &["gtol", "ftol", "xtol", "maxNfev"],
+        )?;
+        let opts: TrustRegionOptionsInput = serde_wasm_bindgen::from_value(options)
+            .map_err(|error| type_error(&format!("invalid trust-region options: {error}")))?;
+        if let Some(gtol) = opts.gtol {
+            solve_options.gtol = gtol;
+        }
+        if let Some(ftol) = opts.ftol {
+            solve_options.ftol = ftol;
+        }
+        if let Some(xtol) = opts.xtol {
+            solve_options.xtol = xtol;
+        }
+        if let Some(max_nfev) = opts.max_nfev {
+            solve_options.max_nfev = max_nfev;
+        }
+    }
+
+    let numerics = NetlibNumerics;
+    let inner = orbit::fit_gcrs_trust_region(
+        &samples,
+        &initial.0,
+        scale,
+        parameter_scales,
+        &solve_options,
+        &numerics,
+    )
+    .map_err(reduced_orbit_error)?;
+    Ok(ReducedOrbit { inner, scale })
+}
+
+/// Evaluate inertial GCRS position (m) and velocity (m/s) directly at an offset
+/// in seconds from `elements.epoch`.
+#[wasm_bindgen(js_name = positionVelocityGcrsAtOffset)]
+pub fn position_velocity_gcrs_at_offset(
+    elements: &ReducedOrbitElements,
+    elapsed_seconds: f64,
+    #[wasm_bindgen(unchecked_param_type = "TimeScale")] scale: f64,
+) -> Result<ReducedOrbitState, JsValue> {
+    let scale: CoreTimeScale = time_scale_arg(scale)?.into();
+    let (r, v) = orbit::position_velocity_gcrs_at_offset(&elements.0, elapsed_seconds, scale)
+        .map_err(reduced_orbit_error)?;
+    Ok(ReducedOrbitState {
+        position_m: r.to_vec(),
+        velocity_m_s: v.to_vec(),
+    })
+}
+
+#[wasm_bindgen(typescript_custom_section)]
+const REDUCED_ORBIT_TYPES: &str = r#"
+/** Details of a reduced-orbit fit or evaluation failure. */
+export type ReducedOrbitErrorDetail =
+    | { kind: "tooFewSamples"; got: number; required: number }
+    | { kind: "invalidWindow" }
+    | { kind: "singularPlaneFit" }
+    | { kind: "raanAmbiguous" }
+    | { kind: "singular"; source: { kind: "singularJacobian" } | { kind: "invalidInput"; field: string; reason: string } }
+    | { kind: "fitDidNotConverge" }
+    | { kind: "invalidInput"; field: string; reason: string }
+    | { kind: "ut1OutsideCoverage"; reason: Ut1DegradeReason };
+
+/** Error thrown when a reduced-orbit fit or evaluation is refused. */
+export interface ReducedOrbitError extends Error {
+    readonly name: "ReducedOrbitError";
+    readonly kind: ReducedOrbitErrorDetail["kind"];
+    readonly detail: ReducedOrbitErrorDetail;
+}
+
+/** Calendar epoch for reduced-orbit elements. */
+export interface ReducedOrbitCalendarEpoch {
+    year: number;
+    month: number;
+    day: number;
+    hour: number;
+    minute: number;
+    second: number;
+}
+
+/** Input fields for constructing `ReducedOrbitElements`. */
+export interface ReducedOrbitElementsInput {
+    model: "circular_secular" | "eccentric_secular";
+    epoch: ReducedOrbitCalendarEpoch;
+    aM: number;
+    e: number;
+    iRad: number;
+    raanRad: number;
+    raanRateRadS: number;
+    raanRateJ2RadS: number;
+    argLatRad: number;
+    meanMotionRadS: number;
+    h: number;
+    k: number;
+    argPerigeeRad: number;
+}
+
+/** Inertial GCRS position sample at an offset in seconds from the reference epoch. */
+export interface GcrsPositionSample {
+    elapsedS: number;
+    positionM: Vec3;
+}
+
+/** Optional tolerances and evaluation budget for `fitGcrsTrustRegion`. */
+export interface TrustRegionFitOptions {
+    gtol?: number;
+    ftol?: number;
+    xtol?: number;
+    maxNfev?: number;
+}
+"#;

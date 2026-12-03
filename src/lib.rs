@@ -150,7 +150,10 @@ pub use anomaly::{
     solve_kepler, true_to_eccentric, true_to_mean,
 };
 pub use antex::{load_antex, Antenna, Antex, AntexDateTime};
-pub use araim::{araim, araim_fault_modes, araim_lpv_200_allocation, satellite_ism_model_add_v3_0};
+pub use araim::{
+    araim, araim_algorithm_default, araim_detailed, araim_fault_modes, araim_lpv_200_allocation,
+    araim_with_algorithm, satellite_ism_model_add_v3_0, AraimAlgorithm, FaultModeStatus,
+};
 pub use atmosphere::{atmosphere_density, AtmosphereDensity};
 pub use bias::{
     load_bias_sinex, load_bias_sinex_lossy, load_code_dcb, load_code_dcb_lossy, BiasSet,
@@ -188,8 +191,9 @@ pub use data_distribution::{
 };
 pub use dgnss::{dgnss_apply, AppliedCorrections, CorrectionEntry, DgnssSolution};
 pub use dop::{
-    dop_with_convention_js, error_ellipse_2, gnss_dop, gnss_dop_at_epoch, gnss_dop_series,
-    gnss_dop_series_window, gnss_passes, gnss_visibility_series, gnss_visible, Dop, DopGeometry,
+    azimuth_elevation_rtklib, dop_rtklib, dop_with_convention_js, error_ellipse_2, gnss_dop,
+    gnss_dop_at_epoch, gnss_dop_series, gnss_dop_series_window, gnss_passes,
+    gnss_visibility_series, gnss_visible, try_azimuth_elevation_rtklib, Dop, DopGeometry,
     DopSeries, DopSeriesSample, ErrorEllipse2, GnssPass, GnssVisibilityCount, GnssVisibleSatellite,
     Wgs84Geodetic,
 };
@@ -294,21 +298,22 @@ pub use ntrip::{
     ntrip_request_bytes, parse_ntrip_sourcetable, NtripClientMachine, NtripState, NtripVersion,
 };
 pub use observables::{
-    acquire, autocorrelation, ca_chip, ca_code, carrier_frequency_hz, chi2_inv, chi2_isf,
-    coherent_loss, coherent_loss_db, correlate, correlate_against, correlation_at,
-    cross_correlation, default_pair, default_spp_frequency_hz_js, detect_cycle_slips,
-    doppler_to_range_rate, gamma, geometry_free, glonass_g1_frequency_hz_js, ionosphere_free,
-    ionosphere_free_phase_cycles, ionosphere_free_phase_m, ionosphere_free_pseudoranges,
-    melbourne_wubbena, narrow_lane_code, noise_amplification, observables_broadcast,
-    observables_sp3, phase_meters, predict_batch_broadcast, predict_batch_sp3,
-    pseudorange_variance, range_rate_to_doppler, replica, rinex_band_frequency_hz_js,
-    rinex_band_wavelength_m_js, rinex_observation_frequency_hz_js,
-    rinex_observation_wavelength_m_js, sigmas, slip_reason_label, smooth_code,
-    smooth_iono_free_code, snr_post_db, solve_velocity, solve_velocity_broadcast, wavelength_m_js,
-    weight_vector, wide_lane_cycles, wide_lane_wavelength, AcquisitionGrid, AcquisitionResult,
-    CarrierPair, CorrelationResult, IonoFreePseudorangeResult, IonoFreeSmoothResult, PredictBatch,
-    PredictedObservables, PseudorangeDropReason, RaimWeights, SatelliteVector, SlipReason,
-    SlipResult, SmoothCodeResult, VelocitySolution,
+    acquire, autocorrelation, ca_chip, ca_code, carrier_frequency_hz, chi2_inv, chi2_inv_accurate,
+    chi2_inv_cephes, chi2_isf, chi2_isf_accurate, chi2_isf_cephes, coherent_loss, coherent_loss_db,
+    correlate, correlate_against, correlation_at, cross_correlation, default_pair,
+    default_spp_frequency_hz_js, detect_cycle_slips, doppler_to_range_rate, gamma, geometry_free,
+    glonass_g1_frequency_hz_js, ionosphere_free, ionosphere_free_phase_cycles,
+    ionosphere_free_phase_m, ionosphere_free_pseudoranges, melbourne_wubbena, narrow_lane_code,
+    noise_amplification, observables_broadcast, observables_sp3, phase_meters,
+    predict_batch_broadcast, predict_batch_sp3, pseudorange_variance, range_rate_to_doppler,
+    replica, rinex_band_frequency_hz_js, rinex_band_wavelength_m_js,
+    rinex_observation_frequency_hz_js, rinex_observation_wavelength_m_js, sigmas,
+    slip_reason_label, smooth_code, smooth_iono_free_code, snr_post_db, solve_velocity,
+    solve_velocity_broadcast, wavelength_m_js, weight_vector, wide_lane_cycles,
+    wide_lane_wavelength, AcquisitionGrid, AcquisitionResult, CarrierPair, CorrelationResult,
+    IonoFreePseudorangeResult, IonoFreeSmoothResult, PredictBatch, PredictedObservables,
+    PseudorangeDropReason, RaimWeights, SatelliteVector, SlipReason, SlipResult, SmoothCodeResult,
+    VelocitySolution,
 };
 pub use observation::{
     observe, observe_barycentric_state, observe_spk_body, observe_spk_body_with_validity,
@@ -397,10 +402,11 @@ pub use propagation::{
 pub use qc::FdeSolution;
 pub use raim::{raim, raim_fde_design_js, raim_for_solution};
 pub use reduced_orbit::{
-    fit_piecewise_reduced_orbit, fit_piecewise_reduced_orbit_sp3, fit_piecewise_reduced_orbit_tle,
-    fit_reduced_orbit, fit_reduced_orbit_sp3, fit_reduced_orbit_tle, PiecewiseOrbit,
-    PiecewiseOrbitSourceFit, ReducedOrbit, ReducedOrbitDrift, ReducedOrbitSourceFit,
-    ReducedOrbitState,
+    fit_gcrs_trust_region, fit_piecewise_reduced_orbit, fit_piecewise_reduced_orbit_sp3,
+    fit_piecewise_reduced_orbit_tle, fit_reduced_orbit, fit_reduced_orbit_sp3,
+    fit_reduced_orbit_tle, position_velocity_gcrs_at_offset, PiecewiseOrbit,
+    PiecewiseOrbitSourceFit, ReducedOrbit, ReducedOrbitDrift, ReducedOrbitElements,
+    ReducedOrbitSourceFit, ReducedOrbitState,
 };
 pub use relative::{
     cw_propagate, cw_stm, lvlh_rotation, mean_motion_circular, mean_motion_from_state,
@@ -498,9 +504,10 @@ pub use spk::{
     spk_inertial_frame_name, spk_inertial_frame_rotation, Spk, SpkKernels, SpkSegment, SpkState,
 };
 pub use spp::{
-    solve_spp_from_rinex_obs_js, solve_spp_with_ssr_exact_epoch_js, solve_with_exact_epoch_js,
-    spp_inputs_from_rinex_obs_js, RinexSppSolutionBatch, SppBatchSolution, SppDopplerSolution,
-    SppSolution,
+    solve_rtklib, solve_spp_from_rinex_obs_js, solve_spp_with_ssr_exact_epoch_js,
+    solve_with_exact_epoch_js, spp_inputs_from_rinex_obs_js, RinexSppSolutionBatch,
+    RtklibFaultExclusion, RtklibSppOptions, RtklibSppSolution, SppBatchSolution,
+    SppDopplerSolution, SppSolution,
 };
 pub use ssr::{
     decode_ssr, ssr_corrected_state, ssr_corrected_state_exact, ssr_source_label,
@@ -527,10 +534,10 @@ pub use terrain_store::{
     TerrainDatumError, TerrainGeoidModel, TerrainStoreError, TerrainStoreTileIndex, VerticalDatum,
 };
 pub use tides::{
-    ocean_tide_loading_js, parse_ocean_loading_blq_block_js, parse_ocean_loading_blq_blocks_js,
-    solid_earth_pole_tide_js, solid_earth_tide_js, station_displacement_batch_js,
-    station_displacement_js, write_ocean_loading_blq_block_js, write_ocean_loading_blq_blocks_js,
-    StationTideConstants,
+    ocean_tide_loading_js, ocean_tide_loading_rtklib_js, parse_ocean_loading_blq_block_js,
+    parse_ocean_loading_blq_blocks_js, solid_earth_pole_tide_js, solid_earth_tide_js,
+    station_displacement_batch_js, station_displacement_js, write_ocean_loading_blq_block_js,
+    write_ocean_loading_blq_blocks_js, StationTideConstants,
 };
 pub use trls::{
     least_squares, least_squares_drop_one, LeastSquaresDropOneReport, LeastSquaresResult,
@@ -540,22 +547,29 @@ pub use tropo::{
 };
 
 pub use bodies::{sun_moon_gcrs, sun_moon_gcrs_at, sun_moon_gcrs_at_tdb_seconds};
-pub use frames::{gcrs_to_mean_of_date_matrix, mean_of_date_to_gcrs_matrix};
+pub use frames::{
+    gcrs_to_mean_of_date_matrix, gcrs_to_mean_of_date_vector, itrs_to_topocentric_skyfield,
+    mean_of_date_to_gcrs_matrix, mean_of_date_to_gcrs_vector, RtklibEpoch,
+};
 
 pub use de::{DeBody, DeEphemeris, DeState, DeSunMoon};
 
 pub use events::{
-    iau_2015_solar_radius_km, moon_shadow_fraction, shadow_fraction_with_gradient,
+    iau_2015_solar_radius_km, moon_shadow_fraction, orekit_earth_lighting_ratio_m,
+    orekit_earth_moon_lighting_ratio_m, orekit_earth_moon_shadow_fraction_m,
+    orekit_moon_lighting_ratio_m, shadow_fraction_with_gradient,
     shadow_fraction_with_model_and_gradient, shadow_fraction_with_model_and_moon,
     shadow_fraction_with_model_moon_and_gradient, shadow_fraction_with_moon,
     status_with_model_and_moon, status_with_moon, ShadowFractionGradient, ShadowFunction,
 };
 
 pub use analytic::{
-    analytic_theory_to_string, brouwer_lyddane_mean_elements, brouwer_lyddane_osculating_elements,
-    eckstein_hechler_mean_elements, eckstein_hechler_osculating_elements, AnalyticTheory,
-    BrouwerLyddanePropagator, CircularElements, EcksteinHechlerPropagator, KeplerianElements,
-    MeanConversionOptions, MeanElements, ZonalHarmonics,
+    analytic_theory_to_string, brouwer_lyddane_mean_elements,
+    brouwer_lyddane_mean_elements_with_orekit_terms, brouwer_lyddane_osculating_elements,
+    brouwer_lyddane_osculating_elements_with_orekit_terms, eckstein_hechler_mean_elements,
+    eckstein_hechler_osculating_elements, AnalyticTheory, BrouwerLyddanePropagator,
+    CircularElements, EcksteinHechlerPropagator, KeplerianElements, MeanConversionOptions,
+    MeanElements, ZonalHarmonics,
 };
 
 pub use orbit_state::{CartesianState, CartesianVectors};
@@ -564,11 +578,13 @@ pub use gnss_attitude::{
     beidou2_on_to_ys_beta_rad, beidou2_ys_to_on_beta_rad, beidou3_cast_igso_turn,
     beidou3_cast_meo_turn, beidou3_secm_beta0_rad, dyb_axes, galileo_foc_turn,
     galileo_iov_beta_x_rad, galileo_iov_beta_y_rad, glonass_m_default_yaw_rate_rad_s,
-    glonass_m_shadow_limit_rad, gps_iia_default_yaw_bias_rad, gps_iia_default_yaw_rate_rad_s,
-    gps_iif_default_yaw_bias_rad, gps_iif_default_yaw_rate_rad_s, gps_iii_beta_x_rad,
-    gps_iii_beta_y_rad, gps_iir_default_yaw_rate_rad_s, gps_shadow_limit_rad, nominal_yaw,
+    glonass_m_shadow_limit_rad, gnss_attitude, gnss_attitude_with_turn_timing,
+    gps_iia_default_yaw_bias_rad, gps_iia_default_yaw_rate_rad_s, gps_iif_default_yaw_bias_rad,
+    gps_iif_default_yaw_rate_rad_s, gps_iii_beta_x_rad, gps_iii_beta_y_rad,
+    gps_iir_default_yaw_rate_rad_s, gps_shadow_limit_rad, nominal_yaw, turn_timing_default,
     AttitudeMode, AttitudeSample, BeidouManufacturer, BeidouOrbitClass, CosineTurnParameters,
-    CosineTurnStartAngle, DybAxes, GnssAttitude, GnssAttitudeLaw, GnssBlock, NominalYaw,
+    CosineTurnStartAngle, DybAxes, GnssAttitude, GnssAttitudeEvaluation, GnssAttitudeLaw,
+    GnssBlock, NominalYaw, OrbitAttitudeTrajectory, OrekitGnssAttitudeProvider, TurnTiming,
 };
 
 pub use gravity_field::{
@@ -577,8 +593,11 @@ pub use gravity_field::{
 };
 
 pub use earth_orientation::{
-    EarthOrientation, Iers2010EarthOrientationProvider, Iers2010EopSample, PropagationContext,
+    EarthOrientation, Iau2006Rotation, Iers2010EarthOrientationProvider, Iers2010EopSample,
+    PropagationContext,
 };
+
+pub use force_model_input::IntegrationMethod;
 
 pub use force_models::{AccelerationPartials, CompositeForceModel, ForceModel, ForceParameter};
 
@@ -602,10 +621,15 @@ pub use rinex_clock::ClockInstant;
 pub use orbit_scoring::*;
 
 pub use orbit_parameters::{
-    fit_inertial_orbit_parameters, fit_inertial_orbit_parameters_with_validity,
-    fit_sp3_ecef_orbit_parameters, fit_sp3_ecef_orbit_parameters_with_validity,
-    state_parameter_names, EstimatedForceParameter, InertialPositionSample,
-    OrbitParameterCovariance, OrbitParameterFit, OrbitParameterFitOptions, OrbitRtnResidual,
+    fit_inertial_orbit_parameters, fit_inertial_orbit_parameters_with_formal_covariance,
+    fit_inertial_orbit_parameters_with_formal_covariance_and_validity,
+    fit_inertial_orbit_parameters_with_validity, fit_sp3_ecef_orbit_parameters,
+    fit_sp3_ecef_orbit_parameters_with_formal_covariance,
+    fit_sp3_ecef_orbit_parameters_with_formal_covariance_and_validity,
+    fit_sp3_ecef_orbit_parameters_with_validity, state_parameter_names, EstimatedForceParameter,
+    FormalOrbitParameterCovariance, FormalOrbitParameterFit, InertialPositionSample,
+    NormalizedQrOptions, OrbitParameterCovariance, OrbitParameterEstimator, OrbitParameterFit,
+    OrbitParameterFitOptions, OrbitRtnResidual,
 };
 
 pub use frames::{tdb_from_tt_j2000_seconds, tdb_minus_tt_seconds, tt_from_tdb_j2000_seconds};

@@ -13,7 +13,7 @@ import {
   solvePppFloat,
   solvePppFloatWithCorrections,
 } from "../pkg-node/sidereon.js";
-import { fixture, fixtureJson } from "./helpers.mjs";
+import { fixture, fixtureJson, hexToF64 } from "./helpers.mjs";
 
 const fx = fixtureJson("ppp_esbc.json");
 const sp3 = loadSp3(fixture(`sp3/${fx.sp3_file}`));
@@ -72,9 +72,10 @@ test("PPP lookup owns exact core tables and compares by value", () => {
   assert.equal(tide.equals(empty), false);
   assert.equal(tide.tideEnabled, true);
   assert.equal(tide.tide.length, 120);
+  const refModels = fixtureJson("reference_models.json");
   assert.deepEqual(tide.tide[0], {
     epochIndex: 0,
-    vectorM: [-0.06488784864296782, -0.0015824961967540643, -0.12331009164895183],
+    vectorM: refModels.pppTide.epoch0VectorM.map((h) => hexToF64(`0x${h}`)),
   });
   const correctionEpochs = epochs.map((epoch) => ({
     ...epoch.civil,

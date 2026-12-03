@@ -144,7 +144,7 @@ fn orbit_options(input: JsValue) -> Result<OrbitFitOptions, JsValue> {
     };
     let defaults = OrbitFitOptions::default();
     let integrator_options: IntegratorOptions =
-        input.integrator_options.unwrap_or_default().to_core();
+        input.integrator_options.unwrap_or_default().to_core()?;
     if integrator_options.initial_step <= 0.0 {
         return Err(range_error(
             "integratorOptions.initialStepS must be positive",

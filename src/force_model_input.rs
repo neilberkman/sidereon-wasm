@@ -15,10 +15,58 @@ use sidereon_core::astro::forces::{
     ZonalCoefficients, ZonalDegrees, ZonalGravity,
 };
 use sidereon_core::astro::propagator::{
-    ForceModelComponents, ForceModelKind, IntegratorKind, IntegratorOptions,
+    ForceModelComponents, ForceModelKind, IntegrationMethod as CoreIntegrationMethod,
+    IntegratorKind, IntegratorOptions,
 };
 
-use crate::error::{engine_error, reject_unknown_keys, type_error};
+use crate::error::{engine_error, index_arg, range_error, reject_unknown_keys, type_error};
+
+/// Integrator selection through `IntegratorOptions.method`.
+#[wasm_bindgen]
+#[derive(Clone, Copy, PartialEq, Eq, Hash)]
+pub enum IntegrationMethod {
+    /// Fixed-step classical Runge-Kutta 4.
+    RungeKutta4,
+    /// Adaptive Dormand-Prince 5(4).
+    DormandPrince54,
+    /// Adaptive Dormand-Prince 8(5,3) with automatic initial step selection.
+    DormandPrince853,
+}
+
+impl From<IntegrationMethod> for CoreIntegrationMethod {
+    fn from(value: IntegrationMethod) -> Self {
+        match value {
+            IntegrationMethod::RungeKutta4 => Self::RungeKutta4,
+            IntegrationMethod::DormandPrince54 => Self::DormandPrince54,
+            IntegrationMethod::DormandPrince853 => Self::DormandPrince853,
+        }
+    }
+}
+
+impl TryFrom<CoreIntegrationMethod> for IntegrationMethod {
+    type Error = JsValue;
+
+    fn try_from(value: CoreIntegrationMethod) -> Result<Self, JsValue> {
+        match value {
+            CoreIntegrationMethod::RungeKutta4 => Ok(Self::RungeKutta4),
+            CoreIntegrationMethod::DormandPrince54 => Ok(Self::DormandPrince54),
+            CoreIntegrationMethod::DormandPrince853 => Ok(Self::DormandPrince853),
+            _ => Err(range_error("unsupported IntegrationMethod value")),
+        }
+    }
+}
+
+pub(crate) fn parse_integration_method(value: f64) -> Result<CoreIntegrationMethod, JsValue> {
+    const VALUES: [CoreIntegrationMethod; 3] = [
+        CoreIntegrationMethod::RungeKutta4,
+        CoreIntegrationMethod::DormandPrince54,
+        CoreIntegrationMethod::DormandPrince853,
+    ];
+    VALUES
+        .get(index_arg(value, "method")?)
+        .copied()
+        .ok_or_else(|| range_error("method must be an IntegrationMethod value"))
+}
 
 const DEFAULT_SPHERICAL_HARMONIC_DEGREE: u16 = 8;
 
@@ -451,6 +499,7 @@ const INTEGRATOR_OPTION_KEYS: &[&str] = &[
     "minStepS",
     "maxStepS",
     "maxSteps",
+    "method",
 ];
 
 pub(crate) fn reject_integrator_option_keys(input: &JsValue) -> Result<(), JsValue> {
@@ -495,6 +544,15 @@ pub(crate) fn reject_drag_property(input: &JsValue) -> Result<(), JsValue> {
     Ok(())
 }
 
+fn deserialize_optional_nullable_f64<'de, D>(
+    deserializer: D,
+) -> Result<Option<Option<f64>>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    Ok(Some(Option::<f64>::deserialize(deserializer)?))
+}
+
 #[derive(Clone, Copy, Deserialize, Default)]
 #[serde(rename_all = "camelCase", default)]
 pub(crate) struct IntegratorOptionsInput {
@@ -504,19 +562,41 @@ pub(crate) struct IntegratorOptionsInput {
     pub(crate) min_step_s: Option<f64>,
     pub(crate) max_step_s: Option<f64>,
     pub(crate) max_steps: Option<u32>,
+    #[serde(default, deserialize_with = "deserialize_optional_nullable_f64")]
+    pub(crate) method: Option<Option<f64>>,
 }
 
 impl IntegratorOptionsInput {
-    pub(crate) fn to_core(self) -> IntegratorOptions {
-        let defaults = IntegratorOptions::default();
-        let mut options = IntegratorOptions::default();
-        options.abs_tol = self.abs_tol.unwrap_or(defaults.abs_tol);
-        options.rel_tol = self.rel_tol.unwrap_or(defaults.rel_tol);
-        options.initial_step = self.initial_step_s.unwrap_or(defaults.initial_step);
-        options.min_step = self.min_step_s.unwrap_or(defaults.min_step);
-        options.max_step = self.max_step_s.unwrap_or(defaults.max_step);
-        options.max_steps = self.max_steps.unwrap_or(defaults.max_steps);
-        options
+    pub(crate) fn apply_to(
+        self,
+        mut options: IntegratorOptions,
+    ) -> Result<IntegratorOptions, JsValue> {
+        if let Some(abs_tol) = self.abs_tol {
+            options.abs_tol = abs_tol;
+        }
+        if let Some(rel_tol) = self.rel_tol {
+            options.rel_tol = rel_tol;
+        }
+        if let Some(initial_step_s) = self.initial_step_s {
+            options.initial_step = initial_step_s;
+        }
+        if let Some(min_step_s) = self.min_step_s {
+            options.min_step = min_step_s;
+        }
+        if let Some(max_step_s) = self.max_step_s {
+            options.max_step = max_step_s;
+        }
+        if let Some(max_steps) = self.max_steps {
+            options.max_steps = max_steps;
+        }
+        if let Some(method) = self.method {
+            options.method = method.map(parse_integration_method).transpose()?;
+        }
+        Ok(options)
+    }
+
+    pub(crate) fn to_core(self) -> Result<IntegratorOptions, JsValue> {
+        self.apply_to(IntegratorOptions::default())
     }
 }
 

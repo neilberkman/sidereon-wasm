@@ -123,7 +123,7 @@ impl PropagateRequest {
     }
 
     fn options(&self) -> Result<sidereon_core::astro::propagator::IntegratorOptions, JsValue> {
-        let options = self.integrator_options.to_core();
+        let options = self.integrator_options.to_core()?;
         if options.initial_step <= 0.0 {
             return Err(range_error("initialStepS must be positive"));
         }
@@ -169,6 +169,7 @@ pub fn propagate_state_with_space_weather(
             "minStepS",
             "maxStepS",
             "maxSteps",
+            "method",
             "muKm3S2",
             "drag",
             "additionalForces",
@@ -343,7 +344,7 @@ impl StatePropagator {
             force_model_kind(options.force_model.as_ref(), None)?,
             integrator_kind(options.integrator.as_deref())?,
         )
-        .with_options(options.integrator_options.unwrap_or_default().to_core());
+        .with_options(options.integrator_options.unwrap_or_default().to_core()?);
         if let Some(drag) = options.drag {
             propagator = propagator.with_drag(drag.to_core()?);
         }

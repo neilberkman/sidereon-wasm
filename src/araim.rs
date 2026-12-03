@@ -8,16 +8,19 @@ use serde::{Deserialize, Serialize};
 use wasm_bindgen::prelude::*;
 
 use sidereon_core::araim::{
-    araim as core_araim, enumerate_fault_modes as core_enumerate_fault_modes, AraimError,
-    AraimGeometry as CoreAraimGeometry, AraimRow as CoreAraimRow,
-    ConstellationIsm as CoreConstellationIsm, IntegrityAllocation as CoreIntegrityAllocation,
-    Ism as CoreIsm, SatelliteIsm as CoreSatelliteIsm, SatelliteIsmModel as CoreSatelliteIsmModel,
+    araim as core_araim, araim_detailed as core_araim_detailed,
+    araim_with_algorithm as core_araim_with_algorithm,
+    enumerate_fault_modes as core_enumerate_fault_modes, AraimAlgorithm as CoreAraimAlgorithm,
+    AraimError, AraimGeometry as CoreAraimGeometry, AraimRow as CoreAraimRow,
+    ConstellationIsm as CoreConstellationIsm, FaultModeStatus as CoreFaultModeStatus,
+    IntegrityAllocation as CoreIntegrityAllocation, Ism as CoreIsm,
+    SatelliteIsm as CoreSatelliteIsm, SatelliteIsmModel as CoreSatelliteIsmModel,
 };
 use sidereon_core::frame::Wgs84Geodetic;
 use sidereon_core::geometry::LineOfSight;
 use sidereon_core::{GnssSatelliteId, GnssSystem};
 
-use crate::error::{engine_error, range_error, type_error};
+use crate::error::{engine_error, index_arg, range_error, type_error};
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -459,7 +462,93 @@ pub fn araim_fault_modes(
     to_js(&modes)
 }
 
-/// Run ARAIM MHSS protection-level computation.
+/// ARAIM MHSS algorithm variant.
+#[wasm_bindgen]
+#[derive(Clone, Copy, PartialEq, Eq, Hash)]
+pub enum AraimAlgorithm {
+    /// MAAST 0.4 baseline using the caller's maximum fault order.
+    Conservative,
+    /// ADD v3.0 first-pass protection-level equations.
+    AddFirstPass,
+    /// MAAST 0.4 baseline deriving the fault order from event probabilities
+    /// and the unmonitored-risk threshold.
+    MaastAutomatic,
+}
+
+impl From<AraimAlgorithm> for CoreAraimAlgorithm {
+    fn from(value: AraimAlgorithm) -> Self {
+        match value {
+            AraimAlgorithm::Conservative => Self::Conservative,
+            AraimAlgorithm::AddFirstPass => Self::AddFirstPass,
+            AraimAlgorithm::MaastAutomatic => Self::MaastAutomatic,
+        }
+    }
+}
+
+impl TryFrom<CoreAraimAlgorithm> for AraimAlgorithm {
+    type Error = JsValue;
+
+    fn try_from(value: CoreAraimAlgorithm) -> Result<Self, JsValue> {
+        match value {
+            CoreAraimAlgorithm::Conservative => Ok(Self::Conservative),
+            CoreAraimAlgorithm::AddFirstPass => Ok(Self::AddFirstPass),
+            CoreAraimAlgorithm::MaastAutomatic => Ok(Self::MaastAutomatic),
+            _ => Err(range_error("unsupported AraimAlgorithm value")),
+        }
+    }
+}
+
+/// Core default ARAIM algorithm.
+#[wasm_bindgen(js_name = araimAlgorithmDefault)]
+pub fn araim_algorithm_default() -> Result<AraimAlgorithm, JsValue> {
+    CoreAraimAlgorithm::default().try_into()
+}
+
+fn parse_algorithm(value: f64) -> Result<CoreAraimAlgorithm, JsValue> {
+    const VALUES: [CoreAraimAlgorithm; 3] = [
+        CoreAraimAlgorithm::Conservative,
+        CoreAraimAlgorithm::AddFirstPass,
+        CoreAraimAlgorithm::MaastAutomatic,
+    ];
+    VALUES
+        .get(index_arg(value, "algorithm")?)
+        .copied()
+        .ok_or_else(|| range_error("algorithm must be an AraimAlgorithm value"))
+}
+
+/// Per-mode disposition aligned with `AraimResult.faultModes`.
+#[wasm_bindgen]
+#[derive(Clone, Copy, PartialEq, Eq, Hash)]
+pub enum FaultModeStatus {
+    /// Fault mode was monitored in the protection-level calculation.
+    Monitored,
+    /// Fault mode had insufficient geometry to monitor.
+    Unmonitorable,
+    /// Fault mode was removed during integrity allocation.
+    RemovedInAllocation,
+}
+
+impl TryFrom<CoreFaultModeStatus> for FaultModeStatus {
+    type Error = JsValue;
+
+    fn try_from(value: CoreFaultModeStatus) -> Result<Self, JsValue> {
+        match value {
+            CoreFaultModeStatus::Monitored => Ok(Self::Monitored),
+            CoreFaultModeStatus::Unmonitorable => Ok(Self::Unmonitorable),
+            CoreFaultModeStatus::RemovedInAllocation => Ok(Self::RemovedInAllocation),
+            _ => Err(range_error("unsupported FaultModeStatus value")),
+        }
+    }
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct AraimDetailedResultJs {
+    result: AraimResultJs,
+    mode_statuses: Vec<u32>,
+}
+
+/// Run the default ARAIM MHSS algorithm using the caller's `maxFaultOrder`.
 ///
 /// `geometry.rows` contains satellite IDs, ECEF line-of-sight unit vectors,
 /// optional constellation labels, and elevations in radians. `receiver` is WGS84
@@ -477,3 +566,56 @@ pub fn araim(geometry: JsValue, ism: JsValue, allocation: JsValue) -> Result<JsV
     let result = core_araim(&geometry, &ism, &allocation).map_err(araim_error)?;
     to_js(&result_from_core(result))
 }
+
+/// Run the selected ARAIM MHSS algorithm.
+#[wasm_bindgen(js_name = araimWithAlgorithm, unchecked_return_type = "AraimResult")]
+pub fn araim_with_algorithm(
+    #[wasm_bindgen(unchecked_param_type = "AraimGeometry")] geometry: JsValue,
+    #[wasm_bindgen(unchecked_param_type = "AraimIsm")] ism: JsValue,
+    #[wasm_bindgen(unchecked_param_type = "AraimAllocation | null | undefined")]
+    allocation: JsValue,
+    #[wasm_bindgen(unchecked_param_type = "AraimAlgorithm")] algorithm: f64,
+) -> Result<JsValue, JsValue> {
+    let geometry = parse_geometry(geometry)?;
+    let ism = parse_ism(ism)?;
+    let allocation = parse_allocation(allocation)?;
+    let algorithm = parse_algorithm(algorithm)?;
+    let result =
+        core_araim_with_algorithm(&geometry, &ism, &allocation, algorithm).map_err(araim_error)?;
+    to_js(&result_from_core(result))
+}
+
+/// Run the selected ARAIM MHSS algorithm and report per-mode disposition.
+#[wasm_bindgen(js_name = araimDetailed, unchecked_return_type = "AraimDetailedResult")]
+pub fn araim_detailed(
+    #[wasm_bindgen(unchecked_param_type = "AraimGeometry")] geometry: JsValue,
+    #[wasm_bindgen(unchecked_param_type = "AraimIsm")] ism: JsValue,
+    #[wasm_bindgen(unchecked_param_type = "AraimAllocation | null | undefined")]
+    allocation: JsValue,
+    #[wasm_bindgen(unchecked_param_type = "AraimAlgorithm")] algorithm: f64,
+) -> Result<JsValue, JsValue> {
+    let geometry = parse_geometry(geometry)?;
+    let ism = parse_ism(ism)?;
+    let allocation = parse_allocation(allocation)?;
+    let algorithm = parse_algorithm(algorithm)?;
+    let detailed =
+        core_araim_detailed(&geometry, &ism, &allocation, algorithm).map_err(araim_error)?;
+    let mode_statuses = detailed
+        .mode_statuses
+        .into_iter()
+        .map(|status| FaultModeStatus::try_from(status).map(|value| value as u32))
+        .collect::<Result<Vec<_>, _>>()?;
+    to_js(&AraimDetailedResultJs {
+        result: result_from_core(detailed.result),
+        mode_statuses,
+    })
+}
+
+#[wasm_bindgen(typescript_custom_section)]
+const ARAIM_DETAILED_TYPES: &str = r#"
+/** ARAIM result with per-mode disposition aligned by index with `result.faultModes`. */
+export interface AraimDetailedResult {
+    result: AraimResult;
+    modeStatuses: FaultModeStatus[];
+}
+"#;

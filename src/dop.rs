@@ -12,8 +12,10 @@ use serde::Deserialize;
 use wasm_bindgen::prelude::*;
 
 use sidereon_core::geometry::{
-    dop as core_dop, dop_at_epoch, dop_series as core_dop_series, dop_with_convention,
+    azimuth_elevation_rtklib as core_azimuth_elevation_rtklib, dop as core_dop, dop_at_epoch,
+    dop_rtklib as core_dop_rtklib, dop_series as core_dop_series, dop_with_convention,
     error_ellipse_2x2, line_of_sight_from_az_el_deg, passes as core_passes,
+    try_azimuth_elevation_rtklib as core_try_azimuth_elevation_rtklib,
     visibility_series as core_visibility_series, visible as core_visible, Dop as CoreDop,
     DopAtEpoch as CoreDopAtEpoch, DopError, DopOptions, DopWeighting as CoreDopWeighting,
     EnuConvention, ErrorEllipse2 as CoreErrorEllipse2, LineOfSight, VisibilityOptions,
@@ -1147,6 +1149,45 @@ pub fn gnss_passes(
     )
     .map_err(dop_err)?;
     Ok(found.iter().map(GnssPass::from).collect())
+}
+
+/// Single-clock ENU DOP matching RTKLIB's scaled-pivot LU in observation order.
+///
+/// `azimuthElevationRad` is a flat row-major `(n, 2)` `Float64Array` of
+/// `[azimuthRad, elevationRad]` pairs.
+#[wasm_bindgen(js_name = dopRtklib)]
+pub fn dop_rtklib(azimuth_elevation_rad: &[f64], elevation_mask_rad: f64) -> Result<Dop, JsValue> {
+    if !azimuth_elevation_rad.len().is_multiple_of(2) {
+        return Err(type_error(&format!(
+            "azimuthElevationRad length must be a multiple of 2 (azimuthRad, elevationRad), got {}",
+            azimuth_elevation_rad.len()
+        )));
+    }
+    let pairs: Vec<[f64; 2]> = azimuth_elevation_rad.as_chunks::<2>().0.to_vec();
+    Ok(core_dop_rtklib(&pairs, elevation_mask_rad).into())
+}
+
+/// RTKLIB `[azimuthRad, elevationRad]` from ECEF receiver and satellite positions in metres.
+/// Undefined angles are returned as NaNs.
+#[wasm_bindgen(js_name = azimuthElevationRtklib)]
+pub fn azimuth_elevation_rtklib(receiver: &[f64], satellite: &[f64]) -> Result<Vec<f64>, JsValue> {
+    let receiver = crate::marshal::vec3("receiver", receiver)?;
+    let satellite = crate::marshal::vec3("satellite", satellite)?;
+    Ok(core_azimuth_elevation_rtklib(receiver, satellite).to_vec())
+}
+
+/// RTKLIB `[azimuthRad, elevationRad]` from ECEF receiver and satellite positions in metres.
+/// Throws a `RangeError` for coincident positions, non-finite coordinates, or undefined angles.
+#[wasm_bindgen(js_name = tryAzimuthElevationRtklib)]
+pub fn try_azimuth_elevation_rtklib(
+    receiver: &[f64],
+    satellite: &[f64],
+) -> Result<Vec<f64>, JsValue> {
+    let receiver = crate::marshal::vec3("receiver", receiver)?;
+    let satellite = crate::marshal::vec3("satellite", satellite)?;
+    core_try_azimuth_elevation_rtklib(receiver, satellite)
+        .map(|angles| angles.to_vec())
+        .map_err(dop_err)
 }
 
 #[cfg(test)]
