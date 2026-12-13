@@ -98,11 +98,11 @@ try {
     "third_party_source/sidereon-core-4.3.0/tides/mod.rs":
       "9ec7c1df3adb0938647efb467ae95a5af2b696c337102aa76b6436e5dfa043ed",
     "third_party_source/sidereon-core-4.3.0/tides/ocean.rs":
-      "c52fb15340b60c31daa1bab6151646bc710b5a0fdba246eff94d99c2911c1e38",
+      "725e4d80287973d66a5d64b87aa0b5bf52a267fd99ec1e4f055296e4266e9f70",
     "third_party_source/sidereon-core-4.3.0/tides/ocean_rtklib.rs":
-      "27a57e7fdd09e15975d479f7b30a8e546a4444616cbdf22c635dc14efc5cdaec",
+      "9944f0699c813a28395c65fee01da4422631b14a0f3fff221def1256e19c8e6a",
     "third_party_source/sidereon-core-4.3.0/tides/pole.rs":
-      "b4cc4c16bdd8ce1d8f04073602ab47dfb85a002b946ab192e8d4d2d600f0a1f8",
+      "244176c6aff5c48c37447ea2a487471cc4e373c0a8697c20ed2f1c2bbc2396ad",
   };
   const exactThirdPartyDigests = {
     "licenses/ERFA-BSD-3-Clause.txt":

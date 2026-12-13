@@ -1,4 +1,4 @@
-"""Select Orekit CNAV, BNC VTEC, GeographicLib and Skyfield reference cases."""
+"""Select cases from the numerical reference fixtures."""
 
 import json
 from pathlib import Path
@@ -48,6 +48,49 @@ def skyfield_passes(inputs, observations):
     return windows
 
 
+def vallado_anomalies(fixtures):
+    doc = json.loads((fixtures / "astrodynamics" / "vallado.json").read_text())
+    cases = {}
+    for method, argument in (("newtonm", "m"), ("newtone", "e0"), ("newtonnu", "nu")):
+        rows = [
+            row for row in doc[method]
+            if row["ecc"] == "3fd999999999999a" and row[argument] in {
+                "3fe0000000000000", "3ff0000000000000", "4000000000000000",
+            }
+        ]
+        assert rows
+        cases[method] = rows
+    return {
+        "revision": doc["revision"],
+        "python": doc["python_version"],
+        "numpy": doc["numpy_version"],
+        "portable_math": doc["portable_math_build_flags"],
+        "libm": doc["portable_math_shim"]["libm_version"],
+        "blas": doc["flexiblas"],
+        **cases,
+    }
+
+
+def rtklib_msm4(bands):
+    stem = "rtk2go_tiftga_msm3_msm4.rtcm3"
+    stream = (bands / stem).read_bytes()
+    with (bands / f"{stem}.rtklib.jsonl").open() as src:
+        row = next(row for row in map(json.loads, src) if row["type"] == 1094)
+    start = row["offset"]
+    size = (int.from_bytes(stream[start + 1:start + 3], "big") & 0x3FF) + 6
+    return {
+        "revision": "75a2e56275485b21a67bd35bc94bbeb8936e1a74",
+        "flags": "-O2 -ffp-contract=off -fno-fast-math",
+        "libm": "0.2.16",
+        "frame": stream[start:start + size].hex(),
+        "ranges": {
+            obs["sat"]: "0x" + signal["P"]
+            for obs in row["obs"] if obs["sat"].startswith("E")
+            for signal in obs["sig"] if signal["code"] == "1C" and int(signal["P"], 16)
+        },
+    }
+
+
 def main(fixtures):
     cnav = json.loads((fixtures / "orekit_cnav_oracle.json").read_text())
     bands = fixtures / "rtcm" / "families"
@@ -84,6 +127,8 @@ def main(fixtures):
             )},
             "windows": skyfield_passes(passes, events),
         },
+        "vallado": vallado_anomalies(fixtures),
+        "rtklibMsm4": rtklib_msm4(bands),
     }, indent=2))
 
 

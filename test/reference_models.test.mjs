@@ -249,6 +249,10 @@ test("RTKLIB azimuth/elevation, DOP and ocean tide loading match core bits", () 
   assert.throws(() => s.tryDopRtklib(flatAzEl.slice(0, 6), 0), TypeError);
   assert.throws(() => s.tryDopRtklib(flatAzEl.slice(1), 0), TypeError);
   assert.throws(() => s.tryDopRtklib(new Float64Array(8).fill(1), 0), /singular/);
+  assert.throws(
+    () => s.tryDopRtklib(Float64Array.of(0, 0.5, 1, 0.5, 2, 0.5, 3, 0.5), 0),
+    /singular/,
+  );
   using dop10 = s.dopRtklib(flatAzEl, (10.0 * Math.PI) / 180.0);
   assertBitsArrayEqual([dop0.gdop, dop0.pdop, dop0.hdop, dop0.vdop, dop0.tdop], fx.dop0, "dop0");
   assertBitsArrayEqual(
@@ -1487,6 +1491,44 @@ test("ARG2 and HARDISP require integer calendar fields before checking the civil
   }
 });
 
+test("ocean loading retains the meridian and accepts a large finite station radius", () => {
+  const date = [2024, 6, 15, 12.5];
+  const zero = new Float64Array(33);
+  const west = zero.with(11, 1);
+  for (const [loading, y] of [
+    [s.oceanTideLoadingArg2, Number.MIN_VALUE],
+    [s.oceanTideLoading, 1e-7],
+    [s.oceanTideLoadingRtklib, 1e-7],
+  ]) {
+    const [dx, dy, dz] = loading(Float64Array.of(0, y, 4801568), ...date, west, zero);
+    assert.ok(dx < -0.9);
+    assert.ok(Math.abs(dy) < 1e-15);
+    assert.equal(dz, 0);
+    const displacement = loading(Float64Array.of(0, 1e155, 0), ...date, zero, zero);
+    assert.ok(displacement.every((component) => component === 0));
+  }
+});
+
+test("ARG2 preserves the south component when the west terms overflow before cancellation", () => {
+  const amplitude = new Float64Array(33);
+  const phase = new Float64Array(33);
+  amplitude.fill(1.5 * 2 ** 1023, 11, 15);
+  phase.set([0, 180, 0, 180], 11);
+  amplitude[22] = Number.MIN_VALUE;
+  const [dx, dy, dz] = s.oceanTideLoadingArg2(
+    Float64Array.of(6378137, 0, 0),
+    2024,
+    6,
+    15,
+    12.5,
+    amplitude,
+    phase,
+  );
+  assert.equal(dx, 0);
+  assert.ok(Number.isFinite(dy));
+  assert.equal(dz, Number.MIN_VALUE);
+});
+
 test("WGS84 geodesic lengths, angles and scales retain the GeodTest path", () => {
   const [lat1, lon1, azi1, lat2, lon2, , distance] = fixture("geodesic/geodtest_row.dat")
     .toString()
@@ -1868,6 +1910,23 @@ test("MSM receive times follow civil limits and seeds must be finite", () => {
   for (const value of [NaN, Infinity, -Infinity])
     assert.throws(() => assemble({}, { initialGuess: [0, 0, value, 0] }), RangeError);
   assert.equal(assemble({ hour: 23, minute: 59, second: 59.5 })[0].tRxSecondOfDayS, 86399.5);
+  const last = assemble({ hour: 23, minute: 59, second: 59.99999999999999 })[0];
+  assert.equal(last.tRxSecondOfDayS, 86399.99999999999);
+});
+
+test("simultaneous MSM groups keep each station's own pseudorange", () => {
+  using nav = s.parseRinexNav(fixture("nav/ESBC00DNK_R_20201770000_01D_MN.rnx"));
+  using obs = s.parseRinexObs(fixture("obs/ESBC00DNK_R_20201770000_01D_30S_MO_trim.rnx"));
+  const [first] = s.sppInputsFromRinexObs(nav, obs);
+  const message = s.decodeRtcmMessage(Uint8Array.from(goldens.rtklib.msmBody));
+  const other = structuredClone(message);
+  other.header.referenceStationId = message.header.referenceStationId + 1;
+  other.signals[0].finePseudorange += 1000;
+  const one = s.sppInputsFromRtcmMsm(nav, [message], () => first)[0];
+  const two = s.sppInputsFromRtcmMsm(nav, [other], () => first)[0];
+  const together = s.sppInputsFromRtcmMsm(nav, [message, other], () => first);
+  assert.notDeepEqual(one.observations, two.observations);
+  assert.deepEqual(together, [one, { ...two, epochIndex: 1 }]);
 });
 
 test("MSM assembly keeps the selected surface and weighting options", () => {

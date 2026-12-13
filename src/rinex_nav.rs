@@ -6,10 +6,10 @@ use wasm_bindgen::prelude::*;
 
 use sidereon_core::ephemeris::{
     cnav_ura_ned_m as core_cnav_ura_ned_m, cnav_ura_nominal_m as core_cnav_ura_nominal_m,
-    is_beidou_geo, satellite_state, satellite_state_cnav, BroadcastEphemeris as CoreBroadcastStore,
-    BroadcastGroupDelayTerm, BroadcastGroupDelays, BroadcastRecord, ClockPolynomial,
-    CnavParameters, CnavRates, CnavSignal as CoreCnavSignal, GlonassRecord, IonoCorrections,
-    KeplerianElements, KlobucharAlphaBeta, SatelliteState,
+    is_beidou_geo, satellite_position_ecef, satellite_state, satellite_state_cnav,
+    BroadcastEphemeris as CoreBroadcastStore, BroadcastGroupDelayTerm, BroadcastGroupDelays,
+    BroadcastRecord, ClockPolynomial, CnavParameters, CnavRates, CnavSignal as CoreCnavSignal,
+    GlonassRecord, IonoCorrections, KeplerianElements, KlobucharAlphaBeta, SatelliteState,
 };
 use sidereon_core::prelude::EphemerisSource;
 use sidereon_core::rinex::nav::{
@@ -261,6 +261,7 @@ impl ClockPolynomialJs {
 pub struct BroadcastEvaluation {
     inner: SatelliteState,
     t_sow_s: f64,
+    kepler_iterations: usize,
 }
 
 #[wasm_bindgen]
@@ -320,10 +321,12 @@ impl BroadcastEvaluation {
         self.inner.clock.tgd_s
     }
 
-    /// Fixed-point iterations used to solve Kepler's equation.
+    /// Iterations of the legacy broadcast Kepler solver at this epoch.
+    /// For CNAV and CNAV-2 this remains the legacy orbit's count, or zero if
+    /// the legacy orbit cannot be evaluated.
     #[wasm_bindgen(getter, js_name = keplerIterations)]
     pub fn kepler_iterations(&self) -> usize {
-        self.inner.orbit.kepler_iterations
+        self.kepler_iterations
     }
 }
 
@@ -587,7 +590,17 @@ impl BroadcastRecordJs {
             )
         }
         .map_err(engine_error)?;
-        Ok(BroadcastEvaluation { inner, t_sow_s })
+        let kepler_iterations = if record.cnav.is_some() {
+            satellite_position_ecef(&record.elements, &constants, t_sow_s, false)
+                .map_or(0, |orbit| orbit.kepler_iterations)
+        } else {
+            inner.orbit.kepler_iterations
+        };
+        Ok(BroadcastEvaluation {
+            inner,
+            t_sow_s,
+            kepler_iterations,
+        })
     }
 }
 

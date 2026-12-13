@@ -6,7 +6,7 @@ import { fileURLToPath } from "node:url";
 
 const root = dirname(dirname(fileURLToPath(import.meta.url)));
 const coreVersion = "4.3.0";
-const coreRevision = "acf40d9bde05cb7f02484c0178839f543071ef49";
+const coreRevision = "cb192e33bae1625df8818aca83bce5dac69d7dfb";
 const source = `git+https://github.com/neilberkman/sidereon?rev=${coreRevision}`;
 
 for (const manifest of ["Cargo.toml", "test/golden-gen/Cargo.toml"]) {

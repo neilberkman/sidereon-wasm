@@ -190,6 +190,7 @@ test("CNAV/RINEX-4 record evaluation exposes URA and ISC terms", () => {
 
   for (const golden of coreGoldens().cnav) {
     using state = record.evaluate(hexToF64(golden.tSowS));
+    assert.equal(state.keplerIterations, golden.keplerIterations);
     assert.equal(f64Bits(state.clockS), BigInt(golden.clockS));
     assert.deepEqual([state.xM, state.yM, state.zM].map(f64Bits), golden.positionM.map(BigInt));
   }

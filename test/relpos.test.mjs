@@ -75,7 +75,7 @@ test("malformed relative epochs leave the first fix and covariance untouched", (
   checkVector(filter.covariance, first.covariance);
 });
 
-test("WTZR/WTZZ static L1 filter retains complete state across epochs and invalid updates", () => {
+test("WTZR/WTZZ static L1 states and covariance match RTKLIB across epochs", () => {
   const { options, epochs } = fixtureJson("relpos.json");
   const defaults = s.RtklibRelpos.defaultOptions();
   assert.equal(defaults.dynamics, true);

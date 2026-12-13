@@ -1,6 +1,6 @@
 {
-  "source": "sidereon-core (acf40d9bde05cb7f02484c0178839f543071ef49)",
-  "coreRev": "acf40d9bde05cb7f02484c0178839f543071ef49",
+  "source": "sidereon-core (cb192e33bae1625df8818aca83bce5dac69d7dfb)",
+  "coreRev": "cb192e33bae1625df8818aca83bce5dac69d7dfb",
   "velocity": {
     "tRxJ2000S": "0x41c342aa00000000",
     "receiverEcefM": [
@@ -59,40 +59,40 @@
         "G27"
       ],
       "velocityMS": [
-        "0x4027fffffffffff4",
-        "0xc01bffffffffffdd",
+        "0x4027ffffffffffec",
+        "0xc01bffffffffffe3",
         "0x4007ffffffffff60"
       ],
       "stateCovariance": [
-        "0x3ff0906b12b13d87",
-        "0xbfd3507feaf64e63",
-        "0x3fe4b8aaad332fbc",
-        "0x3e2653d23344de45",
-        "0xbfd3507feaf64e60",
-        "0x3fe06337a5c243da",
-        "0x3f9ceec75f3f580a",
-        "0xbdfba852d042f9f3",
-        "0x3fe4b8aaad332fba",
-        "0x3f9ceec75f3f580a",
-        "0x3ffc72af9d673e10",
-        "0x3e30eae3e3a5c536",
-        "0x3e2653d23344de45",
-        "0xbdfba852d042f9f5",
-        "0x3e30eae3e3a5c536",
-        "0x3c6ae29fdfdf77a1"
+        "0x3ff0906b12b13d8a",
+        "0xbfd3507feaf64e66",
+        "0x3fe4b8aaad332fbe",
+        "0x3e2653d23344de4a",
+        "0xbfd3507feaf64e66",
+        "0x3fe06337a5c243e1",
+        "0x3f9ceec75f3f57f2",
+        "0xbdfba852d042fa03",
+        "0x3fe4b8aaad332fbf",
+        "0x3f9ceec75f3f57ee",
+        "0x3ffc72af9d673e16",
+        "0x3e30eae3e3a5c53a",
+        "0x3e2653d23344de4a",
+        "0xbdfba852d042f9fb",
+        "0x3e30eae3e3a5c53b",
+        "0x3c6ae29fdfdf77a8"
       ],
-      "speedMS": "0x402c6ce322982a24",
-      "clockDriftSS": "0x3e112e0be826d2ee",
+      "speedMS": "0x402c6ce322982a1f",
+      "clockDriftSS": "0x3e112e0be826d360",
       "residualsMS": [
-        "0x3d0d000000000000",
+        "0x3d11000000000000",
+        "0xbcf0000000000000",
+        "0xbd2e800000000000",
+        "0xbd21000000000000",
         "0x0000000000000000",
-        "0xbd21800000000000",
-        "0xbd12000000000000",
-        "0x3d09000000000000",
-        "0x3d31400000000000",
-        "0x3d04000000000000",
-        "0x3d2f000000000000",
-        "0x3cf8000000000000"
+        "0x3d27800000000000",
+        "0xbd00000000000000",
+        "0x3d23000000000000",
+        "0xbcf8000000000000"
       ]
     },
     "doppler": {
@@ -119,29 +119,29 @@
         "0x41d7e14a71000000"
       ],
       "velocityMS": [
-        "0x4027fffffffffff0",
-        "0xc01bffffffffffdc",
+        "0x4027ffffffffffe8",
+        "0xc01bffffffffffe1",
         "0x4007ffffffffff40"
       ],
       "stateCovariance": [
-        "0x3ff0906b12b13d87",
-        "0xbfd3507feaf64e63",
-        "0x3fe4b8aaad332fbc",
-        "0x3e2653d23344de45",
-        "0xbfd3507feaf64e60",
-        "0x3fe06337a5c243da",
-        "0x3f9ceec75f3f580a",
-        "0xbdfba852d042f9f3",
-        "0x3fe4b8aaad332fba",
-        "0x3f9ceec75f3f580a",
-        "0x3ffc72af9d673e10",
-        "0x3e30eae3e3a5c536",
-        "0x3e2653d23344de45",
-        "0xbdfba852d042f9f5",
-        "0x3e30eae3e3a5c536",
-        "0x3c6ae29fdfdf77a1"
+        "0x3ff0906b12b13d8a",
+        "0xbfd3507feaf64e66",
+        "0x3fe4b8aaad332fbe",
+        "0x3e2653d23344de4a",
+        "0xbfd3507feaf64e66",
+        "0x3fe06337a5c243e1",
+        "0x3f9ceec75f3f57f2",
+        "0xbdfba852d042fa03",
+        "0x3fe4b8aaad332fbf",
+        "0x3f9ceec75f3f57ee",
+        "0x3ffc72af9d673e16",
+        "0x3e30eae3e3a5c53a",
+        "0x3e2653d23344de4a",
+        "0xbdfba852d042f9fb",
+        "0x3e30eae3e3a5c53b",
+        "0x3c6ae29fdfdf77a8"
       ],
-      "speedMS": "0x402c6ce322982a1f",
+      "speedMS": "0x402c6ce322982a19",
       "clockDriftSS": "0x3e112e0be826d27b"
     }
   },
@@ -254,29 +254,29 @@
     },
     "velocity": {
       "velocityMS": [
-        "0x4028004d21ebb6f8",
-        "0xc01bffcc3f01447b",
-        "0x4008000e0c0cf1e0"
+        "0x4028004d21ebb700",
+        "0xc01bffcc3f014497",
+        "0x4008000e0c0cf200"
       ],
-      "speedMS": "0x402c6d1841c025a9",
+      "speedMS": "0x402c6d1841c025b8",
       "clockDriftSS": "0x3e1134993f7a1b39",
       "stateCovariance": [
-        "0x400276afd272950a",
-        "0xbfd2d9a7e6e3fd7e",
-        "0x3ff35eadd0c5ed25",
-        "0x3e3a3af46cf18dd7",
-        "0xbfd2d9a7e6e3fd7a",
-        "0x3fe0638dc5d5aa30",
-        "0x3fa01c2744c22809",
-        "0xbdfa4894ac20a4dc",
-        "0x3ff35eadd0c5ed25",
-        "0x3fa01c2744c227f2",
-        "0x400037899dc32415",
-        "0x3e379558eb15dde1",
-        "0x3e3a3af46cf18dd8",
-        "0xbdfa4894ac20a4e1",
-        "0x3e379558eb15dde1",
-        "0x3c78971fc9869da9"
+        "0x400276afd2729504",
+        "0xbfd2d9a7e6e3fd79",
+        "0x3ff35eadd0c5ed1f",
+        "0x3e3a3af46cf18dcd",
+        "0xbfd2d9a7e6e3fd79",
+        "0x3fe0638dc5d5aa37",
+        "0x3fa01c2744c227b9",
+        "0xbdfa4894ac20a4d4",
+        "0x3ff35eadd0c5ed20",
+        "0x3fa01c2744c227a7",
+        "0x400037899dc3240e",
+        "0x3e379558eb15ddd8",
+        "0x3e3a3af46cf18dce",
+        "0xbdfa4894ac20a4dd",
+        "0x3e379558eb15ddd7",
+        "0x3c78971fc9869d9e"
       ]
     }
   },
@@ -566,7 +566,8 @@
         "0xc16e037eb4cce2a8",
         "0xc1364141082327a5"
       ],
-      "clockS": "0x3f2ee71f48f033fa"
+      "clockS": "0x3f2ee71f48f033fa",
+      "keplerIterations": 3
     },
     {
       "tSowS": "0x40f5c0c000000000",
@@ -575,7 +576,8 @@
         "0xc16ba95a3896e7ae",
         "0x415a856ed5386297"
       ],
-      "clockS": "0x3f2ee7f663abd3c1"
+      "clockS": "0x3f2ee7f663abd3c1",
+      "keplerIterations": 3
     },
     {
       "tSowS": "0x40f7124000000000",
@@ -584,7 +586,8 @@
         "0xc16d96be44f591d3",
         "0xc1626691064d33c7"
       ],
-      "clockS": "0x3f2ee648f7b6e572"
+      "clockS": "0x3f2ee648f7b6e572",
+      "keplerIterations": 3
     }
   ],
   "navRepair": {
