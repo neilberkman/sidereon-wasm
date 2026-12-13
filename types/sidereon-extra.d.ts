@@ -285,6 +285,8 @@ export type {
   RinexSppOptions,
   RinexSppEpochInputs,
   AssembledSppEpochInputs,
+  RtcmSppEpochMapper,
+  RtcmSppEpochInputs,
   StaticSolveOptions,
   NmeaDiagnostics,
   PppCorrectionOptions,

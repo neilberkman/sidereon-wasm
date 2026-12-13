@@ -595,6 +595,13 @@ with the epoch index. You can pass each assembled epoch directly to
 meteorology and any robust weighting settings into the solve. The civil
 receive label preserves fractional seconds when it agrees with `tRxJ2000S`.
 
+For RTCM observations, `sppInputsFromRtcmMsm(nav, messages, mapEpoch, options)`
+checks the MSM masks and field widths before calling `mapEpoch(system, epochTime)`
+for each group. Return `{ epoch, tRxJ2000S }` with a continuous civil clock
+(seconds in [0, 60)) and the receive time in seconds since J2000, or `null`
+to skip the group. Pass messages from one reference station per group.
+The same SPP options apply, with RINEX 3.03 signal order by default.
+
 `pppFilterUpdate(state, covariance, design, innovation, noise)` updates the
 first two `Float64Array` views in place. Their byte ranges must be disjoint
 within the same allocation, including views of a cloned `SharedArrayBuffer`.

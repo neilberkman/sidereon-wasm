@@ -112,6 +112,43 @@ fn rtklib_section(fixtures: &Path) -> Value {
         solve_spp_from_rinex_obs_exact_with_policy, spp_inputs_from_rinex_obs,
         GalileoIonosphereModel, RinexSppOptions, SolvePolicy,
     };
+    use sidereon_core::rtcm::{Message, MsmHeader, MsmKind, MsmMessage, MsmSatellite, MsmSignal};
+    let msm = MsmMessage {
+        message_number: 1094,
+        system: GnssSystem::Galileo,
+        kind: MsmKind::Msm4,
+        header: MsmHeader {
+            reference_station_id: 0,
+            epoch_time: 345_600_000,
+            multiple_message: false,
+            iods: 0,
+            reserved: 0,
+            clock_steering: 0,
+            external_clock: 0,
+            divergence_free_smoothing: false,
+            smoothing_interval: 0,
+        },
+        signal_mask: 0x4000_0000,
+        satellites: vec![MsmSatellite {
+            id: 5,
+            rough_range_ms: Some(83),
+            rough_range_mod1: 512,
+            extended_info: None,
+            rough_phase_range_rate_m_s: None,
+        }],
+        signals: vec![MsmSignal {
+            satellite_id: 5,
+            signal_id: 2,
+            // This cell distinguishes summing metres from summing milliseconds.
+            fine_pseudorange: Some(101),
+            fine_phase_range: Some(-200),
+            lock_time_indicator: Some(0),
+            half_cycle_ambiguity: Some(false),
+            cnr: Some(40),
+            fine_phase_range_rate: None,
+        }],
+        trailing_bits: vec![],
+    };
     let galileo = [
         GalileoIonosphereModel::GpsKlobuchar,
         GalileoIonosphereModel::NequickG,
@@ -134,7 +171,21 @@ fn rtklib_section(fixtures: &Path) -> Value {
             SolvePolicy::default(),
         )
         .unwrap();
+        let first = &epochs[0];
+        let radio = sidereon_core::positioning::spp_inputs_from_rtcm_msm(
+            std::slice::from_ref(&msm), &nav, &opts,
+            |_, _| Some((first.inputs.t_rx_j2000_s, first.epoch)),
+        ).unwrap();
+        let inputs = &radio[0].inputs;
+        assert_eq!(inputs.observations.len(), 1);
         json!({
+            "msm": {
+                "satelliteId": inputs.observations[0].satellite_id.to_string(),
+                "range": hex(inputs.observations[0].pseudorange_m),
+                "seconds": hex(inputs.t_rx_second_of_day_s),
+                "day": hex(inputs.day_of_year),
+                "coefficients": inputs.galileo_nequick.as_ref().map(|c| hexes(&[c.ai0, c.ai1, c.ai2]))
+            },
             "coefficients": coefficients,
             "positionM": hexes(&solved[0].solution.as_ref().unwrap().position.as_array()),
         })
@@ -280,6 +331,7 @@ fn rtklib_section(fixtures: &Path) -> Value {
         "oceanTideM": hexes(&ocean_disp),
         "oceanArg2M": hexes(&sidereon_core::tides::ocean_tide_loading_arg2(&receiver, 2024, 6, 15, 12.5, &blq).unwrap()),
         "galileo": galileo,
+        "msmBody": Message::Msm(msm).encode().unwrap(),
     })
 }
 

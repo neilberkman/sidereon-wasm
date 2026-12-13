@@ -3663,6 +3663,19 @@ fn message_from_value(message: JsValue) -> Result<Message, JsValue> {
     Ok(built)
 }
 
+/// Check the transmitted masks, optional fields and bit widths before using
+/// a range. Preserve trailing bits accepted by the lenient decoder.
+pub(crate) fn checked_msm(value: JsValue) -> Result<MsmMessage, JsValue> {
+    let message = message_from_value(value)?;
+    message
+        .encode_with_policy(RtcmPolicy::Lenient)
+        .map_err(rtcm_encode_error)?;
+    match message {
+        Message::Msm(msm) => Ok(msm),
+        _ => Err(type_error("expected an RTCM MSM message")),
+    }
+}
+
 /// Why the encoder refused a message, as the `detail` of the thrown
 /// `RtcmEncodeError`.
 #[derive(Serialize, Clone, Debug, PartialEq, Eq)]
