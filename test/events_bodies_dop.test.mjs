@@ -93,14 +93,7 @@ test("DOP from az/el matches symmetric Rust geometry bits", () => {
     35.264389682754654, 35.264389682754654, -35.264389682754654, -35.264389682754654,
   ]);
   const dop = Dop.fromAzEl(az, el, receiver);
-  const expected = {
-    gdop: "0x3ff94c583ada5b53",
-    pdop: "0x3ff8000000000000",
-    hdop: "0x3ff3988e1409212e",
-    vdop: "0x3febb67ae8584caa",
-    tdop: "0x3fe0000000000000",
-  };
-  for (const [attr, bits] of Object.entries(expected)) eqBits(dop[attr], bits);
+  for (const [attr, bits] of Object.entries(FX.symmetric)) eqBits(dop[attr], bits);
 });
 
 test("gnss DOP series matches real SP3 fixture", () => {
@@ -136,24 +129,7 @@ test("gnss DOP series matches real SP3 fixture", () => {
     "G07",
   ]);
 
-  // wasm32 libm vs the native libm the golden was emitted with can differ by a
-  // few ULP on these transcendental-heavy (sqrt of LOS-matrix inverse trace)
-  // outputs, so the series golden is matched within 1 ULP exactly as the Python
-  // binding asserts it (test_events_bodies_dop.py::_assert_bits_within_one_ulp).
-  // Pinned bits are core's `dop_series_matches_pinned_first_sample_bits`
-  // (geometry.rs), re-frozen when the SP3 pivot at a node moved to the node
-  // before it, as RTKLIB pephpos takes it.
-  const expectedFirst = {
-    gdop: "0x4000c042642e3cba",
-    pdop: "0x3ffd34cde2c7e3fd",
-    hdop: "0x3ff257e7df379517",
-    vdop: "0x3ff6ba2ad4e284ab",
-    tdop: "0x3ff069acbf06750c",
-  };
-  for (const [attr, bits] of Object.entries(expectedFirst)) {
-    const diff = f64Bits(series[attr][0]) - BigInt(bits);
-    assert.ok(diff <= 1n && diff >= -1n, `${attr} within 1 ULP (diff ${diff})`);
-  }
+  for (const [attr, bits] of Object.entries(FX.first)) eqBits(series[attr][0], bits);
 });
 
 // `stepSeconds` is a plain JS number, not a BigInt: passing an ordinary numeric

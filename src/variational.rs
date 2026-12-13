@@ -199,5 +199,7 @@ export interface IntegratorOptions {
     maxSteps?: number;
     /** Explicit integration method override, or null to use the entry point's integrator. */
     method?: IntegrationMethod | null;
+    /** Automatic selection. Omit method when supplying this option. */
+    integrationSelector?: IntegrationSelector;
 }
 "#;

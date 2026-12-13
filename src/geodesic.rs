@@ -105,3 +105,55 @@ pub fn geodesic_direct(
         final_azimuth_deg,
     })
 }
+
+#[wasm_bindgen(typescript_custom_section)]
+const GEODESIC_TYPES: &str = r#"
+export interface GeodesicInverseResult {
+    s12M: number;
+    azi1Deg: number;
+    azi2Deg: number;
+    a12Deg: number;
+    m12M: number;
+    scale12: number;
+    scale21: number;
+}
+export interface GeodesicDirectResult extends Omit<GeodesicInverseResult, "azi1Deg"> {
+    lat2Deg: number;
+    lon2Deg: number;
+}
+"#;
+
+/// WGS84 shortest path with auxiliary arc, reduced length and both scales.
+#[wasm_bindgen(js_name = geodesicInverseDetailed, unchecked_return_type = "GeodesicInverseResult")]
+pub fn geodesic_inverse_detailed(
+    lat1_deg: f64,
+    lon1_deg: f64,
+    lat2_deg: f64,
+    lon2_deg: f64,
+) -> Result<JsValue, JsValue> {
+    let r =
+        sidereon_core::geodesic::geodesic_inverse_detailed(lat1_deg, lon1_deg, lat2_deg, lon2_deg)
+            .map_err(geodesic_error)?;
+    to_js(&serde_json::json!({
+        "s12M": r.s12_m, "azi1Deg": r.azi1_deg, "azi2Deg": r.azi2_deg,
+        "a12Deg": r.a12_deg, "m12M": r.m12_m, "scale12": r.scale12, "scale21": r.scale21,
+    }))
+}
+
+/// WGS84 endpoint with signed distance, auxiliary arc, reduced length and both scales.
+#[wasm_bindgen(js_name = geodesicDirectDetailed, unchecked_return_type = "GeodesicDirectResult")]
+pub fn geodesic_direct_detailed(
+    lat1_deg: f64,
+    lon1_deg: f64,
+    azi1_deg: f64,
+    distance_m: f64,
+) -> Result<JsValue, JsValue> {
+    let r =
+        sidereon_core::geodesic::geodesic_direct_detailed(lat1_deg, lon1_deg, azi1_deg, distance_m)
+            .map_err(geodesic_error)?;
+    to_js(&serde_json::json!({
+        "lat2Deg": r.lat2_deg, "lon2Deg": r.lon2_deg, "azi2Deg": r.azi2_deg,
+        "s12M": r.s12_m, "a12Deg": r.a12_deg, "m12M": r.m12_m,
+        "scale12": r.scale12, "scale21": r.scale21,
+    }))
+}

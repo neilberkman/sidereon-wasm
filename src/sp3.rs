@@ -1383,8 +1383,9 @@ impl Sp3 {
     ///
     /// `j2000Seconds` is a `Float64Array` of query times in seconds since J2000,
     /// in the product's own time scale. Throws a `TypeError` if the satellite is
-    /// absent or the query array is empty, and an `Error` if a query lies in a
-    /// coverage gap (the engine refuses to extrapolate).
+    /// absent or the query array is empty. The default allows up to 900 s of
+    /// extrapolation and requires a complete eleven-epoch orbit stencil.
+    /// A missing clock is represented by NaN in the corresponding clock slot.
     #[wasm_bindgen]
     pub fn interpolate(
         &self,

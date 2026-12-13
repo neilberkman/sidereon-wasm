@@ -239,6 +239,16 @@ test("RTKLIB azimuth/elevation, DOP and ocean tide loading match core bits", () 
   });
 
   using dop0 = s.dopRtklib(flatAzEl, 0.0);
+  using checked = s.tryDopRtklib(flatAzEl, 0);
+  assertBitsArrayEqual(
+    [checked.gdop, checked.pdop, checked.hdop, checked.vdop, checked.tdop],
+    fx.dop0,
+    "checked DOP",
+  );
+  assert.throws(() => s.tryDopRtklib(flatAzEl, NaN), RangeError);
+  assert.throws(() => s.tryDopRtklib(flatAzEl.slice(0, 6), 0), TypeError);
+  assert.throws(() => s.tryDopRtklib(flatAzEl.slice(1), 0), TypeError);
+  assert.throws(() => s.tryDopRtklib(new Float64Array(8).fill(1), 0), /singular/);
   using dop10 = s.dopRtklib(flatAzEl, (10.0 * Math.PI) / 180.0);
   assertBitsArrayEqual([dop0.gdop, dop0.pdop, dop0.hdop, dop0.vdop, dop0.tdop], fx.dop0, "dop0");
   assertBitsArrayEqual(
@@ -286,6 +296,9 @@ test("RTKLIB azimuth/elevation, DOP and ocean tide loading match core bits", () 
   ]);
   const disp = s.oceanTideLoadingRtklib(receiver, 2024, 6, 15, 12.5, amplitude, phase);
   assertBitsArrayEqual(disp, fx.oceanTideM, "oceanTideLoadingRtklib");
+  const args = [receiver, 2024, 6, 15, 12.5, amplitude, phase];
+  assertBitsArrayEqual(s.oceanTideLoading(...args), fx.oceanTideM, "HARDISP");
+  assertBitsArrayEqual(s.oceanTideLoadingArg2(...args), fx.oceanArg2M, "ARG2");
 
   // Refusals: wrong array lengths, non-finite inputs (TideError)
   assert.throws(
@@ -548,7 +561,10 @@ test("GNSS turn timing, Galileo IOV yaw rate, Orekit provider caching and refusa
   const r0 = Float64Array.from(fromHexArray(fx.radialSunR0Km));
   const v0 = Float64Array.from(fromHexArray(fx.radialSunV0KmS));
   using initRadial = new s.CartesianState(0.0, r0, v0);
-  using propRadial = new s.StatePropagator(initRadial, { forceModel: "two_body" });
+  using propRadial = new s.StatePropagator(initRadial, {
+    forceModel: "two_body",
+    integratorOptions: { method: s.IntegrationMethod.DormandPrince54 },
+  });
   using propResult = propRadial.propagateTo(300.0, { denseOutput: true });
   using denseRadial = propResult.dense;
   using radialTraj = s.OrbitAttitudeTrajectory.fromDenseOutput(denseRadial);
@@ -1024,6 +1040,17 @@ test("Orbit parameter integrator selection, normalized QR options and formal cov
   using finalState = propRes.finalState;
   assertBitsArrayEqual(finalState.positionKm, fx.dp853State[0], "dp853.pos");
   assertBitsArrayEqual(finalState.velocityKmS, fx.dp853State[1], "dp853.vel");
+  for (const integratorOptions of [{}, { integrationSelector: s.IntegrationSelector.Automatic }]) {
+    using automatic = new s.StatePropagator(initial, {
+      forceModel: "two_body",
+      integrator: "dp54",
+      integratorOptions,
+    });
+    using result = automatic.propagateTo(300);
+    using state = result.finalState;
+    assertBitsArrayEqual(state.positionKm, fx.dp853State[0], "automatic position");
+    assertBitsArrayEqual(state.velocityKmS, fx.dp853State[1], "automatic velocity");
+  }
 
   // NormalizedQrOptions & OrbitParameterEstimator equality, getters, handle reuse
   using qrDef = s.NormalizedQrOptions.default();
@@ -1205,6 +1232,8 @@ test("Orbit parameter integrator selection, normalized QR options and formal cov
     { integrator: "rk4", method: s.IntegrationMethod.DormandPrince54 },
     { integrator: "dp54", method: s.IntegrationMethod.DormandPrince853 },
     { integrator: "dp54", method: s.IntegrationMethod.RungeKutta4 },
+    { integrator: "dp54", method: s.IntegrationSelector.Automatic },
+    { integrator: "rk4", method: s.IntegrationSelector.Automatic },
   ];
   for (const [index, config] of methods.entries()) {
     const { integrator, method } = config;
@@ -1217,9 +1246,15 @@ test("Orbit parameter integrator selection, normalized QR options and formal cov
         maxIterations: columnScaled ? 25 : 40,
         integratorOptions: {
           ...(columnScaled ? { absTol: 1e-9, minStepS: 1e-6, maxStepS: 3600 } : {}),
-          method,
+          ...(method === s.IntegrationSelector.Automatic
+            ? { integrationSelector: method }
+            : { method }),
         },
       });
+      assert.equal(
+        options.integratorOptions.method,
+        method === s.IntegrationSelector.Automatic ? null : method,
+      );
       using result = s.fitInertialOrbitParametersWithFormalCovariance(
         makeSamples(5),
         "G01",
@@ -1236,6 +1271,26 @@ test("Orbit parameter integrator selection, normalized QR options and formal cov
       assert.equal(result.evaluations, expected.evaluations ?? undefined, label);
     }
   }
+});
+
+test("an undefined integration method keeps automatic selection", () => {
+  using initial = new s.CartesianState(0, Float64Array.of(7000, 0, 0), Float64Array.of(0, 7.5, 0));
+  const propagate = (integratorOptions) => {
+    using propagator = new s.StatePropagator(initial, { integratorOptions });
+    using result = propagator.propagateTo(300);
+    using state = result.finalState;
+    return state.positionKm;
+  };
+  assert.deepEqual(propagate({ minStepS: 0, method: undefined }), propagate({ minStepS: 0 }));
+  assert.deepEqual(
+    propagate({ minStepS: 0, integrationSelector: s.IntegrationSelector.Automatic }),
+    propagate({ minStepS: 0 }),
+  );
+  assert.throws(() => propagate({ minStepS: 0, method: null }), /min_step/);
+  assert.throws(
+    () => propagate({ method: null, integrationSelector: s.IntegrationSelector.Automatic }),
+    TypeError,
+  );
 });
 
 const truthInput = {
@@ -1358,3 +1413,343 @@ for (const field of ["e", "raanRateJ2RadS", "h", "k", "argPerigeeRad"]) {
     });
   });
 }
+
+test("UTC and TAI retain split order through leap seconds and pre-1972 drift", () => {
+  for (const { utc, offset, tai, inverse } of goldens.utcDates) {
+    assertBitsEqual(s.tryFindLeapSeconds(utc[0] + utc[1]), offset, "TAI minus UTC");
+    const atomic = s.utcToTaiJd(...utc);
+    assertBitsArrayEqual(atomic, tai, "TAI");
+    assertBitsArrayEqual(s.taiToUtcJd(...atomic), inverse, "UTC");
+  }
+  for (const convert of [s.tryFindLeapSeconds, s.utcToTaiJd, s.taiToUtcJd]) {
+    for (const [jd, reason] of [
+      [NaN, "NON_FINITE"],
+      [2415020.5, "OUT_OF_RANGE"],
+    ]) {
+      assert.throws(
+        () => convert(jd, 0),
+        (error) => error.name === "CoverageError" && error.detail.reason === reason,
+      );
+    }
+  }
+});
+
+test("both Julian date parts determine UTC and TAI coverage", () => {
+  const firstUtc = 2436934.5;
+  const [, firstTaiFraction] = s.utcToTaiJd(firstUtc, 0);
+  for (const reverse of [false, true]) {
+    const parts = (whole, fraction) => (reverse ? [fraction, whole] : [whole, fraction]);
+    const outOfRange = (field) => (error) =>
+      error.name === "CoverageError" &&
+      error.detail.kind === "INVALID_INPUT" &&
+      error.detail.field === field &&
+      error.detail.reason === "OUT_OF_RANGE";
+    for (const input of [parts(firstUtc, -(2 ** -54)), parts(1e9, 2 ** -25)]) {
+      assert.throws(() => s.utcToTaiJd(...input), outOfRange("utc_jd"));
+    }
+    assert.throws(
+      () => s.taiToUtcJd(...parts(firstUtc, firstTaiFraction - 2 ** -56)),
+      outOfRange("tai_jd"),
+    );
+    assert.deepEqual(
+      s.taiToUtcJd(...parts(firstUtc, firstTaiFraction)),
+      Float64Array.of(...parts(firstUtc, 0)),
+    );
+    const justInside = parts(firstUtc, firstTaiFraction + 2 ** -56);
+    assert.deepEqual(s.utcToTaiJd(...s.taiToUtcJd(...justInside)), Float64Array.of(...justInside));
+    assert.doesNotThrow(() => s.taiToUtcJd(...parts(1e9, 0)));
+    const lastTai = s.utcToTaiJd(...parts(1e9, 0));
+    const lastTaiFraction = lastTai[reverse ? 0 : 1];
+    assert.throws(
+      () => s.taiToUtcJd(...parts(1e9, lastTaiFraction + 2 ** -25)),
+      outOfRange("tai_jd"),
+    );
+    const afterUtcCeiling = parts(1e9, 2 ** -25);
+    assert.deepEqual(
+      s.utcToTaiJd(...s.taiToUtcJd(...afterUtcCeiling)),
+      Float64Array.of(...afterUtcCeiling),
+    );
+  }
+});
+
+test("ARG2 and HARDISP require integer calendar fields before checking the civil date", () => {
+  const station = Float64Array.of(4075580, 931854, 4801568);
+  const blq = new Float64Array(33);
+  const date = [2024, 6, 15];
+  for (const loading of [s.oceanTideLoadingArg2, s.oceanTideLoading, s.oceanTideLoadingRtklib]) {
+    for (const [index, field] of date.entries()) {
+      for (const value of [NaN, Infinity, -Infinity, field + 0.9, field + 2 ** 32, field - 2 ** 32])
+        assert.throws(
+          () => loading(station, ...date.with(index, value), 12.5, blq, blq),
+          RangeError,
+        );
+    }
+  }
+});
+
+test("WGS84 geodesic lengths, angles and scales retain the GeodTest path", () => {
+  const [lat1, lon1, azi1, lat2, lon2, , distance] = fixture("geodesic/geodtest_row.dat")
+    .toString()
+    .trim()
+    .split(/\s+/)
+    .map(Number);
+  const d = s.geodesicDirectDetailed(lat1, lon1, azi1, distance);
+  const i = s.geodesicInverseDetailed(lat1, lon1, lat2, lon2);
+  assertBitsArrayEqual(
+    [d.lat2Deg, d.lon2Deg, d.azi2Deg, d.s12M, d.a12Deg, d.m12M, d.scale12, d.scale21],
+    goldens.geodesics.direct,
+    "direct",
+  );
+  assertBitsArrayEqual(
+    [i.s12M, i.azi1Deg, i.azi2Deg, i.a12Deg, i.m12M, i.scale12, i.scale21],
+    goldens.geodesics.inverse,
+    "inverse",
+  );
+  assert.deepEqual(s.geodesicDirect(lat1, lon1, azi1, distance), {
+    lat2Deg: d.lat2Deg,
+    lon2Deg: d.lon2Deg,
+    finalAzimuthDeg: d.azi2Deg,
+  });
+  assert.deepEqual(s.geodesicInverse(lat1, lon1, lat2, lon2), {
+    distanceM: i.s12M,
+    initialAzimuthDeg: i.azi1Deg,
+    finalAzimuthDeg: i.azi2Deg,
+  });
+  assert.throws(() => s.geodesicInverseDetailed(91, 0, 0, 0), RangeError);
+  assert.throws(() => s.geodesicDirectDetailed(0, 0, NaN, 1), RangeError);
+});
+
+test("PPP measurement update preserves inactive entries and both buffers on error", () => {
+  const state = Float64Array.of(1.25, -0, -2.5);
+  const covariance = Float64Array.of(4, 0, 1, 0, 2, 0, 1, 0, 3);
+  const design = Float64Array.of(1, NaN, 2, -0.5, NaN, 1);
+  const innovation = Float64Array.of(0.25, -0.75);
+  const noise = Float64Array.of(2, 0.25, 0.25, 1);
+  s.pppFilterUpdate(state, covariance, design, innovation, noise);
+  const verify = () => {
+    assertBitsArrayEqual(state, goldens.pppUpdate.state, "state");
+    assertBitsArrayEqual(covariance, goldens.pppUpdate.covariance, "covariance");
+  };
+  verify();
+  for (const [h, r, kind] of [
+    [design.slice(1), noise, "DIMENSIONS"],
+    [design, noise.with(0, Infinity), "NON_FINITE_INPUT"],
+    [new Float64Array(6), new Float64Array(4), "SINGULAR_INNOVATION"],
+  ]) {
+    assert.throws(
+      () => s.pppFilterUpdate(state, covariance, h, innovation, r),
+      (e) => e.name === "PppFilterError" && e.detail.kind === kind,
+    );
+    verify();
+  }
+});
+
+test("PPP refuses overlapping output views and accepts adjacent views", () => {
+  const unit = Float64Array.of(1);
+  const data = new Float64Array(6).fill(1);
+  for (const [state, covariance] of [
+    [unit, unit],
+    [data.subarray(1, 2), data.subarray(1, 2)],
+    [data.subarray(0, 2), data.subarray(1, 5)],
+    [data.subarray(3, 5), data.subarray(0, 4)],
+  ]) {
+    assert.throws(
+      () => s.pppFilterUpdate(state, covariance, data.slice(0, state.length), unit, unit),
+      (e) => e.name === "PppFilterError" && e.detail.kind === "DIMENSIONS",
+    );
+    assert.deepEqual(unit, Float64Array.of(1));
+    assert.deepEqual(data, new Float64Array(6).fill(1));
+  }
+  const state = unit.slice();
+  const covariance = unit.slice();
+  s.pppFilterUpdate(state, covariance, unit, unit, unit);
+  s.pppFilterUpdate(data.subarray(1, 2), data.subarray(2, 3), unit, unit, unit);
+  assert.deepEqual(data.slice(1, 3), Float64Array.of(state[0], covariance[0]));
+});
+
+test("PPP rejects overlapping shared storage across distinct buffer objects", () => {
+  const unit = Float64Array.of(1);
+  const state = new Float64Array(new SharedArrayBuffer(8)).fill(1);
+  const covariance = new Float64Array(structuredClone(state.buffer));
+  assert.notEqual(state.buffer, covariance.buffer);
+  assert.throws(
+    () => s.pppFilterUpdate(state, covariance, unit, unit, unit),
+    (e) => e.name === "PppFilterError" && e.detail.kind === "DIMENSIONS",
+  );
+  assert.deepEqual(state, unit);
+  assert.deepEqual(covariance, unit);
+  const data = new Float64Array(new SharedArrayBuffer(16)).fill(1);
+  const adjacent = new Float64Array(structuredClone(data.buffer), 8, 1);
+  s.pppFilterUpdate(data.subarray(0, 1), adjacent, unit, unit, unit);
+  assert.deepEqual(data, Float64Array.of(1.5, 0.5));
+});
+
+test("PPP accepts matching offsets in independent shared allocations", () => {
+  const unit = Float64Array.of(1);
+  for (const offset of [0, 8]) {
+    const state = new Float64Array(new SharedArrayBuffer(16), offset, 1).fill(1);
+    const covariance = new Float64Array(new SharedArrayBuffer(16), offset, 1).fill(1);
+    s.pppFilterUpdate(state, covariance, unit, unit, unit);
+    assert.deepEqual(state, Float64Array.of(1.5));
+    assert.deepEqual(covariance, Float64Array.of(0.5));
+  }
+});
+
+test("PPP validates both output types before changing either view", () => {
+  const unit = Float64Array.of(1);
+  const spoof = Object.defineProperty(Uint8Array.of(1), Symbol.toStringTag, {
+    value: "Float64Array",
+  });
+  for (const invalid of [[1], Uint8Array.of(1), Float32Array.of(1), spoof]) {
+    for (const [x, p] of [
+      [unit, invalid],
+      [invalid, unit],
+    ]) {
+      assert.throws(() => s.pppFilterUpdate(x, p, unit, unit, unit), TypeError);
+      assert.deepEqual(unit, Float64Array.of(1));
+      assert.deepEqual([...invalid], [1]);
+    }
+  }
+});
+
+test("Galileo SPP selects GPS Klobuchar or the epoch's NeQuick-G coefficients", () => {
+  const navData = fixture("nav/ESBC00DNK_R_20201770000_01D_MN.rnx");
+  using nav = s.parseRinexNav(navData);
+  using obs = s.parseRinexObs(fixture("obs/ESBC00DNK_R_20201770000_01D_30S_MO_trim.rnx"));
+  for (const [model, index] of [
+    [undefined, 0],
+    ["gpsKlobuchar", 0],
+    ["nequickG", 1],
+  ]) {
+    const options = { galileoIonosphere: model };
+    const expected = goldens.rtklib.galileo[index];
+    const [epoch] = s.sppInputsFromRinexObs(nav, obs, options);
+    assert.ok(epoch.observations.some((o) => o.satelliteId.startsWith("E")));
+    if (expected.coefficients)
+      assertBitsArrayEqual(epoch.galileoNequick, expected.coefficients, "GAL");
+    else assert.equal(epoch.galileoNequick, null);
+    using batch = s.solveSppFromRinexObs(nav, obs, options);
+    using solution = batch.solution(0);
+    assertBitsArrayEqual(solution.positionM, expected.positionM, "receiver");
+    using assembled = nav.solveBroadcast(epoch);
+    assertBitsArrayEqual(assembled.positionM, expected.positionM, "assembled receiver");
+  }
+  assert.notDeepEqual(goldens.rtklib.galileo[0].positionM, goldens.rtklib.galileo[1].positionM);
+  using noGal = s.parseRinexNav(Buffer.from(navData.toString().replace(/^GAL .*\n/m, "")));
+  for (const assemble of [s.sppInputsFromRinexObs, s.solveSppFromRinexObs]) {
+    assert.throws(
+      () => assemble(noGal, obs, { galileoIonosphere: "nequickG" }),
+      (error) =>
+        error.detail.kind === "OTHER" &&
+        error.detail.variant === "MISSING_GALILEO_NEQUICK_COEFFICIENTS" &&
+        error.detail.epochIndex === 0,
+    );
+  }
+  assert.throws(() => s.sppInputsFromRinexObs(nav, obs, { galileoIonosphere: "other" }), TypeError);
+  assert.throws(
+    () => s.sppInputsFromRinexObs(nav, obs, { initialGuess: [0, 0, 0, Infinity] }),
+    RangeError,
+  );
+});
+
+function checkSppSeeds(assemble) {
+  for (const initialGuess of [
+    Float64Array.of(1, 2, 3, 4, NaN),
+    [1, 2, 3, 4, 5],
+    Float64Array.of(1, 2, 3),
+  ])
+    assert.throws(() => assemble({ initialGuess }), TypeError);
+  const [row] = assemble({ initialGuess: Float64Array.of(1, 2, 3, 4) });
+  assert.deepEqual(row.initialGuess, [1, 2, 3, 4]);
+}
+
+function checkSppWeather(assemble) {
+  const met = { pressureHpa: 975, temperatureK: 290, relativeHumidity: 0.45 };
+  const active = { troposphereModel: "saastamoinenNiell", corrections: { troposphere: true } };
+  for (const bad of [
+    { pressureHpa: NaN },
+    { pressureHpa: 0 },
+    { temperatureK: Infinity },
+    { temperatureK: -1 },
+    { relativeHumidity: NaN },
+    { relativeHumidity: -0.1 },
+    { relativeHumidity: 1.1 },
+  ]) {
+    const options = { ...active, met: { ...met, ...bad } };
+    assert.throws(() => assemble(options), RangeError);
+    assert.doesNotThrow(() => assemble({ ...options, corrections: { troposphere: false } }));
+    assert.doesNotThrow(() => assemble({ ...options, troposphereModel: "rtklib" }));
+  }
+  for (const relativeHumidity of [0, 1]) {
+    const [row] = assemble({ ...active, met: { ...met, relativeHumidity } });
+    assert.equal(row.met.relativeHumidity, relativeHumidity);
+  }
+}
+
+test("RINEX assembly requires exactly four seed values", () => {
+  using nav = s.parseRinexNav(fixture("nav/ESBC00DNK_R_20201770000_01D_MN.rnx"));
+  using obs = s.parseRinexObs(fixture("obs/ESBC00DNK_R_20201770000_01D_30S_MO_trim.rnx"));
+  checkSppSeeds((options) => s.sppInputsFromRinexObs(nav, obs, options));
+});
+
+test("RINEX assembly checks active surface weather", () => {
+  using nav = s.parseRinexNav(fixture("nav/ESBC00DNK_R_20201770000_01D_MN.rnx"));
+  using obs = s.parseRinexObs(fixture("obs/ESBC00DNK_R_20201770000_01D_30S_MO_trim.rnx"));
+  checkSppWeather((options) => s.sppInputsFromRinexObs(nav, obs, options));
+});
+
+test("assembled epochs retain meteorology and robust weighting through a broadcast solve", () => {
+  using nav = s.parseRinexNav(fixture("nav/ESBC00DNK_R_20201770000_01D_MN.rnx"));
+  using obs = s.parseRinexObs(fixture("obs/ESBC00DNK_R_20201770000_01D_30S_MO_trim.rnx"));
+  const met = { pressureHpa: 975, temperatureK: 290, relativeHumidity: 0.45 };
+  const robust = { huberK: 1.6, scaleFloorM: 2, maxOuter: 8, outerTolM: 0.01 };
+  const options = {
+    met,
+    robust,
+    galileoIonosphere: "nequickG",
+    troposphereModel: "saastamoinenNiell",
+  };
+  const [epoch] = s.sppInputsFromRinexObs(nav, obs, options);
+  assert.deepEqual(epoch.met, met);
+  assert.deepEqual(epoch.robust, robust);
+  using batch = s.solveSppFromRinexObs(nav, obs, options);
+  using direct = batch.solution(0);
+  using assembled = nav.solveBroadcast(epoch);
+  assert.deepEqual(assembled.positionM, direct.positionM);
+  assert.deepEqual(assembled.weights, direct.weights);
+});
+
+test("a two-step NeQuick-G solve keeps the exact fractional receive epoch", () => {
+  using nav = s.parseRinexNav(fixture("nav/ESBC00DNK_R_20201770000_01D_MN.rnx"));
+  const data = fixture("obs/ESBC00DNK_R_20201770000_01D_30S_MO_trim.rnx").toString();
+  using obs = s.parseRinexObs(
+    Buffer.from(data.replace("> 2020 06 25 00 00 00.0000000", "> 2020 06 25 00 00 00.1000000")),
+  );
+  const options = { galileoIonosphere: "nequickG" };
+  const [epoch] = s.sppInputsFromRinexObs(nav, obs, options);
+  assert.equal(epoch.epoch.second, 0.1);
+  using batch = s.solveSppFromRinexObs(nav, obs, options);
+  using direct = batch.solution(0);
+  using assembled = nav.solveBroadcast(epoch);
+  assert.deepEqual(assembled.positionM, direct.positionM);
+  assert.deepEqual(assembled.weights, direct.weights);
+});
+
+test("broadcast solve and FDE require exact lengths for SPP vectors", () => {
+  using nav = s.parseRinexNav(fixture("nav/ESBC00DNK_R_20201770000_01D_MN.rnx"));
+  using obs = s.parseRinexObs(fixture("obs/ESBC00DNK_R_20201770000_01D_30S_MO_trim.rnx"));
+  const [row] = s.sppInputsFromRinexObs(nav, obs);
+  const exact = Float64Array.of(0, 0, 0, 0);
+  const malformed = Float64Array.of(0, 0, 0, 0, NaN);
+  using solved = nav.solveBroadcast({ ...row, beidouKlobuchar: { alpha: exact, beta: exact } });
+  assert.ok(solved.metadata.converged);
+  for (const solve of [(request) => nav.solveBroadcast(request), (request) => nav.fde(request)]) {
+    for (const coefficients of ["klobuchar", "beidouKlobuchar"]) {
+      for (const field of ["alpha", "beta"]) {
+        const request = { ...row, [coefficients]: { [field]: malformed } };
+        assert.throws(() => solve(request), TypeError);
+      }
+    }
+    assert.throws(() => solve({ ...row, initialGuess: malformed }), TypeError);
+  }
+});

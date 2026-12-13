@@ -73,7 +73,7 @@ test("station displacement exposes components and selected tide constants", () =
 test("station displacement reports permissive UT1 coverage degradation", () => {
   const request = {
     stationEcefM: Array.from(STATION),
-    year: 1800,
+    year: 2100,
     month: 1,
     day: 1,
     hour: 0,
@@ -83,8 +83,16 @@ test("station displacement reports permissive UT1 coverage degradation", () => {
     validity: "permissive",
   };
   const result = stationTideDisplacement(request);
-  assert.equal(result.degraded, "beforeCoverage");
+  assert.equal(result.degraded, "afterCoverage");
   assert.equal(result.solidEarthTideEcefM.length, 3);
+  assert.throws(
+    () => stationTideDisplacement({ ...request, year: 1800 }),
+    (error) =>
+      error.name === "TideError" &&
+      error.detail.kind === "INVALID_INPUT" &&
+      error.detail.field === "leap_seconds" &&
+      error.detail.reason === "OUT_OF_RANGE",
+  );
 });
 
 test("station displacement accepts geodetic station coordinates", () => {
@@ -107,7 +115,7 @@ test("station displacement batch keeps core row results and typed UT1 refusal", 
     stationEcefM: Array.from(STATION),
     epochs: [
       { year: 2020, month: 6, day: 24, hour: 12, minute: 0, second: 0 },
-      { year: 1800, month: 1, day: 1, hour: 0, minute: 0, second: 0 },
+      { year: 2100, month: 1, day: 1, hour: 0, minute: 0, second: 0 },
     ],
     solidEarthTide: true,
     validity: "strict",
@@ -121,15 +129,15 @@ test("station displacement batch keeps core row results and typed UT1 refusal", 
   assert.equal(rows[1].error.kind, "FRAME_TRANSFORM");
   assert.deepEqual(rows[1].error.source, {
     kind: "UT1_OUTSIDE_COVERAGE",
-    reason: "BEFORE_COVERAGE",
+    reason: "AFTER_COVERAGE",
   });
   const permissive = stationTideDisplacementBatch({
     stationEcefM: Array.from(STATION),
-    epochs: [{ year: 1800, month: 1, day: 1, hour: 0, minute: 0, second: 0 }],
+    epochs: [{ year: 2100, month: 1, day: 1, hour: 0, minute: 0, second: 0 }],
     solidEarthTide: true,
     validity: "permissive",
   });
-  assert.equal(permissive[0].value.degraded, "beforeCoverage");
+  assert.equal(permissive[0].value.degraded, "afterCoverage");
   assert.equal(permissive[0].error, null);
 });
 

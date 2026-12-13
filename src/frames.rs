@@ -1440,3 +1440,75 @@ pub fn tdb_minus_tt_seconds(tt_j2000_s: f64) -> f64 {
 pub fn tt_from_tdb_j2000_seconds(tdb_j2000_s: f64) -> f64 {
     sidereon_core::astro::time::tt_from_tdb_j2000_seconds(tdb_j2000_s)
 }
+
+fn coverage_error(error: sidereon_core::astro::time::CoverageError) -> JsValue {
+    use crate::label::upper_snake_variant;
+    use sidereon_core::astro::time::CoverageError;
+    let detail = match error {
+        CoverageError::InvalidInput { field, kind } => serde_json::json!({
+            "kind": "INVALID_INPUT", "field": field, "reason": upper_snake_variant(&kind)
+        }),
+        CoverageError::OutsideCoverage(reason) => serde_json::json!({
+            "kind": "OUTSIDE_COVERAGE", "reason": upper_snake_variant(&reason)
+        }),
+    };
+    error_with_detail("CoverageError", &error.to_string(), &detail)
+}
+
+/// TAI minus UTC in seconds at a UTC Julian date from 1960 onward.
+#[wasm_bindgen(js_name = tryFindLeapSeconds)]
+pub fn try_find_leap_seconds(utc_jd: f64) -> Result<f64, JsValue> {
+    sidereon_core::astro::time::try_find_leap_seconds(utc_jd).map_err(coverage_error)
+}
+
+const FIRST_UTC_JD: [f64; 2] = [2_436_934.5, 0.0];
+const LAST_UTC_JD: [f64; 2] = [1.0e9, 0.0];
+
+fn ordered_jd([a, b]: [f64; 2]) -> (f64, f64) {
+    let (large, small) = if a.abs() >= b.abs() { (a, b) } else { (b, a) };
+    let sum = large + small;
+    // FastTwoSum retains the residual for dates closer than one ULP to a bound.
+    (sum, (large - sum) + small)
+}
+
+fn check_jd_coverage(
+    parts: [f64; 2],
+    first: [f64; 2],
+    last: [f64; 2],
+    field: &'static str,
+) -> Result<(), JsValue> {
+    use sidereon_core::astro::time::{CoverageError, TimeScaleInputErrorKind};
+    let kind = if parts.iter().any(|part| !part.is_finite()) {
+        TimeScaleInputErrorKind::NonFinite
+    } else {
+        let date = ordered_jd(parts);
+        if date >= ordered_jd(first) && date <= ordered_jd(last) {
+            return Ok(());
+        }
+        TimeScaleInputErrorKind::OutOfRange
+    };
+    Err(coverage_error(CoverageError::InvalidInput { field, kind }))
+}
+
+/// Convert a two-part UTC quasi-Julian date to TAI in the same part order.
+#[wasm_bindgen(js_name = utcToTaiJd)]
+pub fn utc_to_tai_jd(utc1: f64, utc2: f64) -> Result<Vec<f64>, JsValue> {
+    let utc = [utc1, utc2];
+    check_jd_coverage(utc, FIRST_UTC_JD, LAST_UTC_JD, "utc_jd")?;
+    sidereon_core::astro::time::utc_to_tai_jd(utc)
+        .map(Vec::from)
+        .map_err(coverage_error)
+}
+
+/// Convert a two-part TAI Julian date to UTC in the same part order.
+#[wasm_bindgen(js_name = taiToUtcJd)]
+pub fn tai_to_utc_jd(tai1: f64, tai2: f64) -> Result<Vec<f64>, JsValue> {
+    use sidereon_core::astro::time;
+    let tai = [tai1, tai2];
+    let first_tai = time::utc_to_tai_jd(FIRST_UTC_JD).map_err(coverage_error)?;
+    let last_tai = time::utc_to_tai_jd(LAST_UTC_JD).map_err(coverage_error)?;
+    check_jd_coverage(tai, first_tai, last_tai, "tai_jd")?;
+    let utc = time::tai_to_utc_jd(tai).map_err(coverage_error)?;
+    check_jd_coverage(utc, FIRST_UTC_JD, LAST_UTC_JD, "tai_jd")?;
+    Ok(utc.into())
+}

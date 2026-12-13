@@ -10,7 +10,6 @@ import { Tle, GroundStation } from "../pkg-node/sidereon.js";
 import { fixtureJson, hexToF64, bigints } from "./helpers.mjs";
 
 const FX = fixtureJson("pass_finder.json");
-const MAX_ELEVATION_TOL_DEG = 1.0e-9;
 
 const station = () =>
   new GroundStation(FX.station.latitude_deg, FX.station.longitude_deg, FX.station.altitude_m);
@@ -36,9 +35,7 @@ test("passes match reference", () => {
     assert.equal(got.aosUnixUs, BigInt(want.aos_unix_us));
     assert.equal(got.losUnixUs, BigInt(want.los_unix_us));
     assert.equal(got.culminationUnixUs, BigInt(want.culmination_unix_us));
-    assert.ok(
-      Math.abs(got.maxElevationDeg - hexToF64(want.max_elevation_deg_hex)) < MAX_ELEVATION_TOL_DEG,
-    );
+    assert.equal(got.maxElevationDeg, hexToF64(want.max_elevation_deg_hex));
     assert.ok(got.aosUnixUs <= got.culminationUnixUs && got.culminationUnixUs <= got.losUnixUs);
     assert.ok(got.durationS > 0.0);
   });
@@ -75,20 +72,34 @@ test("visibility series matches reference passes and culminations", () => {
     const want = FX.passes[i];
     assert.equal(got.aosUnixUs, BigInt(want.aos_unix_us));
     assert.equal(got.culminationUnixUs, BigInt(want.culmination_unix_us));
-    assert.ok(
-      Math.abs(got.maxElevationDeg - hexToF64(want.max_elevation_deg_hex)) < MAX_ELEVATION_TOL_DEG,
-    );
+    assert.equal(got.maxElevationDeg, hexToF64(want.max_elevation_deg_hex));
   });
 
   // Each culmination epoch (indices 1..passes) is visible above the mask.
   FX.passes.forEach((want, idx0) => {
     const idx = idx0 + 1;
     assert.equal(series.visible[idx], 1);
-    assert.ok(
-      Math.abs(series.elevationDeg[idx] - hexToF64(want.max_elevation_deg_hex)) <
-        MAX_ELEVATION_TOL_DEG,
-    );
+    assert.equal(series.elevationDeg[idx], hexToF64(want.max_elevation_deg_hex));
   });
+});
+
+test("default pass sampling and zero time tolerance agree with the orbital-period search", () => {
+  using t = tle();
+  using site = station();
+  const start = BigInt(FX.window.start_unix_us);
+  const end = BigInt(FX.window.end_unix_us);
+  for (const tolerance of [undefined, 0]) {
+    const passes = t.findPasses(site, start, end, undefined, undefined, tolerance);
+    assert.equal(passes.length, FX.default_passes.length);
+    passes.forEach((pass, i) => {
+      const want = FX.default_passes[i];
+      assert.equal(pass.aosUnixUs, BigInt(want.aos_unix_us));
+      assert.equal(pass.losUnixUs, BigInt(want.los_unix_us));
+      assert.equal(pass.culminationUnixUs, BigInt(want.culmination_unix_us));
+      assert.equal(pass.maxElevationDeg, hexToF64(want.max_elevation_deg_hex));
+    });
+  }
+  assert.throws(() => t.findPasses(site, start, end, 0, 10, -1), RangeError);
 });
 
 test("higher mask keeps fewer passes", () => {

@@ -2494,26 +2494,26 @@ type _NodeApHistory = Assert<
 type _WebApHistoryParameters = Assert<
   Equal<
     Parameters<WebBindings.SpaceWeatherTable["apHistoryAt"]>,
-    [epoch_j2000_s: number, policy?: WebBindings.SpaceWeatherPolicyInput]
+    [epoch_j2000_s: number, policy?: WebBindings.SpaceWeatherPolicyInput | undefined]
   >
 >;
 type _WebSampleAtParameters = Assert<
   Equal<
     Parameters<WebBindings.SpaceWeatherTable["sampleAt"]>,
-    [epoch_j2000_s: number, policy?: WebBindings.SpaceWeatherPolicyInput]
+    [epoch_j2000_s: number, policy?: WebBindings.SpaceWeatherPolicyInput | undefined]
   >
 >;
 
 type _WebSbasEmsLogParameters = Assert<
   Equal<
     Parameters<typeof WebBindings.parseSbasEmsLog>,
-    [text: string, options?: WebBindings.SbasLogOptions]
+    [text: string, options?: WebBindings.SbasLogOptions | undefined]
   >
 >;
 type _NodeSbasRtklibLogParameters = Assert<
   Equal<
     Parameters<typeof NodeBindings.parseSbasRtklibLog>,
-    [text: string, options?: NodeBindings.SbasLogOptions]
+    [text: string, options?: NodeBindings.SbasLogOptions | undefined]
   >
 >;
 
@@ -2574,7 +2574,7 @@ type _WebObserveParameters = Assert<
       station: WebBindings.ObserveStation,
       epoch_unix_us: bigint,
       target: string,
-      options?: WebBindings.ObserveOptions,
+      options?: WebBindings.ObserveOptions | undefined,
     ]
   >
 >;
@@ -4236,3 +4236,111 @@ export function referenceModelContracts(
   };
 }
 void referenceModelContracts;
+
+function checkRelpos(epoch: WebBindings.RelposEpoch, model: NodeBindings.GalileoIonosphereModel) {
+  const options: NodeBindings.RelposOptions = {
+    ...NodeBindings.RtklibRelpos.defaultOptions(),
+    dynamics: false,
+    glonassAmbiguityMode: "off",
+  };
+  using filter = new NodeBindings.RtklibRelpos(options);
+  const accepted: boolean = filter.update(epoch);
+  const status: NodeBindings.RelposStatus = filter.status;
+  const count: bigint = filter.relativeEpochs;
+  const rinex: WebBindings.RinexSppOptions = { galileoIonosphere: model };
+  return { accepted, status, count, rinex };
+}
+void checkRelpos;
+
+function checkRinexInputs(nav: NodeBindings.BroadcastEphemeris, obs: NodeBindings.RinexObs) {
+  const legacy: WebBindings.RinexSppEpochInputs = {
+    epochIndex: 0,
+    epoch: { year: 2020, month: 6, day: 25, hour: 0, minute: 0, second: 0 },
+    observations: [],
+    tRxJ2000S: 646315200,
+    tRxSecondOfDayS: 0,
+    dayOfYear: 177,
+    initialGuess: [0, 0, 0, 0],
+    corrections: { ionosphere: true, troposphere: true },
+    glonassChannels: [],
+    qzssClock: "gps",
+    troposphereModel: "rtklib",
+  };
+  const [row] = NodeBindings.sppInputsFromRinexObs(nav, obs);
+  const coefficients: [number, number, number] | null = row.galileoNequick;
+  const request: WebBindings.SppRequest = { ...legacy, galileoNequick: coefficients };
+  return [nav.solveBroadcast(legacy), nav.solveBroadcast(row), nav.solveBroadcast(request)];
+}
+void checkRinexInputs;
+
+const geodesic: WebBindings.GeodesicDirectResult = NodeBindings.geodesicDirectDetailed(0, 0, 0, 1);
+const automatic: WebBindings.IntegratorOptions = {
+  integrationSelector: NodeBindings.IntegrationSelector.Automatic,
+};
+const explicit: WebBindings.IntegratorOptions = {
+  method: NodeBindings.IntegrationMethod.DormandPrince54,
+};
+const atomicDate: Float64Array = NodeBindings.utcToTaiJd(2457754.5, 0);
+void [geodesic, automatic, explicit, atomicDate];
+
+const integrationMethodNames: Record<WebBindings.IntegrationMethod, string> = {
+  [WebBindings.IntegrationMethod.RungeKutta4]: "rk4",
+  [WebBindings.IntegrationMethod.DormandPrince54]: "dp54",
+  [WebBindings.IntegrationMethod.DormandPrince853]: "dp853",
+};
+
+function readIntegrationMethod(
+  options: WebBindings.IntegratorOptions,
+): NodeBindings.IntegrationMethod | null | undefined {
+  return options.method;
+}
+void readIntegrationMethod;
+
+const positioningErrorNames: Record<NodeBindings.PositioningErrorDetail["kind"], string> = {
+  INVALID_INPUT: "invalid input",
+  TOO_FEW_SATELLITES: "too few satellites",
+  TOO_FEW_MEASUREMENTS: "too few measurements",
+  SINGULAR: "singular",
+  DUPLICATE_OBSERVATION: "duplicate observation",
+  EPHEMERIS_LOST: "ephemeris lost",
+  SELECTION_UNSETTLED: "selection unsettled",
+  UT1_OUTSIDE_COVERAGE: "UT1 outside coverage",
+  SOLUTION_REJECTED: "solution rejected",
+  NO_COARSE_SOLUTION: "no coarse solution",
+  EMPTY_EPOCHS: "empty epochs",
+  EPOCH_INPUT: "epoch input",
+  PRECISE_SOLVE_FAILED: "precise solve failed",
+  BROADCAST_SOLVE_FAILED: "broadcast solve failed",
+  FAULT_UNRESOLVED: "fault unresolved",
+  RAIM_CONFIGURATION: "RAIM configuration",
+  OBSERVATION: "observation",
+  MISSING_APPROX_POSITION: "missing approximate position",
+  DGNSS_INVALID_INPUT: "invalid DGNSS input",
+  RTK_FLOAT: "RTK float",
+  RTK_FIXED: "RTK fixed",
+  OTHER: "other",
+};
+void positioningErrorNames;
+
+function integrationMethodName(method: NodeBindings.IntegrationMethod): string {
+  switch (method) {
+    case NodeBindings.IntegrationMethod.RungeKutta4:
+    case NodeBindings.IntegrationMethod.DormandPrince54:
+    case NodeBindings.IntegrationMethod.DormandPrince853:
+      return integrationMethodNames[method];
+  }
+}
+void integrationMethodName;
+
+type _FilterError = Assert<
+  Equal<
+    NodeBindings.PppFilterError["detail"]["kind"],
+    "DIMENSIONS" | "NON_FINITE_INPUT" | "SINGULAR_INNOVATION" | "NON_FINITE_RESULT"
+  >
+>;
+type _TimeError = Assert<
+  Equal<WebBindings.CoverageError["detail"]["kind"], "INVALID_INPUT" | "OUTSIDE_COVERAGE">
+>;
+type _RelposError = Assert<
+  Equal<NodeBindings.RelposError["detail"], WebBindings.RelposErrorDetail>
+>;

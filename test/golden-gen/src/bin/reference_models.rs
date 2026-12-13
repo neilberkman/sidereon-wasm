@@ -48,8 +48,7 @@ use sidereon_core::orbit_determination::{
 };
 use sidereon_core::orbit_scoring::{
     score_orbit_with_earth_orientation, score_orbit_with_hermite_reference, tnw_components,
-    OrbitScoreOptions, OrbitTrajectory,
-    TrajectorySample, TriadVelocity,
+    OrbitScoreOptions, OrbitTrajectory, TrajectorySample, TriadVelocity,
 };
 use sidereon_core::positioning::{
     solve_rtklib, Corrections, KlobucharCoeffs, Observation, PseudorangeCode, RtklibFaultExclusion,
@@ -109,6 +108,37 @@ fn rtklib_section(fixtures: &Path) -> Value {
             .unwrap(),
     )
     .unwrap();
+    use sidereon_core::positioning::{
+        solve_spp_from_rinex_obs_exact_with_policy, spp_inputs_from_rinex_obs,
+        GalileoIonosphereModel, RinexSppOptions, SolvePolicy,
+    };
+    let galileo = [
+        GalileoIonosphereModel::GpsKlobuchar,
+        GalileoIonosphereModel::NequickG,
+    ]
+    .map(|model| {
+        let opts = RinexSppOptions::default_for(&obs_doc)
+            .unwrap()
+            .with_galileo_ionosphere(model);
+        let epochs = spp_inputs_from_rinex_obs(&obs_doc, &nav, &opts).unwrap();
+        let coefficients = epochs[0]
+            .inputs
+            .galileo_nequick
+            .as_ref()
+            .map(|c| hexes(&[c.ai0, c.ai1, c.ai2]));
+        let solved = solve_spp_from_rinex_obs_exact_with_policy(
+            &nav,
+            &obs_doc,
+            &opts,
+            true,
+            SolvePolicy::default(),
+        )
+        .unwrap();
+        json!({
+            "coefficients": coefficients,
+            "positionM": hexes(&solved[0].solution.as_ref().unwrap().position.as_array()),
+        })
+    });
     let first = &obs_doc.epochs[0];
     let first_epoch = first.epoch.unwrap();
     let rx_epoch = RtklibEpoch::from_civil(
@@ -248,6 +278,8 @@ fn rtklib_section(fixtures: &Path) -> Value {
         "dop0": hexes(&[dop_0.gdop, dop_0.pdop, dop_0.hdop, dop_0.vdop, dop_0.tdop]),
         "dop10": hexes(&[dop_10.gdop, dop_10.pdop, dop_10.hdop, dop_10.vdop, dop_10.tdop]),
         "oceanTideM": hexes(&ocean_disp),
+        "oceanArg2M": hexes(&sidereon_core::tides::ocean_tide_loading_arg2(&receiver, 2024, 6, 15, 12.5, &blq).unwrap()),
+        "galileo": galileo,
     })
 }
 
@@ -516,6 +548,7 @@ fn attitude_section() -> Value {
     let r0_km = sun0.map(|v| (v / 1000.0) * 2.0_f64.powi(-13));
     let v0_km_s = [-r0_km[1] * 1.0e-4, r0_km[0] * 1.0e-4, 0.0];
     let mut dense_opts = IntegratorOptions::default();
+    dense_opts.method = Some(IntegrationMethod::DormandPrince54);
     dense_opts.dense_output = true;
     let radial_dense = StatePropagator::new(
         0.0,
@@ -889,9 +922,17 @@ fn fits_and_reduced_orbit_section(fixtures: &Path) -> Value {
             [
                 (IntegratorKind::Dp54, None),
                 (IntegratorKind::Rk4, None),
-                (IntegratorKind::Rk4, Some(IntegrationMethod::DormandPrince54)),
-                (IntegratorKind::Dp54, Some(IntegrationMethod::DormandPrince853)),
+                (
+                    IntegratorKind::Rk4,
+                    Some(IntegrationMethod::DormandPrince54),
+                ),
+                (
+                    IntegratorKind::Dp54,
+                    Some(IntegrationMethod::DormandPrince853),
+                ),
                 (IntegratorKind::Dp54, Some(IntegrationMethod::RungeKutta4)),
+                (IntegratorKind::Dp54, Some(IntegrationMethod::Automatic)),
+                (IntegratorKind::Rk4, Some(IntegrationMethod::Automatic)),
             ]
             .into_iter()
             .map(|(integrator, method)| {
@@ -1103,10 +1144,54 @@ fn ppp_tide_section(fixtures: &Path) -> Value {
     })
 }
 
+fn geodesics(fixtures: &Path) -> Value {
+    use sidereon_core::geodesic::{geodesic_direct_detailed, geodesic_inverse_detailed};
+    let row: Vec<f64> = std::fs::read_to_string(fixtures.join("geodesic/geodtest_row.dat"))
+        .unwrap()
+        .split_whitespace()
+        .map(|v| v.parse().unwrap())
+        .collect();
+    let d = geodesic_direct_detailed(row[0], row[1], row[2], row[6]).unwrap();
+    let i = geodesic_inverse_detailed(row[0], row[1], row[3], row[4]).unwrap();
+    json!({
+        "direct": hexes(&[d.lat2_deg,d.lon2_deg,d.azi2_deg,d.s12_m,d.a12_deg,d.m12_m,d.scale12,d.scale21]),
+        "inverse": hexes(&[i.s12_m,i.azi1_deg,i.azi2_deg,i.a12_deg,i.m12_m,i.scale12,i.scale21])
+    })
+}
+
+fn utc_dates() -> Value {
+    use sidereon_core::astro::time::{tai_to_utc_jd, try_find_leap_seconds, utc_to_tai_jd};
+    let dates = [[2438761.5, 0.125], [0.999995, 2457753.5], [2457754.5, 0.0]];
+    json!(dates.map(|utc| {
+        let tai = utc_to_tai_jd(utc).unwrap();
+        json!({
+            "utc": utc, "offset": hex(try_find_leap_seconds(utc[0]+utc[1]).unwrap()),
+            "tai": hexes(&tai), "inverse": hexes(&tai_to_utc_jd(tai).unwrap())
+        })
+    }))
+}
+
+fn ppp_update() -> Value {
+    let mut state = [1.25, -0.0, -2.5];
+    let mut covariance = [4., 0., 1., 0., 2., 0., 1., 0., 3.];
+    sidereon_core::precise_positioning::ppp_filter_update(
+        &mut state,
+        &mut covariance,
+        &[1., 0., 2., -0.5, 0., 1.],
+        &[0.25, -0.75],
+        &[2., 0.25, 0.25, 1.],
+    )
+    .unwrap();
+    json!({"state": hexes(&state), "covariance": hexes(&covariance)})
+}
+
 fn main() {
     let fixtures = Path::new(env!("CARGO_MANIFEST_DIR")).join("../fixtures");
     let doc = json!({
         "rtklib": rtklib_section(&fixtures),
+        "geodesics": geodesics(&fixtures),
+        "utcDates": utc_dates(),
+        "pppUpdate": ppp_update(),
         "araim": araim_section(),
         "chi2": chi2_section(),
         "attitude": attitude_section(),

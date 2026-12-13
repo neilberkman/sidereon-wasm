@@ -101,14 +101,8 @@ test("range corrections change the solve by the exact core result", () => {
     new PppCorrectionLookup(),
   );
   const corrected = solvePppFloatWithCorrections(sp3, epochs, state, config, corrections);
-  assert.deepEqual(
-    Array.from(disabled.positionM),
-    [3582104.3891192144, 532587.3737544214, 5232753.363293018],
-  );
-  assert.deepEqual(
-    Array.from(corrected.positionM),
-    [3582105.241679125, 532590.2474113037, 5232755.541550067],
-  );
+  assert.deepEqual(Array.from(disabled.positionM), fx.expected.position_m);
+  assert.deepEqual(Array.from(corrected.positionM), fx.expected.corrected_position_m);
   assert.equal(corrected.equals(disabled), false);
   assert.ok(corrections.lookup().equals(new PppCorrectionLookup()));
 });

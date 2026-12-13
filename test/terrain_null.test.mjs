@@ -32,13 +32,14 @@ function storeBytes({
   latIndex = LAT_INDEX,
   lonIndex = LON_INDEX,
   maxLatitudeDeg = LAT_INDEX + 1,
+  count = COUNT,
 } = {}) {
   const dataOffset = 4096;
-  const payload = new Uint8Array(COUNT * COUNT * 2);
+  const payload = new Uint8Array(count * count * 2);
   const payloadView = new DataView(payload.buffer);
-  for (let lon = 0; lon < COUNT; lon++) {
-    for (let lat = 0; lat < COUNT; lat++) {
-      payloadView.setInt16(2 * (lon * COUNT + lat), postingValue(lon, lat), true);
+  for (let lon = 0; lon < count; lon++) {
+    for (let lat = 0; lat < count; lat++) {
+      payloadView.setInt16(2 * (lon * count + lat), postingValue(lon, lat), true);
     }
   }
   const bytes = new Uint8Array(dataOffset + payload.length);
@@ -53,8 +54,8 @@ function storeBytes({
   const record = 64;
   view.setInt32(record, latIndex, true);
   view.setInt32(record + 4, lonIndex, true);
-  view.setUint32(record + 8, COUNT, true);
-  view.setUint32(record + 12, COUNT, true);
+  view.setUint32(record + 8, count, true);
+  view.setUint32(record + 12, count, true);
   view.setBigUint64(record + 16, BigInt(dataOffset), true);
   view.setBigUint64(record + 24, BigInt(payload.length), true);
   view.setBigUint64(record + 32, fnv1a64(payload), true);
@@ -108,6 +109,17 @@ test("a lookup that weights a null posting has no height", () => {
     store.heightMWithOptions(-106.95, 36.05, { interpolation: "nearest" }),
     postingValue(0, 0),
   );
+});
+
+test("bilinear terrain can weight a null beside a known interior posting", () => {
+  using store = MmapTerrain.fromBytes(storeBytes({ count: 6 }));
+  const point = [-106.4, 36.4];
+  assert.equal(
+    store.heightMWithOptions(...point, { interpolation: "nearestPosting" }),
+    postingValue(3, 2),
+  );
+  assertLookupRefused(() => store.heightM(...point));
+  assertLookupRefused(() => store.heightMWithOptions(...point, { interpolation: "bilinear" }));
 });
 
 test("batch lookups carry the typed refusal beside the message", () => {

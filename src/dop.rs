@@ -1157,14 +1157,29 @@ pub fn gnss_passes(
 /// `[azimuthRad, elevationRad]` pairs.
 #[wasm_bindgen(js_name = dopRtklib)]
 pub fn dop_rtklib(azimuth_elevation_rad: &[f64], elevation_mask_rad: f64) -> Result<Dop, JsValue> {
-    if !azimuth_elevation_rad.len().is_multiple_of(2) {
+    Ok(core_dop_rtklib(az_el_pairs(azimuth_elevation_rad)?, elevation_mask_rad).into())
+}
+
+/// Checked RTKLIB DOP for flat azimuth and elevation pairs in radians.
+#[wasm_bindgen(js_name = tryDopRtklib)]
+pub fn try_dop_rtklib(
+    azimuth_elevation_rad: &[f64],
+    elevation_mask_rad: f64,
+) -> Result<Dop, JsValue> {
+    sidereon_core::geometry::try_dop_rtklib(az_el_pairs(azimuth_elevation_rad)?, elevation_mask_rad)
+        .map(Into::into)
+        .map_err(dop_err)
+}
+
+fn az_el_pairs(azimuth_elevation_rad: &[f64]) -> Result<&[[f64; 2]], JsValue> {
+    let (pairs, remainder) = azimuth_elevation_rad.as_chunks::<2>();
+    if !remainder.is_empty() {
         return Err(type_error(&format!(
             "azimuthElevationRad length must be a multiple of 2 (azimuthRad, elevationRad), got {}",
             azimuth_elevation_rad.len()
         )));
     }
-    let pairs: Vec<[f64; 2]> = azimuth_elevation_rad.as_chunks::<2>().0.to_vec();
-    Ok(core_dop_rtklib(&pairs, elevation_mask_rad).into())
+    Ok(pairs)
 }
 
 /// RTKLIB `[azimuthRad, elevationRad]` from ECEF receiver and satellite positions in metres.

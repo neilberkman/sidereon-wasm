@@ -271,7 +271,12 @@ pub(crate) enum PositioningErrorDetail {
     /// facade error an SPP solve does not produce: the engine variant's name
     /// in UPPER_SNAKE_CASE, with the engine's message.
     #[serde(rename = "OTHER", rename_all = "camelCase")]
-    Other { message: String, variant: Label },
+    Other {
+        message: String,
+        variant: Label,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        epoch_index: Option<usize>,
+    },
 }
 
 #[derive(Serialize, Debug, Clone)]
@@ -931,12 +936,20 @@ pub(crate) fn rinex_spp_detail(error: &RinexSppError) -> PositioningErrorDetail 
             error: upper_snake_variant(inner),
             cause: crate::core_error::CoreErrorDetail::from(inner),
         },
+        RinexSppError::MissingGalileoNequickCoefficients { epoch_index, .. } => {
+            PositioningErrorDetail::Other {
+                message,
+                variant: upper_snake_variant(error),
+                epoch_index: Some(*epoch_index),
+            }
+        }
         RinexSppError::MissingApproxPosition => {
             PositioningErrorDetail::MissingApproxPosition { message }
         }
         other => PositioningErrorDetail::Other {
             message,
             variant: upper_snake_variant(other),
+            epoch_index: None,
         },
     }
 }
@@ -950,6 +963,7 @@ pub(crate) fn facade_detail(error: &sidereon::Error) -> PositioningErrorDetail {
         other => PositioningErrorDetail::Other {
             message: other.to_string(),
             variant: upper_snake_variant(other),
+            epoch_index: None,
         },
     }
 }
@@ -1423,6 +1437,8 @@ export type PositioningErrorDetail =
       kind: "OTHER";
       message: string;
       variant: string;
+      /** Observation epoch associated with a missing Galileo NeQuick-G correction. */
+      epochIndex?: number;
     };
 
 export interface ResidualValidationOutlierDetail {

@@ -1,6 +1,6 @@
 {
-  "source": "sidereon-core 4.3.0 (af54f0127ab3ca6ffdf0ff7297ca2740f38807d7)",
-  "coreRev": "af54f0127ab3ca6ffdf0ff7297ca2740f38807d7",
+  "source": "sidereon-core (acf40d9bde05cb7f02484c0178839f543071ef49)",
+  "coreRev": "acf40d9bde05cb7f02484c0178839f543071ef49",
   "velocity": {
     "tRxJ2000S": "0x41c342aa00000000",
     "receiverEcefM": [
@@ -11,39 +11,39 @@
     "rangeRates": [
       [
         "G07",
-        "0xc0768a0b93bc4249"
+        "0xc0768a0bfc1819c5"
       ],
       [
         "G08",
-        "0xc081bbf28799d04b"
+        "0xc081bbf2e43b71fc"
       ],
       [
         "G10",
-        "0xc081c9b515750656"
+        "0xc081c9b57519ccba"
       ],
       [
         "G16",
-        "0xc045eb58a17c07cd"
+        "0xc045eb5d5beba1ad"
       ],
       [
         "G18",
-        "0x407ec07dd76ef98b"
+        "0x407ec07d372803d3"
       ],
       [
         "G20",
-        "0xc0689f0e9e3b2fa5"
+        "0xc0689f0fcff4de0d"
       ],
       [
         "G21",
-        "0x4063a9470c139736"
+        "0x4063a945e663425e"
       ],
       [
         "G26",
-        "0x4079ef7d9618f6b0"
+        "0x4079ef7cea3a285e"
       ],
       [
         "G27",
-        "0xc0775231a840d16e"
+        "0xc077523253c57710"
       ]
     ],
     "rangeRate": {
@@ -59,53 +59,53 @@
         "G27"
       ],
       "velocityMS": [
-        "0x4027ffffffffffec",
-        "0xc01bffffffffffe4",
-        "0x4007ffffffffff20"
+        "0x4027fffffffffff4",
+        "0xc01bffffffffffdd",
+        "0x4007ffffffffff60"
       ],
       "stateCovariance": [
-        "0x3ff0906b12b13d80",
-        "0xbfd3507feaf64e56",
-        "0x3fe4b8aaad332fa9",
-        "0x3e2653d23344de36",
-        "0xbfd3507feaf64e57",
-        "0x3fe06337a5c243d6",
-        "0x3f9ceec75f3f5834",
-        "0xbdfba852d042f9d0",
-        "0x3fe4b8aaad332fa7",
-        "0x3f9ceec75f3f5843",
-        "0x3ffc72af9d673df7",
-        "0x3e30eae3e3a5c529",
-        "0x3e2653d23344de35",
-        "0xbdfba852d042f9d7",
-        "0x3e30eae3e3a5c529",
-        "0x3c6ae29fdfdf778e"
+        "0x3ff0906b12b13d87",
+        "0xbfd3507feaf64e63",
+        "0x3fe4b8aaad332fbc",
+        "0x3e2653d23344de45",
+        "0xbfd3507feaf64e60",
+        "0x3fe06337a5c243da",
+        "0x3f9ceec75f3f580a",
+        "0xbdfba852d042f9f3",
+        "0x3fe4b8aaad332fba",
+        "0x3f9ceec75f3f580a",
+        "0x3ffc72af9d673e10",
+        "0x3e30eae3e3a5c536",
+        "0x3e2653d23344de45",
+        "0xbdfba852d042f9f5",
+        "0x3e30eae3e3a5c536",
+        "0x3c6ae29fdfdf77a1"
       ],
-      "speedMS": "0x402c6ce322982a1c",
-      "clockDriftSS": "0x3e112e0be826d27b",
+      "speedMS": "0x402c6ce322982a24",
+      "clockDriftSS": "0x3e112e0be826d2ee",
       "residualsMS": [
-        "0x3d0a000000000000",
+        "0x3d0d000000000000",
         "0x0000000000000000",
-        "0xbd24800000000000",
-        "0xbd23000000000000",
-        "0xbd04000000000000",
-        "0x3d26800000000000",
-        "0xbd10000000000000",
-        "0x3d28000000000000",
-        "0xbd00000000000000"
+        "0xbd21800000000000",
+        "0xbd12000000000000",
+        "0x3d09000000000000",
+        "0x3d31400000000000",
+        "0x3d04000000000000",
+        "0x3d2f000000000000",
+        "0x3cf8000000000000"
       ]
     },
     "doppler": {
       "values": [
-        "0x409e0965a1004ebf",
-        "0x40a7a43f85f98528",
-        "0x40a7b8ba4c3b8010",
-        "0x406d3dcdfd9ea20c",
-        "0xc0a484fca0bca28d",
-        "0x40906f3f2507f56a",
-        "0xc08a41b75e12e7ef",
-        "0xc0a152ed95f36ada",
-        "0x409f2a86eece60c8"
+        "0x409e09662c12ecd3",
+        "0x40a7a440017664cc",
+        "0x40a7b8bacbc7e0b5",
+        "0x406d3dd44c663153",
+        "0xc0a484fc35ca60f2",
+        "0x40906f3ff119c14e",
+        "0xc08a41b5d5dd9aeb",
+        "0xc0a152ed2325e1ee",
+        "0x409f2a87d4059941"
       ],
       "carriersHz": [
         "0x41d7d01fe9000000",
@@ -119,30 +119,30 @@
         "0x41d7e14a71000000"
       ],
       "velocityMS": [
-        "0x4027fffffffffff8",
-        "0xc01bffffffffffe8",
+        "0x4027fffffffffff0",
+        "0xc01bffffffffffdc",
         "0x4007ffffffffff40"
       ],
       "stateCovariance": [
-        "0x3ff0906b12b13d80",
-        "0xbfd3507feaf64e56",
-        "0x3fe4b8aaad332fa9",
-        "0x3e2653d23344de36",
-        "0xbfd3507feaf64e57",
-        "0x3fe06337a5c243d6",
-        "0x3f9ceec75f3f5834",
-        "0xbdfba852d042f9d0",
-        "0x3fe4b8aaad332fa7",
-        "0x3f9ceec75f3f5843",
-        "0x3ffc72af9d673df7",
-        "0x3e30eae3e3a5c529",
-        "0x3e2653d23344de35",
-        "0xbdfba852d042f9d7",
-        "0x3e30eae3e3a5c529",
-        "0x3c6ae29fdfdf778e"
+        "0x3ff0906b12b13d87",
+        "0xbfd3507feaf64e63",
+        "0x3fe4b8aaad332fbc",
+        "0x3e2653d23344de45",
+        "0xbfd3507feaf64e60",
+        "0x3fe06337a5c243da",
+        "0x3f9ceec75f3f580a",
+        "0xbdfba852d042f9f3",
+        "0x3fe4b8aaad332fba",
+        "0x3f9ceec75f3f580a",
+        "0x3ffc72af9d673e10",
+        "0x3e30eae3e3a5c536",
+        "0x3e2653d23344de45",
+        "0xbdfba852d042f9f5",
+        "0x3e30eae3e3a5c536",
+        "0x3c6ae29fdfdf77a1"
       ],
-      "speedMS": "0x402c6ce322982a29",
-      "clockDriftSS": "0x3e112e0be826d445"
+      "speedMS": "0x402c6ce322982a1f",
+      "clockDriftSS": "0x3e112e0be826d27b"
     }
   },
   "sppDoppler": {
@@ -155,128 +155,128 @@
     "observations": [
       {
         "satelliteId": "G08",
-        "pseudorangeM": "0x4176a49cf9b5e908"
+        "pseudorangeM": "0x4176a49cf9b5dd42"
       },
       {
         "satelliteId": "G10",
-        "pseudorangeM": "0x4175a6225a2e7a63"
+        "pseudorangeM": "0x4175a6225a2e7a9a"
       },
       {
         "satelliteId": "G16",
-        "pseudorangeM": "0x417378eee3b29684"
+        "pseudorangeM": "0x417378eee3b296ba"
       },
       {
         "satelliteId": "G18",
-        "pseudorangeM": "0x4174bfe64a321120"
+        "pseudorangeM": "0x4174bfe64a320dd0"
       },
       {
         "satelliteId": "G20",
-        "pseudorangeM": "0x417440f4a9967573"
+        "pseudorangeM": "0x417440f4a9967d01"
       },
       {
         "satelliteId": "G21",
-        "pseudorangeM": "0x4173cebc7b1d8cf3"
+        "pseudorangeM": "0x4173cebc7b1d8859"
       },
       {
         "satelliteId": "G26",
-        "pseudorangeM": "0x41741be8d3a0b61b"
+        "pseudorangeM": "0x41741be8d3a0b355"
       },
       {
         "satelliteId": "G27",
-        "pseudorangeM": "0x417448acef88a343"
+        "pseudorangeM": "0x417448acef88a411"
       }
     ],
     "doppler": [
       {
         "satelliteId": "G07",
-        "dopplerHz": "0x409d9c72b5143fa3",
+        "dopplerHz": "0x409d9c733e2e6c2e",
         "carrierHz": "0x41d779c018000000"
       },
       {
         "satelliteId": "G08",
-        "dopplerHz": "0x40a74c6568b4dc23",
+        "dopplerHz": "0x40a74c65e266da8c",
         "carrierHz": "0x41d779c018000000"
       },
       {
         "satelliteId": "G10",
-        "dopplerHz": "0x40a75e79321b398d",
+        "dopplerHz": "0x40a75e79afc250a5",
         "carrierHz": "0x41d779c018000000"
       },
       {
         "satelliteId": "G16",
-        "dopplerHz": "0x406ccbf4b2477f2c",
+        "dopplerHz": "0x406ccbfae8800f73",
         "carrierHz": "0x41d779c018000000"
       },
       {
         "satelliteId": "G18",
-        "dopplerHz": "0xc0a433471e0d6e65",
+        "dopplerHz": "0xc0a43346b4c5099f",
         "carrierHz": "0x41d779c018000000"
       },
       {
         "satelliteId": "G20",
-        "dopplerHz": "0x40902c593c7712dd",
+        "dopplerHz": "0x40902c5a054a30a8",
         "carrierHz": "0x41d779c018000000"
       },
       {
         "satelliteId": "G21",
-        "dopplerHz": "0xc089d48352de7616",
+        "dopplerHz": "0xc089d481d1086114",
         "carrierHz": "0x41d779c018000000"
       },
       {
         "satelliteId": "G26",
-        "dopplerHz": "0xc0a10958453228c0",
+        "dopplerHz": "0xc0a10957d44c3f9b",
         "carrierHz": "0x41d779c018000000"
       },
       {
         "satelliteId": "G27",
-        "dopplerHz": "0x409ea365308114b1",
+        "dopplerHz": "0x409ea36611d67486",
         "carrierHz": "0x41d779c018000000"
       }
     ],
     "receiver": {
-      "rxClockDriftSS": "0x3e11348f9d332f9b",
+      "rxClockDriftSS": "0x3e1134993f7a1b39",
       "positionM": [
-        "0x41512a87fff86e28",
-        "0x411e84800029e568",
-        "0x41512a87fff93c14"
+        "0x41512a87fff86a49",
+        "0x411e84800029f99e",
+        "0x41512a87fff93670"
       ],
       "positionCovarianceEcefM2": [
-        "0x4054f272ea0027b4",
-        "0xc0246acace6ea1bf",
-        "0x404614ef70165f99",
-        "0xc0246acace6ea1bf",
-        "0x4032a29cc3006c87",
-        "0x3ff782834dd7e440",
-        "0x404614ef70165f99",
-        "0x3ff782834dd7e440",
-        "0x4052685b7988ad17"
+        "0x4054f272ea0d5800",
+        "0xc0246acace78edb9",
+        "0x404614ef70246dd8",
+        "0xc0246acace78edb9",
+        "0x4032a29cc30c6336",
+        "0x3ff782834df60e2a",
+        "0x404614ef70246dd8",
+        "0x3ff782834df60e2a",
+        "0x4052685b79946dee"
       ]
     },
     "velocity": {
       "velocityMS": [
-        "0x4028004d15d30a88",
-        "0xc01bffcc31048704",
-        "0x4008000ca20e6740"
+        "0x4028004d21ebb6f8",
+        "0xc01bffcc3f01447b",
+        "0x4008000e0c0cf1e0"
       ],
-      "speedMS": "0x402c6d1820fdab64",
-      "clockDriftSS": "0x3e11348f9d332f9b",
+      "speedMS": "0x402c6d1841c025a9",
+      "clockDriftSS": "0x3e1134993f7a1b39",
       "stateCovariance": [
-        "0x400276afd272919c",
-        "0xbfd2d9a7e6e3f8a9",
-        "0x3ff35eadd0c5e7b9",
-        "0x3e3a3af46cf18708",
-        "0xbfd2d9a7e6e3f8a9",
-        "0x3fe0638dc5d5a84f",
-        "0x3fa01c2744c23afa",
-        "0xbdfa4894ac20958d",
-        "0x3ff35eadd0c5e7bc",
-        "0x3fa01c2744c23b11",
-        "0x400037899dc320b8",
-        "0x3e379558eb15d709",
-        "0x3e3a3af46cf18707",
-        "0xbdfa4894ac209592",
-        "0x3e379558eb15d70b",
-        "0x3c78971fc986964a"
+        "0x400276afd272950a",
+        "0xbfd2d9a7e6e3fd7e",
+        "0x3ff35eadd0c5ed25",
+        "0x3e3a3af46cf18dd7",
+        "0xbfd2d9a7e6e3fd7a",
+        "0x3fe0638dc5d5aa30",
+        "0x3fa01c2744c22809",
+        "0xbdfa4894ac20a4dc",
+        "0x3ff35eadd0c5ed25",
+        "0x3fa01c2744c227f2",
+        "0x400037899dc32415",
+        "0x3e379558eb15dde1",
+        "0x3e3a3af46cf18dd8",
+        "0xbdfa4894ac20a4e1",
+        "0x3e379558eb15dde1",
+        "0x3c78971fc9869da9"
       ]
     }
   },
@@ -292,35 +292,35 @@
         "observations": [
           {
             "satelliteId": "G05",
-            "pseudorangeM": "0x4176ba2727726f09"
+            "pseudorangeM": "0x4176ba27277275ae"
           },
           {
             "satelliteId": "G16",
-            "pseudorangeM": "0x417620f596877d07"
+            "pseudorangeM": "0x417620f596877b2f"
           },
           {
             "satelliteId": "G18",
-            "pseudorangeM": "0x4173aeb9f7d46a24"
+            "pseudorangeM": "0x4173aeb9f7d468ec"
           },
           {
             "satelliteId": "G21",
-            "pseudorangeM": "0x41752d09f95520c2"
+            "pseudorangeM": "0x41752d09f955280a"
           },
           {
             "satelliteId": "G25",
-            "pseudorangeM": "0x417696583941e21a"
+            "pseudorangeM": "0x417696583941e17c"
           },
           {
             "satelliteId": "G26",
-            "pseudorangeM": "0x4173d72d0967c9ff"
+            "pseudorangeM": "0x4173d72d0967ca68"
           },
           {
             "satelliteId": "G29",
-            "pseudorangeM": "0x41747c68f050cf9a"
+            "pseudorangeM": "0x41747c68f050d67b"
           },
           {
             "satelliteId": "G31",
-            "pseudorangeM": "0x41753424d81b2f4c"
+            "pseudorangeM": "0x41753424d81b29b1"
           }
         ]
       },
@@ -329,35 +329,35 @@
         "observations": [
           {
             "satelliteId": "G16",
-            "pseudorangeM": "0x417454a49ae9f3f7"
+            "pseudorangeM": "0x417454a49ae9fb0e"
           },
           {
             "satelliteId": "G18",
-            "pseudorangeM": "0x41736713264147d8"
+            "pseudorangeM": "0x41736713264145cf"
           },
           {
             "satelliteId": "G20",
-            "pseudorangeM": "0x41759af3ff9ae8c8"
+            "pseudorangeM": "0x41759af3ff9ae865"
           },
           {
             "satelliteId": "G21",
-            "pseudorangeM": "0x4173ec7b4b9fe461"
+            "pseudorangeM": "0x4173ec7b4b9fdfd1"
           },
           {
             "satelliteId": "G26",
-            "pseudorangeM": "0x417365f65faaef8d"
+            "pseudorangeM": "0x417365f65faaf1e5"
           },
           {
             "satelliteId": "G27",
-            "pseudorangeM": "0x417616c1b7874ea5"
+            "pseudorangeM": "0x417616c1b7874ee5"
           },
           {
             "satelliteId": "G29",
-            "pseudorangeM": "0x41762cf9560ec69f"
+            "pseudorangeM": "0x41762cf9560ec736"
           },
           {
             "satelliteId": "G31",
-            "pseudorangeM": "0x4177316c40988d24"
+            "pseudorangeM": "0x4177316c40988c8f"
           }
         ]
       },
@@ -366,35 +366,35 @@
         "observations": [
           {
             "satelliteId": "G08",
-            "pseudorangeM": "0x4176dd2f11983d64"
+            "pseudorangeM": "0x4176dd2f11983074"
           },
           {
             "satelliteId": "G10",
-            "pseudorangeM": "0x4175c6d03d5025d3"
+            "pseudorangeM": "0x4175c6d03d5021b2"
           },
           {
             "satelliteId": "G16",
-            "pseudorangeM": "0x41739a4a3689c61a"
+            "pseudorangeM": "0x41739a4a3689c75a"
           },
           {
             "satelliteId": "G18",
-            "pseudorangeM": "0x41746f59119ef9e6"
+            "pseudorangeM": "0x41746f59119efb1c"
           },
           {
             "satelliteId": "G20",
-            "pseudorangeM": "0x417427fb1383696d"
+            "pseudorangeM": "0x417427fb138370b3"
           },
           {
             "satelliteId": "G21",
-            "pseudorangeM": "0x4173c3f0699d1c7a"
+            "pseudorangeM": "0x4173c3f0699d1713"
           },
           {
             "satelliteId": "G26",
-            "pseudorangeM": "0x417450834210315b"
+            "pseudorangeM": "0x4174508342102eb1"
           },
           {
             "satelliteId": "G27",
-            "pseudorangeM": "0x417466efa513d7a1"
+            "pseudorangeM": "0x417466efa513d645"
           }
         ]
       },
@@ -403,76 +403,76 @@
         "observations": [
           {
             "satelliteId": "G08",
-            "pseudorangeM": "0x4174fa4ccefb890f"
+            "pseudorangeM": "0x4174fa4ccefb89a4"
           },
           {
             "satelliteId": "G10",
-            "pseudorangeM": "0x41743a62e43804e4"
+            "pseudorangeM": "0x41743a62e4380531"
           },
           {
             "satelliteId": "G11",
-            "pseudorangeM": "0x41771f57e2433eef"
+            "pseudorangeM": "0x41771f57e2433e7e"
           },
           {
             "satelliteId": "G16",
-            "pseudorangeM": "0x41745a8cf3ffc017"
+            "pseudorangeM": "0x41745a8cf3ffbc6f"
           },
           {
             "satelliteId": "G18",
-            "pseudorangeM": "0x417644cf12818cd8"
+            "pseudorangeM": "0x417644cf12818c2b"
           },
           {
             "satelliteId": "G20",
-            "pseudorangeM": "0x417415c301e72706"
+            "pseudorangeM": "0x417415c301e72a7d"
           },
           {
             "satelliteId": "G21",
-            "pseudorangeM": "0x4174812eafd7b1fc"
+            "pseudorangeM": "0x4174812eafd7bb4a"
           },
           {
             "satelliteId": "G26",
-            "pseudorangeM": "0x417654041bd99b95"
+            "pseudorangeM": "0x417654041bd99c2b"
           },
           {
             "satelliteId": "G27",
-            "pseudorangeM": "0x41736d7db4a55175"
+            "pseudorangeM": "0x41736d7db4a551df"
           }
         ]
       }
     ],
     "positionM": [
-      "0x4150032cbb4eaf47",
-      "0x4128e6640c789a12",
-      "0x4151fec28de004d5"
+      "0x4150032cbb4eb1b4",
+      "0x4128e6640c78b983",
+      "0x4151fec28ddffdc3"
     ],
     "geodetic": [
-      "0x3feacee9f371e4dd",
-      "0x3fc893011f3ca2b0",
-      "0x4082bfff335e5eb0"
+      "0x3feacee9f371db92",
+      "0x3fc893011f3cbd50",
+      "0x4082bfff32f94747"
     ],
-    "residualRmsM": "0x3f299c40758cad18",
+    "residualRmsM": "0x3f29a93ac2e44a76",
     "stateParameterCount": 7,
     "positionCovarianceEcefM2": [
-      "0x4029ba5af606397e",
-      "0x3ff05045cd8e573b",
-      "0x401e2825869d8a6e",
-      "0x3ff05045cd8e573b",
-      "0x400e901ba385ec20",
-      "0x3fef26f085e1303a",
-      "0x401e2825869d8a6e",
-      "0x3fef26f085e1303a",
-      "0x402b58a70b518ea6"
+      "0x4029ba5abb72e474",
+      "0x3ff05045944ad06e",
+      "0x401e282550265774",
+      "0x3ff05045944ad06e",
+      "0x400e901b944b165c",
+      "0x3fef26f04d952dc9",
+      "0x401e282550265774",
+      "0x3fef26f04d952dc9",
+      "0x402b58a7114ead09"
     ],
     "positionCovarianceEnuM2": [
-      "0x400e24342233691a",
-      "0x3fcdd7472bea0672",
-      "0xbfeb83292ec16284",
-      "0x3fcdd7472bea0674",
-      "0x4016d7899d470560",
-      "0xbfdaad4f1830b8e0",
-      "0xbfeb83292ec16284",
-      "0xbfdaad4f1830b8e0",
-      "0x4034e11b8984731c"
+      "0x400e243415b881e6",
+      "0x3fcdd746ca498b20",
+      "0xbfeb8328f3448030",
+      "0x3fcdd746ca498b20",
+      "0x4016d78997b0a32e",
+      "0xbfdaad4aae36fbf8",
+      "0xbfeb8328f3448030",
+      "0xbfdaad4aae36fc00",
+      "0x4034e11b7046f282"
     ],
     "usedSatCounts": [
       8,
@@ -495,13 +495,13 @@
   },
   "sppTrace": {
     "positionM": [
-      "0x41511b0a63f4948a",
-      "0x4120cd6408329d26",
-      "0x41511e646761efcb"
+      "0x41511b0a63f4ad0c",
+      "0x4120cd6408337420",
+      "0x41511e64676205e6"
     ],
-    "rxClockS": "0x3f1a3cfb33cd82d5",
+    "rxClockS": "0x3f1a3cfb33e9e903",
     "metadata": {
-      "iterations": 7,
+      "iterations": 6,
       "converged": true,
       "status": "SelectionSettled",
       "outerIterations": 0,
@@ -531,22 +531,22 @@
       },
       {
         "satelliteId": "G10",
-        "pseudorangeM": "0x417ab78a2cecf5f5"
+        "pseudorangeM": "0x417ab78a2cecf5f4"
       },
       {
         "satelliteId": "G13",
-        "pseudorangeM": "0x41735feb356933a0"
+        "pseudorangeM": "0x41735feb3569339f"
       },
       {
         "satelliteId": "G15",
-        "pseudorangeM": "0x4174ba58c238cd63"
+        "pseudorangeM": "0x4174ba58c238cd61"
       }
     ],
     "usedSatCount": 5,
     "faultDetected": false,
     "dof": 1,
     "worstSat": "G07",
-    "testStatistic": "0x400979912afe6f51"
+    "testStatistic": "0x4009798f65eec1f5"
   },
   "navStore": {
     "satellite": "G01",
@@ -558,9 +558,87 @@
       "0xc15ac9a1aad952c8"
     ]
   },
+  "cnav": [
+    {
+      "tSowS": "0x40f6698000000000",
+      "positionM": [
+        "0xc1746a00f3ea856f",
+        "0xc16e037eb4cce2a8",
+        "0xc1364141082327a5"
+      ],
+      "clockS": "0x3f2ee71f48f033fa"
+    },
+    {
+      "tSowS": "0x40f5c0c000000000",
+      "positionM": [
+        "0xc17434f83f971386",
+        "0xc16ba95a3896e7ae",
+        "0x415a856ed5386297"
+      ],
+      "clockS": "0x3f2ee7f663abd3c1"
+    },
+    {
+      "tSowS": "0x40f7124000000000",
+      "positionM": [
+        "0xc172727960cfe412",
+        "0xc16d96be44f591d3",
+        "0xc1626691064d33c7"
+      ],
+      "clockS": "0x3f2ee648f7b6e572"
+    }
+  ],
   "navRepair": {
     "recordCount": 7,
     "repairedTextLength": 5281
+  },
+  "ssrVtec": {
+    "layer": {
+      "pierceLatitudeRad": "0x3b3790a5a8aef669",
+      "pierceLongitudeRad": "0xbe955cfdfcb6d040",
+      "sunFixedLongitudeRad": "0x401921fb3ee72f1b",
+      "vtecTecu": "0x3fe0000000000000",
+      "mappingFactor": "0x3ff000000000b9bb",
+      "stecTecu": "0x3fe000000000b9bb"
+    },
+    "stecTecu": "0x3fe000000000b9bb",
+    "pseudorangeDelayM": "0x3fb4c89ecfebe2ba",
+    "phaseRangeAdvanceM": "0xbfb4c89ecfebe2ba"
+  },
+  "rtcmGpsEphemeris": {
+    "satellite": "G08",
+    "issue": 11,
+    "week": 123,
+    "elements": {
+      "sqrtA": "0x40b4224c38000000",
+      "e": "0x3f41030affffffff",
+      "m0": "0x3ff7681cc9b2dfa5",
+      "deltaN": "0x3dc3a28c59d54346",
+      "omega0": "0x40018e15974627bc",
+      "i0": "0x3fe2b9b0a15be61d",
+      "omega": "0xbff7681cc9b2dfa5",
+      "omegaDot": "0xbdc3a28c59d54346",
+      "idot": "0xbe188b2f704a9417",
+      "cuc": "0xbe79000000000000",
+      "cus": "0x3e79800000000000",
+      "crc": "0x4009000000000000",
+      "crs": "0xc03f400000000000",
+      "cic": "0xbe44000000000000",
+      "cis": "0x3e48000000000000",
+      "toeSow": "0x40ec200000000000"
+    },
+    "clock": {
+      "af0": "0x3ee6e80000000000",
+      "af1": "0xbe181c7ffffffffe",
+      "af2": "0xbc97ffffffffffff",
+      "tocSow": "0x40fc200000000000"
+    },
+    "healthAndDelay": {
+      "groupDelayS": "0xbe24000000000000",
+      "svAccuracyM": "0x400b333333333333",
+      "iodc": "0x404c800000000000",
+      "fitIntervalS": "0x40d5180000000000",
+      "svHealth": "0x401c000000000000"
+    }
   },
   "bias": {
     "sinexRecordCount": 351,
@@ -582,7 +660,7 @@
     "geometricRangeM0": "0x41733f3670013e3d",
     "thermalNoiseM0": "0x3fd7711c52a2af5b",
     "receiverTruth1PositionEcefM0": "0x415854a640000000",
-    "determinismFingerprintHex": "0xfc4ddbe7081abfaf",
+    "determinismFingerprintHex": "0x462c105fdcf6994b",
     "rinexText": "3.05                OBSERVATION DATA    M (MIXED)           RINEX VERSION / TYPE\nSIDEREON-SCENARIO   sidereon-core       SCENARIO-V1         PGM / RUN BY / DATE\nSynthetic observations from sidereon-core scenario engine   COMMENT\nSYNTHETIC                                                   MARKER NAME\nSIMULATED                                                   MARKER TYPE\n  6378137.0000        0.0000        0.0000                  APPROX POSITION XYZ\nG    3 C1C L1C D1C                                          SYS / # / OBS TYPES\n    30.000                                                  INTERVAL\n  2026     1     1     0     0    0.0000000     GPS         TIME OF FIRST OBS\n  2026     1     1     0     0   30.0000000     GPS         TIME OF LAST OBS\n     5                                                      # OF SATELLITES\n                                                            END OF HEADER\n> 2026 01 01 00 00  0.0000000  0  5\nG01  20181893.405   106056575.667          -0.125\nG02  24014764.773   126198452.626       -2341.612\nG03  24014907.414   126199202.796        2341.310\nG04  24014764.960   126198452.614       -4682.605\nG05  24014907.578   126199202.795        4682.330\n> 2026 01 01 00 00 30.0000000  0  5\nG01  20181913.983   106056685.098          -7.188\nG02  24028137.277   126268725.839       -2343.279\nG03  24001546.254   126128987.801        2339.659\nG04  24041523.888   126339073.482       -4692.113\nG05  23988204.104   126058876.770        4672.685\n",
     "sppObservationsEpoch0": [
       {
@@ -610,8 +688,8 @@
   "fusionTight": {
     "applied": true,
     "rows": 1,
-    "nis": "0x4021ff24af27caaa",
-    "clockBiasM": "0x40dd4b4d54650527",
+    "nis": "0x4021ff24af68c228",
+    "clockBiasM": "0x40dd4b4d5499e527",
     "clockCovariance0": "0x4032ffffc36f2bc8"
   },
   "ppp": {
@@ -621,26 +699,26 @@
       "epochClockCount": 120,
       "residualCount": 1282,
       "positionCovarianceEcefM2": [
-        "0x3fb4e34329c3e931",
-        "0x3f8a279a651590d4",
-        "0x3f75f53dea8c421c",
-        "0x3f8a279a651590d4",
-        "0x3fa7f5c49114ee94",
-        "0xbf3927ad268f4bbb",
-        "0x3f75f53dea8c421c",
-        "0xbf3927ad268f4bbb",
-        "0x3fa86b00c85f2444"
+        "0x3fb4e129d79aa936",
+        "0x3f8a24f9957fbcfe",
+        "0x3f75f30910fa3607",
+        "0x3f8a24f9957fbcfe",
+        "0x3fa7f35c36a6de25",
+        "0xbf39252610af37d8",
+        "0x3f75f30910fa3607",
+        "0xbf39252610af37d8",
+        "0x3fa8688ca623854a"
       ],
       "temporalPositionCovarianceEcefM2": [
-        "0x401a641e5a5422bf",
-        "0x3ff085dadef43ed7",
-        "0x3fdbbe48bbd052c0",
-        "0x3ff085dadef43ed7",
-        "0x400e45d8b8235209",
-        "0xbf9fc85a82900706",
-        "0x3fdbbe48bbd052c0",
-        "0xbf9fc85a82900706",
-        "0x400ed9f853a63175"
+        "0x401a617776703818",
+        "0x3ff08431d4f86a0f",
+        "0x3fdbbb7f0fb74d64",
+        "0x3ff08431d4f86a0f",
+        "0x400e42cdf95575bb",
+        "0xbf9fc528ef754916",
+        "0x3fdbbb7f0fb74d64",
+        "0xbf9fc528ef754916",
+        "0x400ed6deb2760e74"
       ],
       "temporalCorrelation": {
         "lag1Autocorrelation": "0x3fefae147ae147ae",
@@ -656,19 +734,19 @@
       "usedSatCount": 6
     },
     "gradients": {
-      "northM": "0x3fa560c268fcfb74",
-      "eastM": "0x3f9401ff80feafea",
+      "northM": "0x3fa56a6666f2f3b9",
+      "eastM": "0x3f940adb5774d226",
       "covarianceM2": [
-        "0x3ea21b4c1458cef5",
-        "0x3e9000bec67d2d4d",
-        "0x3e9000bec67d2d4d",
-        "0x3eadc12473cfe214"
+        "0x3ea2014b315c2672",
+        "0x3e8fd386a29603a7",
+        "0x3e8fd386a29603a7",
+        "0x3ead96693d09d6ef"
       ],
       "formalCovarianceM2": [
-        "0x3df809c27900e6ac",
-        "0x3de53ec8fed3835a",
-        "0x3de53ec8fed3835a",
-        "0x3e03c03587359e65"
+        "0x3df809c275648973",
+        "0x3de53ec8fb23088f",
+        "0x3de53ec8fb23088f",
+        "0x3e03c03582401612"
       ]
     },
     "fixed": {
@@ -679,40 +757,40 @@
   },
   "rtkStaticReference": {
     "provenance": "Core 4.0.0 uses RTKLIB ecef2pos/satazel arithmetic for elevation-weighted RTK results.",
-    "integerRatio": "0x4055ce66346584ff",
+    "integerRatio": "0x4055ce633809be78",
     "referencePositionM": [
       "0x414f181e2da372f7",
       "0x412c701c211f4e38",
       "0x415251081565efd8"
     ],
     "positionM": [
-      "0x414f181daf5f86cc",
-      "0x412c701ad35a97d0",
-      "0x4152510859bc8a81"
+      "0x414f181daf5f86d6",
+      "0x412c701ad35a97e1",
+      "0x4152510859bc8a80"
     ],
     "baselineVectorM": [
-      "0xbfef90fb0ac538bc",
-      "0xbfe4dc4b66851386",
-      "0x3ff115a6aa247f7f"
+      "0xbfef90fb085eb16a",
+      "0xbfe4dc4b656f7d82",
+      "0x3ff115a6aa094e23"
     ],
     "positionCovarianceEcefM2": [
       [
-        "0x3f04714c2259df93",
-        "0x3eded4741ff020e6",
-        "0x3ef2f6943aef19b9"
+        "0x3f04714c2259df90",
+        "0x3eded4741ff020e0",
+        "0x3ef2f6943aef19b3"
       ],
       [
-        "0x3eded4741ff020e5",
-        "0x3eec2a218ba73146",
-        "0x3ed80783fb1f3ad5"
+        "0x3eded4741ff020e1",
+        "0x3eec2a218ba73145",
+        "0x3ed80783fb1f3aca"
       ],
       [
-        "0x3ef2f6943aef19b9",
-        "0x3ed80783fb1f3ad7",
-        "0x3f090f6527135014"
+        "0x3ef2f6943aef19b4",
+        "0x3ed80783fb1f3aca",
+        "0x3f090f6527135012"
       ]
     ],
-    "heightM": "0x4084d166d76c4df4",
+    "heightM": "0x4084d166d76c939d",
     "usedMeasurements": 432
   },
   "tleFit": {
@@ -728,14 +806,14 @@
     ],
     "check": {
       "positionKm": [
-        "0x409066f98e371cdb",
-        "0xc0ba29d1a618a7ee",
-        "0x4070aa459c16d1cb"
+        "0x40906700eaa605a6",
+        "0xc0ba29d142e87285",
+        "0x4070aa6b78c98d13"
       ],
       "velocityKmS": [
-        "0x4012a8eca8960d5f",
-        "0x3fef32249a9c7f76",
-        "0x40180641d2a60222"
+        "0x4012a8ec1d9755c5",
+        "0x3fef324048c851f4",
+        "0x40180641af205f69"
       ]
     },
     "samples": [
@@ -852,39 +930,39 @@
         ]
       }
     ],
-    "line1": "1 25544U 98067A   18184.80969102  .00000000  00000-0  62098-5 0  9997",
-    "line2": "2 25544  51.6418 277.1225 0003956 231.4636 131.4745 15.54204684120479",
+    "line1": "1 25544U 98067A   18184.80969102  .00000000  00000-0  14218-5 0  9998",
+    "line2": "2 25544  51.6418 277.1225 0003956 231.4631 131.4751 15.54204694120472",
     "elements": {
       "epoch": [
         2458303.0,
         0.30969101982191205
       ],
-      "bstar": 6.209757984472554e-6,
+      "bstar": 1.4218217819105797e-6,
       "mean_motion_dot": 0.0,
       "mean_motion_double_dot": 0.0,
-      "eccentricity": 0.0003955546690811442,
-      "argument_of_perigee_deg": 231.46364504167914,
-      "inclination_deg": 51.64179998764232,
-      "mean_anomaly_deg": 131.47452577849575,
-      "mean_motion_rev_per_day": 15.542046835740326,
-      "right_ascension_deg": 277.1224920782267,
+      "eccentricity": 0.00039555702308142197,
+      "argument_of_perigee_deg": 231.46307958226058,
+      "inclination_deg": 51.641799989400106,
+      "mean_anomaly_deg": 131.47509134218933,
+      "mean_motion_rev_per_day": 15.54204694313717,
+      "right_ascension_deg": 277.1224920791637,
       "catalog_number": 25544
     },
     "stats": {
-      "rms_position_km": 0.00008668189492195993,
-      "max_position_km": 0.00013704434842574985,
+      "rms_position_km": 0.0000864558220083691,
+      "max_position_km": 0.0001367312705102764,
       "rms_position_axes_km": [
-        0.000050973968390313523,
-        0.000020344657471149867,
-        0.00006709322146228042
+        0.00005081016934193513,
+        0.00002041224708825121,
+        0.00006690497753825834
       ],
-      "rms_velocity_km_s": 4.1835433813279343e-7,
-      "tle_rms_position_km": 0.007504442728994068,
+      "rms_velocity_km_s": 4.336195916600806e-7,
+      "tle_rms_position_km": 0.004407819612249268,
       "status": 3,
-      "nfev": 12,
-      "njev": 8,
-      "cost": 2.8503381876987532e-8,
-      "optimality": 0.020345292690821113,
+      "nfev": 26,
+      "njev": 23,
+      "cost": 2.8530257045744634e-8,
+      "optimality": 0.12420683353761887,
       "bstar_observable": false,
       "seed_refine_passes": 2
     }
@@ -1013,13 +1091,13 @@
     "all": {
       "positionsEcefM": [
         [
-          "0x41528a3431db22d1",
-          "0xc1704ee0fb2b020c",
+          "0x41528a3431db22d2",
+          "0xc1704ee0fb2b020d",
           "0x417277c7bbae147b"
         ],
         [
-          "0x4170eb2ded439581",
-          "0xc154cf5f14ac0831",
+          "0x4170eb2ded439582",
+          "0xc154cf5f14ac0832",
           "0x4175fd6663604189"
         ],
         null
@@ -1035,16 +1113,16 @@
         null
       ],
       "troposphereDelaysM": [
-        "0x40185de8aa0810f2",
-        "0x4004d46e00457c07",
+        "0x40185de8a9fbb29f",
+        "0x4004d46e00443712",
         null
       ]
     },
     "belowCutoff": {
       "positionsEcefM": [
         [
-          "0x41528a3431db22d1",
-          "0xc1704ee0fb2b020c",
+          "0x41528a3431db22d2",
+          "0xc1704ee0fb2b020d",
           "0x417277c7bbae147b"
         ]
       ],
@@ -1060,26 +1138,27 @@
     }
   },
   "preciseArtifact": {
-    "byteLength": 1236000,
-    "checksum64": "6800485583762512281",
+    "version": 3,
+    "byteLength": 1237376,
+    "checksum64": "12598822074495107581",
     "g16": [
       {
         "queryJ2000S": "0x41c3426734000000",
         "positionM": [
-          "0xc178d8dfe4b43959",
-          "0xc11fd0228624dd30",
-          "0xc158a4012116872b"
+          "0xc178d8dfe4b43956",
+          "0xc11fd0228624dd2d",
+          "0xc158a4012116872d"
         ],
         "clockS": "0xbf26d6277fd0e497"
       },
       {
         "queryJ2000S": "0x41c3426815000000",
         "positionM": [
-          "0xc1787e3fa9228724",
-          "0xc1243593360464a4",
-          "0xc15dd0bb39793458"
+          "0xc1787e3fa9228726",
+          "0xc1243593360464a3",
+          "0xc15dd0bb3979345a"
         ],
-        "clockS": "0xbf26d639ccc4382e"
+        "clockS": "0xbf26d63a18b38ac6"
       }
     ]
   }

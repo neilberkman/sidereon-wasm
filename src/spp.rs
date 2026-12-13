@@ -9,14 +9,15 @@ use serde::{Deserialize, Serialize};
 use wasm_bindgen::prelude::*;
 
 use sidereon_core::astro::math::least_squares::Status as SolveStatus;
+use sidereon_core::astro::time::ExactEpoch;
 use sidereon_core::ephemeris::Sp3 as CoreSp3;
 use sidereon_core::positioning::{
     solve_spp_batch_serial,
     solve_spp_from_rinex_obs_exact_with_policy as core_solve_spp_from_rinex_obs_exact_with_policy,
     solve_with_doppler_velocity as core_solve_with_doppler_velocity,
     spp_inputs_from_rinex_obs as core_spp_inputs_from_rinex_obs, Corrections, DopplerObservation,
-    EphemerisSource, ExactSolveInputs, KlobucharCoeffs, Observation, PseudorangeCode, QzssClock,
-    ReceiverSolution, RejectionReason, RinexSppEpochSolution,
+    EphemerisSource, ExactSolveInputs, GalileoNequickCoeffs, KlobucharCoeffs, Observation,
+    PseudorangeCode, QzssClock, ReceiverSolution, RejectionReason, RinexSppEpochSolution,
     RinexSppOptions as CoreRinexSppOptions, RobustConfig, SolveInputs, SolvePolicy,
     SppDopplerSolution as CoreSppDopplerSolution, SurfaceMet, TroposphereModel, DEFAULT_HUBER_K,
     DEFAULT_ROBUST_MAX_OUTER, DEFAULT_ROBUST_OUTER_TOL_M, DEFAULT_ROBUST_SCALE_FLOOR_M,
@@ -129,17 +130,47 @@ struct CorrectionsInput {
     troposphere: Option<bool>,
 }
 
-/// GPS Klobuchar ionosphere coefficients.
-#[derive(Deserialize, Default)]
-struct KlobucharInput {
-    #[serde(default)]
+/// GPS or BeiDou Klobuchar ionosphere coefficients.
+#[derive(Deserialize, Serialize, Default, Clone, Copy)]
+pub(crate) struct KlobucharInput {
+    #[serde(default, deserialize_with = "crate::exact::vec4")]
     alpha: [f64; 4],
-    #[serde(default)]
+    #[serde(default, deserialize_with = "crate::exact::vec4")]
     beta: [f64; 4],
 }
 
+impl From<KlobucharInput> for KlobucharCoeffs {
+    fn from(value: KlobucharInput) -> Self {
+        Self {
+            alpha: value.alpha,
+            beta: value.beta,
+        }
+    }
+}
+
+impl From<KlobucharCoeffs> for KlobucharInput {
+    fn from(value: KlobucharCoeffs) -> Self {
+        Self {
+            alpha: value.alpha,
+            beta: value.beta,
+        }
+    }
+}
+
+pub(crate) fn nequick_input<'de, D: serde::Deserializer<'de>>(
+    deserializer: D,
+) -> Result<Option<GalileoNequickCoeffs>, D::Error> {
+    Ok(
+        crate::exact::option_vec3(deserializer)?.map(|[ai0, ai1, ai2]| GalileoNequickCoeffs {
+            ai0,
+            ai1,
+            ai2,
+        }),
+    )
+}
+
 /// Surface meteorology for the troposphere model.
-#[derive(Deserialize)]
+#[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
 struct SurfaceMetInput {
     pressure_hpa: f64,
@@ -161,7 +192,7 @@ impl Default for SurfaceMetInput {
 /// on the request enables the core outer reweighting loop; every field is
 /// optional and falls back to the engine default ([`RobustConfig::default`]), so
 /// `robust: {}` enables it at the engine-default tuning.
-#[derive(Deserialize, Default)]
+#[derive(Deserialize, Serialize, Default)]
 #[serde(rename_all = "camelCase", default)]
 struct RobustInput {
     huber_k: Option<f64>,
@@ -216,12 +247,16 @@ struct SppRequest {
     t_rx_j2000_s: f64,
     t_rx_second_of_day_s: f64,
     day_of_year: f64,
-    #[serde(default)]
+    epoch: Option<RinexSppEpochTimeObject>,
+    #[serde(default, deserialize_with = "crate::exact::vec4")]
     initial_guess: [f64; 4],
     #[serde(default)]
     corrections: CorrectionsInput,
     #[serde(default)]
     klobuchar: KlobucharInput,
+    beidou_klobuchar: Option<KlobucharInput>,
+    #[serde(default, deserialize_with = "nequick_input")]
+    galileo_nequick: Option<GalileoNequickCoeffs>,
     #[serde(default)]
     met: SurfaceMetInput,
     /// GLONASS FDMA channel numbers as `[slot, channel]` pairs, e.g.
@@ -423,12 +458,9 @@ fn build_solve_inputs(req: &SppRequest) -> Result<(SolveInputs, bool), JsValue> 
             ionosphere: req.corrections.ionosphere.unwrap_or(false),
             troposphere: req.corrections.troposphere.unwrap_or(false),
         },
-        klobuchar: KlobucharCoeffs {
-            alpha: req.klobuchar.alpha,
-            beta: req.klobuchar.beta,
-        },
-        beidou_klobuchar: None,
-        galileo_nequick: None,
+        klobuchar: req.klobuchar.into(),
+        beidou_klobuchar: req.beidou_klobuchar.map(Into::into),
+        galileo_nequick: req.galileo_nequick,
         sbas_iono: None,
         glonass_channels: req.glonass_channels.iter().copied().collect(),
         met: SurfaceMet {
@@ -497,11 +529,43 @@ pub(crate) fn reject_request_policy_fields(
     Ok(())
 }
 
-pub(crate) fn build_inputs(request: JsValue) -> Result<(SolveInputs, bool), JsValue> {
+fn broadcast_request(request: JsValue) -> Result<SppRequest, JsValue> {
     reject_request_policy_fields(&request, &["maxGdop"])?;
-    let req: SppRequest = serde_wasm_bindgen::from_value(request)
-        .map_err(|e| type_error(&format!("invalid SPP request: {e}")))?;
-    build_solve_inputs(&req)
+    serde_wasm_bindgen::from_value(request)
+        .map_err(|e| type_error(&format!("invalid SPP request: {e}")))
+}
+
+pub(crate) fn build_inputs(request: JsValue) -> Result<(SolveInputs, bool), JsValue> {
+    build_solve_inputs(&broadcast_request(request)?)
+}
+
+pub(crate) fn solve_broadcast(
+    eph: &BroadcastEphemeris,
+    request: JsValue,
+) -> Result<SppSolution, JsValue> {
+    use sidereon_core::positioning::{solve_broadcast, solve_with_exact_epoch};
+
+    let req = broadcast_request(request)?;
+    let (inputs, with_geodetic) = build_solve_inputs(&req)?;
+    let epoch = req
+        .epoch
+        .and_then(|epoch| epoch.exact())
+        .filter(|epoch| epoch.j2000_seconds() == inputs.t_rx_j2000_s);
+    let solution = if let Some(receive_epoch) = epoch {
+        solve_with_exact_epoch(
+            eph.inner.as_ref(),
+            &ExactSolveInputs {
+                inputs,
+                receive_epoch,
+            },
+            with_geodetic,
+        )
+    } else {
+        solve_broadcast(eph.inner.as_ref(), &inputs, with_geodetic)
+    };
+    solution
+        .map(SppSolution::from_inner)
+        .map_err(|e| spp_error(&e))
 }
 
 /// Marshal one SPP request and solve against `eph` under the request's
@@ -643,8 +707,10 @@ struct SppBatchOptions {
 #[derive(Deserialize, Default)]
 #[serde(rename_all = "camelCase", default)]
 struct RinexSppOptionsInput {
+    galileo_ionosphere: Option<GalileoIonosphereModel>,
     signal_policy: Option<BTreeMap<String, Vec<String>>>,
     corrections: Option<CorrectionsInput>,
+    #[serde(default, deserialize_with = "crate::exact::option_vec4")]
     initial_guess: Option<[f64; 4]>,
     satellites: Option<Vec<String>>,
     met: SurfaceMetInput,
@@ -653,7 +719,14 @@ struct RinexSppOptionsInput {
     troposphere_model: Option<TroposphereModelInput>,
 }
 
-fn parse_gnss_system(label: &str) -> Result<GnssSystem, JsValue> {
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+enum GalileoIonosphereModel {
+    GpsKlobuchar,
+    NequickG,
+}
+
+pub(crate) fn parse_gnss_system(label: &str) -> Result<GnssSystem, JsValue> {
     match label {
         "G" | "GPS" | "gps" | "Gps" => Ok(GnssSystem::Gps),
         "R" | "GLO" | "GLONASS" | "glonass" | "Glonass" => Ok(GnssSystem::Glonass),
@@ -669,7 +742,7 @@ fn parse_gnss_system(label: &str) -> Result<GnssSystem, JsValue> {
 }
 
 impl RinexSppOptionsInput {
-    fn signal_policy(&self, obs: &RinexObs) -> Result<CoreSignalPolicy, JsValue> {
+    fn signal_policy(&self, version: f64) -> Result<CoreSignalPolicy, JsValue> {
         if let Some(policy) = &self.signal_policy {
             let mut codes = BTreeMap::new();
             for (system, preferred_codes) in policy {
@@ -677,12 +750,19 @@ impl RinexSppOptionsInput {
             }
             Ok(CoreSignalPolicy { codes })
         } else {
-            CoreSignalPolicy::default_for(obs.inner.header().version).map_err(engine_error)
+            CoreSignalPolicy::default_for(version).map_err(engine_error)
         }
     }
 
-    fn to_core(&self, obs: &RinexObs) -> Result<CoreRinexSppOptions, JsValue> {
-        let mut options = CoreRinexSppOptions::new(self.signal_policy(obs)?);
+    fn to_core(&self, version: f64) -> Result<CoreRinexSppOptions, JsValue> {
+        let mut options = CoreRinexSppOptions::new(self.signal_policy(version)?);
+        if let Some(model) = &self.galileo_ionosphere {
+            use sidereon::GalileoIonosphereModel as CoreModel;
+            options = options.with_galileo_ionosphere(match model {
+                GalileoIonosphereModel::GpsKlobuchar => CoreModel::GpsKlobuchar,
+                GalileoIonosphereModel::NequickG => CoreModel::NequickG,
+            });
+        }
         if let Some(corrections) = &self.corrections {
             let defaults = options.corrections;
             options = options.with_corrections(Corrections {
@@ -691,6 +771,9 @@ impl RinexSppOptionsInput {
             });
         }
         if let Some(initial_guess) = self.initial_guess {
+            if !initial_guess.iter().all(|x| x.is_finite()) {
+                return Err(range_error("initialGuess must contain finite values"));
+            }
             options = options.with_initial_guess(initial_guess);
         }
         if let Some(satellites) = &self.satellites {
@@ -703,6 +786,22 @@ impl RinexSppOptionsInput {
                 .collect::<Result<BTreeSet<_>, _>>()?;
             options = options.with_satellites(satellites);
         }
+        let model = self.troposphere_model.unwrap_or_default().into();
+        if options.corrections.troposphere && model == TroposphereModel::SaastamoinenNiell {
+            for (field, value) in [
+                ("pressureHpa", self.met.pressure_hpa),
+                ("temperatureK", self.met.temperature_k),
+            ] {
+                if !value.is_finite() || value <= 0.0 {
+                    return Err(range_error(&format!(
+                        "met.{field} must be finite and positive"
+                    )));
+                }
+            }
+            if !(0.0..=1.0).contains(&self.met.relative_humidity) {
+                return Err(range_error("met.relativeHumidity must be in [0, 1]"));
+            }
+        }
         options = options.with_surface_met(SurfaceMet {
             pressure_hpa: self.met.pressure_hpa,
             temperature_k: self.met.temperature_k,
@@ -713,19 +812,19 @@ impl RinexSppOptionsInput {
         }
         options = options
             .with_qzss_clock(self.qzss_clock.unwrap_or_default().into())
-            .with_troposphere_model(self.troposphere_model.unwrap_or_default().into());
+            .with_troposphere_model(model);
         Ok(options)
     }
 }
 
-fn rinex_spp_options(obs: &RinexObs, value: JsValue) -> Result<CoreRinexSppOptions, JsValue> {
+fn rinex_spp_options(version: f64, value: JsValue) -> Result<CoreRinexSppOptions, JsValue> {
     let input: RinexSppOptionsInput = if value.is_undefined() || value.is_null() {
         RinexSppOptionsInput::default()
     } else {
         serde_wasm_bindgen::from_value(value)
             .map_err(|e| type_error(&format!("invalid RINEX SPP options: {e}")))?
     };
-    input.to_core(obs)
+    input.to_core(version)
 }
 
 fn rinex_solve_policy(value: JsValue) -> Result<(bool, SolvePolicy), JsValue> {
@@ -745,7 +844,7 @@ fn rinex_solve_policy(value: JsValue) -> Result<(bool, SolvePolicy), JsValue> {
     ))
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct RinexSppEpochTimeObject {
     year: i32,
@@ -754,6 +853,19 @@ struct RinexSppEpochTimeObject {
     hour: u8,
     minute: u8,
     second: f64,
+}
+
+impl RinexSppEpochTimeObject {
+    fn exact(&self) -> Option<ExactEpoch> {
+        ExactEpoch::from_civil(
+            self.year,
+            self.month.into(),
+            self.day.into(),
+            self.hour.into(),
+            self.minute.into(),
+            self.second,
+        )
+    }
 }
 
 impl From<CoreObsEpochTime> for RinexSppEpochTimeObject {
@@ -795,17 +907,23 @@ struct RinexSppEpochInputsObject {
     initial_guess: [f64; 4],
     corrections: RinexSppCorrectionsObject,
     glonass_channels: Vec<[i32; 2]>,
+    klobuchar: KlobucharInput,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    beidou_klobuchar: Option<KlobucharInput>,
+    galileo_nequick: Option<[f64; 3]>,
+    met: SurfaceMetInput,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    robust: Option<RobustInput>,
     qzss_clock: QzssClockInput,
     troposphere_model: TroposphereModelInput,
 }
 
-impl From<&sidereon_core::positioning::RinexSppEpochInputs> for RinexSppEpochInputsObject {
-    fn from(epoch: &sidereon_core::positioning::RinexSppEpochInputs) -> Self {
+impl RinexSppEpochInputsObject {
+    fn new(epoch_index: usize, epoch: CoreObsEpochTime, inputs: &SolveInputs) -> Self {
         Self {
-            epoch_index: epoch.epoch_index,
-            epoch: epoch.epoch.into(),
-            observations: epoch
-                .inputs
+            epoch_index,
+            epoch: epoch.into(),
+            observations: inputs
                 .observations
                 .iter()
                 .map(|observation| RinexSppObservationObject {
@@ -813,22 +931,38 @@ impl From<&sidereon_core::positioning::RinexSppEpochInputs> for RinexSppEpochInp
                     pseudorange_m: observation.pseudorange_m,
                 })
                 .collect(),
-            t_rx_j2000_s: epoch.inputs.t_rx_j2000_s,
-            t_rx_second_of_day_s: epoch.inputs.t_rx_second_of_day_s,
-            day_of_year: epoch.inputs.day_of_year,
-            initial_guess: epoch.inputs.initial_guess,
+            t_rx_j2000_s: inputs.t_rx_j2000_s,
+            t_rx_second_of_day_s: inputs.t_rx_second_of_day_s,
+            day_of_year: inputs.day_of_year,
+            initial_guess: inputs.initial_guess,
             corrections: RinexSppCorrectionsObject {
-                ionosphere: epoch.inputs.corrections.ionosphere,
-                troposphere: epoch.inputs.corrections.troposphere,
+                ionosphere: inputs.corrections.ionosphere,
+                troposphere: inputs.corrections.troposphere,
             },
-            glonass_channels: epoch
-                .inputs
+            klobuchar: inputs.klobuchar.into(),
+            beidou_klobuchar: inputs.beidou_klobuchar.map(Into::into),
+            galileo_nequick: inputs
+                .galileo_nequick
+                .as_ref()
+                .map(|c| [c.ai0, c.ai1, c.ai2]),
+            met: SurfaceMetInput {
+                pressure_hpa: inputs.met.pressure_hpa,
+                temperature_k: inputs.met.temperature_k,
+                relative_humidity: inputs.met.relative_humidity,
+            },
+            robust: inputs.robust.map(|r| RobustInput {
+                huber_k: Some(r.huber_k),
+                scale_floor_m: Some(r.scale_floor_m),
+                max_outer: Some(r.max_outer),
+                outer_tol_m: Some(r.outer_tol_m),
+            }),
+            glonass_channels: inputs
                 .glonass_channels
                 .iter()
                 .map(|(slot, channel)| [i32::from(*slot), i32::from(*channel)])
                 .collect(),
-            qzss_clock: epoch.inputs.qzss_clock.into(),
-            troposphere_model: epoch.inputs.troposphere_model.into(),
+            qzss_clock: inputs.qzss_clock.into(),
+            troposphere_model: inputs.troposphere_model.into(),
         }
     }
 }
@@ -837,25 +971,27 @@ impl From<&sidereon_core::positioning::RinexSppEpochInputs> for RinexSppEpochInp
 ///
 /// `source` is a parsed RINEX NAV broadcast store. `options` accepts
 /// `signalPolicy`, `corrections`, `initialGuess`, `satellites`, `met`, `robust`,
-/// `qzssClock`, and `troposphereModel`; omit it for the core defaults.
+/// `qzssClock`, `galileoIonosphere` and `troposphereModel`.
 #[wasm_bindgen(js_name = sppInputsFromRinexObs)]
 pub fn spp_inputs_from_rinex_obs_js(
     source: &BroadcastEphemeris,
     obs: &RinexObs,
     options: JsValue,
 ) -> Result<JsValue, JsValue> {
-    let options = rinex_spp_options(obs, options)?;
+    let options = rinex_spp_options(obs.inner.header().version, options)?;
     let epochs = core_spp_inputs_from_rinex_obs(&obs.inner, source.inner.as_ref(), &options)
         .map_err(|e| positioning_error(&rinex_spp_detail(&e)))?;
-    let out: Vec<RinexSppEpochInputsObject> =
-        epochs.iter().map(RinexSppEpochInputsObject::from).collect();
+    let out: Vec<_> = epochs
+        .iter()
+        .map(|e| RinexSppEpochInputsObject::new(e.epoch_index, e.epoch, &e.inputs))
+        .collect();
     to_js(&out)
 }
 
 /// Solve parsed RINEX OBS epochs serially against a broadcast ephemeris store.
 ///
-/// `rinexOptions` controls observation assembly, including `qzssClock` and
-/// `troposphereModel`; `solveOptions` accepts `withGeodetic`, `maxPdop`, and
+/// `rinexOptions` selects `galileoIonosphere`, `qzssClock` and `troposphereModel`.
+/// `solveOptions` accepts `withGeodetic`, `maxPdop`, and
 /// `coarseSearchSeeds`. The returned batch keeps per-epoch solve failures, so
 /// use `isOk(index)` before `solution(index)`.
 #[wasm_bindgen(js_name = solveSppFromRinexObs)]
@@ -865,7 +1001,7 @@ pub fn solve_spp_from_rinex_obs_js(
     rinex_options: JsValue,
     solve_options: JsValue,
 ) -> Result<RinexSppSolutionBatch, JsValue> {
-    let rinex_options = rinex_spp_options(obs, rinex_options)?;
+    let rinex_options = rinex_spp_options(obs.inner.header().version, rinex_options)?;
     let (with_geodetic, policy) = rinex_solve_policy(solve_options)?;
     let epochs = core_solve_spp_from_rinex_obs_exact_with_policy(
         source.inner.as_ref(),

@@ -569,6 +569,7 @@ fn attitude_trajectories() -> Value {
     .unwrap();
     let de = DeEphemeris::from_bytes(include_bytes!("../../../fixtures/bodies/de440.440")).unwrap();
     let mut options = IntegratorOptions::default();
+    options.method = Some(sidereon_core::astro::propagator::IntegrationMethod::DormandPrince54);
     options.dense_output = true;
     let propagator = StatePropagator::new(
         0.0,

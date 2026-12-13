@@ -638,7 +638,7 @@ test("table-driven propagation rejects unknown request, drag and weather keys", 
     timesS: [30],
   };
   const keys =
-    "epochS, positionKm, velocityKmS, timesS, forceModel, integrator, absTol, relTol, initialStepS, minStepS, maxStepS, maxSteps, method, muKm3S2, drag, additionalForces";
+    "epochS, positionKm, velocityKmS, timesS, forceModel, integrator, absTol, relTol, initialStepS, minStepS, maxStepS, maxSteps, method, integrationSelector, muKm3S2, drag, additionalForces";
   using table = orbit.parseSpaceWeather(fixture("space_weather/SW-All-20260702-trim.csv"));
   using context = new orbit.PropagationContext();
   const propagate = (extra) =>
@@ -753,7 +753,7 @@ test("integration options reject unknown keys in new propagation and fitting API
     const integratorOptions = { [key]: value };
     const refusal = {
       name: "TypeError",
-      message: `unknown integrator options property '${key}'; expected one of absTol, relTol, initialStepS, minStepS, maxStepS, maxSteps, method`,
+      message: `unknown integrator options property '${key}'; expected one of absTol, relTol, initialStepS, minStepS, maxStepS, maxSteps, method, integrationSelector`,
     };
     assert.throws(
       () => orbit.propagateVariational(initial, [], equations, "dp54", integratorOptions, context),

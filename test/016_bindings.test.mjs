@@ -97,10 +97,10 @@ test("016 geoid: EGM2008 crop fixture loads through the WASM grid entry", () => 
   );
 
   const sanFrancisco = grid.undulationDeg(37.7749, -122.4194);
-  assertBits(sanFrancisco, "0xc04014ef7b122a23", "San Francisco EGM2008 undulation");
-  assertClose(sanFrancisco, -32.163558372373, 5e-14, "San Francisco oracle");
-  assertBits(grid.undulationDeg(37.5, -122.75), "0xc040cd8cc0000000", "crop node 1");
-  assertBits(grid.undulationDeg(37.875, -122.125), "0xc03fd8ed40000000", "crop node 2");
+  const bits = fixtureJson("events_bodies_dop.json").egm2008;
+  assertBits(sanFrancisco, bits[0], "San Francisco EGM2008 undulation");
+  assertBits(grid.undulationDeg(37.5, -122.75), bits[1], "crop node 1");
+  assertBits(grid.undulationDeg(37.875, -122.125), bits[2], "crop node 2");
 });
 
 test("016 TDM: annex E KVN parses and re-encodes canonically", () => {

@@ -1,12 +1,3 @@
-// Wave 2 parity exports: Tle.groundTrack and visibleFromSatellites.
-//
-// Neither reinvents geometry: groundTrack is the engine's
-// propagate -> TEME->GCRS -> GCRS->ITRS -> geodetic composition, and
-// visibleFromSatellites is the same single-instant topocentric path lookAngles
-// uses, honoring each Tle's opsmode. Both are checked here bit-for-bit against
-// the binding's own existing primitives (no external goldens needed): the
-// numbers MUST agree to the last IEEE-754 bit, not within a tolerance.
-//
 // The three TLEs share an epoch (~2026-06-17), so all are valid at a single
 // instant: ISS (LEO), NAVSTAR 43 (GPS / MEO, deep-space), GALAXY 15 (GEO,
 // deep-space). The deep-space objects are where AFSPC vs improved opsmode
@@ -15,16 +6,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
-import {
-  Tle,
-  Constellation,
-  GroundStation,
-  visibleFromSatellites,
-  temeToGcrs,
-  gcrsToItrs,
-  ecefToGeodetic,
-} from "../pkg-node/sidereon.js";
-import { f64Bits, bigints } from "./helpers.mjs";
+import { Tle, Constellation, GroundStation, visibleFromSatellites } from "../pkg-node/sidereon.js";
+import { f64Bits, bigints, fixtureJson, hexToF64 } from "./helpers.mjs";
 
 const eqBits = (a, b, msg) => assert.equal(f64Bits(a), f64Bits(b), msg);
 
@@ -165,7 +148,7 @@ const issEpochs = () => {
   return list;
 };
 
-test("groundTrack reproduces the propagate->frames->geodetic composition bit-for-bit", () => {
+test("groundTrack matches the ISS sub-satellite points bit for bit", () => {
   const t = new Tle(ISS.l1, ISS.l2, "improved");
   const epochList = issEpochs();
   const epochs = bigints(epochList);
@@ -176,26 +159,11 @@ test("groundTrack reproduces the propagate->frames->geodetic composition bit-for
   assert.equal(track.lonDeg.length, epochList.length);
   assert.equal(track.altKm.length, epochList.length);
 
-  // Manual chain through the binding's own primitives. ground_track propagates
-  // (TEME) then reduces with the non-Skyfield-compat frame path, so pass
-  // skyfieldCompat=false to temeToGcrs / gcrsToItrs to match the engine.
-  const prop = t.propagate(epochs);
-  const gcrs = temeToGcrs(prop.positionKm, prop.velocityKmS, epochs, false);
-  const ecef = gcrsToItrs(gcrs.positionKm, epochs, false);
-  const geo = ecefToGeodetic(ecef); // flat (n,3): [latDeg, lonDeg, altKm]
-
-  // core::ground_track returns Wgs84Geodetic, which stores lat/lon in radians
-  // and height in metres; groundTrack converts back to deg/km for JS. So the
-  // bit-exact reference is geo run through the same unit round-trips (Rust
-  // f64::to_radians/to_degrees == multiply by these exact constants), not the
-  // raw geo degrees.
-  const RAD = Math.PI / 180.0;
-  const DEG = 180.0 / Math.PI;
-  for (let i = 0; i < epochList.length; i++) {
-    eqBits(track.latDeg[i], geo[i * 3 + 0] * RAD * DEG, `lat bit mismatch at epoch ${i}`);
-    eqBits(track.lonDeg[i], geo[i * 3 + 1] * RAD * DEG, `lon bit mismatch at epoch ${i}`);
-    eqBits(track.altKm[i], (geo[i * 3 + 2] * 1000.0) / 1000.0, `alt bit mismatch at epoch ${i}`);
-  }
+  const expected = fixtureJson("sgp4_topocentric.json").issTrack;
+  assert.equal(expected.length, track.epochCount);
+  expected.forEach((row, i) => {
+    assert.deepEqual([track.latDeg[i], track.lonDeg[i], track.altKm[i]], row.map(hexToF64));
+  });
 });
 
 test("groundTrack sub-points are physically plausible and longitude is monotonic", () => {

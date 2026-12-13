@@ -1,14 +1,3 @@
-// Static float and integer-fixed PPP solves through the WASM binding, mirroring
-// sidereon-python/tests/test_ppp.py against the same committed golden
-// (ppp_esbc.json: the crate's ESBC troposphere-corrected float-PPP arc) and the
-// same committed SP3 product.
-//
-// The fixture stores the engine's reference position as shortest-round-trip
-// decimals; Python asserts bit-exact (np.array_equal). Here position components
-// are bit-exact where the wasm32 libm agrees and otherwise within a tight
-// 1e-6 m tolerance (a cross-libm ULP residual in the least-squares /
-// troposphere kernels, not a marshalling bug). Integer cycle counts are exact.
-
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
@@ -19,28 +8,6 @@ import { coreGoldens, f64Bits, fixture, fixtureJson } from "./helpers.mjs";
 // natively through the same core entry points for the same inputs.
 const hexBits = (values) => values.map((text) => BigInt(text));
 const PPP = () => coreGoldens().ppp;
-
-const POS_TOL = 1e-6; // metres
-const AMB_TOL = 1e-9; // metres
-
-function assertVecClose(actual, expected, tol, label) {
-  assert.equal(actual.length, expected.length);
-  for (let i = 0; i < expected.length; i++) {
-    if (actual[i] === expected[i]) continue;
-    const diff = Math.abs(actual[i] - expected[i]);
-    assert.ok(diff <= tol, `${label}[${i}]: diff ${diff} exceeds ${tol}`);
-  }
-}
-
-function assertMapClose(actual, expected, tol, label) {
-  const ek = Object.keys(expected).sort();
-  assert.deepEqual(Object.keys(actual).sort(), ek);
-  for (const k of ek) {
-    if (actual[k] === expected[k]) continue;
-    const diff = Math.abs(actual[k] - expected[k]);
-    assert.ok(diff <= tol, `${label}[${k}]: diff ${diff} exceeds ${tol}`);
-  }
-}
 
 const loadSp3Fixture = (fx) => loadSp3(fixture(`sp3/${fx.sp3_file}`));
 
@@ -127,7 +94,7 @@ test("PPP float position matches the engine reference", () => {
   const sp3 = loadSp3Fixture(fx);
   const sol = solvePppFloat(sp3, mapEpochs(fx), mapState(fx), mapFloatConfig(fx));
 
-  assertVecClose(sol.positionM, fx.expected.position_m, POS_TOL, "float position");
+  assert.deepEqual(Array.from(sol.positionM), fx.expected.position_m);
   assert.equal(sol.posteriorVarianceFactorEstimated, true);
   assert.ok(sol.converged);
   assert.ok(sol.usedSats.length > 0);
@@ -206,19 +173,14 @@ test("PPP fixed position and integer fix match the engine reference", () => {
   const exp = fx.expected;
   assert.equal(sol.posteriorVarianceFactorEstimated, true);
 
-  assertVecClose(sol.positionM, exp.fixed_position_m, POS_TOL, "fixed position");
-  assertVecClose(
-    sol.floatSolution.positionM,
-    exp.fixed_float_position_m,
-    POS_TOL,
-    "fixed float position",
-  );
+  assert.deepEqual(Array.from(sol.positionM), exp.fixed_position_m);
+  assert.deepEqual(Array.from(sol.floatSolution.positionM), exp.fixed_float_position_m);
   assert.equal(sol.integerStatus, exp.fixed_integer_status);
-  assert.ok(Math.abs(sol.integerRatio - exp.fixed_integer_ratio) <= 1e-9);
+  assert.equal(sol.integerRatio, exp.fixed_integer_ratio);
   assert.equal(sol.integerCandidates, exp.fixed_integer_candidates);
   // Integer cycle counts are exact.
   assert.deepEqual(sol.fixedAmbiguitiesCycles, exp.fixed_ambiguities_cycles);
-  assertMapClose(sol.fixedAmbiguitiesM, exp.fixed_ambiguities_m, AMB_TOL, "fixed ambiguities m");
+  assert.deepEqual(sol.fixedAmbiguitiesM, exp.fixed_ambiguities_m);
   const golden = PPP().fixed;
   assert.equal(sol.status, golden.status);
   assert.equal(sol.residuals.length, golden.residualCount);

@@ -1673,3 +1673,104 @@ mod drift_tests {
         assert_eq!(value["ssrCorrectionSize"]["clockExceedsLimit"], false);
     }
 }
+
+#[wasm_bindgen]
+extern "C" {
+    #[wasm_bindgen(js_namespace = Reflect, js_name = get, catch)]
+    fn get_from(target: &JsValue, key: &JsValue, receiver: &JsValue) -> Result<JsValue, JsValue>;
+}
+
+// Read the intrinsic typed array properties even for subclasses and views
+// from another realm. A fresh view also avoids a caller-defined set method
+// throwing after the first output has changed.
+fn ppp_output(value: &JsValue) -> Result<(js_sys::Float64Array, std::ops::Range<f64>), JsValue> {
+    use js_sys::{Array, Float64Array, Object, Reflect, Symbol};
+    let float64 = Object::get_prototype_of(&Float64Array::new_with_length(0));
+    let prototype = Object::get_prototype_of(&float64);
+    let get = |key: JsValue| get_from(&prototype, &key, value);
+    if get(Symbol::to_string_tag().into())? != "Float64Array" {
+        return Err(type_error("PPP outputs must be Float64Array views"));
+    }
+    let buffer = get("buffer".into())?;
+    let offset = get("byteOffset".into())?;
+    let length = get("length".into())?;
+    let start = offset.as_f64().unwrap();
+    let bytes = length.as_f64().unwrap() * 8.0;
+    if bytes > i32::MAX as f64 {
+        return Err(crate::error::range_error(
+            "PPP output exceeds address space",
+        ));
+    }
+    let args = Array::of3(&buffer, &offset, &length);
+    let view = Reflect::construct(&float64.constructor(), &args)?;
+    Ok((view.unchecked_into(), start..start + bytes))
+}
+
+fn shares_ppp_byte(
+    first: &js_sys::ArrayBuffer,
+    second: &js_sys::ArrayBuffer,
+    offset: f64,
+) -> Result<bool, JsValue> {
+    use js_sys::{Array, ArrayBuffer, Atomics, Object, Reflect, Uint8Array};
+    let prototype = Object::get_prototype_of(&ArrayBuffer::new(0));
+    let shared = |buffer: &ArrayBuffer| get_from(&prototype, &"byteLength".into(), buffer).is_err();
+    if !shared(first) || !shared(second) {
+        return Ok(false);
+    }
+    // A cloned shared buffer exposes the same bytes through another object.
+    // Probe one common offset while the caller has exclusive access.
+    let constructor = Object::get_prototype_of(&Uint8Array::new_with_length(0)).constructor();
+    let byte_view = |buffer: &ArrayBuffer| -> Result<Uint8Array, JsValue> {
+        let args = Array::of3(buffer, &offset.into(), &1.into());
+        Ok(Reflect::construct(&constructor, &args)?.unchecked_into())
+    };
+    let first = byte_view(first)?;
+    let second = byte_view(second)?;
+    let original = Atomics::load(&second, 0)?;
+    if Atomics::load(&first, 0)? != original {
+        return Ok(false);
+    }
+    let before = Atomics::xor(&first, 0, 1)?;
+    let observed = Atomics::load(&second, 0);
+    Atomics::compare_exchange(&first, 0, before ^ 1, before)?;
+    Ok(observed? != original)
+}
+
+/// Update disjoint state and covariance views in place for a linearized PPP epoch.
+/// For n states and m innovations the column-major matrices are n by n
+/// (covariance), n by m (design), and m by m (noise).
+/// Synchronize access to shared output storage for the duration of the call.
+#[wasm_bindgen(js_name = pppFilterUpdate)]
+pub fn ppp_filter_update(
+    state: &js_sys::Float64Array,
+    covariance: &js_sys::Float64Array,
+    design: &[f64],
+    innovation: &[f64],
+    noise: &[f64],
+) -> Result<(), JsValue> {
+    use sidereon::precise_positioning::{ppp_filter_update, PppFilterError};
+    let failure = |error: PppFilterError| {
+        crate::error::error_with_detail(
+            "PppFilterError",
+            &error.to_string(),
+            &serde_json::json!({ "kind": crate::label::upper_snake_variant(&error) }),
+        )
+    };
+    let (state, x_range) = ppp_output(state)?;
+    let (covariance, p_range) = ppp_output(covariance)?;
+    let overlap_start = x_range.start.max(p_range.start);
+    let overlap_end = x_range.end.min(p_range.end);
+    let x_buffer = state.buffer();
+    let p_buffer = covariance.buffer();
+    if overlap_start < overlap_end
+        && (x_buffer == p_buffer || shares_ppp_byte(&x_buffer, &p_buffer, overlap_start)?)
+    {
+        return Err(failure(PppFilterError::Dimensions));
+    }
+    let mut x = state.to_vec();
+    let mut p = covariance.to_vec();
+    ppp_filter_update(&mut x, &mut p, design, innovation, noise).map_err(failure)?;
+    state.copy_from(&x);
+    covariance.copy_from(&p);
+    Ok(())
+}

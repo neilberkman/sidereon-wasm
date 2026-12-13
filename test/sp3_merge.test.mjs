@@ -84,7 +84,7 @@ test("merge real GBM products spans union coverage and interpolates", () => {
   for (let i = 0; i < 3; i++) {
     assert.ok(Math.abs(actual.positionM[i] - expected.positionM[i]) <= 1e-6);
   }
-  assert.ok(Number.isFinite(actual.clockS[0]));
+  assert.ok(Number.isNaN(actual.clockS[0]));
 });
 
 test("degenerate single source reports single-source cells", () => {

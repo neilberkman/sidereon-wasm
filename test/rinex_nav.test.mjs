@@ -188,18 +188,11 @@ test("CNAV/RINEX-4 record evaluation exposes URA and ISC terms", () => {
     0xbdf3fffffffffd34n,
   );
 
-  // The engine's own CNAV golden (cnav_broadcast_golden.json, copied verbatim
-  // from sidereon-core) for this record at its reference time.
-  const golden = fixtureJson("cnav_broadcast_golden.json").cases.find(
-    (c) => c.name === "g01_gps_cnav_toe",
-  );
-  assert.equal(f64Bits(record.elements.toeSow), BigInt(golden.t_sow_hex));
-  const state = record.evaluate(record.elements.toeSow);
-  assert.equal(f64Bits(state.clockS), BigInt(golden.expect_hex.dt_clock_total_s));
-  assert.deepEqual(
-    [state.xM, state.yM, state.zM].map(f64Bits),
-    [golden.expect_hex.x_m, golden.expect_hex.y_m, golden.expect_hex.z_m].map(BigInt),
-  );
+  for (const golden of coreGoldens().cnav) {
+    using state = record.evaluate(hexToF64(golden.tSowS));
+    assert.equal(f64Bits(state.clockS), BigInt(golden.clockS));
+    assert.deepEqual([state.xM, state.yM, state.zM].map(f64Bits), golden.positionM.map(BigInt));
+  }
 });
 
 test("BroadcastEphemeris.evaluate selects a store record by GPST-like J2000 seconds", () => {

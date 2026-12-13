@@ -82,8 +82,14 @@ test("instant scales match reference bits", () => {
     eqBits(inst.ttFraction, e.tt_fraction_hex);
     eqBits(inst.ut1Fraction, e.ut1_fraction_hex);
     eqBits(inst.tdbFraction, e.tdb_fraction_hex);
-    eqBits(inst.deltaTSeconds, e.delta_t_seconds_hex);
     eqBits(inst.meanObliquityRadians, e.mean_obliquity_radians_hex);
+  }
+});
+
+test("Delta T matches the difference of Skyfield's split TT and UT1 readings", () => {
+  for (const row of fixtureJson("skyfield_time_doppler.json").delta_t) {
+    using inst = Instant.fromUnixMicros(BigInt(row.unix_us));
+    eqBits(inst.deltaTSeconds, row.tt_minus_ut1_s);
   }
 });
 

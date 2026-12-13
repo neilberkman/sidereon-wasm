@@ -22,41 +22,40 @@ function fnv1a64(bytes) {
   return hash;
 }
 
-// The version 2 layout: a 64-byte header and a 96-byte index record per
-// satellite, then each satellite's payload at the next 4096-byte boundary:
-// position nodes (x plus three coordinates, 8 bytes each), their three
-// accuracy values (16 bytes each), clock accuracy values (16 bytes) and clock
-// nodes (24 bytes), 64-byte clock-arc records, and per arc its node abscissae
-// and four coefficient arrays of one fewer entry (8 bytes each).
+// The product shares one split epoch table across all satellite records.
 function checkLayout(bytes) {
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   const satCount = view.getUint32(12, true);
-  let expectedOffset = alignUp(64n + 96n * BigInt(satCount));
+  const product = 64 + 96 * satCount;
+  const epochs = BigInt(view.getUint32(product, true));
+  let offset = BigInt(product + 32);
+  for (const field of [8, 16, 24]) {
+    assert.equal(view.getBigUint64(product + field, true), offset);
+    offset += epochs * 8n;
+  }
+  assert.equal(view.getBigUint64(24, true), alignUp(offset));
   for (let sat = 0; sat < satCount; sat++) {
     const record = 64 + 96 * sat;
     const positions = BigInt(view.getUint32(record + 4, true));
-    const clockNodes = BigInt(view.getUint32(record + 8, true));
-    const arcCount = view.getUint32(record + 12, true);
-    const arcOffset = Number(view.getBigUint64(record + 56, true));
-    const dataOffset = view.getBigUint64(record + 64, true);
-    const dataLength = view.getBigUint64(record + 72, true);
-    assert.equal(dataOffset, alignUp(expectedOffset));
-    let length =
-      positions * 32n +
-      positions * 48n +
-      clockNodes * 16n +
-      clockNodes * 24n +
-      BigInt(arcCount) * 64n;
-    for (let arc = 0; arc < arcCount; arc++) {
-      const arcNodes = BigInt(view.getUint32(arcOffset + 64 * arc, true));
-      const coefficients = BigInt(view.getUint32(arcOffset + 64 * arc + 4, true));
-      assert.equal(coefficients, arcNodes - 1n);
-      length += arcNodes * 8n + 4n * coefficients * 8n;
+    const clocks = BigInt(view.getUint32(record + 8, true));
+    const accuracy = BigInt(view.getUint32(record + 12, true));
+    const start = alignUp(offset);
+    assert.equal(view.getBigUint64(record + 64, true), start);
+    assert.equal(view.getBigUint64(record + 16, true), start);
+    // Orbit indices are u32. Coordinate arrays start on an eight-byte boundary.
+    offset = (start + positions * 4n + 7n) & ~7n;
+    for (const field of [24, 32, 40]) {
+      assert.equal(view.getBigUint64(record + field, true), offset);
+      offset += positions * 8n;
     }
-    assert.equal(dataLength, length);
-    expectedOffset = dataOffset + dataLength;
+    offset += (3n * positions + accuracy) * 16n;
+    assert.equal(view.getBigUint64(record + 48, true), offset);
+    offset += clocks * 16n;
+    assert.equal(view.getBigUint64(record + 56, true), offset);
+    offset += accuracy * 24n;
+    assert.equal(view.getBigUint64(record + 72, true), offset - start);
   }
-  return { satCount, totalLength: expectedOffset };
+  return { satCount, totalLength: offset };
 }
 
 // Expected evaluations, length and checksum are the core's own for the same
@@ -71,7 +70,7 @@ test("precise interpolant artifact bytes open and match SP3 interpolation bits",
 
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   assert.equal(new TextDecoder().decode(bytes.subarray(0, 8)), "PEMAP001");
-  assert.equal(view.getUint16(8, true), 2);
+  assert.equal(view.getUint16(8, true), golden.version);
   assert.equal(view.getBigUint64(32, true), BigInt(bytes.length));
   const { satCount, totalLength } = checkLayout(bytes);
   assert.equal(totalLength, BigInt(bytes.length));

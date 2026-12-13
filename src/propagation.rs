@@ -170,6 +170,7 @@ pub fn propagate_state_with_space_weather(
             "maxStepS",
             "maxSteps",
             "method",
+            "integrationSelector",
             "muKm3S2",
             "drag",
             "additionalForces",

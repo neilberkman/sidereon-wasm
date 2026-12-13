@@ -148,10 +148,29 @@
       "lon_rad_hex": "0x3fc657184ae74487",
       "height_m_hex": "0x4028000000000000"
     },
-    "gdop_hex": "0x4012b31a0eae9efc",
-    "pdop_hex": "0x400f2c90a6e2bd75",
-    "hdop_hex": "0x40044332dbacc178",
-    "vdop_hex": "0x4007b0d93d801d94",
-    "tdop_hex": "0x4004a93aeb387470"
-  }
+    "gdop_hex": "0x4012b31a0eae9f0d",
+    "pdop_hex": "0x400f2c90a6e2bd8f",
+    "hdop_hex": "0x40044332dbacc182",
+    "vdop_hex": "0x4007b0d93d801dae",
+    "tdop_hex": "0x4004a93aeb387487"
+  },
+  "symmetric": {
+    "gdop": "0x3ff94c583ada5b53",
+    "pdop": "0x3ff8000000000000",
+    "hdop": "0x3ff3988e1409212e",
+    "vdop": "0x3febb67ae8584caa",
+    "tdop": "0x3fe0000000000000"
+  },
+  "first": {
+    "gdop": "0x4000c042642e3cb9",
+    "pdop": "0x3ffd34cde2c7e3fa",
+    "hdop": "0x3ff257e7df346f86",
+    "vdop": "0x3ff6ba2ad4e50ed6",
+    "tdop": "0x3ff069acbf06750a"
+  },
+  "egm2008": [
+    "0xc04014ef7b122a20",
+    "0xc040cd8cbffffffc",
+    "0xc03fd8ed40000000"
+  ]
 }

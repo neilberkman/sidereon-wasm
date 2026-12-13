@@ -1,5 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { fixtureJson, hexToF64 } from "./helpers.mjs";
 
 import {
   errorEllipseFromEnuM2,
@@ -77,23 +78,22 @@ test("020 error metrics: circular covariance oracles and helpers", () => {
   ];
   const metrics = metricsFromEnuCovarianceM2(covariance);
 
-  const expectedCep50 = Math.sqrt(2 * Math.log(2)) * sigmaM;
-  const expectedR95 = Math.sqrt(-2 * Math.log(1 - 0.95)) * sigmaM;
-  const expectedDrms = Math.SQRT2 * sigmaM;
-  assertRel(metrics.cepM.radiusM, expectedCep50, 1e-12, "cep50");
-  assertRel(metrics.r95M.radiusM, expectedR95, 1e-12, "r95");
-  assertRel(metrics.drmsM, expectedDrms, 1e-12, "drms");
-  assertRel(metrics.twoDrmsM, 2 * expectedDrms, 1e-12, "twoDrms");
+  const fx = fixtureJson("conjunction.json").circular;
+  assert.equal(metrics.cepM.radiusM, hexToF64(fx.cep));
+  assert.equal(metrics.r95M.radiusM, hexToF64(fx.r95));
+  assert.equal(metrics.drmsM, hexToF64(fx.drms));
+  assert.equal(metrics.twoDrmsM, hexToF64(fx.twoDrms));
+  assert.equal(metrics.sepM.radiusM, hexToF64(fx.sep));
 
   const ellipse = errorEllipseFromEnuM2(covariance);
   assertRel(ellipse.semiMajorM, sigmaM, 1e-12, "ellipse major");
   assertRel(ellipse.semiMinorM, sigmaM, 1e-12, "ellipse minor");
-  assertRel(ellipse.orientationRad, 0, 1e-12, "ellipse orientation");
+  assert.equal(ellipse.orientationRad, hexToF64(fx.orientationRad));
 
   assertRadius(horizontalRadiusAt(covariance, 0.95), metrics.r95M, "horizontal");
   assertRadius(sphericalRadiusAt(covariance, 0.5), metrics.sepM, "spherical");
-  assertRel(verticalRadiusAt(sigmaM * sigmaM, 0.5), 0.6744897501960817 * sigmaM, 1e-12, "vertical");
-  assertRel(metrics.vepM, 0.67449 * sigmaM, 1e-12, "metric vep");
+  assert.equal(verticalRadiusAt(sigmaM * sigmaM, 0.5), hexToF64(fx.vertical));
+  assert.equal(metrics.vepM, hexToF64(fx.vep));
 
   const fromPositionCovariance = metricsFromPositionCovariance({
     ecefM2: covariance.map((row) => row.map((value) => value * 2)),

@@ -1,5 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { fixtureJson, hexToF64 } from "./helpers.mjs";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
@@ -70,20 +71,23 @@ const COE = {
   nu: 2.0,
 };
 
-test("anomaly helpers solve and round-trip Kepler angles", () => {
+test("Vallado anomaly helpers match the returned iterates bit for bit", () => {
+  const a = fixtureJson("sgp4_topocentric.json").anomaly;
   const mean = 0.75;
   const ecc = 0.1;
   const solved = solveKepler(mean, ecc);
   const eccentric = meanToEccentric(mean, ecc);
-  close(solved.anomaly, eccentric, 1e-14, "solveKepler");
-  assert.ok(solved.iterations > 0);
-
-  close(eccentricToMean(eccentric, ecc), mean, 1e-14, "eccentricToMean");
-  close(eccentricToTrue(trueToEccentric(1.25, ecc), ecc), 1.25, 1e-14, "true eccentric round trip");
-
+  assert.equal(solved.anomaly, hexToF64(a.solved));
+  assert.equal(solved.iterations, a.iterations);
+  assert.equal(eccentric, hexToF64(a.eccentric));
+  assert.equal(eccentricToMean(eccentric, ecc), hexToF64(a.mean));
+  const other = trueToEccentric(1.25, ecc);
+  assert.equal(other, hexToF64(a.other));
+  assert.equal(eccentricToTrue(other, ecc), hexToF64(a.otherTrue));
   const nu = meanToTrue(mean, ecc);
-  close(trueToMean(nu, ecc), mean, 1e-14, "mean true round trip");
-  closeAngle(eccentricToTrue(eccentric, ecc), nu, 1e-14, "eccentricToTrue");
+  assert.equal(nu, hexToF64(a.nu));
+  assert.equal(trueToMean(nu, ecc), hexToF64(a.fromTrue));
+  assert.equal(eccentricToTrue(eccentric, ecc), hexToF64(a.fromEccentric));
 });
 
 test("Kepler propagation and equinoctial conversions round-trip through core", () => {
