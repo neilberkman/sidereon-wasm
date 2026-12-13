@@ -16,7 +16,7 @@ import {
   TimeScale,
 } from "../pkg-node/sidereon.js";
 
-import { coreGoldens, fixture, f64Bits } from "./helpers.mjs";
+import { coreGoldens, fixture, fixtureJson, f64Bits } from "./helpers.mjs";
 
 const CLK = "clk/synthetic_rinex_clock.clk";
 const SPEC_304_A17 = "clk/lossless/rinex_clock304_table_a17.clk";
@@ -84,7 +84,10 @@ test("rinex clock series and interpolation parse bit-exact", () => {
   const g24Exact = new ClockEpoch(2026, 5, 13, 0, 0, 0.0);
   const g24Mid = new ClockEpoch(2026, 5, 13, 0, 0, 15.0);
   assert.equal(f64Bits(clock.clockS("G24", g24Exact)), 0x3f0a36e2eb1c432dn);
-  assert.equal(f64Bits(clock.clockSAtGpsSeconds("G24", g24Mid.gpsSeconds)), 0x3f0a36e4a2ea40can);
+  assert.equal(
+    f64Bits(clock.clockSAtGpsSeconds("G24", g24Mid.gpsSeconds)),
+    BigInt(fixtureJson("frames_time.json").g24ClockMid),
+  );
   assert.equal(clock.clockS("G99", epoch), undefined);
   assert.equal(clock.clockS("G05", new ClockEpoch(2026, 5, 13, 1, 0, 0.0)), undefined);
 

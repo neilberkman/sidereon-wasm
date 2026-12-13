@@ -795,10 +795,10 @@ impl Tle {
         )
     }
 
-    /// Find passes over `station` within `[startUnixUs, endUnixUs)` by dense
-    /// elevation sampling. `elevationMaskDeg` defaults to 0, `stepSeconds` to 30,
-    /// `timeToleranceS` to 1e-3. Throws a `RangeError` on a non-positive step or
-    /// an end at or before the start.
+    /// Find passes over `station` within `[startUnixUs, endUnixUs)`.
+    /// The default mask is zero degrees. A zero or omitted `timeToleranceS`
+    /// selects orbital-period sampling capped by `stepSeconds` (default 4320).
+    /// A positive tolerance selects bisection.
     #[wasm_bindgen(js_name = findPasses)]
     pub fn find_passes(
         &self,
@@ -1204,8 +1204,10 @@ fn pass_options(
     if !step_seconds.is_finite() || step_seconds <= 0.0 {
         return Err(range_error("stepSeconds must be positive"));
     }
-    if !time_tolerance_seconds.is_finite() || time_tolerance_seconds <= 0.0 {
-        return Err(range_error("timeToleranceS must be positive"));
+    if !time_tolerance_seconds.is_finite() || time_tolerance_seconds < 0.0 {
+        return Err(range_error(
+            "timeToleranceS must be finite and non-negative",
+        ));
     }
     let mut options = PassFinderOptions::default();
     options.elevation_mask_deg = elevation_mask_deg;
@@ -1923,7 +1925,7 @@ impl Constellation {
     /// Passes over `station` within `[startUnixUs, endUnixUs)` for every satellite,
     /// flattened across the constellation: each [`FleetPass`] carries the
     /// `satelliteIndex` (fleet-order) it belongs to. `elevationMaskDeg` defaults to
-    /// 0, `stepSeconds` to 30, `timeToleranceS` to 1e-3. A satellite that fails to
+    /// 0, `stepSeconds` to 4320, `timeToleranceS` to 0. A satellite that fails to
     /// scan contributes no passes. Throws a `RangeError` on a non-positive step or
     /// an end at or before the start.
     #[wasm_bindgen]

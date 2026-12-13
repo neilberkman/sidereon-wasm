@@ -164,6 +164,23 @@ pub fn solid_earth_tide_js(
     Ok(d.to_vec())
 }
 
+fn ocean_date(year: f64, month: f64, day: f64) -> Result<[i32; 3], JsValue> {
+    let integer = |value: f64, name: &str| {
+        if value.fract() == 0.0 && (i32::MIN as f64..=i32::MAX as f64).contains(&value) {
+            Ok(value as i32)
+        } else {
+            Err(crate::error::range_error(&format!(
+                "{name} must be a finite 32-bit integer"
+            )))
+        }
+    };
+    Ok([
+        integer(year, "year")?,
+        integer(month, "month")?,
+        integer(day, "day")?,
+    ])
+}
+
 /// Ocean tide loading displacement of an ITRF station, metres (ECEF).
 ///
 /// `stationEcefM` is a length-3 geocentric ECEF metre vector and the epoch is
@@ -173,6 +190,28 @@ pub fn solid_earth_tide_js(
 /// constituent order M2 S2 N2 K2 K1 O1 P1 Q1 Mf Mm Ssa. Returns the displacement
 /// `[dx, dy, dz]`. Delegates to `sidereon_core::tides::ocean_tide_loading`.
 #[wasm_bindgen(js_name = oceanTideLoading)]
+pub fn checked_ocean_tide_loading(
+    station_ecef_m: &[f64],
+    year: f64,
+    month: f64,
+    day: f64,
+    fractional_hour: f64,
+    amplitude_m: &[f64],
+    phase_deg: &[f64],
+) -> Result<Vec<f64>, JsValue> {
+    let [year, month, day] = ocean_date(year, month, day)?;
+    ocean_tide_loading_js(
+        station_ecef_m,
+        year,
+        month,
+        day,
+        fractional_hour,
+        amplitude_m,
+        phase_deg,
+    )
+}
+
+/// HARDISP ocean loading at an integer civil date.
 pub fn ocean_tide_loading_js(
     station_ecef_m: &[f64],
     year: i32,
@@ -192,6 +231,29 @@ pub fn ocean_tide_loading_js(
     Ok(d.to_vec())
 }
 
+/// IERS ARG2 ocean loading in ECEF metres with the same BLQ inputs as oceanTideLoading.
+#[wasm_bindgen(js_name = oceanTideLoadingArg2)]
+pub fn ocean_tide_loading_arg2_js(
+    station_ecef_m: &[f64],
+    year: f64,
+    month: f64,
+    day: f64,
+    fractional_hour: f64,
+    amplitude_m: &[f64],
+    phase_deg: &[f64],
+) -> Result<Vec<f64>, JsValue> {
+    let [year, month, day] = ocean_date(year, month, day)?;
+    let xsta = vec3_finite("stationEcefM", station_ecef_m)?;
+    let blq = OceanLoadingBlq {
+        amplitude_m: ocean_grid("amplitudeM", amplitude_m)?,
+        phase_deg: ocean_grid("phaseDeg", phase_deg)?,
+    };
+    let d =
+        sidereon::tides::ocean_tide_loading_arg2(&xsta, year, month, day, fractional_hour, &blq)
+            .map_err(tide_error)?;
+    Ok(d.to_vec())
+}
+
 /// Ocean tide loading displacement of an ITRF station in metres (ECEF) using
 /// RTKLIB's HARDISP model across 342 tidal constituents.
 ///
@@ -199,6 +261,28 @@ pub fn ocean_tide_loading_js(
 /// and `fractionalHour` give the UTC epoch, and `amplitudeM`/`phaseDeg` are flat
 /// row-major `(3, 11)` `Float64Array`s of the 11 BLQ coefficients.
 #[wasm_bindgen(js_name = oceanTideLoadingRtklib)]
+pub fn checked_ocean_tide_loading_rtklib(
+    station_ecef_m: &[f64],
+    year: f64,
+    month: f64,
+    day: f64,
+    fractional_hour: f64,
+    amplitude_m: &[f64],
+    phase_deg: &[f64],
+) -> Result<Vec<f64>, JsValue> {
+    let [year, month, day] = ocean_date(year, month, day)?;
+    ocean_tide_loading_rtklib_js(
+        station_ecef_m,
+        year,
+        month,
+        day,
+        fractional_hour,
+        amplitude_m,
+        phase_deg,
+    )
+}
+
+/// RTKLIB ocean loading at an integer civil date.
 pub fn ocean_tide_loading_rtklib_js(
     station_ecef_m: &[f64],
     year: i32,

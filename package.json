@@ -69,7 +69,7 @@
   "scripts": {
     "build": "wasm-pack build --target web --out-dir pkg --out-name sidereon -- --locked && wasm-pack build --target nodejs --out-dir pkg-node --out-name sidereon -- --locked && node scripts/postbuild.mjs",
     "test": "node --test",
-    "typecheck": "tsc --noEmit",
+    "typecheck": "tsc --noEmit && tsc --noEmit --exactOptionalPropertyTypes",
     "check:package": "node scripts/check-package.mjs",
     "lint": "eslint . && prettier --check \"test/**/*.mjs\" \"type-test/**/*.ts\" \"scripts/**/*.mjs\" \"*.json\" \"eslint.config.js\"",
     "format": "prettier --write \"test/**/*.mjs\" \"type-test/**/*.ts\" \"scripts/**/*.mjs\" \"*.json\" \"eslint.config.js\"",

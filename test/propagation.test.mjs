@@ -1,29 +1,10 @@
-// Numerical orbit propagation + the analytic/TLE (SGP4) numerical path through
-// the WASM binding, mirroring sidereon-python/tests/test_numerical.py and
-// tests/test_propagation.py against the same committed goldens.
-//
-// The fixtures carry the engine's reference states as IEEE-754 hex bit patterns.
-// Pure-arithmetic outputs (times, the initial state echoed back) are reproduced
-// bit-exact. Integrated / SGP4 states are checked bit-exact where the wasm32
-// libm agrees with the native golden, and otherwise to a tight physical
-// tolerance: the residual is a cross-libm ULP difference in the transcendental
-// kernels (sqrt/sin/cos/atan2), not a marshalling or units error in this layer.
-
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
 import { propagateState, Tle, GroundStation } from "../pkg-node/sidereon.js";
 import { fixtureJson, hexToF64 } from "./helpers.mjs";
 
-// Bit-exact if the wasm output equals the native golden; otherwise assert a
-// tight absolute tolerance and report the residual so a real bug cannot hide.
-function assertCloseBits(actual, expected, tol, label) {
-  if (actual === expected) return;
-  const diff = Math.abs(actual - expected);
-  assert.ok(diff <= tol, `${label}: |${actual} - ${expected}| = ${diff} exceeds ${tol}`);
-}
-
-test("numerical propagation reproduces the engine (bit-exact / tight tolerance)", () => {
+test("numerical propagation matches core bit for bit", () => {
   const fx = fixtureJson("numerical_propagation.json");
   const opts = fx.options;
 
@@ -53,22 +34,17 @@ test("numerical propagation reproduces the engine (bit-exact / tight tolerance)"
   assert.equal(vel.length, n * 3);
   assert.equal(states.length, n * 6);
 
-  // 1e-6 km = 1 mm position, 1e-9 km/s = 1 um/s velocity: far below any real
-  // dynamics signal, but above the cross-libm ULP floor of the integrator.
-  const POS_TOL = 1e-6;
-  const VEL_TOL = 1e-9;
-
   fx.samples.forEach((sample, i) => {
     // Output epochs are passed straight through: bit-exact, no tolerance.
     assert.equal(times[i], hexToF64(sample.time_s_hex));
     const expPos = sample.position_km_hex.map(hexToF64);
     const expVel = sample.velocity_km_s_hex.map(hexToF64);
     for (let axis = 0; axis < 3; axis++) {
-      assertCloseBits(pos[i * 3 + axis], expPos[axis], POS_TOL, `pos[${i}][${axis}]`);
-      assertCloseBits(vel[i * 3 + axis], expVel[axis], VEL_TOL, `vel[${i}][${axis}]`);
+      assert.equal(pos[i * 3 + axis], expPos[axis], `pos[${i}][${axis}]`);
+      assert.equal(vel[i * 3 + axis], expVel[axis], `vel[${i}][${axis}]`);
       // states layout is [x, y, z, vx, vy, vz].
-      assertCloseBits(states[i * 6 + axis], expPos[axis], POS_TOL, `states pos[${i}][${axis}]`);
-      assertCloseBits(states[i * 6 + axis + 3], expVel[axis], VEL_TOL, `states vel[${i}][${axis}]`);
+      assert.equal(states[i * 6 + axis], expPos[axis], `states pos[${i}][${axis}]`);
+      assert.equal(states[i * 6 + axis + 3], expVel[axis], `states vel[${i}][${axis}]`);
     }
   });
 });
@@ -207,7 +183,7 @@ test("force model tide systems are explicit and reject misspelled fields", () =>
 
 const epochsBigInt = (fx) => BigInt64Array.from(fx.epochs.map((e) => BigInt(e.unix_microseconds)));
 
-test("SGP4 TLE propagation reproduces the engine (bit-exact / tight tolerance)", () => {
+test("SGP4 TLE propagation reproduces the engine bit for bit", () => {
   const fx = fixtureJson("sgp4_topocentric.json");
   const tle = new Tle(fx.tle.line1, fx.tle.line2, fx.opsmode);
   const prop = tle.propagate(epochsBigInt(fx));
@@ -219,19 +195,17 @@ test("SGP4 TLE propagation reproduces the engine (bit-exact / tight tolerance)",
   assert.equal(pos.length, n * 3);
   assert.equal(vel.length, n * 3);
 
-  // 1e-6 km / 1e-9 km/s: well below real orbit signal, above the SGP4 cross-libm
-  // ULP floor.
   fx.epochs.forEach((epoch, i) => {
     const expPos = epoch.position_km_hex.map(hexToF64);
     const expVel = epoch.velocity_km_s_hex.map(hexToF64);
     for (let axis = 0; axis < 3; axis++) {
-      assertCloseBits(pos[i * 3 + axis], expPos[axis], 1e-6, `tle pos[${i}][${axis}]`);
-      assertCloseBits(vel[i * 3 + axis], expVel[axis], 1e-9, `tle vel[${i}][${axis}]`);
+      assert.equal(pos[i * 3 + axis], expPos[axis], `tle pos[${i}][${axis}]`);
+      assert.equal(vel[i * 3 + axis], expVel[axis], `tle vel[${i}][${axis}]`);
     }
   });
 });
 
-test("SGP4 look angles reproduce the engine (bit-exact / tight tolerance)", () => {
+test("SGP4 look angles reproduce the engine bit for bit", () => {
   const fx = fixtureJson("sgp4_topocentric.json");
   const tle = new Tle(fx.tle.line1, fx.tle.line2, fx.opsmode);
   const station = new GroundStation(
@@ -245,9 +219,8 @@ test("SGP4 look angles reproduce the engine (bit-exact / tight tolerance)", () =
   const el = look.elevationDeg;
   const rng = look.rangeKm;
   fx.epochs.forEach((epoch, i) => {
-    // 1e-9 deg ~ 1e-11 rad of pointing, 1e-6 km = 1 mm range.
-    assertCloseBits(az[i], hexToF64(epoch.azimuth_deg_hex), 1e-9, `az[${i}]`);
-    assertCloseBits(el[i], hexToF64(epoch.elevation_deg_hex), 1e-9, `el[${i}]`);
-    assertCloseBits(rng[i], hexToF64(epoch.range_km_hex), 1e-6, `range[${i}]`);
+    assert.equal(az[i], hexToF64(epoch.azimuth_deg_hex), `az[${i}]`);
+    assert.equal(el[i], hexToF64(epoch.elevation_deg_hex), `el[${i}]`);
+    assert.equal(rng[i], hexToF64(epoch.range_km_hex), `range[${i}]`);
   });
 });

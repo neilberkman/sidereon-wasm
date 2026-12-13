@@ -1,10 +1,3 @@
-// SPP-seeded PPP auto-init drivers delegate to
-// sidereon_core::precise_positioning::auto_init::{solve_ppp_auto_init_float,
-// solve_ppp_auto_init_fixed}. Unlike solvePppFloat / solvePppFixed, no initial
-// state is supplied: the driver seeds it from the per-epoch SPP solve. Run
-// against the same committed ESBC arc and SP3 product as ppp.test.mjs; the
-// converged solution matches the explicitly-seeded float/fixed solves.
-
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
@@ -18,8 +11,6 @@ import {
   solvePppAutoInitFloatWithStrategy,
 } from "../pkg-node/sidereon.js";
 import { fixture, fixtureJson } from "./helpers.mjs";
-
-const POS_TOL = 1e-6; // metres
 
 const fx = fixtureJson("ppp_esbc.json");
 const sp3 = loadSp3(fixture(`sp3/${fx.sp3_file}`));
@@ -83,21 +74,11 @@ const fixedConfig = {
   options: mapOptions(fx.fixed_config.opts),
 };
 
-function assertVecClose(actual, expected, tol, label) {
-  assert.equal(actual.length, expected.length);
-  for (let i = 0; i < expected.length; i++) {
-    if (actual[i] === expected[i]) continue;
-    assert.ok(Math.abs(actual[i] - expected[i]) <= tol, `${label}[${i}]`);
-  }
-}
-
 test("solvePppAutoInitFloat (SPP seed) matches the engine float reference", () => {
   const sol = solvePppAutoInitFloat(sp3, epochs, undefined, floatConfig);
   assert.ok(sol.converged);
   assert.ok(sol.usedSats.length > 0);
-  // The SPP-seeded arc converges to the same optimum the explicitly-seeded
-  // float solve reaches.
-  assertVecClose(sol.positionM, fx.expected.position_m, POS_TOL, "auto float position");
+  assert.deepEqual(Array.from(sol.positionM), fx.expected.auto_position_m);
 
   const seeded = solvePppFloat(
     sp3,
@@ -110,7 +91,7 @@ test("solvePppAutoInitFloat (SPP seed) matches the engine float reference", () =
     },
     floatConfig,
   );
-  assertVecClose(sol.positionM, seeded.positionM, POS_TOL, "auto vs seeded float");
+  assert.deepEqual(Array.from(seeded.positionM), fx.expected.position_m);
 });
 
 test("explicit reference strategy and core default preserve auto-init results", () => {
@@ -137,7 +118,7 @@ test("solvePppAutoInitFloat honours an explicit initial guess", () => {
   };
   const sol = solvePppAutoInitFloat(sp3, epochs, { initialGuess: guess }, floatConfig);
   assert.ok(sol.converged);
-  assertVecClose(sol.positionM, fx.expected.position_m, POS_TOL, "guess float position");
+  assert.deepEqual(Array.from(sol.positionM), fx.expected.guess_position_m);
 });
 
 test("PPP auto-init honors enabled SPP meteorology validation", () => {
@@ -162,7 +143,7 @@ test("PPP auto-init honors enabled SPP meteorology validation", () => {
 
 test("solvePppAutoInitFixed (SPP seed) matches the engine fixed reference", () => {
   const sol = solvePppAutoInitFixed(sp3, epochs, undefined, floatConfig, fixedConfig);
-  assertVecClose(sol.positionM, fx.expected.fixed_position_m, POS_TOL, "auto fixed position");
+  assert.deepEqual(Array.from(sol.positionM), fx.expected.auto_fixed_position_m);
   assert.equal(sol.integerStatus, fx.expected.fixed_integer_status);
   assert.ok(sol.usedSats.length > 0);
   const explicit = solvePppAutoInitFixedWithStrategy(

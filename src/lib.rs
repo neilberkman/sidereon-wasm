@@ -106,6 +106,7 @@ mod raim;
 mod reduced_orbit;
 mod relative;
 mod reliability;
+mod relpos;
 mod rf;
 mod rinex_clock;
 mod rinex_nav;
@@ -193,9 +194,9 @@ pub use dgnss::{dgnss_apply, AppliedCorrections, CorrectionEntry, DgnssSolution}
 pub use dop::{
     azimuth_elevation_rtklib, dop_rtklib, dop_with_convention_js, error_ellipse_2, gnss_dop,
     gnss_dop_at_epoch, gnss_dop_series, gnss_dop_series_window, gnss_passes,
-    gnss_visibility_series, gnss_visible, try_azimuth_elevation_rtklib, Dop, DopGeometry,
-    DopSeries, DopSeriesSample, ErrorEllipse2, GnssPass, GnssVisibilityCount, GnssVisibleSatellite,
-    Wgs84Geodetic,
+    gnss_visibility_series, gnss_visible, try_azimuth_elevation_rtklib, try_dop_rtklib, Dop,
+    DopGeometry, DopSeries, DopSeriesSample, ErrorEllipse2, GnssPass, GnssVisibilityCount,
+    GnssVisibleSatellite, Wgs84Geodetic,
 };
 pub use doppler::{doppler_range_rate, doppler_shift_js, DopplerShift};
 pub use elements::{coe2rv, rv2coe};
@@ -237,16 +238,19 @@ pub use frames::{
     exact_epoch_attoseconds_per_second, gcrs_to_itrs, gcrs_to_itrs_with_validity, geodetic_to_ecef,
     gps_utc_offset_s, itrs_to_gcrs, itrs_to_gcrs_with_validity, j2000_seconds_to_civil,
     leap_second_table_info, leap_seconds, leap_seconds_batch, second_of_day,
-    split_jd_to_j2000_seconds, tai_utc_offset_s, teme_to_gcrs, time_scale_abbrev,
-    timescale_offset_at_s_js, timescale_offset_s_js, ut1_coverage_info, CivilDateTime,
-    ExactEpochQueryValue, ExactEpochValue, FrameStates, GnssWeekTow, Instant, JulianDate,
-    LeapSecondTable, TimeScale, Ut1Coverage,
+    split_jd_to_j2000_seconds, tai_to_utc_jd, tai_utc_offset_s, teme_to_gcrs, time_scale_abbrev,
+    timescale_offset_at_s_js, timescale_offset_s_js, try_find_leap_seconds, ut1_coverage_info,
+    utc_to_tai_jd, CivilDateTime, ExactEpochQueryValue, ExactEpochValue, FrameStates, GnssWeekTow,
+    Instant, JulianDate, LeapSecondTable, TimeScale, Ut1Coverage,
 };
 pub use fusion::{
     fusion_state_bytes_round_trip, smooth_fusion_rts, velocity_match_outage, FusionRtsHistory,
     FusionRtsHistoryBuilder, GnssInsFilter, SmoothedFusionTrajectory,
 };
-pub use geodesic::{geodesic_direct, geodesic_error_label, geodesic_inverse, GeodesicError};
+pub use geodesic::{
+    geodesic_direct, geodesic_direct_detailed, geodesic_error_label, geodesic_inverse,
+    geodesic_inverse_detailed, GeodesicError,
+};
 pub use geodetic_time_series::{detect_steps, fit_trajectory, network_field, velocity_midas};
 pub use geofence::{
     geofence_containment_probability, geofence_contains, geofence_crossing_kind_label,
@@ -336,7 +340,7 @@ pub use orbit_determination::{
     fit_sp3_ecef_precise_orbit, fit_sp3_ecef_precise_orbits, fit_sp3_precise_orbit,
 };
 pub use ppp::{
-    default_ppp_auto_init_strategy, solve_ppp_auto_init_fixed_js,
+    default_ppp_auto_init_strategy, ppp_filter_update, solve_ppp_auto_init_fixed_js,
     solve_ppp_auto_init_fixed_with_strategy_js, solve_ppp_auto_init_float_js,
     solve_ppp_auto_init_float_with_strategy_js, solve_ppp_fixed, solve_ppp_fixed_with_corrections,
     solve_ppp_fixed_with_ssr, solve_ppp_float, solve_ppp_float_epoch,
@@ -413,6 +417,9 @@ pub use relative::{
     relative_state, ric_rotation, rsw_rotation, rtn_rotation,
 };
 pub use reliability::{reliability_araim, reliability_design, wtest_noncentrality};
+pub use relpos::{
+    rtklib_maxsat, rtklib_satellite_number, rtklib_satellite_system, RelposStatus, RtklibRelpos,
+};
 pub use rf::{cn0, dish_gain, eirp, fspl, wavelength, LinkBudget};
 pub use rinex_clock::{
     load_rinex_clock, load_rinex_clock_lossy, parse_rinex_clock, parse_rinex_clock_lossy,
@@ -534,10 +541,10 @@ pub use terrain_store::{
     TerrainDatumError, TerrainGeoidModel, TerrainStoreError, TerrainStoreTileIndex, VerticalDatum,
 };
 pub use tides::{
-    ocean_tide_loading_js, ocean_tide_loading_rtklib_js, parse_ocean_loading_blq_block_js,
-    parse_ocean_loading_blq_blocks_js, solid_earth_pole_tide_js, solid_earth_tide_js,
-    station_displacement_batch_js, station_displacement_js, write_ocean_loading_blq_block_js,
-    write_ocean_loading_blq_blocks_js, StationTideConstants,
+    ocean_tide_loading_arg2_js, ocean_tide_loading_js, ocean_tide_loading_rtklib_js,
+    parse_ocean_loading_blq_block_js, parse_ocean_loading_blq_blocks_js, solid_earth_pole_tide_js,
+    solid_earth_tide_js, station_displacement_batch_js, station_displacement_js,
+    write_ocean_loading_blq_block_js, write_ocean_loading_blq_blocks_js, StationTideConstants,
 };
 pub use trls::{
     least_squares, least_squares_drop_one, LeastSquaresDropOneReport, LeastSquaresResult,

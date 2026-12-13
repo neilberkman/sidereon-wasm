@@ -1,15 +1,3 @@
-// Sample-backed precise-ephemeris source and geometry-only batch range
-// prediction, over sidereon_core::sp3::PreciseEphemerisSamples and
-// sidereon_core::observables::predict_ranges.
-//
-// A source rebuilt from the samples extracted from a parsed SP3 product must
-// interpolate states and predict ranges that match the SP3-parsed source. The
-// core states the round-trip contract as byte-identical for samples that are the
-// faithful SI image of the fit nodes, with a documented <= 1 ULP (a few
-// nanometre) caveat from the non-injective km -> m reconstruction. The tolerances
-// below sit comfortably above that few-nanometre floor (observed here: ~1.5e-8 m
-// on position/range, exact transmit time, ~3e-21 s on clock).
-
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
@@ -21,14 +9,9 @@ import {
   PreciseEphemerisInterpolant,
   sampleSp3Ephemeris,
 } from "../pkg-node/sidereon.js";
-import { fixture } from "./helpers.mjs";
+import { fixture, fixtureJson, hexToF64 } from "./helpers.mjs";
 
-// Documented round-trip tolerance (see the header): meters for range/position,
-// seconds for clock and transmit time.
-const POS_TOL_M = 1e-6;
-const CLOCK_TOL_S = 1e-15;
-const TIME_TOL_S = 1e-6;
-
+const clocks = fixtureJson("sp3_bodies.json").predictionClocks;
 const setup = () => loadSp3(fixture("GRG0MGXFIN_20201760000_01D_15M_ORB.SP3"));
 
 const RECEIVERS = [
@@ -51,31 +34,6 @@ function gpsSats(sp3) {
   return sp3.satellites.filter((s) => s.startsWith("G")).slice(0, 3);
 }
 
-function assertPredictionEqual(a, b, msg) {
-  assert.ok(
-    Math.abs(a.geometricRangeM - b.geometricRangeM) <= POS_TOL_M,
-    `${msg}: geometricRangeM ${a.geometricRangeM} vs ${b.geometricRangeM}`,
-  );
-  assert.ok(
-    Math.abs(a.transmitTimeJ2000S - b.transmitTimeJ2000S) <= TIME_TOL_S,
-    `${msg}: transmitTimeJ2000S ${a.transmitTimeJ2000S} vs ${b.transmitTimeJ2000S}`,
-  );
-  if (a.satClockS == null || b.satClockS == null) {
-    assert.equal(a.satClockS, b.satClockS, `${msg}: satClockS null-ness`);
-  } else {
-    assert.ok(
-      Math.abs(a.satClockS - b.satClockS) <= CLOCK_TOL_S,
-      `${msg}: satClockS ${a.satClockS} vs ${b.satClockS}`,
-    );
-  }
-  for (let k = 0; k < 3; k++) {
-    assert.ok(
-      Math.abs(a.satPosEcefM[k] - b.satPosEcefM[k]) <= POS_TOL_M,
-      `${msg}: satPosEcefM[${k}] ${a.satPosEcefM[k]} vs ${b.satPosEcefM[k]}`,
-    );
-  }
-}
-
 test("sp3PreciseEphemerisSamples extracts the canonical samples", () => {
   const sp3 = setup();
   const samples = sp3PreciseEphemerisSamples(sp3);
@@ -90,7 +48,7 @@ test("sp3PreciseEphemerisSamples extracts the canonical samples", () => {
   assert.deepEqual([...src.satellites].sort(), [...sp3.satellites].sort());
 });
 
-test("predictRanges over a sample source matches the SP3-parsed source", () => {
+test("predictRanges uses linear SP3 clocks and cubic sample clocks", () => {
   const sp3 = setup();
   const src = preciseEphemerisSamplesFromSamples(sp3PreciseEphemerisSamples(sp3));
 
@@ -98,7 +56,11 @@ test("predictRanges over a sample source matches the SP3-parsed source", () => {
   const sats = gpsSats(sp3);
   assert.ok(qs.length > 0 && sats.length > 0);
 
-  for (const options of [undefined, { lightTime: false, sagnac: false }, { sagnac: true }]) {
+  for (const [idx, options] of [
+    undefined,
+    { lightTime: false, sagnac: false },
+    { sagnac: true },
+  ].entries()) {
     const requests = [];
     for (const q of qs)
       for (const rx of RECEIVERS)
@@ -108,37 +70,35 @@ test("predictRanges over a sample source matches the SP3-parsed source", () => {
     const fromSamples = src.predictRanges(requests, options);
     assert.equal(fromSamples.length, requests.length);
     for (let i = 0; i < requests.length; i++) {
-      assertPredictionEqual(
-        fromSp3[i],
-        fromSamples[i],
-        `options=${JSON.stringify(options)} request ${i}`,
-      );
+      const { satClockS: parsed, ...a } = fromSp3[i];
+      const { satClockS: samples, ...b } = fromSamples[i];
+      assert.deepEqual(a, b);
+      assert.equal(parsed, hexToF64(clocks[idx].parsed[i]));
+      assert.equal(samples, hexToF64(clocks[idx].samples[i]));
     }
   }
 });
 
-test("sample-source interpolated states match Sp3.interpolate", () => {
+test("sample and parsed orbits agree at nodes and midpoints", () => {
   const sp3 = setup();
   const src = preciseEphemerisSamplesFromSamples(sp3PreciseEphemerisSamples(sp3));
   const qs = queryGrid(sp3);
 
-  for (const sat of gpsSats(sp3)) {
+  const sats = gpsSats(sp3);
+  for (const [s, sat] of sats.entries()) {
     // Range prediction with light-time and Sagnac off exposes the raw
     // interpolated state at the query epoch.
     const requests = qs.map((q) => ({ sat, receiverEcefM: RECEIVERS[0], tRxJ2000S: q }));
     const predicted = src.predictRanges(requests, { lightTime: false, sagnac: false });
     const interp = sp3.interpolate(sat, Float64Array.from(qs));
     for (let i = 0; i < qs.length; i++) {
-      for (let k = 0; k < 3; k++) {
-        assert.ok(
-          Math.abs(predicted[i].satPosEcefM[k] - interp.positionM[i * 3 + k]) <= POS_TOL_M,
-          `${sat} q${i} pos[${k}]`,
-        );
-      }
-      assert.ok(
-        Math.abs(predicted[i].satClockS - interp.clockS[i]) <= CLOCK_TOL_S,
-        `${sat} q${i} clock`,
+      assert.deepEqual(
+        predicted[i].satPosEcefM,
+        Array.from(interp.positionM.slice(i * 3, i * 3 + 3)),
       );
+      const index = i * RECEIVERS.length * sats.length + s;
+      assert.equal(predicted[i].satClockS, hexToF64(clocks[1].samples[index]));
+      assert.equal(interp.clockS[i], hexToF64(clocks[1].parsed[index]));
     }
   }
 });

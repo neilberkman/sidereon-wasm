@@ -827,12 +827,16 @@ impl OrbitParameterFitOptions {
         .to_owned()
     }
 
-    /// Integration step and tolerance controls.
-    #[wasm_bindgen(getter, js_name = integratorOptions, unchecked_return_type = "Required<Omit<IntegratorOptions, \"method\">> & { method: IntegrationMethod | null }")]
+    /// Integration step and tolerance controls. Automatic selection is represented
+    /// by a null method because the estimator chooses its integrator.
+    #[wasm_bindgen(getter, js_name = integratorOptions, unchecked_return_type = "Required<Omit<IntegratorOptions, \"method\" | \"integrationSelector\">> & { method: IntegrationMethod | null }")]
     pub fn integrator_options(&self) -> JsResult<JsValue> {
         let options = &self.inner.integrator_options;
         let method = options
             .method
+            .filter(|&method| {
+                method != sidereon_core::astro::propagator::IntegrationMethod::Automatic
+            })
             .map(IntegrationMethod::try_from)
             .transpose()?
             .map(|value| value as u32);

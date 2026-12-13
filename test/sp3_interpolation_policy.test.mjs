@@ -9,7 +9,7 @@ import {
   sp3PreciseEphemerisSamples,
   PreciseEphemerisInterpolant,
 } from "../pkg-node/sidereon.js";
-import { fixture } from "./helpers.mjs";
+import { fixture, fixtureJson, hexToF64, f64Bits } from "./helpers.mjs";
 
 const MID_HOLE_J2000_S = 646_260_300.0;
 
@@ -388,6 +388,19 @@ test("mergeSp3 verifyContinuity interpolation policy", () => {
   );
 });
 
+function checkIrregularSamples(source) {
+  const state = source.observableStatesAtSharedJ2000S(["G01"], MID_HOLE_J2000_S);
+  assert.equal(state.statuses[0], "valid");
+  const { position, clock } = fixtureJson("sp3_bodies.json").irregular;
+  assert.deepEqual(state.positionsEcefM[0].map(f64Bits), position.map(BigInt));
+  assert.equal(f64Bits(state.clocksS[0]), BigInt(clock));
+
+  using limited = source.withInterpolationOptions(2.0);
+  const excluded = limited.observableStatesAtSharedJ2000S(["G01"], MID_HOLE_J2000_S);
+  assert.equal(excluded.statuses[0], "gap");
+  assert.equal(excluded.elementResults[0].error, "epoch out of range");
+}
+
 test("preciseEphemerisSamplesFromSamples interpolation policy", () => {
   const bytes = gappedSp3Bytes();
   const sp3 = loadSp3(bytes);
@@ -395,9 +408,7 @@ test("preciseEphemerisSamplesFromSamples interpolation policy", () => {
 
   const pesDef = preciseEphemerisSamplesFromSamples(samples);
   assert.equal(pesDef.gapThresholdFactor, 1.5);
-  const statesDef = pesDef.observableStatesAtSharedJ2000S(["G01"], MID_HOLE_J2000_S);
-  assert.equal(statesDef.statuses[0], "gap");
-  assert.equal(statesDef.elementResults[0].error, "epoch out of range");
+  checkIrregularSamples(pesDef);
 
   const pesWide = preciseEphemerisSamplesFromSamples(samples, 13.0);
   assert.equal(pesWide.gapThresholdFactor, 13.0);
@@ -448,9 +459,7 @@ test("PreciseEphemerisInterpolant.fromSamples interpolation policy", () => {
 
   const interpDef = PreciseEphemerisInterpolant.fromSamples(samples);
   assert.equal(interpDef.gapThresholdFactor, 1.5);
-  const statesDef = interpDef.observableStatesAtSharedJ2000S(["G01"], MID_HOLE_J2000_S);
-  assert.equal(statesDef.statuses[0], "gap");
-  assert.equal(statesDef.elementResults[0].error, "epoch out of range");
+  checkIrregularSamples(interpDef);
 
   const interpWide = PreciseEphemerisInterpolant.fromSamples(samples, 13.0);
   assert.equal(interpWide.gapThresholdFactor, 13.0);
@@ -468,9 +477,7 @@ test("PreciseEphemerisInterpolant.fromPreciseEphemerisSamples interpolation poli
 
   const interpDef = PreciseEphemerisInterpolant.fromPreciseEphemerisSamples(samplesSrc);
   assert.equal(interpDef.gapThresholdFactor, 1.5);
-  const statesDef = interpDef.observableStatesAtSharedJ2000S(["G01"], MID_HOLE_J2000_S);
-  assert.equal(statesDef.statuses[0], "gap");
-  assert.equal(statesDef.elementResults[0].error, "epoch out of range");
+  checkIrregularSamples(interpDef);
 
   const interpWide = PreciseEphemerisInterpolant.fromPreciseEphemerisSamples(samplesSrc, 13.0);
   assert.equal(interpWide.gapThresholdFactor, 13.0);
@@ -500,4 +507,21 @@ test("Sp3.preciseInterpolantArtifactBytes interpolation policy", () => {
   assert.ok(Array.from(state.positionM).every((v) => Number.isFinite(v)));
 
   assert.throws(() => sp3.preciseInterpolantArtifactBytes(1.0), /greater than 1\.0/);
+});
+
+test("parsed SP3 uses RTKLIB orbit interpolation and linear satellite clocks", () => {
+  const fx = fixtureJson("sp3_bodies.json");
+  using sp3 = loadSp3(Buffer.from(fx.to_sp3_string));
+  const epochs = Float64Array.from(fx.query_j2000_seconds_hex.map(hexToF64));
+  for (const { satellite, states } of fx.interpolation) {
+    using result = sp3.interpolate(satellite, epochs);
+    assert.deepEqual(
+      Array.from(result.positionM, f64Bits),
+      states.flatMap((row) => row.position_m_hex.map(BigInt)),
+    );
+    assert.deepEqual(
+      Array.from(result.clockS, f64Bits),
+      states.map((row) => BigInt(row.clock_s_hex)),
+    );
+  }
 });

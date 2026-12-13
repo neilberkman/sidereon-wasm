@@ -449,7 +449,7 @@ test("parameter fits report invalid input, frame, propagation and residual geome
 
   for (const [r, mu, variant, kind] of [
     [7000, Number.MIN_VALUE, "ParallelPositionVelocity", "parallelPositionVelocity"],
-    [2 ** -110, 0, "ZeroPosition", "zeroPosition"],
+    [2 ** -110, 0, "ParallelPositionVelocity", "parallelPositionVelocity"],
   ]) {
     using noGravity = new orbit.OrbitParameterFitOptions({
       forceModel: { kind: "two_body", muKm3S2: mu },
@@ -465,6 +465,23 @@ test("parameter fits report invalid input, frame, propagation and residual geome
       }),
     );
   }
+  using zeroGravity = new orbit.OrbitParameterFitOptions({
+    forceModel: { kind: "two_body", muKm3S2: 0 },
+    estimator: columnEstimator,
+  });
+  const zeroState = new orbit.CartesianState(2 ** -36, zero, zero);
+  const zeroNodes = [0, 120, 240].map((epoch) => sample(epoch, zero));
+  assert.throws(
+    () => orbit.fitInertialOrbitParameters(zeroNodes, satellite, zeroState, zeroGravity),
+    invalid(
+      "PROPAGATION",
+      "satellite G02 propagation failed: Numerical failure: Zero position magnitude",
+      {
+        satellite,
+        source: { kind: "numericalFailure", message: "Zero position magnitude" },
+      },
+    ),
+  );
   using product = orbit.loadSp3(fixture("sp3/g02_ecef_two_epoch.sp3"));
   using future = new orbit.Iers2010EarthOrientationProvider(
     [61161, 61162].map((day) => new orbit.Iers2010EopSample(day, 0, 0, 0, 0, 0, 0)),

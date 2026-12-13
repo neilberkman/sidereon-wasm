@@ -13,9 +13,9 @@ use serde::Deserialize;
 use wasm_bindgen::prelude::*;
 
 use sidereon_core::positioning::{
-    Corrections, EphemerisSource, KlobucharCoeffs, Observation, ReceiverSolution, RobustConfig,
-    SolveInputs, SurfaceMet, DEFAULT_HUBER_K, DEFAULT_ROBUST_MAX_OUTER, DEFAULT_ROBUST_OUTER_TOL_M,
-    DEFAULT_ROBUST_SCALE_FLOOR_M,
+    Corrections, EphemerisSource, GalileoNequickCoeffs, Observation, ReceiverSolution,
+    RobustConfig, SolveInputs, SurfaceMet, DEFAULT_HUBER_K, DEFAULT_ROBUST_MAX_OUTER,
+    DEFAULT_ROBUST_OUTER_TOL_M, DEFAULT_ROBUST_SCALE_FLOOR_M,
 };
 use sidereon_core::quality::{
     self, FdeError, FdeOptions, FdeSppError, FdeSppOptions, SolutionValidationOptions,
@@ -23,6 +23,7 @@ use sidereon_core::quality::{
 use sidereon_core::GnssSatelliteId;
 
 use crate::error::{range_error, type_error};
+use crate::spp::KlobucharInput;
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -36,14 +37,6 @@ struct ObservationInput {
 struct CorrectionsInput {
     ionosphere: bool,
     troposphere: bool,
-}
-
-#[derive(Deserialize, Default)]
-struct KlobucharInput {
-    #[serde(default)]
-    alpha: [f64; 4],
-    #[serde(default)]
-    beta: [f64; 4],
 }
 
 #[derive(Deserialize)]
@@ -73,12 +66,15 @@ struct FdeRequest {
     t_rx_j2000_s: f64,
     t_rx_second_of_day_s: f64,
     day_of_year: f64,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "crate::exact::vec4")]
     initial_guess: [f64; 4],
     #[serde(default)]
     corrections: CorrectionsInput,
     #[serde(default)]
     klobuchar: KlobucharInput,
+    beidou_klobuchar: Option<KlobucharInput>,
+    #[serde(default, deserialize_with = "crate::spp::nequick_input")]
+    galileo_nequick: Option<GalileoNequickCoeffs>,
     #[serde(default)]
     met: SurfaceMetInput,
     #[serde(default)]
@@ -277,12 +273,9 @@ pub fn fde(eph: &dyn EphemerisSource, request: JsValue) -> Result<FdeSolution, J
             ionosphere: req.corrections.ionosphere,
             troposphere: req.corrections.troposphere,
         },
-        klobuchar: KlobucharCoeffs {
-            alpha: req.klobuchar.alpha,
-            beta: req.klobuchar.beta,
-        },
-        beidou_klobuchar: None,
-        galileo_nequick: None,
+        klobuchar: req.klobuchar.into(),
+        beidou_klobuchar: req.beidou_klobuchar.map(Into::into),
+        galileo_nequick: req.galileo_nequick,
         sbas_iono: None,
         glonass_channels: req.glonass_channels.iter().copied().collect(),
         met: SurfaceMet {

@@ -316,9 +316,14 @@ export interface SppRequest {
     tRxJ2000S: number;
     tRxSecondOfDayS: number;
     dayOfYear: number;
+    /** solveBroadcast uses this exact civil label when it agrees with tRxJ2000S. */
+    epoch?: RinexSppEpochTime;
     initialGuess?: Vec4;
     corrections?: SppCorrections;
     klobuchar?: { alpha?: Vec4; beta?: Vec4 };
+    beidouKlobuchar?: { alpha?: Vec4; beta?: Vec4 };
+    /** Galileo broadcast [ai0, ai1, ai2]. Null or absent selects GPS Klobuchar. */
+    galileoNequick?: Vec3 | null;
     met?: SurfaceMetInput;
     glonassChannels?: Array<[number, number]>;
     withGeodetic?: boolean;
@@ -378,7 +383,30 @@ export interface SppBatchOptions {
     maxGdop?: number;
 }
 
+export interface CoverageError extends Error {
+    readonly name: "CoverageError";
+    readonly detail:
+        | { kind: "INVALID_INPUT"; field: string; reason: "NON_FINITE" | "OUT_OF_RANGE" }
+        | { kind: "OUTSIDE_COVERAGE"; reason: string };
+}
+
+export interface PppFilterError extends Error {
+    readonly name: "PppFilterError";
+    readonly detail: {
+        kind: "DIMENSIONS" | "NON_FINITE_INPUT" | "SINGULAR_INNOVATION" | "NON_FINITE_RESULT";
+    };
+}
+
+export interface RelposError extends Error {
+    readonly name: "RelposError";
+    readonly detail: RelposErrorDetail;
+}
+
+export type GalileoIonosphereModel = "gpsKlobuchar" | "nequickG";
+
 export interface RinexSppOptions {
+    /** Defaults to gpsKlobuchar. nequickG requires GAL coefficients for Galileo. */
+    galileoIonosphere?: GalileoIonosphereModel;
     signalPolicy?: Record<string, string[]>;
     corrections?: SppCorrections;
     initialGuess?: Vec4;
@@ -410,8 +438,20 @@ export interface RinexSppEpochInputs {
     initialGuess: [number, number, number, number];
     corrections: Required<SppCorrections>;
     glonassChannels: Array<[number, number]>;
+    galileoNequick?: [number, number, number] | null;
+    klobuchar?: NonNullable<SppRequest["klobuchar"]>;
+    beidouKlobuchar?: NonNullable<SppRequest["beidouKlobuchar"]>;
+    met?: SurfaceMetInput;
+    robust?: RobustOptions;
     qzssClock: QzssClock;
     troposphereModel: TroposphereModel;
+}
+
+export interface AssembledSppEpochInputs extends RinexSppEpochInputs {
+    galileoNequick: [number, number, number] | null;
+    klobuchar: { alpha: Vec4; beta: Vec4 };
+    met: SurfaceMetInput;
+    robust?: Required<RobustOptions>;
 }
 
 export interface StaticSolveOptions {
@@ -2078,7 +2118,7 @@ const topLevelReplacements = [
   ],
   [
     "export function sppInputsFromRinexObs(source: BroadcastEphemeris, obs: RinexObs, options: any): any;",
-    "export function sppInputsFromRinexObs(source: BroadcastEphemeris, obs: RinexObs, options?: RinexSppOptions | null): RinexSppEpochInputs[];",
+    "export function sppInputsFromRinexObs(source: BroadcastEphemeris, obs: RinexObs, options?: RinexSppOptions | null): AssembledSppEpochInputs[];",
   ],
   [
     "export function solveSppFromRinexObs(source: BroadcastEphemeris, obs: RinexObs, rinex_options: any, solve_options: any): RinexSppSolutionBatch;",

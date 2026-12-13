@@ -10,40 +10,42 @@ use wasm_bindgen::JsValue;
 use crate::error::type_error;
 
 #[derive(Clone, Copy)]
-struct ExactVec3([f64; 3]);
+struct ExactVector<const N: usize>([f64; N]);
 
-impl<'de> Deserialize<'de> for ExactVec3 {
+type ExactVec3 = ExactVector<3>;
+
+impl<'de, const N: usize> Deserialize<'de> for ExactVector<N> {
     fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>
     where
         D: Deserializer<'de>,
     {
-        struct Vec3Visitor;
+        struct VectorVisitor<const N: usize>;
 
-        impl<'de> Visitor<'de> for Vec3Visitor {
-            type Value = ExactVec3;
+        impl<'de, const N: usize> Visitor<'de> for VectorVisitor<N> {
+            type Value = ExactVector<N>;
 
             fn expecting(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-                formatter.write_str("an array of length 3")
+                write!(formatter, "an array of length {N}")
             }
 
             fn visit_seq<A>(self, mut seq: A) -> Result<Self::Value, A::Error>
             where
                 A: SeqAccess<'de>,
             {
-                let mut values = [0.0; 3];
+                let mut values = [0.0; N];
                 for (index, value) in values.iter_mut().enumerate() {
                     *value = seq
                         .next_element()?
                         .ok_or_else(|| A::Error::invalid_length(index, &self))?;
                 }
                 if seq.next_element::<IgnoredAny>()?.is_some() {
-                    return Err(A::Error::invalid_length(4, &self));
+                    return Err(A::Error::invalid_length(N + 1, &self));
                 }
-                Ok(ExactVec3(values))
+                Ok(ExactVector(values))
             }
         }
 
-        deserializer.deserialize_seq(Vec3Visitor)
+        deserializer.deserialize_seq(VectorVisitor::<N>)
     }
 }
 
@@ -98,6 +100,16 @@ where
     D: Deserializer<'de>,
 {
     Ok(Option::<ExactVec3>::deserialize(deserializer)?.map(|value| value.0))
+}
+
+pub fn vec4<'de, D: Deserializer<'de>>(deserializer: D) -> Result<[f64; 4], D::Error> {
+    Ok(ExactVector::<4>::deserialize(deserializer)?.0)
+}
+
+pub fn option_vec4<'de, D: Deserializer<'de>>(
+    deserializer: D,
+) -> Result<Option<[f64; 4]>, D::Error> {
+    Ok(Option::<ExactVector<4>>::deserialize(deserializer)?.map(|value| value.0))
 }
 
 pub fn map_vec3<'de, D>(deserializer: D) -> Result<BTreeMap<String, [f64; 3]>, D::Error>

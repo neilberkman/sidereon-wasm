@@ -51,7 +51,9 @@ console.log(look.azimuthDeg[0], look.elevationDeg[0], look.rangeKm[0]);
 
 `Tle` also gives you `propagate(epochs)` (TEME position/velocity over a
 `BigInt64Array` of unix-microsecond epochs) and `findPasses(station, start, end,
-minElevationDeg)` for visibility windows.
+minElevationDeg)` for visibility windows. The default search samples by orbital
+period, with a 4320 s cap. A positive `timeToleranceS` selects bisection.
+Omitting it or passing zero selects the default search.
 
 CelesTrak GP and NAVCEN source entries, URL builders, and the GP response parser are available without network access. Callers fetch the URL themselves and pass the response bytes to `parseCelestrakGpResponse`. Accepted and rejected records retain their source bytes and typed details. The `records` and `rejected` getters each clone their full collection; retain the returned array when iterating. GP records convert to OMM or SGP4 element sets. Response, record, TLE payload, rejection, rejection reason, checksum warning, OMM, and OMM epoch handles provide `equals` for value comparison; source entries, spans, and element data are plain objects whose fields can be compared structurally. Fitted OMMs can receive their creation date and originator through `fitTle`'s `ommHeader` option.
 
@@ -385,6 +387,10 @@ skipped block exposes its `satellite`, starting `line` and core `message`.
 without evaluating them. A field the message does not state (a CNAV record's
 IODE, for example) is `undefined`, never `0`.
 
+`BroadcastRecordJs.evaluate(tSowS)` uses Orekit's orbit and clock arithmetic
+for GPS and QZSS CNAV and CNAV-2 records. Its clock includes the record's
+single-frequency group-delay correction.
+
 `parseRinexNavFile(bytes)` returns a `RinexNavFile` that keeps every entry of
 the file, supported or not, and writes it back with `toRinexString()`.
 
@@ -531,10 +537,14 @@ normalized-QR Gauss–Newton estimator with Dormand–Prince 8(5,3) reproduces
 Orekit 13.1.10's batch estimator. `OrbitParameterFit.iterations` counts
 Gauss–Newton steps and `maxIterations` defaults to 40.
 
-Both estimators honor an explicit `integratorOptions.method` of Dormand–Prince
-8(5,3), Dormand–Prince 5(4), or RK4. The method is unset by default.
-When it is unset, `integrator: "rk4"` selects RK4. Otherwise the estimator
-selects DP853 for normalized QR or DP54 for column-scaled. Use
+In state and variational propagation, automatic integration selects
+Dormand–Prince 8(5,3) for `"dp54"` and RK4 for `"rk4"`. Set
+`integratorOptions.integrationSelector` to `IntegrationSelector.Automatic` to
+request automatic selection explicitly. An explicit
+`integratorOptions.method` selects Dormand–Prince 8(5,3), Dormand–Prince 5(4)
+or RK4. For fits, `Automatic` and the default unset method select RK4 for
+`"rk4"`. For `"dp54"` they select DP853 for normalized QR or DP54 for
+column-scaled. Use
 `NormalizedQrOptions` to customize normalized QR. To restore the 4.2.0
 estimator and integrator settings, select `OrbitParameterEstimator.columnScaled()`
 with `integrator: "dp54"`, use the standard
@@ -556,8 +566,10 @@ elements to inertial GCRS samples with caller-supplied diagonal parameter
 scales, and `positionVelocityGcrsAtOffset` evaluates GCRS position and velocity
 at an offset from the reference epoch. Failures from reduced-orbit fitting
 and evaluation expose a typed `ReducedOrbitError` with a `detail` payload.
-Default SPP solving and reduced-orbit fitting use SciPy's unbounded
-trust-region reflective algorithm with Reference BLAS/LAPACK 3.12.1.
+Reduced-orbit fitting uses SciPy's unbounded trust-region reflective
+algorithm with Reference BLAS/LAPACK 3.12.1. SPP and single-epoch static
+positioning use RTKLIB's scaled-pivot least-squares step on the settled
+observation set.
 
 ## RTKLIB reference positioning, ARAIM and chi-square quantiles
 
@@ -569,6 +581,37 @@ Companion helpers include `Sp3.positionRtklib`, `Sp3.transmitStateRtklib`,
 `azimuthElevationRtklib`, `tryAzimuthElevationRtklib`, `dopRtklib`, and
 `oceanTideLoadingRtklib`. For coincident positions, `azimuthElevationRtklib`
 returns two NaNs and `tryAzimuthElevationRtklib` throws a `RangeError`.
+`tryDopRtklib` accepts the same flat azimuth/elevation pairs in radians as
+`dopRtklib` and throws for invalid geometry, too few satellites or a singular
+system. `oceanTideLoading` uses HARDISP. `oceanTideLoadingArg2` evaluates
+the 11-constituent ARG2 model on the same BLQ coefficients.
+
+`sppInputsFromRinexObs` and `solveSppFromRinexObs` accept
+`galileoIonosphere: "gpsKlobuchar"` (default) or `"nequickG"`. With ionosphere
+correction enabled, NeQuick-G needs GAL coefficients for each epoch with a
+Galileo pseudorange. A missing set raises `MISSING_GALILEO_NEQUICK_COEFFICIENTS`
+with the epoch index. You can pass each assembled epoch directly to
+`nav.solveBroadcast(epoch)`. It carries the broadcast coefficients, surface
+meteorology and any robust weighting settings into the solve. The civil
+receive label preserves fractional seconds when it agrees with `tRxJ2000S`.
+
+`pppFilterUpdate(state, covariance, design, innovation, noise)` updates the
+first two `Float64Array` views in place. Their byte ranges must be disjoint
+within the same allocation, including views of a cloned `SharedArrayBuffer`.
+Synchronize access to shared output storage for the duration of the call.
+For n states and m innovations,
+the three matrices are column-major n × n, n × m and m × m respectively.
+A `PppFilterError` leaves both buffers unchanged.
+
+Keep one `RtklibRelpos` per baseline. For example, start a static filter with
+`new RtklibRelpos({ mode: "static", dynamics: false, glonassAmbiguityMode: "off", baseEcefM })`.
+Pass `update({ observations, roverFix })` the rover observations followed by
+the base observations, each ordered by `rtklibSatelliteNumber(system, prn)`.
+Use RINEX system letters, GPST `RtklibEpoch.parts()` times and one
+azimuth/elevation pair per rover observation. Check `status` against
+`RelposStatus` after each update. The float and fixed states have separate
+column-major covariances. `rtklibSatelliteSystem` maps satellite numbers
+from one through `rtklibMaxsat()` back to system and PRN.
 
 ARAIM exposes algorithm selection and per-mode status reporting through
 `AraimAlgorithm`, `araimAlgorithmDefault`, `FaultModeStatus`,
@@ -624,7 +667,9 @@ need samples at nearby epochs and can throw `GnssAttitudeError`.
 
 For continuous numerical output, pass `{ denseOutput: true }` to
 `propagateTo(tEnd, options)` or `propagateToWithContext(tEnd, context, options)`
-on a DP5(4) `StatePropagator`. Pass the result's `dense` handle to
+on a `StatePropagator` configured with
+`integratorOptions: { method: IntegrationMethod.DormandPrince54 }`.
+Pass the result's `dense` handle to
 `OrbitAttitudeTrajectory.fromDenseOutput`. The handle's `coverageTdbSeconds()`
 returns the chronological `[start, end]` bounds as a `Float64Array` or
 `undefined` for empty output. Free the result and its returned handles when
@@ -675,16 +720,23 @@ The package provides these APIs:
   trackers, CFAR detection thresholds, source localization (ToA/TDOA),
   station velocity (MIDAS) with trajectory fitting and step detection,
   repeating-geometry (sidereal) filtering, geodesic direct and inverse
-  problems (Karney), an epoch-aware terrestrial frame catalog (ITRF/ETRF
+  problems (Karney), including auxiliary arc, reduced length and both scales
+  in `geodesicDirectDetailed` and `geodesicInverseDetailed`, an epoch-aware
+  terrestrial frame catalog (ITRF/ETRF
   Helmert sets), and EGM2008 geoid grids alongside EGM96.
 - **Ephemeris and time:** broadcast ephemeris and SP3 (load/interpolate/merge),
-  configurable SP3 coverage-gap interpolation policy (`gapThresholdFactor`,
-  default 1.5) and window-scoped continuity verification options
+  RTKLIB 11-epoch orbit interpolation with up to 900 s of extrapolation,
+  linear clocks for parsed products and configurable SP3 gap handling.
+  By default, an intact orbit stencil can span irregular epoch intervals.
+  Set a non-default `gapThresholdFactor` to restrict interpolation to
+  contiguous arcs. Use window-scoped continuity checks
   (`checkContinuity`, `continuityVerdict`, `verifyContinuity`), source-agnostic
   precise ephemeris sampling (one sampling interface over SP3, broadcast, or
   caller-supplied samples), JPL SPK (DAF/.bsp) kernels, scale-aware time
   (`Instant` with GMST/GAST and resolved TT/UT1/TDB), Earth orientation
-  parameters.
+  parameters. `tryFindLeapSeconds` returns TAI minus UTC in seconds from
+  1960 onward. `utcToTaiJd(part1, part2)` and `taiToUtcJd(part1, part2)`
+  preserve the order of the two Julian date parts. UTC uses a quasi-Julian date.
 - **Geometry and events:** reference frames (TEME, GCRS, ITRS, geodetic, ECEF),
   relative motion in RIC/RTN/LVLH frames with Clohessy-Wiltshire propagation,
   look angles, eclipse and shadow geometry, angular separation, position angle,

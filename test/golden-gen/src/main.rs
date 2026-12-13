@@ -576,6 +576,123 @@ fn nav_store_section() -> Value {
     })
 }
 
+fn cnav_section() -> Value {
+    use sidereon::ephemeris::{satellite_state_cnav, CnavRates};
+    use sidereon::rinex::nav::{parse_nav, NavMessage};
+
+    let text = fixture_text("nav/BRD400DLR_S_20261800000_01H_MN_trim.rnx");
+    let records = parse_nav(&text).expect("parse CNAV records");
+    let record = records
+        .iter()
+        .find(|r| r.satellite_id.to_string() == "G01" && r.message == NavMessage::GpsCnav)
+        .expect("G01 CNAV record");
+    let cnav = record.cnav.expect("CNAV parameters");
+    let rates = CnavRates {
+        adot_m_s: cnav.adot_m_s,
+        delta_n0_dot_rad_s2: cnav.delta_n0_dot_rad_s2,
+    };
+    json!([0.0, -2700.0, 2700.0].map(|offset| {
+        let tow = record.elements.toe_sow + offset;
+        let state = satellite_state_cnav(
+            &record.elements,
+            &rates,
+            &record.clock,
+            &record.constants(),
+            tow,
+            record.broadcast_clock_group_delay_s(),
+        )
+        .expect("CNAV state");
+        json!({
+            "tSowS": hex(tow),
+            "positionM": hexes(&state.orbit.position().unwrap().as_array()),
+            "clockS": hex(state.clock.dt_clock_total_s),
+        })
+    }))
+}
+
+fn ssr_vtec_section() -> Value {
+    use sidereon::rtcm::{SsrVtecLayer, SsrVtecMessage};
+
+    let message = SsrVtecMessage {
+        message_number: 4076,
+        igs_ssr_version: Some(1),
+        epoch_time_s: 50400,
+        update_interval: 0,
+        multiple_message: false,
+        iod_ssr: 0,
+        provider_id: 256,
+        solution_id: 0,
+        quality_indicator: 1,
+        layers: vec![SsrVtecLayer {
+            height: 45,
+            degree: 1,
+            order: 1,
+            cosine: vec![100, 200, 0],
+            sine: vec![0],
+        }],
+        trailing_bits: Vec::new(),
+    };
+    let result = message
+        .evaluate([6378137.0, 0.0, 0.0], [20200000.0, 0.0, 0.0], 50400.0, F_L1_HZ)
+        .expect("SSR VTEC evaluation");
+    let layer = result.layers[0];
+    json!({
+        "layer": {
+            "pierceLatitudeRad": hex(layer.pierce_latitude_rad),
+            "pierceLongitudeRad": hex(layer.pierce_longitude_rad),
+            "sunFixedLongitudeRad": hex(layer.sun_fixed_longitude_rad),
+            "vtecTecu": hex(layer.vtec_tecu),
+            "mappingFactor": hex(layer.mapping_factor),
+            "stecTecu": hex(layer.stec_tecu),
+        },
+        "stecTecu": hex(result.stec_tecu),
+        "pseudorangeDelayM": hex(result.pseudorange_delay_m),
+        "phaseRangeAdvanceM": hex(result.phase_range_advance_m),
+    })
+}
+
+fn rtcm_gps_ephemeris_section() -> Value {
+    use sidereon::rtcm::Message;
+
+    let source: Value = serde_json::from_str(&fixture_text("rtcm.json")).unwrap();
+    let body = source["conversion1019Body"].as_str().unwrap();
+    let bytes: Vec<_> = (0..body.len())
+        .step_by(2)
+        .map(|start| u8::from_str_radix(&body[start..start + 2], 16).unwrap())
+        .collect();
+    let Message::GpsEphemeris(message) = Message::decode(&bytes).expect("decode RTCM 1019") else {
+        panic!("expected an RTCM 1019 message");
+    };
+    let record = message
+        .to_broadcast_record(u32::from(message.week_number))
+        .expect("convert RTCM 1019");
+    let e = record.elements;
+    let clock = record.clock;
+    json!({
+        "satellite": record.satellite_id.to_string(),
+        "issue": record.issue_of_data.unwrap().issue,
+        "week": record.week,
+        "elements": {
+            "sqrtA": hex(e.sqrt_a), "e": hex(e.e), "m0": hex(e.m0), "deltaN": hex(e.delta_n),
+            "omega0": hex(e.omega0), "i0": hex(e.i0), "omega": hex(e.omega),
+            "omegaDot": hex(e.omega_dot), "idot": hex(e.idot), "cuc": hex(e.cuc),
+            "cus": hex(e.cus), "crc": hex(e.crc), "crs": hex(e.crs), "cic": hex(e.cic),
+            "cis": hex(e.cis), "toeSow": hex(e.toe_sow),
+        },
+        "clock": {
+            "af0": hex(clock.af0), "af1": hex(clock.af1), "af2": hex(clock.af2),
+            "tocSow": hex(clock.toc_sow),
+        },
+        "healthAndDelay": {
+            "groupDelayS": hex(record.broadcast_clock_group_delay_s()),
+            "svAccuracyM": hex(record.sv_accuracy_m.unwrap()),
+            "iodc": hex(record.iodc().unwrap()),
+            "fitIntervalS": hex(record.fit_interval_s.unwrap()),
+            "svHealth": hex(record.sv_health),
+        },
+    })
+}
+
 /// The repaired NAV text of the BRD4 trim file with unsupported blocks dropped
 /// and records sorted.
 fn nav_repair_section() -> Value {
@@ -874,11 +991,20 @@ fn ppp_options(raw: &Value) -> FloatSolveOptions {
 }
 
 fn ppp_float_config(fx: &Value, gradients: bool, cutoff: Option<f64>) -> FloatSolveConfig {
+    ppp_float_settings(fx, gradients, cutoff, RangeCorrections::disabled())
+}
+
+fn ppp_float_settings(
+    fx: &Value,
+    gradients: bool,
+    cutoff: Option<f64>,
+    corrections: RangeCorrections,
+) -> FloatSolveConfig {
     let cfg = &fx["config"];
     FloatSolveConfig::new(
         ppp_weights(&cfg["weights"]),
         ppp_tropo(&cfg["tropo"], gradients),
-        RangeCorrections::disabled(),
+        corrections,
         ppp_options(&cfg["opts"]),
         cutoff.or_else(|| cfg.get("elevation_cutoff_deg").and_then(Value::as_f64)),
         cfg["residual_screen"].as_bool().expect("screen"),
@@ -1351,6 +1477,7 @@ fn precise_artifact_section() -> Value {
         .precise_interpolant_store_bytes()
         .expect("precise interpolant artifact bytes");
     let byte_length = bytes.len();
+    let version = u16::from_le_bytes(bytes[8..10].try_into().unwrap());
     let artifact = MmapPreciseEphemerisInterpolant::from_vec(bytes).expect("open precise artifact");
     let epochs = sp3.epochs_j2000_seconds();
     let queries = [epochs[10], 0.5 * (epochs[10] + epochs[11])];
@@ -1369,20 +1496,77 @@ fn precise_artifact_section() -> Value {
         })
         .collect::<Vec<_>>();
     json!({
+        "version": version,
         "byteLength": byte_length,
         "checksum64": artifact.checksum64().to_string(),
         "g16": states,
     })
 }
 
-const CORE_REV: &str = "af54f0127ab3ca6ffdf0ff7297ca2740f38807d7";
+const CORE_REV: &str = "acf40d9bde05cb7f02484c0178839f543071ef49";
+
+fn esbc() -> Value {
+    use sidereon_core::precise_positioning::{
+        solve_ppp_auto_init_fixed, solve_ppp_auto_init_float, PppAutoInitOptions, PppInitialGuess,
+    };
+    let mut fx: Value = serde_json::from_str(&fixture_text("ppp_esbc.json")).unwrap();
+    let sp3 = load_sp3(&format!("sp3/{}", fx["sp3_file"].as_str().unwrap()));
+    let epochs = ppp_epochs(&fx);
+    let config = || ppp_float_config(&fx, false, None);
+    let init = || {
+        let mut init = PppAutoInitOptions::default();
+        init.spp_troposphere = false;
+        init
+    };
+    let state = ppp_state(&fx);
+    let mut guess = init();
+    guess.initial_guess = Some(PppInitialGuess {
+        position_m: state.position_m,
+        clock_m: state.clocks_m[0],
+    });
+    let float = sidereon::solve_ppp_float(&sp3, &epochs, state, config()).unwrap();
+    let fixed =
+        sidereon::solve_ppp_fixed(&sp3, &epochs, float.clone(), ppp_fixed_config(&fx)).unwrap();
+    let auto = solve_ppp_auto_init_float(&sp3, &epochs, init(), config()).unwrap();
+    let seeded = solve_ppp_auto_init_float(&sp3, &epochs, guess, config()).unwrap();
+    let auto_fixed =
+        solve_ppp_auto_init_fixed(&sp3, &epochs, init(), config(), ppp_fixed_config(&fx)).unwrap();
+    let mut corrections = RangeCorrections::disabled();
+    corrections.sat_clock_relativity = true;
+    let corrected = sidereon::solve_ppp_float(
+        &sp3,
+        &epochs,
+        ppp_state(&fx),
+        ppp_float_settings(&fx, false, None, corrections),
+    )
+    .unwrap();
+    fx["expected"] = json!({
+        "position_m": float.position_m,
+        "fixed_position_m": fixed.position_m,
+        "fixed_float_position_m": fixed.float_solution.position_m,
+        "fixed_integer_status": format!("{:?}", fixed.integer.integer_status),
+        "fixed_integer_ratio": fixed.integer.integer_ratio,
+        "fixed_integer_candidates": fixed.integer.integer_candidates,
+        "fixed_ambiguities_cycles": fixed.fixed_ambiguities_cycles,
+        "fixed_ambiguities_m": fixed.fixed_ambiguities_m,
+        "auto_position_m": auto.position_m,
+        "guess_position_m": seeded.position_m,
+        "auto_fixed_position_m": auto_fixed.position_m,
+        "corrected_position_m": corrected.position_m
+    });
+    fx
+}
 
 fn main() {
+    if std::env::args().nth(1).as_deref() == Some("esbc") {
+        println!("{}", serde_json::to_string_pretty(&esbc()).unwrap());
+        return;
+    }
     let rev = CORE_REV;
     let (velocity, range_rates) = velocity_section();
     let doc = json!({
         "source": format!(
-            "sidereon-core 4.3.0 ({rev})"
+            "sidereon-core ({rev})"
         ),
         "coreRev": rev,
         "velocity": velocity,
@@ -1391,7 +1575,10 @@ fn main() {
         "sppTrace": spp_trace_section(),
         "raimSolution": raim_solution_section(),
         "navStore": nav_store_section(),
+        "cnav": cnav_section(),
         "navRepair": nav_repair_section(),
+        "ssrVtec": ssr_vtec_section(),
+        "rtcmGpsEphemeris": rtcm_gps_ephemeris_section(),
         "bias": bias_section(),
         "scenario": scenario_section(),
         "fusionTight": fusion_tight_section(),

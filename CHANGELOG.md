@@ -1,5 +1,32 @@
 # Changelog
 
+## [Unreleased]
+
+### Added
+
+- Linearized PPP measurement updates with `pppFilterUpdate`, and stateful RTKLIB relative positioning with `RtklibRelpos` and satellite-number conversions.
+- Single-point assembly from RTCM MSM4–7 and optional NeQuick-G corrections for Galileo in RTCM and RINEX SPP.
+- Detailed WGS84 direct and inverse geodesics, checked RTKLIB DOP, explicit ARG2 ocean loading, and checked two-part UTC/TAI conversion.
+- `IntegratorOptions.integrationSelector` accepts `IntegrationSelector.Automatic` to select the entry point's default integrator.
+
+### Changed
+
+- Default pass searches follow Skyfield's orbital-period sampling and 0.5-second event refinement. They sample outside the requested window to bracket a peak near an endpoint. Rise, set and culmination times and peak elevations can change.
+- State and variational propagation select Dormand–Prince 8(5,3) automatically for adaptive propagation. Use `IntegrationMethod.DormandPrince54` explicitly for DP5(4) dense output.
+- Parsed SP3 uses the RTKLIB eleven-epoch orbit interpolator and linear clocks. The default orbit stencil can span irregular gaps and extrapolate up to 900 seconds. Sample-backed clocks retain cubic spline interpolation.
+- Parsed-SP3 interpolant stores write format version 3, which records the parsed orbit and clock model so mapped products evaluate like parsed SP3.
+- GPS and QZSS CNAV and CNAV-2 broadcast records use Orekit's message-specific orbit, velocity and clock evaluation. Satellite positions, velocities and clock corrections can change.
+- RTCM 1264 and IGS SSR 201 ionosphere corrections use BNC station geometry, pierce points, solar phase and harmonic summation. Pierce coordinates, TEC and range corrections can change. The mapping factor follows IGS SSR v1.00.
+- Updated RTKLIB transmit-time satellite geometry, broadcast ionosphere and troposphere, settled-set SPP weighting and integer ambiguity search can change positions, covariance and fix decisions. GPS Klobuchar remains the default for Galileo.
+- Ocean tide loading defaults to RTKLIB HARDISP. Use `oceanTideLoadingArg2` for the eleven-constituent model.
+- Terrain heights use GDAL bilinear posting coordinates. At an interior posting a neighbouring null can receive nonzero weight and cause a terrain lookup error. Use `nearestPosting` for the nearest sample.
+- Geoid interpolation follows PROJ, geodesics follow GeographicLib 2.2, and Cartesian covariance transport follows Orekit 13.1.10. Skyfield arithmetic updates UT1, frame transforms and Doppler.
+
+### Fixed
+
+- UTC and TAI coverage checks retain both Julian date parts at the supported limits.
+- PPP rejects overlapping output views, including views of cloned shared storage, and accepts independent shared allocations.
+
 ## [4.3.0] - 2026-12-03
 
 ### Added

@@ -6,9 +6,9 @@ use wasm_bindgen::prelude::*;
 
 use sidereon_core::ephemeris::{
     cnav_ura_ned_m as core_cnav_ura_ned_m, cnav_ura_nominal_m as core_cnav_ura_nominal_m,
-    is_beidou_geo, satellite_state, BroadcastEphemeris as CoreBroadcastStore,
+    is_beidou_geo, satellite_state, satellite_state_cnav, BroadcastEphemeris as CoreBroadcastStore,
     BroadcastGroupDelayTerm, BroadcastGroupDelays, BroadcastRecord, ClockPolynomial,
-    CnavParameters, CnavSignal as CoreCnavSignal, GlonassRecord, IonoCorrections,
+    CnavParameters, CnavRates, CnavSignal as CoreCnavSignal, GlonassRecord, IonoCorrections,
     KeplerianElements, KlobucharAlphaBeta, SatelliteState,
 };
 use sidereon_core::prelude::EphemerisSource;
@@ -560,14 +560,32 @@ impl BroadcastRecordJs {
         if !t_sow_s.is_finite() {
             return Err(range_error("tSowS must be a finite number"));
         }
-        let inner = satellite_state(
-            &self.inner.elements,
-            &self.inner.clock,
-            &self.inner.constants(),
-            t_sow_s,
-            self.inner.broadcast_clock_group_delay_s(),
-            is_beidou_geo(self.inner.satellite_id),
-        )
+        let record = &self.inner;
+        let constants = record.constants();
+        let group_delay = record.broadcast_clock_group_delay_s();
+        let inner = if let Some(cnav) = record.cnav {
+            let rates = CnavRates {
+                adot_m_s: cnav.adot_m_s,
+                delta_n0_dot_rad_s2: cnav.delta_n0_dot_rad_s2,
+            };
+            satellite_state_cnav(
+                &record.elements,
+                &rates,
+                &record.clock,
+                &constants,
+                t_sow_s,
+                group_delay,
+            )
+        } else {
+            satellite_state(
+                &record.elements,
+                &record.clock,
+                &constants,
+                t_sow_s,
+                group_delay,
+                is_beidou_geo(record.satellite_id),
+            )
+        }
         .map_err(engine_error)?;
         Ok(BroadcastEvaluation { inner, t_sow_s })
     }

@@ -21,7 +21,7 @@ use sidereon_core::astro::propagator::{
 
 use crate::error::{engine_error, index_arg, range_error, reject_unknown_keys, type_error};
 
-/// Integrator selection through `IntegratorOptions.method`.
+/// Explicit integration methods.
 #[wasm_bindgen]
 #[derive(Clone, Copy, PartialEq, Eq, Hash)]
 pub enum IntegrationMethod {
@@ -56,11 +56,20 @@ impl TryFrom<CoreIntegrationMethod> for IntegrationMethod {
     }
 }
 
+/// Automatic integrator selection through `IntegratorOptions.integrationSelector`.
+#[wasm_bindgen]
+#[non_exhaustive]
+pub enum IntegrationSelector {
+    /// Select the propagation or estimation method for the entry point.
+    Automatic = 3,
+}
+
 pub(crate) fn parse_integration_method(value: f64) -> Result<CoreIntegrationMethod, JsValue> {
-    const VALUES: [CoreIntegrationMethod; 3] = [
+    const VALUES: [CoreIntegrationMethod; 4] = [
         CoreIntegrationMethod::RungeKutta4,
         CoreIntegrationMethod::DormandPrince54,
         CoreIntegrationMethod::DormandPrince853,
+        CoreIntegrationMethod::Automatic,
     ];
     VALUES
         .get(index_arg(value, "method")?)
@@ -500,6 +509,7 @@ const INTEGRATOR_OPTION_KEYS: &[&str] = &[
     "maxStepS",
     "maxSteps",
     "method",
+    "integrationSelector",
 ];
 
 pub(crate) fn reject_integrator_option_keys(input: &JsValue) -> Result<(), JsValue> {
@@ -550,7 +560,17 @@ fn deserialize_optional_nullable_f64<'de, D>(
 where
     D: serde::Deserializer<'de>,
 {
-    Ok(Some(Option::<f64>::deserialize(deserializer)?))
+    let value: JsValue = serde_wasm_bindgen::preserve::deserialize(deserializer)?;
+    if value.is_undefined() {
+        Ok(None)
+    } else if value.is_null() {
+        Ok(Some(None))
+    } else {
+        value
+            .as_f64()
+            .map(|method| Some(Some(method)))
+            .ok_or_else(|| serde::de::Error::custom("method must be a number or null"))
+    }
 }
 
 #[derive(Clone, Copy, Deserialize, Default)]
@@ -564,6 +584,7 @@ pub(crate) struct IntegratorOptionsInput {
     pub(crate) max_steps: Option<u32>,
     #[serde(default, deserialize_with = "deserialize_optional_nullable_f64")]
     pub(crate) method: Option<Option<f64>>,
+    integration_selector: Option<f64>,
 }
 
 impl IntegratorOptionsInput {
@@ -589,7 +610,17 @@ impl IntegratorOptionsInput {
         if let Some(max_steps) = self.max_steps {
             options.max_steps = max_steps;
         }
-        if let Some(method) = self.method {
+        if let Some(selector) = self.integration_selector {
+            if selector != IntegrationSelector::Automatic as u32 as f64 {
+                return Err(range_error(
+                    "integrationSelector must be IntegrationSelector.Automatic",
+                ));
+            }
+            if self.method.is_some() {
+                return Err(type_error("specify method or integrationSelector"));
+            }
+            options.method = Some(CoreIntegrationMethod::Automatic);
+        } else if let Some(method) = self.method {
             options.method = method.map(parse_integration_method).transpose()?;
         }
         Ok(options)

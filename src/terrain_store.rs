@@ -813,8 +813,9 @@ impl MmapTerrain {
     /// `options.interpolation` is `"bilinear"`, `"nearest"`, or
     /// `"nearestPosting"`. A null posting given nonzero weight is refused as
     /// `UNKNOWN_TERRAIN_ELEVATION` unless a neighbouring stored tile knows the
-    /// height at the same place; a query exactly on a known posting next to a
-    /// null returns that posting.
+    /// height at the same place. Bilinear interpolation can weight a
+    /// neighbouring null at an interior posting. Use `"nearestPosting"`
+    /// to read the nearest posting directly.
     #[wasm_bindgen(js_name = heightMWithOptions)]
     pub fn height_m_with_options(
         &mut self,

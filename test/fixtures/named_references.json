@@ -1,0 +1,1158 @@
+{
+  "orekit": {
+    "source": {
+      "generator": "fixtures-generators/orekit_cnav_oracle/generate.sh",
+      "rinex": "tests/fixtures/nav/BRD400DLR_S_20261800000_01H_MN_trim.rnx",
+      "rinex_sha256": "f31502c3206b5f3edcfaeab3c7cc084514f51fb67cdef062806294f5cb804de2",
+      "orekit": "13.1.10",
+      "hipparchus": "4.0.3",
+      "orekit_data_commit": "2d6edc9118983d95c51303df05db16ada90b7ee2",
+      "java": "OpenJDK Runtime Environment Temurin-21.0.13.1+2 (build 21.0.13.1+2-LTS)",
+      "platform": "Linux aarch64",
+      "compile_flags": "-d -cp",
+      "runtime_flags": "-Xint -cp",
+      "orbit": "GNSSPropagator.propagateInEcef with Toe from the RINEX 4.02 Toc epoch",
+      "clock": "ClockCorrectionsProvider on the ECEF state; L1 C/A total uses TGD less ISC L1 C/A",
+      "variants": "broadcast uses the parsed clock coefficients. nonzero_af2 uses G01 with af2 set to 2^-60 s/s^2."
+    },
+    "cases": [
+      {
+        "satellite": "G01",
+        "message": "CNAV",
+        "variant": "broadcast",
+        "toe_week": 2425,
+        "toe_sow": "0x40f6698000000000",
+        "top_week": 2424,
+        "top_sow": "0x41226df800000000",
+        "offset_s": 0.0,
+        "af2": "0x0000000000000000",
+        "position_m": [
+          "0xc1746a00f3ea856f",
+          "0xc16e037eb4cce2a8",
+          "0xc1364141082327a5"
+        ],
+        "velocity_m_s": [
+          "0x40738472e1900cbe",
+          "0xc060c22abc8a5de8",
+          "0xc0a8a505f0210575"
+        ],
+        "clock_poly_s": "0x3f2ee6dabffffd2e",
+        "clock_rel_s": "0xbe03dc3f24cefe29",
+        "group_delay_s": "0xbe425ffffffffffa",
+        "clock_s": "0x3f2ee6d5c8f033fa",
+        "l1ca_clock_s": "0x3f2ee71f48f033fa"
+      },
+      {
+        "satellite": "G01",
+        "message": "CNAV",
+        "variant": "broadcast",
+        "toe_week": 2425,
+        "toe_sow": "0x40f6698000000000",
+        "top_week": 2424,
+        "top_sow": "0x41226df800000000",
+        "offset_s": -2700.0,
+        "af2": "0x0000000000000000",
+        "position_m": [
+          "0xc17434f83f971386",
+          "0xc16ba95a3896e7ae",
+          "0x415a856ed5386297"
+        ],
+        "velocity_m_s": [
+          "0xc07aa7ebd32d3614",
+          "0xc0899bb98c793323",
+          "0xc0a766ceb712bfde"
+        ],
+        "clock_poly_s": "0x3f2ee7bf3cf7fd2e",
+        "clock_rel_s": "0xbe22594c296d1dbb",
+        "group_delay_s": "0xbe425ffffffffffa",
+        "clock_s": "0x3f2ee7ace3abd3c1",
+        "l1ca_clock_s": "0x3f2ee7f663abd3c1"
+      },
+      {
+        "satellite": "G01",
+        "message": "CNAV",
+        "variant": "broadcast",
+        "toe_week": 2425,
+        "toe_sow": "0x40f6698000000000",
+        "top_week": 2424,
+        "top_sow": "0x41226df800000000",
+        "offset_s": 2700.0,
+        "af2": "0x0000000000000000",
+        "position_m": [
+          "0xc172727960cfe412",
+          "0xc16d96be44f591d3",
+          "0xc1626691064d33c7"
+        ],
+        "velocity_m_s": [
+          "0x409324eb9a2fe557",
+          "0x406da5124d057f18",
+          "0xc0a6220ac340d9ac"
+        ],
+        "clock_poly_s": "0x3f2ee5f64307fd2e",
+        "clock_rel_s": "0x3e12695dd0871fa3",
+        "group_delay_s": "0xbe425ffffffffffa",
+        "clock_s": "0x3f2ee5ff77b6e572",
+        "l1ca_clock_s": "0x3f2ee648f7b6e572"
+      },
+      {
+        "satellite": "G01",
+        "message": "CNAV",
+        "variant": "broadcast",
+        "toe_week": 2425,
+        "toe_sow": "0x40f6698000000000",
+        "top_week": 2424,
+        "top_sow": "0x41226df800000000",
+        "offset_s": -5400.0,
+        "af2": "0x0000000000000000",
+        "position_m": [
+          "0xc172851d79d2bda0",
+          "0xc1655848e133ca56",
+          "0x416b47fe975a5eca"
+        ],
+        "velocity_m_s": [
+          "0xc0898b5ad2e81968",
+          "0xc0998fa35814de83",
+          "0xc0a2967959054631"
+        ],
+        "clock_poly_s": "0x3f2ee8a3b9effd2e",
+        "clock_rel_s": "0xbe2cc19f2cae6b83",
+        "group_delay_s": "0xbe425ffffffffffa",
+        "clock_s": "0x3f2ee886f850d080",
+        "l1ca_clock_s": "0x3f2ee8d07850d080"
+      },
+      {
+        "satellite": "G01",
+        "message": "CNAV",
+        "variant": "broadcast",
+        "toe_week": 2425,
+        "toe_sow": "0x40f6698000000000",
+        "top_week": 2424,
+        "top_sow": "0x41226df800000000",
+        "offset_s": 5400.0,
+        "af2": "0x0000000000000000",
+        "position_m": [
+          "0xc16c53ce11771cb4",
+          "0xc16c3a37958e6c7b",
+          "0xc16f3743a63a2550"
+        ],
+        "velocity_m_s": [
+          "0x40a02ac02225afdd",
+          "0x406cd9fdaa2502b0",
+          "0xc0a03f3f524d1a12"
+        ],
+        "clock_poly_s": "0x3f2ee511c60ffd2e",
+        "clock_rel_s": "0x3e25d67499e3da9f",
+        "group_delay_s": "0xbe425ffffffffffa",
+        "clock_s": "0x3f2ee5279c849712",
+        "l1ca_clock_s": "0x3f2ee5711c849712"
+      },
+      {
+        "satellite": "G03",
+        "message": "CNAV",
+        "variant": "broadcast",
+        "toe_week": 2425,
+        "toe_sow": "0x40f6698000000000",
+        "top_week": 2425,
+        "top_sow": "0x409c200000000000",
+        "offset_s": 0.0,
+        "af2": "0x0000000000000000",
+        "position_m": [
+          "0xc16587c092a22aca",
+          "0xc16e8b0389eb55f7",
+          "0x4170f3123f13237c"
+        ],
+        "velocity_m_s": [
+          "0x4061aca5af59d678",
+          "0xc0a1db72a9698eaa",
+          "0xc09e421c59747d68"
+        ],
+        "clock_poly_s": "0x3f3a252560000049",
+        "clock_rel_s": "0xbe4c1e6975e98c19",
+        "group_delay_s": "0x3e0cfffffffff94c",
+        "clock_s": "0x3f3a24ed232d1476",
+        "l1ca_clock_s": "0x3f3a24e9832d1476"
+      },
+      {
+        "satellite": "G03",
+        "message": "CNAV",
+        "variant": "broadcast",
+        "toe_week": 2425,
+        "toe_sow": "0x40f6698000000000",
+        "top_week": 2425,
+        "top_sow": "0x409c200000000000",
+        "offset_s": -2700.0,
+        "af2": "0x0000000000000000",
+        "position_m": [
+          "0xc167743d3ec740c5",
+          "0xc161814db35259ea",
+          "0x41747d7a7a03fd35"
+        ],
+        "velocity_m_s": [
+          "0x4083864207dd81fc",
+          "0xc0a5105492db8d78",
+          "0xc08842821b14d73f"
+        ],
+        "clock_poly_s": "0x3f3a25f4ef280049",
+        "clock_rel_s": "0xbe42463922a4e3f2",
+        "group_delay_s": "0x3e0cfffffffff94c",
+        "clock_s": "0x3f3a25d062b5baff",
+        "l1ca_clock_s": "0x3f3a25ccc2b5baff"
+      },
+      {
+        "satellite": "G03",
+        "message": "CNAV",
+        "variant": "broadcast",
+        "toe_week": 2425,
+        "toe_sow": "0x40f6698000000000",
+        "top_week": 2425,
+        "top_sow": "0x409c200000000000",
+        "offset_s": 2700.0,
+        "af2": "0x0000000000000000",
+        "position_m": [
+          "0xc1659b1c400df9e6",
+          "0xc1742a6473ade1c3",
+          "0x41659053c6ddfb9e"
+        ],
+        "velocity_m_s": [
+          "0xc05d39546e971700",
+          "0xc096d9e69bcfef92",
+          "0xc0a5cca749018301"
+        ],
+        "clock_poly_s": "0x3f3a2455d0d80049",
+        "clock_rel_s": "0xbe50c6391e62a13c",
+        "group_delay_s": "0x3e0cfffffffff94c",
+        "clock_s": "0x3f3a2412b7f386be",
+        "l1ca_clock_s": "0x3f3a240f17f386be"
+      },
+      {
+        "satellite": "G03",
+        "message": "CNAV",
+        "variant": "broadcast",
+        "toe_week": 2425,
+        "toe_sow": "0x40f6698000000000",
+        "top_week": 2425,
+        "top_sow": "0x409c200000000000",
+        "offset_s": -5400.0,
+        "af2": "0x0000000000000000",
+        "position_m": [
+          "0xc16bf06a45c9809c",
+          "0xc13d41b9f6cdd84a",
+          "0x4174d6a91807bb32"
+        ],
+        "velocity_m_s": [
+          "0x409112ed7efff5c7",
+          "0xc0a44ac08fba43fe",
+          "0x407fdee53ee87684"
+        ],
+        "clock_poly_s": "0x3f3a26c47e500049",
+        "clock_rel_s": "0xbe262d52430d4fb9",
+        "group_delay_s": "0x3e0cfffffffff94c",
+        "clock_s": "0x3f3a26b967a6dec2",
+        "l1ca_clock_s": "0x3f3a26b5c7a6dec2"
+      },
+      {
+        "satellite": "G03",
+        "message": "CNAV",
+        "variant": "broadcast",
+        "toe_week": 2425,
+        "toe_sow": "0x40f6698000000000",
+        "top_week": 2425,
+        "top_sow": "0x409c200000000000",
+        "offset_s": 5400.0,
+        "af2": "0x0000000000000000",
+        "position_m": [
+          "0xc16614f2e9305c5f",
+          "0xc176a3545848b45c",
+          "0x4147a283009f32c6"
+        ],
+        "velocity_m_s": [
+          "0xbfb00a9ee3638000",
+          "0xc07c0acb421c5729",
+          "0xc0a9142ef3d1c435"
+        ],
+        "clock_poly_s": "0x3f3a238641b00049",
+        "clock_rel_s": "0xbe50e35c456276e0",
+        "group_delay_s": "0x3e0cfffffffff94c",
+        "clock_s": "0x3f3a2342b43eeabf",
+        "l1ca_clock_s": "0x3f3a233f143eeabf"
+      },
+      {
+        "satellite": "J02",
+        "message": "CNAV",
+        "variant": "broadcast",
+        "toe_week": 2425,
+        "toe_sow": "0x40f5180000000000",
+        "top_week": 2425,
+        "top_sow": "0x40f5180000000000",
+        "offset_s": 0.0,
+        "af2": "0x0000000000000000",
+        "position_m": [
+          "0xc17d0c614ef78a8f",
+          "0x417bd1065f365a62",
+          "0x4156732900f61804"
+        ],
+        "velocity_m_s": [
+          "0x407cec4d5ce1c294",
+          "0x4080c073c890a648",
+          "0xc09de3b3354f4ad3"
+        ],
+        "clock_poly_s": "0xbea6d7c00000018c",
+        "clock_rel_s": "0x3e8d06593c976c7d",
+        "group_delay_s": "0x3df6000000000236",
+        "clock_s": "0xbe9f2c5361b44cda",
+        "l1ca_clock_s": "0xbe9f31d361b44cdb"
+      },
+      {
+        "satellite": "J02",
+        "message": "CNAV",
+        "variant": "broadcast",
+        "toe_week": 2425,
+        "toe_sow": "0x40f5180000000000",
+        "top_week": 2425,
+        "top_sow": "0x40f5180000000000",
+        "offset_s": -2700.0,
+        "af2": "0x0000000000000000",
+        "position_m": [
+          "0xc17df7cf748d42c5",
+          "0x417a426798cb6ede",
+          "0x4164cee50ee80378"
+        ],
+        "velocity_m_s": [
+          "0x406ed644536dae03",
+          "0x4084852b33e895b4",
+          "0xc09c18d782bcbcaa"
+        ],
+        "clock_poly_s": "0xbea6d3a15000018d",
+        "clock_rel_s": "0x3e8bbe5f8f9fe06b",
+        "group_delay_s": "0x3df6000000000236",
+        "clock_s": "0xbe9fc812d83012e4",
+        "l1ca_clock_s": "0xbe9fcd92d83012e5"
+      },
+      {
+        "satellite": "J02",
+        "message": "CNAV",
+        "variant": "broadcast",
+        "toe_week": 2425,
+        "toe_sow": "0x40f5180000000000",
+        "top_week": 2425,
+        "top_sow": "0x40f5180000000000",
+        "offset_s": 2700.0,
+        "af2": "0x0000000000000000",
+        "position_m": [
+          "0xc17ba0374fcdb204",
+          "0x417cf06195f4fa5c",
+          "0x4123919db806e709"
+        ],
+        "velocity_m_s": [
+          "0x4083b989e5317c6a",
+          "0x40741983ab4dd54c",
+          "0xc09e9d2e3a08584f"
+        ],
+        "clock_poly_s": "0xbea6dbdeb000018b",
+        "clock_rel_s": "0x3e8d3751ba983eee",
+        "group_delay_s": "0x3df6000000000236",
+        "clock_s": "0xbe9f1c1482b3e39f",
+        "l1ca_clock_s": "0xbe9f219482b3e3a0"
+      },
+      {
+        "satellite": "J02",
+        "message": "CNAV",
+        "variant": "broadcast",
+        "toe_week": 2425,
+        "toe_sow": "0x40f5180000000000",
+        "top_week": 2425,
+        "top_sow": "0x40f5180000000000",
+        "offset_s": -5400.0,
+        "af2": "0x0000000000000000",
+        "position_m": [
+          "0xc17e4f6be9673f3c",
+          "0x417885b846227b49",
+          "0x416da507345ce173"
+        ],
+        "velocity_m_s": [
+          "0x403498a33764c4a0",
+          "0x40851ea4ee0d5af8",
+          "0xc0996209caf7f63b"
+        ],
+        "clock_poly_s": "0xbea6cf82a000018d",
+        "clock_rel_s": "0x3e89767bae8ec3cd",
+        "group_delay_s": "0x3df6000000000236",
+        "clock_s": "0xbea071e3b45c509a",
+        "l1ca_clock_s": "0xbea074a3b45c509a"
+      },
+      {
+        "satellite": "J02",
+        "message": "CNAV",
+        "variant": "broadcast",
+        "toe_week": 2425,
+        "toe_sow": "0x40f5180000000000",
+        "top_week": 2425,
+        "top_sow": "0x40f5180000000000",
+        "offset_s": 5400.0,
+        "af2": "0x0000000000000000",
+        "position_m": [
+          "0xc179de1a7354880d",
+          "0x417d693e84a223a4",
+          "0xc151a5c5d27bac3d"
+        ],
+        "velocity_m_s": [
+          "0x4086755763215d0c",
+          "0x4041ef00aae2a990",
+          "0xc09e24bcbfe18591"
+        ],
+        "clock_poly_s": "0xbea6dffd6000018b",
+        "clock_rel_s": "0x3e8c42f3b4c9e3eb",
+        "group_delay_s": "0x3df6000000000236",
+        "clock_s": "0xbe9f9e80e59b1120",
+        "l1ca_clock_s": "0xbe9fa400e59b1121"
+      },
+      {
+        "satellite": "J02",
+        "message": "CNV2",
+        "variant": "broadcast",
+        "toe_week": 2425,
+        "toe_sow": "0x40f5180000000000",
+        "top_week": 2425,
+        "top_sow": "0x40f5180000000000",
+        "offset_s": 0.0,
+        "af2": "0x0000000000000000",
+        "position_m": [
+          "0xc17d0c614ef78a8f",
+          "0x417bd1065f365a62",
+          "0x4156732900f61804"
+        ],
+        "velocity_m_s": [
+          "0x407cec4d5ce1c294",
+          "0x4080c073c890a648",
+          "0xc09de3b3354f4ad3"
+        ],
+        "clock_poly_s": "0xbea6d7c00000018c",
+        "clock_rel_s": "0x3e8d06593c976c7d",
+        "group_delay_s": "0x3df1ffffffffffc0",
+        "clock_s": "0xbe9f2c5361b44cda",
+        "l1ca_clock_s": "0xbe9f30d361b44cda"
+      },
+      {
+        "satellite": "J02",
+        "message": "CNV2",
+        "variant": "broadcast",
+        "toe_week": 2425,
+        "toe_sow": "0x40f5180000000000",
+        "top_week": 2425,
+        "top_sow": "0x40f5180000000000",
+        "offset_s": -2700.0,
+        "af2": "0x0000000000000000",
+        "position_m": [
+          "0xc17df7cf748d42c5",
+          "0x417a426798cb6ede",
+          "0x4164cee50ee80378"
+        ],
+        "velocity_m_s": [
+          "0x406ed644536dae03",
+          "0x4084852b33e895b4",
+          "0xc09c18d782bcbcaa"
+        ],
+        "clock_poly_s": "0xbea6d3a15000018d",
+        "clock_rel_s": "0x3e8bbe5f8f9fe06b",
+        "group_delay_s": "0x3df1ffffffffffc0",
+        "clock_s": "0xbe9fc812d83012e4",
+        "l1ca_clock_s": "0xbe9fcc92d83012e4"
+      },
+      {
+        "satellite": "J02",
+        "message": "CNV2",
+        "variant": "broadcast",
+        "toe_week": 2425,
+        "toe_sow": "0x40f5180000000000",
+        "top_week": 2425,
+        "top_sow": "0x40f5180000000000",
+        "offset_s": 2700.0,
+        "af2": "0x0000000000000000",
+        "position_m": [
+          "0xc17ba0374fcdb204",
+          "0x417cf06195f4fa5c",
+          "0x4123919db806e709"
+        ],
+        "velocity_m_s": [
+          "0x4083b989e5317c6a",
+          "0x40741983ab4dd54c",
+          "0xc09e9d2e3a08584f"
+        ],
+        "clock_poly_s": "0xbea6dbdeb000018b",
+        "clock_rel_s": "0x3e8d3751ba983eee",
+        "group_delay_s": "0x3df1ffffffffffc0",
+        "clock_s": "0xbe9f1c1482b3e39f",
+        "l1ca_clock_s": "0xbe9f209482b3e39f"
+      },
+      {
+        "satellite": "J02",
+        "message": "CNV2",
+        "variant": "broadcast",
+        "toe_week": 2425,
+        "toe_sow": "0x40f5180000000000",
+        "top_week": 2425,
+        "top_sow": "0x40f5180000000000",
+        "offset_s": -5400.0,
+        "af2": "0x0000000000000000",
+        "position_m": [
+          "0xc17e4f6be9673f3c",
+          "0x417885b846227b49",
+          "0x416da507345ce173"
+        ],
+        "velocity_m_s": [
+          "0x403498a33764c4a0",
+          "0x40851ea4ee0d5af8",
+          "0xc0996209caf7f63b"
+        ],
+        "clock_poly_s": "0xbea6cf82a000018d",
+        "clock_rel_s": "0x3e89767bae8ec3cd",
+        "group_delay_s": "0x3df1ffffffffffc0",
+        "clock_s": "0xbea071e3b45c509a",
+        "l1ca_clock_s": "0xbea07423b45c509a"
+      },
+      {
+        "satellite": "J02",
+        "message": "CNV2",
+        "variant": "broadcast",
+        "toe_week": 2425,
+        "toe_sow": "0x40f5180000000000",
+        "top_week": 2425,
+        "top_sow": "0x40f5180000000000",
+        "offset_s": 5400.0,
+        "af2": "0x0000000000000000",
+        "position_m": [
+          "0xc179de1a7354880d",
+          "0x417d693e84a223a4",
+          "0xc151a5c5d27bac3d"
+        ],
+        "velocity_m_s": [
+          "0x4086755763215d0c",
+          "0x4041ef00aae2a990",
+          "0xc09e24bcbfe18591"
+        ],
+        "clock_poly_s": "0xbea6dffd6000018b",
+        "clock_rel_s": "0x3e8c42f3b4c9e3eb",
+        "group_delay_s": "0x3df1ffffffffffc0",
+        "clock_s": "0xbe9f9e80e59b1120",
+        "l1ca_clock_s": "0xbe9fa300e59b1120"
+      }
+    ]
+  },
+  "bnc": {
+    "version": "2.13.7",
+    "compiler": "GCC 16.2.1",
+    "flags": "-std=c++17 -O2 -ffp-contract=off -fno-fast-math",
+    "math": "portable libm 0.2.16 and BNC newmat",
+    "frames": {
+      "1264": "d302294f090ce5730574ac8581eedb36e153fc960c39399e3fab359c56249cea6b8dd398e3c215a7c2de53a03c2238e7139fb34e03e3eb9dd5577076e26020f3d890643331d5c602ef263c59c905c531694df4baba0630ece9e80960390eccaf471b2468aad184f3be13cafb65a07fcd251068996b1593ec6fe7011f5652fedca98bb9ebd648390b7b6cdbcf6610e727f1bc91a8926189d3de26e05f17ea0ce61172870782816ad6a3a7d2bce7b5e49733152613dc95c809fb1ff246202f5fbaee3b2b0fa62ca2f0b9047dc603d0d6a856e1a1f9c5d7080749c561c43aeca73cbcd314a5db495266feb1788200efeb80862972f1381c6ae6c1f55cfe77129a9085342dd32100674f26fff743499a079323d09f14691b982ef5e923ec0866d05a1c2e14b31c34f43deb637168072d723698789c6a87e843c04dc9b8d9265a2c7dabd1b2d68f009e035ba5b30035e49f5c30238ad324daaa8520aef84dc4ed57e4402194517dcbc3e13e14803bbfe2895687523e5f969343be2037f29d55a31dab4ea68001dd27f887606d375fdd2f30f7a7e505855a488c1661c5312c6ee50fb9df21c56235f0beb117e7d3795394abebef2e06fe64728524e051b42a832d9409afde1c7f3d5cca14e2e85558d32f65a43d97ae8f200253d721fc24928461e22a489d0395b3a392579e461ca3320cce20f8f59c74289b6d975c9f8e3d2f6204d6701660babaf009bc0d61569aa374f2213e4238182d55cc0ed723060955542c3335e5088630e43a86a6379e952a3463",
+      "4076": "d3022bfec792a957f87348488ba85dcf3eedba1236fee01322a3d640721d633c19eb5cb899aacc462aa76c13ae1f8aece73351389d4484b303323077187d3ca285976ba6ad9bc91fe7a164b4f3eab4a8383092249fdaeb1632de17a5ff4112b42f6260b60626f5d13e181612c27bce8a01e232cd850b8ed3a343c5b5dce341894572ab68014b13e80d9aa50edb6f040f714621eb380084fe67f054310941ac1b8a820b3043c7a00df81d96d1a7b5a3961085629da46c4213490782983854c65d3f69054c02cd16c11bc0b138b85d5dcbeb3f6ed6f2b8527c6e7cee98f337327143d4cadcf36381ae389ec84220835768f7a524e23ae7efc949370073c64fa8a4f1206416a1162e8739134306f65d47563acfbd39c24a79462ca11ee01b0673a4b49df7f620f4057a477a786b8fcb38224031d708867fd939a864b14bc85d3d5bb96510792f9b47b4f3c5b34b548d55377af666343f5fd365da8814a9b8020d06190d944b924445246978bb5160447ab9b4a027c4980aa70c24f3bdd113389f23de184bb3f5a72e45866f4d7dce83382bd55d690641b9cc1387aa4a4af9b9ed47cfb70ff0bc704aeb9c782c32444561bdd1f54f658d63b30e557949dd6b4deb9a1426749aad0cec5f031762b7b1521e737e59b14c01b549a8634770ce92f49ef048eef78d485e1fa584cfa6454fd195584f30d1123c0ee055c24e3968cff6506c723a3bf81adcd14c9b0f58f668b5de8604261c17a44b50ef7585dbe0621e7af3aef9f022f207f1057d613814bea0b04c59"
+    },
+    "cases": [
+      {
+        "type": 1264,
+        "epoch": 593125,
+        "hz": 1575420000,
+        "rx": [
+          6370000,
+          0,
+          0
+        ],
+        "tx": [
+          16370000,
+          20000000,
+          0
+        ],
+        "bnc_stec": "409906b7e42e995c",
+        "layers": [
+          {
+            "phi": "3c72b8d28b227bf5",
+            "lambda": "3fd12d9f7d84fbec",
+            "lonS": "40004c8a7dce1f66",
+            "vtec": "40a080e99807037e",
+            "projection": "3fe563947ea8a269"
+          },
+          {
+            "phi": "3c7b9e4db7eba442",
+            "lambda": "3fd9b99ac71519de",
+            "lonS": "40015e09e7002325",
+            "vtec": "406f23d1e0c67107",
+            "projection": "3fe85e1e0f5261ce"
+          }
+        ],
+        "metres_per_tecu": "3fc4c89ecfeaf177"
+      },
+      {
+        "type": 4076,
+        "epoch": 346815,
+        "hz": 1227600000,
+        "rx": [
+          6370000,
+          0,
+          0
+        ],
+        "tx": [
+          16370000,
+          20000000,
+          0
+        ],
+        "bnc_stec": "40985bfbb2c2eb81",
+        "layers": [
+          {
+            "phi": "3c66cdb64046303b",
+            "lambda": "3fc4c38d7c24fa60",
+            "lonS": "c00b51225f61b5d4",
+            "vtec": "40a4ca962773f7db",
+            "projection": "3fe2bee7ae447811"
+          },
+          {
+            "phi": "3c61967badb9398c",
+            "lambda": "3fbff8db3576a170",
+            "lonS": "c00b9d945d78506e",
+            "vtec": "0000000000000000",
+            "projection": "3fe1c3cc712fd614"
+          }
+        ],
+        "metres_per_tecu": "3fd11d6210f9781e"
+      },
+      {
+        "type": 1264,
+        "epoch": 0,
+        "hz": 1176450000,
+        "rx": [
+          6370000,
+          0,
+          0
+        ],
+        "tx": [
+          16370000,
+          20000000,
+          0
+        ],
+        "bnc_stec": "408e2509529c18ee",
+        "layers": [
+          {
+            "phi": "3c72b8d28b227bf5",
+            "lambda": "3fd12d9f7d84fbec",
+            "lonS": "c00b2c9bf29eea74",
+            "vtec": "408ddd8721d69886",
+            "projection": "3fe563947ea8a269"
+          },
+          {
+            "phi": "3c7b9e4db7eba442",
+            "lambda": "3fd9b99ac71519de",
+            "lonS": "c00a1b1c896ce6b6",
+            "vtec": "407abe61625cbf76",
+            "projection": "3fe85e1e0f5261ce"
+          }
+        ],
+        "metres_per_tecu": "3fd2a2a7c12e9afd"
+      },
+      {
+        "type": 1264,
+        "epoch": 50400,
+        "hz": 1176450000,
+        "rx": [
+          6370000,
+          0,
+          0
+        ],
+        "tx": [
+          16370000,
+          20000000,
+          0
+        ],
+        "bnc_stec": "0000000000000000",
+        "layers": [
+          {
+            "phi": "3c72b8d28b227bf5",
+            "lambda": "3fd12d9f7d84fbec",
+            "lonS": "3fd12d9f7d84fbec",
+            "vtec": "0000000000000000",
+            "projection": "3fe563947ea8a269"
+          },
+          {
+            "phi": "3c7b9e4db7eba442",
+            "lambda": "3fd9b99ac71519de",
+            "lonS": "3fd9b99ac71519de",
+            "vtec": "0000000000000000",
+            "projection": "3fe85e1e0f5261ce"
+          }
+        ],
+        "metres_per_tecu": "3fd2a2a7c12e9afd"
+      },
+      {
+        "type": 1264,
+        "epoch": 86399,
+        "hz": 1176450000,
+        "rx": [
+          6370000,
+          0,
+          0
+        ],
+        "tx": [
+          16370000,
+          20000000,
+          0
+        ],
+        "bnc_stec": "408e1f6eb67952a2",
+        "layers": [
+          {
+            "phi": "3c72b8d28b227bf5",
+            "lambda": "3fd12d9f7d84fbec",
+            "lonS": "400717349552c01c",
+            "vtec": "408dd4fb3f05dd87",
+            "projection": "3fe563947ea8a269"
+          },
+          {
+            "phi": "3c7b9e4db7eba442",
+            "lambda": "3fd9b99ac71519de",
+            "lonS": "400828b3fe84c3db",
+            "vtec": "407abeaa5c8f4f86",
+            "projection": "3fe85e1e0f5261ce"
+          }
+        ],
+        "metres_per_tecu": "3fd2a2a7c12e9afd"
+      },
+      {
+        "type": 4076,
+        "epoch": 21600,
+        "hz": 1575420000,
+        "rx": [
+          6370000,
+          0,
+          0
+        ],
+        "tx": [
+          16370000,
+          20000000,
+          0
+        ],
+        "bnc_stec": "4080aaa1a868017d",
+        "layers": [
+          {
+            "phi": "3c66cdb64046303b",
+            "lambda": "3fc4c38d7c24fa60",
+            "lonS": "bffeea32c0d6477e",
+            "vtec": "40894b5f8b35f31a",
+            "projection": "3fe2bee7ae447811"
+          },
+          {
+            "phi": "3c61967badb9398c",
+            "lambda": "3fbff8db3576a170",
+            "lonS": "bfff8316bd037cb3",
+            "vtec": "405aa4f5cb4a06ce",
+            "projection": "3fe1c3cc712fd614"
+          }
+        ],
+        "metres_per_tecu": "3fc4c89ecfeaf177"
+      },
+      {
+        "type": 4076,
+        "epoch": 64800,
+        "hz": 1575420000,
+        "rx": [
+          6370000,
+          0,
+          0
+        ],
+        "tx": [
+          16370000,
+          20000000,
+          0
+        ],
+        "bnc_stec": "409210aca9d736e2",
+        "layers": [
+          {
+            "phi": "3c66cdb64046303b",
+            "lambda": "3fc4c38d7c24fa60",
+            "lonS": "3ff359c3e7b212b1",
+            "vtec": "409cd5dd2dffb759",
+            "projection": "3fe2bee7ae447811"
+          },
+          {
+            "phi": "3c61967badb9398c",
+            "lambda": "3fbff8db3576a170",
+            "lonS": "3ff2c0dfeb84dd7c",
+            "vtec": "4060e8319ed0cf84",
+            "projection": "3fe1c3cc712fd614"
+          }
+        ],
+        "metres_per_tecu": "3fc4c89ecfeaf177"
+      },
+      {
+        "type": 1264,
+        "epoch": 593125,
+        "hz": 1575420000,
+        "rx": [
+          6370000,
+          0,
+          0
+        ],
+        "tx": [
+          26000000,
+          0,
+          0
+        ],
+        "bnc_stec": "0000000000000000",
+        "layers": [
+          {
+            "phi": "3b53b5c586879148",
+            "lambda": "beb1de530ed038e8",
+            "lonS": "3ffc4dabfe55cee5",
+            "vtec": "0000000000000000",
+            "projection": "3feffffffffe196c"
+          },
+          {
+            "phi": "3b601c6c251d6fd3",
+            "lambda": "bebd361f184e56d8",
+            "lonS": "3ffc4dab48d90e4d",
+            "vtec": "0000000000000000",
+            "projection": "3feffffffffe8e7c"
+          }
+        ],
+        "metres_per_tecu": "3fc4c89ecfeaf177"
+      },
+      {
+        "type": 4076,
+        "epoch": 346815,
+        "hz": 1227600000,
+        "rx": [
+          6370000,
+          0,
+          0
+        ],
+        "tx": [
+          26000000,
+          0,
+          0
+        ],
+        "bnc_stec": "409b38920a8bdd1c",
+        "layers": [
+          {
+            "phi": "3b45f9cffeb18e8d",
+            "lambda": "bea3ec2b741a0938",
+            "lonS": "c00c9d5b86d4b34a",
+            "vtec": "409b38920a8dc888",
+            "projection": "3feffffffffdbe4d"
+          },
+          {
+            "phi": "3b4067038be8a90f",
+            "lambda": "be9dbd5d9319da10",
+            "lonS": "c00c9d5b729ec0a0",
+            "vtec": "0000000000000000",
+            "projection": "3feffffffffd9f8b"
+          }
+        ],
+        "metres_per_tecu": "3fd11d6210f9781e"
+      },
+      {
+        "type": 1264,
+        "epoch": 0,
+        "hz": 1176450000,
+        "rx": [
+          6370000,
+          0,
+          0
+        ],
+        "tx": [
+          26000000,
+          0,
+          0
+        ],
+        "bnc_stec": "40815f95ee3aa558",
+        "layers": [
+          {
+            "phi": "3b53b5c586879148",
+            "lambda": "beb1de530ed038e8",
+            "lonS": "c00d525071422269",
+            "vtec": "405c497b094887a4",
+            "projection": "3feffffffffe196c"
+          },
+          {
+            "phi": "3b601c6c251d6fd3",
+            "lambda": "bebd361f184e56d8",
+            "lonS": "c00d5250cc0082b4",
+            "vtec": "407baccd1a24d3e2",
+            "projection": "3feffffffffe8e7c"
+          }
+        ],
+        "metres_per_tecu": "3fd2a2a7c12e9afd"
+      },
+      {
+        "type": 1264,
+        "epoch": 50400,
+        "hz": 1176450000,
+        "rx": [
+          6370000,
+          0,
+          0
+        ],
+        "tx": [
+          26000000,
+          0,
+          0
+        ],
+        "bnc_stec": "0000000000000000",
+        "layers": [
+          {
+            "phi": "3b53b5c586879148",
+            "lambda": "beb1de530ed038e8",
+            "lonS": "beb1de530ed038e8",
+            "vtec": "0000000000000000",
+            "projection": "3feffffffffe196c"
+          },
+          {
+            "phi": "3b601c6c251d6fd3",
+            "lambda": "bebd361f184e56d8",
+            "lonS": "bebd361f184e56d8",
+            "vtec": "0000000000000000",
+            "projection": "3feffffffffe8e7c"
+          }
+        ],
+        "metres_per_tecu": "3fd2a2a7c12e9afd"
+      },
+      {
+        "type": 1264,
+        "epoch": 86399,
+        "hz": 1176450000,
+        "rx": [
+          6370000,
+          0,
+          0
+        ],
+        "tx": [
+          26000000,
+          0,
+          0
+        ],
+        "bnc_stec": "408165602e6f2f0a",
+        "layers": [
+          {
+            "phi": "3b53b5c586879148",
+            "lambda": "beb1de530ed038e8",
+            "lonS": "4004f18016af8828",
+            "vtec": "405c78af2654fdec",
+            "projection": "3feffffffffe196c"
+          },
+          {
+            "phi": "3b601c6c251d6fd3",
+            "lambda": "bebd361f184e56d8",
+            "lonS": "4004f17fbbf127dd",
+            "vtec": "407bac94934aca64",
+            "projection": "3feffffffffe8e7c"
+          }
+        ],
+        "metres_per_tecu": "3fd2a2a7c12e9afd"
+      },
+      {
+        "type": 4076,
+        "epoch": 21600,
+        "hz": 1575420000,
+        "rx": [
+          6370000,
+          0,
+          0
+        ],
+        "tx": [
+          26000000,
+          0,
+          0
+        ],
+        "bnc_stec": "40a3a44fb691ee52",
+        "layers": [
+          {
+            "phi": "3b45f9cffeb18e8d",
+            "lambda": "bea3ec2b741a0938",
+            "lonS": "c000c15287de2135",
+            "vtec": "40a34a0e7fed51fd",
+            "projection": "3feffffffffdbe4d"
+          },
+          {
+            "phi": "3b4067038be8a90f",
+            "lambda": "be9dbd5d9319da10",
+            "lonS": "c000c15273a82e8b",
+            "vtec": "4046904da97fd11c",
+            "projection": "3feffffffffd9f8b"
+          }
+        ],
+        "metres_per_tecu": "3fc4c89ecfeaf177"
+      },
+      {
+        "type": 4076,
+        "epoch": 64800,
+        "hz": 1575420000,
+        "rx": [
+          6370000,
+          0,
+          0
+        ],
+        "tx": [
+          26000000,
+          0,
+          0
+        ],
+        "bnc_stec": "4097b1909bb3950a",
+        "layers": [
+          {
+            "phi": "3b45f9cffeb18e8d",
+            "lambda": "bea3ec2b741a0938",
+            "lonS": "3ff0c15198cc17c4",
+            "vtec": "4096059dd03ab9f9",
+            "projection": "3feffffffffdbe4d"
+          },
+          {
+            "phi": "3b4067038be8a90f",
+            "lambda": "be9dbd5d9319da10",
+            "lonS": "3ff0c151c137fd19",
+            "vtec": "405abf2cb7a886a9",
+            "projection": "3feffffffffd9f8b"
+          }
+        ],
+        "metres_per_tecu": "3fc4c89ecfeaf177"
+      }
+    ]
+  },
+  "geographiclib": {
+    "source": [
+      "GeographicLib 2.2 (321c9a61359661fc2afa650dc888f5b1f5652443), WGS84",
+      "binary64 double; FLT_EVAL_METHOD == 0",
+      "-ffp-contract=off; libm 0.2.16: atan, atan2, atanh, cbrt, cos, hypot, remainder, remquo, sin, sqrt"
+    ],
+    "cases": [
+      "D table-01 404243d86d8a32ad 0000000000000000 406604072b591ce7 4161ed1cc1641879 c0481506d32bf4ec 40170ca4166fa898 4065eab2a75aa741 4161ed1cc1641879 40552a7ca6e42b7d 4158291a317cd9a3 3fb7e6fadcaffe36 3fb8246a586ad5fd",
+      "I table-01 404243d86d8a32ad 0000000000000000 c0481506d32bf4e9 40170ca4166fa8ac 4161ed1cc1641878 406604072b591ce6 4065eab2a75aa741 40552a7ca6e42b7b 4158291a317cd9a2 3fb7e6fadcaffe59 3fb8246a586ad620",
+      "D table-02 404f74dc20bf2eb1 0000000000000000 405dc4c4ed0fd1fc 41657771666ca941 c0372fbf49108cd2 4051244dc82b2daa 4063493009f587f6 41657771666ca941 4059565df2993eaa 4157d0cd9bbd5963 bfc8b66c080495c1 bfc942aeeae04da5",
+      "I table-02 404f74dc20bf2eb1 0000000000000000 c0372fbf49108cd3 4051244dc82b2dab 41657771666ca942 405dc4c4ed0fd1fc 4063493009f587f5 4059565df2993eaa 4157d0cd9bbd5963 bfc8b66c080495bf bfc942aeeae04da3",
+      "D table-03 40070ccbdf2c4abe 0000000000000000 403bc37ad43d6645 415a8b2e0a17932f 404affa010a236d0 404642a3a59841f1 404a146a0fbe1c50 415a8b2e0a17932f 404f544f4495a261 41559184f738c644 3fdd66178a37c58f 3fdd81b45b582d5b",
+      "I table-03 40070ccbdf2c4abe 0000000000000000 404affa010a236d3 404642a3a59841f2 415a8b2e0a17932f 403bc37ad43d6646 404a146a0fbe1c51 404f544f4495a261 41559184f738c645 3fdd66178a37c58e 3fdd81b45b582d5a",
+      "I nearly-antipodal-meridian 403e000000000000 0000000000000000 c03dffff583a53b9 4066800000000000 417313c5a59a0388 0000000000000000 4066800000000000 40667fffeb10523c 40e89fb709278646 bfefdaa2ead89abb bff012ae8a15859f"
+    ]
+  },
+  "skyfield": {
+    "source": {
+      "skyfield": "1.54",
+      "sgp4": "2.22",
+      "sgp4_flags": "-O2 -ffp-contract=off -fno-fast-math",
+      "numpy": "2.5.5",
+      "numpy_contraction": "binary64 einsum, optimize=False, scalar, -ffp-contract=off",
+      "flexiblas_version": "3.5.0",
+      "flexiblas_backend": "NETLIB",
+      "libc": "glibc 2.44"
+    },
+    "portable_math": {
+      "crate": "geometry-oracle-math",
+      "libm_version": "0.2.16",
+      "source_sha256": "7bdb716915dc84dee6f0bb8d5714ac330caee18c29bd864cb5ef4d920886cf46"
+    },
+    "windows": [
+      {
+        "line1": "1 25544U 98067A   18184.80969102  .00001614  00000-0  31745-4 0  9993",
+        "line2": "2 25544  51.6414 295.8524 0003435 262.6267 204.2868 15.54005638121106",
+        "station": {
+          "latitude_deg": 51.5074,
+          "longitude_deg": -0.1278,
+          "altitude_m": 11.0
+        },
+        "start_us": "1530648000000000",
+        "end_us": "1530734400000000",
+        "mask_deg": 0.0,
+        "passes": [
+          {
+            "rise_us": "1530672731062264",
+            "peak_us": "1530672973797459",
+            "set_us": "1530673217407524",
+            "elevation_bits": "0x40213ddb5e0383ab"
+          },
+          {
+            "rise_us": "1530678405610443",
+            "peak_us": "1530678718534073",
+            "set_us": "1530679033238622",
+            "elevation_bits": "0x40422e22e8b6c8b0"
+          },
+          {
+            "rise_us": "1530684175265368",
+            "peak_us": "1530684498223423",
+            "set_us": "1530684821919113",
+            "elevation_bits": "0x40561f08ba5c55ea"
+          },
+          {
+            "rise_us": "1530689966053592",
+            "peak_us": "1530690289355641",
+            "set_us": "1530690611817501",
+            "elevation_bits": "0x4053c43334649016"
+          },
+          {
+            "rise_us": "1530695755652364",
+            "peak_us": "1530696062803464",
+            "set_us": "1530696368150430",
+            "elevation_bits": "0x403b3db5010d5169"
+          },
+          {
+            "rise_us": "1530701594781747",
+            "peak_us": "1530701797761575",
+            "set_us": "1530702000193589",
+            "elevation_bits": "0x401442f051346732"
+          }
+        ]
+      },
+      {
+        "line1": "1 08195U 75081A   06176.33215444  .00000099  00000-0  11873-3 0   813",
+        "line2": "2 08195  64.1586 279.0717 6877146 264.7651  20.2257  2.00491383225656",
+        "station": {
+          "latitude_deg": 51.5074,
+          "longitude_deg": -0.1278,
+          "altitude_m": 11.0
+        },
+        "start_us": "1151222400000000",
+        "end_us": "1151308800000000",
+        "mask_deg": 0.0,
+        "passes": [
+          {
+            "rise_us": "1151225753648043",
+            "peak_us": "1151245383244206",
+            "set_us": "1151258616063237",
+            "elevation_bits": "0x403d7dadd753ae80"
+          },
+          {
+            "rise_us": "1151266080943287",
+            "peak_us": "1151282959646747",
+            "set_us": "1151302987463401",
+            "elevation_bits": "0x404907041b7351be"
+          }
+        ]
+      },
+      {
+        "line1": "1 23599U 95029B   06171.76535463  .00085586  12891-6  12956-2 0  2905",
+        "line2": "2 23599   6.9327   0.2849 5782022 274.4436  25.2425  4.47796565123555",
+        "station": {
+          "latitude_deg": 0.3136,
+          "longitude_deg": 32.5811,
+          "altitude_m": 1190.0
+        },
+        "start_us": "1150830000000000",
+        "end_us": "1150916400000000",
+        "mask_deg": 0.0,
+        "passes": [
+          {
+            "rise_us": "1150845730988565",
+            "peak_us": "1150845904636587",
+            "set_us": "1150846362950859",
+            "elevation_bits": "0x40327719c4b222a7"
+          },
+          {
+            "rise_us": "1150865806693393",
+            "peak_us": "1150866979573453",
+            "set_us": "1150880927484763",
+            "elevation_bits": "0x40555d0ff60625d3"
+          },
+          {
+            "rise_us": "1150887268742985",
+            "peak_us": "1150901274079733",
+            "set_us": "1150902629638463",
+            "elevation_bits": "0x4055c427b2a4c100"
+          }
+        ]
+      }
+    ]
+  }
+}

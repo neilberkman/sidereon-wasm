@@ -15,8 +15,10 @@ named `TerrainLookupError` whose `detail` is a `TerrainLookupErrorDetail`,
 { kind: "UNKNOWN_TERRAIN_ELEVATION", latIndex, lonIndex, latitudePosting, longitudePosting, message }
 ```
 
-with the tile id and the zero-based posting indices. A query exactly on a
-known posting next to a null returns that posting. When the posting a nearest
+with the tile id and the zero-based posting indices. Bilinear lookups use GDAL's
+inverse geotransform, so even at an interior posting a neighbouring null
+can receive nonzero weight. Whole-degree edges use only edge postings.
+When the posting a nearest
 lookup selects is a null on a tile edge, a neighbouring tile's posting at the
 same coordinates answers, and a bilinear query exactly on a shared edge is
 answered by the neighbouring tile.

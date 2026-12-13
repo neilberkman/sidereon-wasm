@@ -5129,21 +5129,21 @@ export interface RtcmScannedFrame {
 
 export interface RtcmMsmSatelliteInput {
     id: number;
-    roughRangeMs?: number | null;
+    roughRangeMs?: number | null | undefined;
     roughRangeMod1: number;
-    extendedInfo?: number;
-    roughPhaseRangeRateMS?: number;
+    extendedInfo?: number | undefined;
+    roughPhaseRangeRateMS?: number | undefined;
 }
 
 export interface RtcmMsmSignalInput {
     satelliteId: number;
     signalId: number;
-    finePseudorange?: number | null;
-    finePhaseRange?: number | null;
-    lockTimeIndicator?: number | null;
-    halfCycleAmbiguity?: boolean | null;
-    cnr?: number | null;
-    finePhaseRangeRate?: number;
+    finePseudorange?: number | null | undefined;
+    finePhaseRange?: number | null | undefined;
+    lockTimeIndicator?: number | null | undefined;
+    halfCycleAmbiguity?: boolean | null | undefined;
+    cnr?: number | null | undefined;
+    finePhaseRangeRate?: number | undefined;
 }
 
 export interface RtcmMsmMessageInput {
@@ -5173,7 +5173,7 @@ export interface RtcmStationCoordinatesInput {
     ecefY: bigint | number;
     quarterCycleIndicator: number;
     ecefZ: bigint | number;
-    antennaHeight?: number;
+    antennaHeight?: number | undefined;
     trailingBits?: boolean[];
 }
 
@@ -5183,10 +5183,10 @@ export interface RtcmAntennaDescriptorInput {
     referenceStationId: number;
     antennaDescriptor: string;
     antennaSetupId: number;
-    antennaSerialNumber?: string;
-    receiverType?: string;
-    receiverFirmwareVersion?: string;
-    receiverSerialNumber?: string;
+    antennaSerialNumber?: string | undefined;
+    receiverType?: string | undefined;
+    receiverFirmwareVersion?: string | undefined;
+    receiverSerialNumber?: string | undefined;
     trailingBits?: boolean[];
 }
 
@@ -5525,9 +5525,9 @@ export interface RtcmSsrMessageInput {
         iodSsr: number;
         providerId: number;
         solutionId: number;
-        satelliteReferenceDatum?: boolean;
-        dispersiveBiasConsistency?: boolean;
-        mwConsistency?: boolean;
+        satelliteReferenceDatum?: boolean | undefined;
+        dispersiveBiasConsistency?: boolean | undefined;
+        mwConsistency?: boolean | undefined;
         satelliteCount: number;
     };
     orbit?: Array<Omit<RtcmSsrOrbit, "iodCrc"> & { iodCrc?: number | null }>;

@@ -32,8 +32,7 @@ use wasm_bindgen::prelude::*;
 use sidereon_core::atmosphere::IonexEpochError;
 use sidereon_core::ephemeris::Sp3 as CoreSp3;
 use sidereon_core::positioning::{
-    solve_broadcast as core_solve_broadcast, solve_with_fallback as core_solve_with_fallback,
-    BroadcastReason, FallbackError, FixSource,
+    solve_with_fallback as core_solve_with_fallback, BroadcastReason, FallbackError, FixSource,
 };
 use sidereon_core::staleness::{
     select_ionex, select_ionex_over_range, select_sp3, select_sp3_over_range, DegradationKind,
@@ -45,7 +44,7 @@ use sidereon_core::GnssSatelliteId;
 use crate::error::{engine_error, require_finite, type_error};
 use crate::ionex::{slant_delay_deg, Ionex};
 use crate::positioning_error::{
-    fallback_detail, positioning_error, spp_detail, spp_error, PositioningErrorDetail,
+    fallback_detail, positioning_error, spp_detail, PositioningErrorDetail,
 };
 use crate::rinex_nav::BroadcastEphemeris;
 use crate::sp3::Sp3;
@@ -636,10 +635,7 @@ impl BroadcastEphemeris {
     /// solving against this broadcast store as an ephemeris source.
     #[wasm_bindgen(js_name = solveBroadcast)]
     pub fn solve_broadcast(&self, request: JsValue) -> Result<SppSolution, JsValue> {
-        let (inputs, with_geodetic) = spp::build_inputs(request)?;
-        let solution =
-            core_solve_broadcast(&self.inner, &inputs, with_geodetic).map_err(|e| spp_error(&e))?;
-        Ok(SppSolution::from_inner(solution))
+        spp::solve_broadcast(self, request)
     }
 
     /// Run fault detection and exclusion against this broadcast ephemeris.

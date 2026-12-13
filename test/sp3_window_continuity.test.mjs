@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
+import { fixtureJson } from "./helpers.mjs";
 import { loadSp3, mergeSp3 } from "../pkg-node/sidereon.js";
 
 const encode = new TextEncoder();
@@ -48,13 +49,14 @@ function seamProducts() {
 test("window continuity maps inside-day, straddling, and stencil-boundary cases", () => {
   const [first, second] = seamProducts();
   const seam = first.epochsJ2000Seconds().at(-1);
-  const { sp3: merged, report } = mergeSp3([first, second], {
+  const { sp3: product, report } = mergeSp3([first, second], {
     combine: "precedence",
     minAgree: 1,
     verifyContinuity: { orbitClass: "meo_gnss", residualToleranceM: null },
   });
 
-  assert.deepEqual(merged.stencilExtent(), { beforeS: 3_300, afterS: 3_300 });
+  const stencil = fixtureJson("sp3_bodies.json").fiveMinuteStencil;
+  assert.deepEqual(product.stencilExtent(), stencil);
 
   const insideOneDay = report.continuityVerdict(seam - 7_200, seam - 3_600);
   assert.equal(insideOneDay.decision, "accept");
@@ -78,7 +80,7 @@ test("window continuity maps inside-day, straddling, and stencil-boundary cases"
   // reaches the node before the seam; any later end reaches the seam record,
   // a pair end of the violation. The stencil extent no longer decides a merge
   // verdict, so a window ending at it is accepted.
-  const atStencilExtent = report.continuityVerdict(seam - 7_200, seam - 3_300);
+  const atStencilExtent = report.continuityVerdict(seam - 7_200, seam - stencil.beforeS);
   assert.equal(atStencilExtent.decision, "accept");
 
   const missesSeam = report.continuityVerdict(seam - 7_200, seam - 5 * intervalS);
@@ -100,16 +102,16 @@ test("window continuity maps inside-day, straddling, and stencil-boundary cases"
   assert.equal(reachNodes.at(-1), seam);
   assert.deepEqual(
     reachNodes,
-    merged.selectedNodes("G01", seam - 7_200, seam - 5 * intervalS + 0.001),
+    product.selectedNodes("G01", seam - 7_200, seam - 5 * intervalS + 0.001),
   );
   assert.ok(reachNodes.every((node, i) => i === 0 || reachNodes[i - 1] < node));
 
-  const direct = merged.continuityVerdict(seam - 600, seam + 600, "meo_gnss", null);
+  const direct = product.continuityVerdict(seam - 600, seam + 600, "meo_gnss", null);
   assert.equal(direct.decision, "refuse");
   assert.equal(direct.influencingDefects.length, 1);
   assert.deepEqual(direct.influencingSplices, []);
 
-  const defaulted = merged.continuityVerdict(seam - 600, seam + 600);
+  const defaulted = product.continuityVerdict(seam - 600, seam + 600);
   assert.equal(defaulted.decision, "refuse");
 });
 

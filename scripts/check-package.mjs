@@ -96,11 +96,11 @@ try {
 
   const coreSourceDigests = {
     "third_party_source/sidereon-core-4.3.0/tides/mod.rs":
-      "2e2bf2f4e7c5508bcf3fbdc9bd9e5698f65368ef793030f09d84feb1be00bd6e",
+      "9ec7c1df3adb0938647efb467ae95a5af2b696c337102aa76b6436e5dfa043ed",
     "third_party_source/sidereon-core-4.3.0/tides/ocean.rs":
-      "bcb2379524ed7b37f812abf0a560ff9ae460c56be5037baae3c6c82d09869b77",
+      "c52fb15340b60c31daa1bab6151646bc710b5a0fdba246eff94d99c2911c1e38",
     "third_party_source/sidereon-core-4.3.0/tides/ocean_rtklib.rs":
-      "6eb1f6229daac63bd3dbc6b47471151dec6fab4f169aecfad6ec63947e0010a8",
+      "27a57e7fdd09e15975d479f7b30a8e546a4444616cbdf22c635dc14efc5cdaec",
     "third_party_source/sidereon-core-4.3.0/tides/pole.rs":
       "b4cc4c16bdd8ce1d8f04073602ab47dfb85a002b946ab192e8d4d2d600f0a1f8",
   };
