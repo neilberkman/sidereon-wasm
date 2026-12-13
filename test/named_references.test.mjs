@@ -6,16 +6,68 @@ import {
   NavMessage,
   Tle,
   decodeRtcmFrame,
+  eccentricToMean,
+  eccentricToTrue,
   evaluateRtcmSsrVtec,
   geodesicDirectDetailed,
   geodesicInverseDetailed,
+  meanToEccentric,
+  meanToTrue,
+  parseRinexNav,
   parseRinexNavRecords,
+  solveKepler,
+  sppInputsFromRtcmMsm,
+  trueToEccentric,
+  trueToMean,
 } from "../pkg-node/sidereon.js";
 import { f64Bits, fixture, fixtureJson, hexToF64 } from "./helpers.mjs";
 
 const references = fixtureJson("named_references.json");
 const assertBits = (actual, expected, label) =>
   assert.deepEqual(actual.map(f64Bits), expected.map(BigInt), label);
+const hexWord = (word) => `0x${word}`;
+
+test("elliptic anomaly conversions match Vallado's Newton routines", () => {
+  for (const { m, ecc, output } of references.vallado.newtonm) {
+    const mean = hexToF64(hexWord(m));
+    const e = hexToF64(hexWord(ecc));
+    assertBits([meanToEccentric(mean, e), meanToTrue(mean, e)], output.map(hexWord), "newtonm");
+    assertBits([solveKepler(mean, e).anomaly], [hexWord(output[0])], "newtonm iterate");
+  }
+  for (const { e0, ecc, output } of references.vallado.newtone) {
+    const eccentric = hexToF64(hexWord(e0));
+    const e = hexToF64(hexWord(ecc));
+    assertBits(
+      [eccentricToMean(eccentric, e), eccentricToTrue(eccentric, e)],
+      output.map(hexWord),
+      "newtone",
+    );
+  }
+  for (const { nu, ecc, output } of references.vallado.newtonnu) {
+    const truth = hexToF64(hexWord(nu));
+    const e = hexToF64(hexWord(ecc));
+    assertBits([trueToEccentric(truth, e), trueToMean(truth, e)], output.map(hexWord), "newtonnu");
+  }
+});
+
+test("assembled Galileo MSM4 L1 pseudoranges match the RTKLIB decoder", () => {
+  const { frame, ranges } = references.rtklibMsm4;
+  using nav = parseRinexNav(fixture("nav/ESBC00DNK_R_20201770000_01D_MN.rnx"));
+  const message = decodeRtcmFrame(Buffer.from(frame, "hex")).message;
+  const [epoch] = sppInputsFromRtcmMsm(
+    nav,
+    [message],
+    () => ({
+      epoch: { year: 2026, month: 9, day: 24, hour: 4, minute: 26, second: 0 },
+      tRxJ2000S: 843582360,
+    }),
+    { signalPolicy: { E: ["C1C"] }, corrections: { ionosphere: false, troposphere: false } },
+  );
+  assert.deepEqual(
+    Object.fromEntries(epoch.observations.map((r) => [r.satelliteId, f64Bits(r.pseudorangeM)])),
+    Object.fromEntries(Object.entries(ranges).map(([id, word]) => [id, BigInt(word)])),
+  );
+});
 
 test("GPS and QZSS CNAV orbit and clock match Orekit", () => {
   const records = parseRinexNavRecords(fixture("nav/BRD400DLR_S_20261800000_01H_MN_trim.rnx"));

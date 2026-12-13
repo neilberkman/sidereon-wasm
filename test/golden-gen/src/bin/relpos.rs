@@ -1,11 +1,10 @@
-//! First two L1 epochs from the WTZR/WTZZ static observation record.
+//! First two L1 epochs from the WTZR/WTZZ RTKLIB static solution.
 
 use serde_json::{json, Value};
 use sidereon_core::astro::time::RtklibEpoch;
 use sidereon_core::rtk_filter::{
-    rtklib_satellite_system, RelposEpoch, RelposGlonassAmbiguityMode, RelposMode,
-    RelposObservation, RelposOptions, RelposReceiver, RelposRoverFix, RelposStatus, RtklibRelpos,
-    RTKLIB_MAXSAT,
+    rtklib_satellite_system, RelposGlonassAmbiguityMode, RelposMode, RelposObservation,
+    RelposOptions, RelposReceiver, RelposRoverFix, RelposStatus, RTKLIB_MAXSAT,
 };
 use sidereon_core::GnssSystem;
 
@@ -17,18 +16,19 @@ fn gpst(v: &Value) -> RtklibEpoch {
     RtklibEpoch::new(v[0].as_i64().unwrap() - 946_728_000, number(&v[1])).unwrap()
 }
 
-fn sparse(v: &[f64]) -> Value {
-    let entries: Vec<_> = v
-        .iter()
-        .enumerate()
-        .filter(|(_, x)| x.to_bits() != 0)
-        .map(|(i, x)| json!([i, format!("0x{:016x}", x.to_bits())]))
+fn sparse(length: usize, indices: impl Iterator<Item = usize>, words: &Value) -> Value {
+    let words = words.as_array().unwrap();
+    let entries: Vec<_> = indices
+        .zip(words)
+        .filter_map(|(i, word)| {
+            let bits = word.as_str().unwrap();
+            (bits != "0000000000000000").then(|| json!([i, format!("0x{bits}")]))
+        })
         .collect();
-    json!({"length": v.len(), "entries": entries})
+    json!({"length": length, "entries": entries})
 }
 
-fn epoch(record: &Value, filter: &mut RtklibRelpos) -> Value {
-    let mut observations = Vec::new();
+fn epoch(record: &Value, count: usize) -> Value {
     let mut inputs = Vec::new();
     let states = &record["satposs"];
     for (i, row) in record["obs"].as_array().unwrap().iter().enumerate() {
@@ -55,7 +55,6 @@ fn epoch(record: &Value, filter: &mut RtklibRelpos) -> Value {
             "satellitePositionM": obs.satellite_position_m, "satelliteClockS": obs.satellite_clock_s,
             "ephemerisVarianceM2": obs.ephemeris_variance_m2, "satelliteHealth": obs.satellite_health
         }));
-        observations.push(obs);
     }
     let spp = &record["spp"];
     let mut fix = RelposRoverFix::new(
@@ -77,18 +76,37 @@ fn epoch(record: &Value, filter: &mut RtklibRelpos) -> Value {
         "status": fix.status.rtklib_code(), "satellites": fix.satellites,
         "ratio": fix.ratio, "azimuthElevationRad": fix.azimuth_elevation_rad
     });
-    let ok = filter.update(&RelposEpoch::new(observations, fix)).unwrap();
-    let valid: Vec<_> = (1..=RTKLIB_MAXSAT)
-        .filter(|&n| filter.valid_satellite(n, 0))
+    let valid: Vec<_> = record["vsat"]
+        .as_object()
+        .unwrap()
+        .iter()
+        .map(|(sat, mask)| {
+            assert_eq!(mask, 1);
+            sat.strip_prefix('G').unwrap().parse::<usize>().unwrap()
+        })
         .collect();
-    assert!(!valid.is_empty());
+    let nx = record["nx"].as_u64().unwrap() as usize;
+    let indices: Vec<_> = record["indices"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|i| i.as_u64().unwrap() as usize)
+        .collect();
+    let covariance_indices = indices
+        .iter()
+        .flat_map(|col| indices.iter().map(move |row| row + col * nx));
+    let na = record["xa"].as_array().unwrap().len();
+    let ratio = u32::from_str_radix(record["ratio"].as_str().unwrap(), 16).unwrap();
+    let position = [0, 1, 2].map(|i| number(&record["rr"][i]));
     json!({
         "input": {"observations": inputs, "roverFix": rover},
-        "ok": ok, "status": filter.status().rtklib_code(), "satellites": filter.satellites(),
-        "ratio": filter.ratio(), "fixCount": filter.fix_count(), "valid": valid,
-        "relativeEpochs": filter.relative_epochs(), "positionEcefM": filter.position_ecef_m(),
-        "state": sparse(filter.state()), "covariance": sparse(filter.covariance()),
-        "fixedState": sparse(filter.fixed_state()), "fixedCovariance": sparse(filter.fixed_covariance())
+        "ok": record["result"] == 1, "status": record["status"], "satellites": record["ns"],
+        "ratio": f32::from_bits(ratio), "fixCount": record["nfix"], "valid": valid,
+        "relativeEpochs": count, "positionEcefM": position,
+        "state": sparse(nx, indices.iter().copied(), &record["x"]),
+        "covariance": sparse(nx * nx, covariance_indices, &record["P"]),
+        "fixedState": sparse(na, 0..na, &record["xa"]),
+        "fixedCovariance": sparse(na * na, 0..na * na, &record["Pa"])
     })
 }
 
@@ -108,13 +126,13 @@ fn main() {
         "dynamics": false, "glonassAmbiguityMode": "off", "frequencies": 1, "systems": ["G"],
         "mode": "static", "baseEcefM": options.base_ecef_m, "elevationMaskRad": options.elevation_mask_rad
     });
-    let mut filter = RtklibRelpos::new(options).unwrap();
     let epochs: Vec<_> = source["epochs"]
         .as_array()
         .unwrap()
         .iter()
         .take(2)
-        .map(|row| epoch(row, &mut filter))
+        .enumerate()
+        .map(|(i, row)| epoch(row, i + 1))
         .collect();
     let satellite_numbers: Vec<_> = (1..=RTKLIB_MAXSAT)
         .map(|sat| {

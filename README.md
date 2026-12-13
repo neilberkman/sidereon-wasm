@@ -597,9 +597,10 @@ receive label preserves fractional seconds when it agrees with `tRxJ2000S`.
 
 For RTCM observations, `sppInputsFromRtcmMsm(nav, messages, mapEpoch, options)`
 checks the MSM masks and field widths before calling `mapEpoch(system, epochTime)`
-for each group. Return `{ epoch, tRxJ2000S }` with a continuous civil clock
+for each reference station, system and raw epoch group. Return
+`{ epoch, tRxJ2000S }` with a continuous civil clock
 (seconds in [0, 60)) and the receive time in seconds since J2000, or `null`
-to skip the group. Pass messages from one reference station per group.
+to skip the group.
 The same SPP options apply, with RINEX 3.03 signal order by default.
 
 `pppFilterUpdate(state, covariance, design, innovation, noise)` updates the

@@ -1154,5 +1154,84 @@
         ]
       }
     ]
+  },
+  "vallado": {
+    "revision": "8605af60f2dd1ef40f10bae99d4a1255d8018d65",
+    "python": "3.15.2",
+    "numpy": "2.5.5",
+    "portable_math": "--locked --release --features preload",
+    "libm": "0.2.16",
+    "blas": "netlib",
+    "newtonm": [
+      {
+        "ecc": "3fd999999999999a",
+        "m": "3ff0000000000000",
+        "converged": true,
+        "output": [
+          "3ff64cc9bac65cc3",
+          "3ffd0643881ea3de"
+        ]
+      },
+      {
+        "ecc": "3fd999999999999a",
+        "m": "4000000000000000",
+        "converged": true,
+        "output": [
+          "4002639f2235d725",
+          "4004909c2028ccc7"
+        ]
+      }
+    ],
+    "newtone": [
+      {
+        "ecc": "3fd999999999999a",
+        "e0": "3fe0000000000000",
+        "output": [
+          "3fd3ba096b1530d3",
+          "3fe7cd1381d0ea7b"
+        ]
+      },
+      {
+        "ecc": "3fd999999999999a",
+        "e0": "4000000000000000",
+        "output": [
+          "3ffa2e35043c758c",
+          "4002c415c13f7090"
+        ]
+      }
+    ],
+    "newtonnu": [
+      {
+        "ecc": "3fd999999999999a",
+        "nu": "3fe0000000000000",
+        "output": [
+          "3fd5335604c006ca",
+          "3fc9bfc694ee4b81"
+        ]
+      },
+      {
+        "ecc": "3fd999999999999a",
+        "nu": "4000000000000000",
+        "output": [
+          "3ff97154f42aac8b",
+          "3ff30b3d41bcc51c"
+        ]
+      }
+    ]
+  },
+  "rtklibMsm4": {
+    "revision": "75a2e56275485b21a67bd35bc94bbeb8936e1a74",
+    "flags": "-O2 -ffp-contract=off -fno-fast-math",
+    "libm": "0.2.16",
+    "frame": "d300a64460005635a42200202101001228000000200101007ffffd49794d6541396362282bc7b9677cc562af8559cac7f1c5e475c9ac21a0466095f909b21be422f4ade8cbd270e7b1d183a683ff082010c81c85f089092237127cff0bf4da77d582805873017e26065ac793dc1e5fd7798318004cb01002a048c60465c4131f804e9340b28a0366240ea35fffffffffffffffffffff800002ec6e7a58afc2ea6ea71cf0c33c2ab2a01568be",
+    "ranges": {
+      "E02": "0x4177afa074113cc3",
+      "E07": "0x417aeb6c486d6963",
+      "E15": "0x4177ecef17ddd143",
+      "E27": "0x41799552bcbaa2dc",
+      "E30": "0x4176f8f99bff6d43",
+      "E34": "0x4176709f03c0a125",
+      "E36": "0x41792f026bf094fb"
+    }
   }
 }

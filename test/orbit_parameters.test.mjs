@@ -371,6 +371,7 @@ test("parameter fits report invalid input, frame, propagation and residual geome
     forceModel: { twoBody: false },
     estimator: columnEstimator,
   });
+  const numericalFailure = "Runge-Kutta stage state not finite";
   assert.throws(
     () =>
       orbit.fitInertialOrbitParameters(
@@ -381,12 +382,12 @@ test("parameter fits report invalid input, frame, propagation and residual geome
       ),
     invalid(
       "PROPAGATION",
-      "satellite G02 propagation failed: Numerical failure: state not finite within a step",
+      `satellite ${satellite} propagation failed: Numerical failure: ${numericalFailure}`,
       {
         satellite,
         source: {
           kind: "numericalFailure",
-          message: "state not finite within a step",
+          message: numericalFailure,
         },
       },
     ),

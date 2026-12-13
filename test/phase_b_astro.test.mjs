@@ -71,7 +71,7 @@ const COE = {
   nu: 2.0,
 };
 
-test("Vallado anomaly helpers match the returned iterates bit for bit", () => {
+test("anomaly helpers retain the stored iterates bit for bit", () => {
   const a = fixtureJson("sgp4_topocentric.json").anomaly;
   const mean = 0.75;
   const ecc = 0.1;

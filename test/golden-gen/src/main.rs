@@ -577,7 +577,7 @@ fn nav_store_section() -> Value {
 }
 
 fn cnav_section() -> Value {
-    use sidereon::ephemeris::{satellite_state_cnav, CnavRates};
+    use sidereon::ephemeris::{satellite_position_ecef, satellite_state_cnav, CnavRates};
     use sidereon::rinex::nav::{parse_nav, NavMessage};
 
     let text = fixture_text("nav/BRD400DLR_S_20261800000_01H_MN_trim.rnx");
@@ -602,10 +602,13 @@ fn cnav_section() -> Value {
             record.broadcast_clock_group_delay_s(),
         )
         .expect("CNAV state");
+        let legacy = satellite_position_ecef(&record.elements, &record.constants(), tow, false)
+            .expect("legacy orbit");
         json!({
             "tSowS": hex(tow),
             "positionM": hexes(&state.orbit.position().unwrap().as_array()),
             "clockS": hex(state.clock.dt_clock_total_s),
+            "keplerIterations": legacy.kepler_iterations,
         })
     }))
 }
@@ -1503,7 +1506,7 @@ fn precise_artifact_section() -> Value {
     })
 }
 
-const CORE_REV: &str = "acf40d9bde05cb7f02484c0178839f543071ef49";
+const CORE_REV: &str = "cb192e33bae1625df8818aca83bce5dac69d7dfb";
 
 fn esbc() -> Value {
     use sidereon_core::precise_positioning::{

@@ -64,7 +64,7 @@ import {
   PseudorangeDropReason,
 } from "../pkg-node/sidereon.js";
 
-import { coreGoldens, fixture, hexToF64, f64Bits, hf } from "./helpers.mjs";
+import { coreGoldens, fixture, fixtureJson, hexToF64, f64Bits, hf } from "./helpers.mjs";
 
 const C = 299792458.0;
 const aBits = (arr) => Array.from(arr, f64Bits);
@@ -73,109 +73,9 @@ const expectBits = (hexes) => hexes.map((h) => BigInt(h));
 const F1 = hexToF64("0x41D779C018000000");
 const F2 = hexToF64("0x41D24AEC20000000");
 
-const CARRIER_ARC_ROWS = [
-  [
-    0,
-    "0x419AD7697CF35157",
-    "0x4194F2CAD78DD8CA",
-    "0x4174689C023D70A4",
-    "0x4174689BFD06A506",
-    0,
-    0,
-    "0x41D779C018000000",
-    "0x41D24AEC20000000",
-  ],
-  [
-    1,
-    "0x419AD771514355CD",
-    "0x4194F2D0F16095A4",
-    "0x417468A1F420C49C",
-    "0x417468A1F5C5F3EE",
-    0,
-    0,
-    "0x41D779C018000000",
-    "0x41D24AEC20000000",
-  ],
-  [
-    2,
-    "0x419AD779344A2977",
-    "0x4194F2D716AA7F95",
-    "0x417468A7F9374BC6",
-    "0x417468A7F499BDB8",
-    0,
-    0,
-    "0x41D779C018000000",
-    "0x41D24AEC20000000",
-  ],
-  [
-    3,
-    "0x419AD7812607CC59",
-    "0x4194F2DD476B96A2",
-    "0x417468ADFFE76C8B",
-    "0x417468AE036D8781",
-    0,
-    0,
-    "0x41D779C018000000",
-    "0x41D24AEC20000000",
-  ],
-  [
-    4,
-    "0x419AD7893E7C3E72",
-    "0x4194F2E383A3DAC9",
-    "0x417468B41A45A1CB",
-    "0x417468B41574847E",
-    0,
-    0,
-    "0x41D779C018000000",
-    "0x41D24AEC20000000",
-  ],
-  [
-    5,
-    "0x419AD7914DA77FC0",
-    "0x4194F2E9CB534C08",
-    "0x417468BA38A3D70A",
-    "0x417468BA3BA4773D",
-    0,
-    0,
-    "0x41D779C018000000",
-    "0x41D24AEC20000000",
-  ],
-  [
-    6,
-    "0x419AD7996B899045",
-    "0x4194F2F01E79EA62",
-    "0x417468C06AD91687",
-    "0x417468C066CA2C8C",
-    0,
-    1,
-    "0x41D779C018000000",
-    "0x41D24AEC20000000",
-  ],
-  [
-    7,
-    "0x419AD7A198226FFF",
-    "0x4194F2F67D17B5D4",
-    "0x417468C6A06A7EF9",
-    "0x417468C6A2BCAEA7",
-    0,
-    0,
-    "0x41D779C018000000",
-    "0x41D24AEC20000000",
-  ],
-  [
-    8,
-    "0x419AD7A9D3721EF1",
-    "0x4194F2FCE72CAE62",
-    "0x417468CCE5D2F1A9",
-    "0x417468CCE471C01E",
-    0,
-    0,
-    null,
-    "0x41D24AEC20000000",
-  ],
-];
+const carrierFixture = fixtureJson("carrier_arc.json");
 
-const carrierArc = (rows = CARRIER_ARC_ROWS) =>
+const carrierArc = (rows = carrierFixture.rows) =>
   rows.map(([epoch, phi1, phi2, p1, p2, lli1, lli2, f1, f2]) => ({
     phi1Cycles: hexToF64(phi1),
     phi2Cycles: hexToF64(phi2),
@@ -300,7 +200,7 @@ test("linear combination errors are range errors", () => {
 });
 
 test("cycle slips detect clean and injected arc bits", () => {
-  const clean = detectCycleSlips(carrierArc(CARRIER_ARC_ROWS.slice(0, 4)), undefined);
+  const clean = detectCycleSlips(carrierArc(carrierFixture.rows.slice(0, 4)), undefined);
   assert.deepEqual(
     clean.map((r) => r.slip),
     [false, false, false, false],
@@ -311,23 +211,7 @@ test("cycle slips detect clean and injected arc bits", () => {
   );
 
   const actual = detectCycleSlips(carrierArc(), undefined);
-  const expected = [
-    [false, [], "0xC0E07FD931E60E00", "0xC0F7618A9FB55C00", false],
-    [false, [], "0xC0E07FD93C7F8A00", "0xC0F76189F4FDF000", false],
-    [false, [], "0xC0E07FD947190400", "0xC0F7618B8B4D9C00", false],
-    [false, [], "0xC0E07FD951B28000", "0xC0F76189D67F0600", false],
-    [
-      true,
-      [SlipReason.GeometryFree, SlipReason.MelbourneWubbena],
-      "0xC0E07FB4D2FB7200",
-      "0xC0F76136A660BE00",
-      false,
-    ],
-    [false, [], "0xC0E07FB4DD94EC00", "0xC0F76136155F9C00", false],
-    [true, [SlipReason.Lli], "0xC0E07FB4E82E6800", "0xC0F76137A3E94C00", false],
-    [false, [], "0xC0E07FB4F2C7E200", "0xC0F761373E423D00", false],
-    [false, [], null, null, true],
-  ];
+  const expected = carrierFixture.slips;
 
   assert.equal(actual[4].reasons[0], SlipReason.GeometryFree);
   assert.equal(slipReasonLabel(actual[4].reasons[0]), "geometry_free");
@@ -336,7 +220,7 @@ test("cycle slips detect clean and injected arc bits", () => {
   actual.forEach((got, i) => {
     const [slip, reasons, gf, mw, skipped] = expected[i];
     assert.equal(got.slip, slip);
-    assert.deepEqual(Array.from(got.reasons), reasons);
+    assert.deepEqual(Array.from(got.reasons, slipReasonLabel), reasons);
     assert.equal(got.gfM === undefined ? null : f64Bits(got.gfM), gf === null ? null : BigInt(gf));
     assert.equal(got.mwM === undefined ? null : f64Bits(got.mwM), mw === null ? null : BigInt(mw));
     assert.equal(got.skipped, skipped);
@@ -344,7 +228,7 @@ test("cycle slips detect clean and injected arc bits", () => {
 });
 
 test("carrier-phase arcs accept exact gap epochs", () => {
-  const scalar_arc = carrierArc(CARRIER_ARC_ROWS.slice(0, 4));
+  const scalar_arc = carrierArc(carrierFixture.rows.slice(0, 4));
   const exact_arc = scalar_arc.map((row, index) => ({
     ...row,
     gapEpoch: new ExactEpoch(BigInt(index), 0n).checkedAddSeconds(1e-19),
@@ -360,17 +244,7 @@ test("carrier-phase arcs accept exact gap epochs", () => {
 
 test("hatch smoothing matches the rust oracle bits", () => {
   const actual = smoothCode(carrierArc(), undefined, 100);
-  const expected = [
-    ["0x4174689C023D70A4", 1, false],
-    ["0x417468A1F6000000", 2, false],
-    ["0x417468A7F7A06D39", 3, false],
-    ["0x417468AE02B851EB", 4, false],
-    ["0x417468B41A45A1CB", 1, true],
-    ["0x417468BA3AAC0831", 2, false],
-    ["0x417468C06AD91687", 1, true],
-    ["0x417468C6A20C49BA", 2, false],
-    [null, 0, false],
-  ];
+  const expected = carrierFixture.smooth;
   assert.equal(actual.length, expected.length);
   actual.forEach((got, i) => {
     const [p, window, reset] = expected[i];
@@ -385,17 +259,7 @@ test("hatch smoothing matches the rust oracle bits", () => {
 
 test("ionosphere-free hatch smoothing matches the rust oracle bits", () => {
   const actual = smoothIonoFreeCode(carrierArc(), undefined, 100);
-  const expected = [
-    ["0x4174689C0A4CAB98", "0x4174689C0A4CAB98", "0x41746197D93B3CB8", 1, false],
-    ["0x417468A1F8BE0026", "0x417468A1F195BB1B", "0x4174619DCED4D652", 2, false],
-    ["0x417468A7FBCFC0CC", "0x417468A80059A882", "0x417461A3CFA1A31E", 3, false],
-    ["0x417468AE0479118A", "0x417468ADFA7503C6", "0x417461A9DBA1A31E", 4, false],
-    ["0x417468B421B7B0F7", "0x417468B421B7B0F7", "0x417461B021565566", 1, true],
-    ["0x417468BA3C0EEC2C", "0x417468BA33FFC0F9", "0x417461B643BCBBCE", 2, false],
-    ["0x417468C0711EF759", "0x417468C0711EF759", "0x417461BC71565568", 1, true],
-    ["0x417468C6A35FE7EF", "0x417468C69CD40BB8", "0x417461C2AA232235", 2, false],
-    [null, null, null, 0, false],
-  ];
+  const expected = carrierFixture.ionoFree;
   assert.equal(actual.length, expected.length);
   const bitsOrNull = (v, h) =>
     assert.equal(v === undefined ? null : f64Bits(v), h === null ? null : BigInt(h));
