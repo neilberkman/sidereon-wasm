@@ -428,6 +428,12 @@ export interface RinexSppEpochTime {
     second: number;
 }
 
+export type RtcmSppEpochMapper = (
+    system: RtcmGnssSystem,
+    epochTime: number,
+) => { epoch: RinexSppEpochTime; tRxJ2000S: number } | null | undefined;
+export type RtcmSppEpochInputs = AssembledSppEpochInputs;
+
 export interface RinexSppEpochInputs {
     epochIndex: number;
     epoch: RinexSppEpochTime;

@@ -988,6 +988,98 @@ pub fn spp_inputs_from_rinex_obs_js(
     to_js(&out)
 }
 
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct MappedEpoch {
+    epoch: RinexSppEpochTimeObject,
+    t_rx_j2000_s: f64,
+}
+
+fn map_msm_epoch(
+    callback: &js_sys::Function,
+    system: GnssSystem,
+    raw: u32,
+) -> Result<Option<(f64, CoreObsEpochTime)>, JsValue> {
+    let value = callback.call2(&JsValue::UNDEFINED, &system.as_str().into(), &raw.into())?;
+    let Some(mapped): Option<MappedEpoch> = serde_wasm_bindgen::from_value(value)
+        .map_err(|e| type_error(&format!("invalid MSM epoch: {e}")))?
+    else {
+        return Ok(None);
+    };
+    let e = mapped.epoch;
+    if !mapped.t_rx_j2000_s.is_finite()
+        || sidereon_core::astro::time::RtklibEpoch::from_civil(
+            e.year,
+            e.month.into(),
+            e.day.into(),
+            e.hour.into(),
+            e.minute.into(),
+            e.second,
+        )
+        .is_none()
+    {
+        return Err(range_error("invalid MSM receive time"));
+    }
+    Ok(Some((
+        mapped.t_rx_j2000_s,
+        CoreObsEpochTime {
+            year: e.year,
+            month: e.month,
+            day: e.day,
+            hour: e.hour,
+            minute: e.minute,
+            second: e.second,
+        },
+    )))
+}
+
+/// Assemble decoded RTCM observations in stream order. Map each distinct
+/// system and raw epoch to its civil label and receive time, or skip it
+/// with null. The civil time uses a continuous clock with seconds in [0, 60).
+/// Each group must come from one reference station.
+/// The default signal preferences are those of RINEX 3.03.
+#[wasm_bindgen(js_name = sppInputsFromRtcmMsm, unchecked_return_type = "RtcmSppEpochInputs[]")]
+pub fn spp_inputs_from_rtcm_msm(
+    source: &BroadcastEphemeris,
+    #[wasm_bindgen(unchecked_param_type = "(RtcmMsmMessage | RtcmMsmMessageInput)[]")]
+    messages: Vec<JsValue>,
+    #[wasm_bindgen(unchecked_param_type = "RtcmSppEpochMapper")] map_epoch: &js_sys::Function,
+    #[wasm_bindgen(unchecked_optional_param_type = "RinexSppOptions | null")] options: JsValue,
+) -> Result<JsValue, JsValue> {
+    let messages = messages
+        .into_iter()
+        .map(crate::rtcm::checked_msm)
+        .collect::<Result<Vec<_>, _>>()?;
+    let options = rinex_spp_options(3.03, options)?;
+    let mut failure = None;
+    let epochs = sidereon::spp_inputs_from_rtcm_msm(
+        &messages,
+        source.inner.as_ref(),
+        &options,
+        |system, raw| {
+            if failure.is_some() {
+                return None;
+            }
+            match map_msm_epoch(map_epoch, system, raw) {
+                Ok(mapped) => mapped,
+                Err(error) => {
+                    failure = Some(error);
+                    None
+                }
+            }
+        },
+    );
+    if let Some(error) = failure {
+        return Err(error);
+    }
+    let epochs = epochs.map_err(|e| positioning_error(&rinex_spp_detail(&e)))?;
+    let out: Vec<_> = epochs
+        .iter()
+        .map(|e| RinexSppEpochInputsObject::new(e.epoch_index, e.epoch, &e.inputs))
+        .collect();
+    to_js(&out)
+}
+
 /// Solve parsed RINEX OBS epochs serially against a broadcast ephemeris store.
 ///
 /// `rinexOptions` selects `galileoIonosphere`, `qzssClock` and `troposphereModel`.

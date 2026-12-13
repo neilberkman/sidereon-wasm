@@ -4344,3 +4344,19 @@ type _TimeError = Assert<
 type _RelposError = Assert<
   Equal<NodeBindings.RelposError["detail"], WebBindings.RelposErrorDetail>
 >;
+
+function assembleMsm(
+  source: NodeBindings.BroadcastEphemeris,
+  observations: NodeBindings.RtcmMsmMessage[],
+  resolve: WebBindings.RtcmSppEpochMapper,
+) {
+  const rows: WebBindings.RtcmSppEpochInputs[] = NodeBindings.sppInputsFromRtcmMsm(
+    source,
+    observations,
+    resolve,
+    { galileoIonosphere: "nequickG" },
+  );
+  const coefficients: [number, number, number] | null = rows[0].galileoNequick;
+  return [coefficients, source.solveBroadcast(rows[0])];
+}
+void assembleMsm;

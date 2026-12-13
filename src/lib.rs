@@ -512,9 +512,9 @@ pub use spk::{
 };
 pub use spp::{
     solve_rtklib, solve_spp_from_rinex_obs_js, solve_spp_with_ssr_exact_epoch_js,
-    solve_with_exact_epoch_js, spp_inputs_from_rinex_obs_js, RinexSppSolutionBatch,
-    RtklibFaultExclusion, RtklibSppOptions, RtklibSppSolution, SppBatchSolution,
-    SppDopplerSolution, SppSolution,
+    solve_with_exact_epoch_js, spp_inputs_from_rinex_obs_js, spp_inputs_from_rtcm_msm,
+    RinexSppSolutionBatch, RtklibFaultExclusion, RtklibSppOptions, RtklibSppSolution,
+    SppBatchSolution, SppDopplerSolution, SppSolution,
 };
 pub use ssr::{
     decode_ssr, ssr_corrected_state, ssr_corrected_state_exact, ssr_source_label,

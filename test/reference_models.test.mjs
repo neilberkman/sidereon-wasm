@@ -1753,3 +1753,145 @@ test("broadcast solve and FDE require exact lengths for SPP vectors", () => {
     assert.throws(() => solve({ ...row, initialGuess: malformed }), TypeError);
   }
 });
+
+test("Galileo MSM assembly applies the model to each mapped receive epoch", () => {
+  const navData = fixture("nav/ESBC00DNK_R_20201770000_01D_MN.rnx");
+  using nav = s.parseRinexNav(navData);
+  using obs = s.parseRinexObs(fixture("obs/ESBC00DNK_R_20201770000_01D_30S_MO_trim.rnx"));
+  const [first] = s.sppInputsFromRinexObs(nav, obs);
+  const message = s.decodeRtcmMessage(Uint8Array.from(goldens.rtklib.msmBody));
+  const messages = [message];
+  const mapEpoch = (system, raw) => {
+    assert.equal(system, message.system);
+    assert.equal(raw, message.header.epochTime);
+    return first;
+  };
+  for (const [model, index] of [
+    [undefined, 0],
+    ["gpsKlobuchar", 0],
+    ["nequickG", 1],
+  ]) {
+    const rows = s.sppInputsFromRtcmMsm(nav, messages, mapEpoch, { galileoIonosphere: model });
+    assert.equal(rows.length, 1);
+    const [row] = rows;
+    const expected = goldens.rtklib.galileo[index].msm;
+    assert.equal(row.epochIndex, 0);
+    assert.deepEqual(row.epoch, first.epoch);
+    assert.equal(row.tRxJ2000S, first.tRxJ2000S);
+    assertBitsEqual(row.tRxSecondOfDayS, expected.seconds, "second of day");
+    assertBitsEqual(row.dayOfYear, expected.day, "day of year");
+    assert.equal(row.observations.length, 1);
+    assert.equal(row.observations[0].satelliteId, expected.satelliteId);
+    assertBitsEqual(row.observations[0].pseudorangeM, expected.range, "pseudorange");
+    if (expected.coefficients)
+      assertBitsArrayEqual(row.galileoNequick, expected.coefficients, "MSM GAL");
+    else assert.equal(row.galileoNequick, null);
+  }
+  using noGal = s.parseRinexNav(Buffer.from(navData.toString().replace(/^GAL .*\n/m, "")));
+  assert.throws(
+    () => s.sppInputsFromRtcmMsm(noGal, messages, mapEpoch, { galileoIonosphere: "nequickG" }),
+    (e) =>
+      e.detail.kind === "OTHER" &&
+      e.detail.variant === "MISSING_GALILEO_NEQUICK_COEFFICIENTS" &&
+      e.detail.epochIndex === 0,
+  );
+  assert.deepEqual(
+    s.sppInputsFromRtcmMsm(nav, messages, () => null),
+    [],
+  );
+  const missing = new Error("unknown week");
+  assert.throws(
+    () =>
+      s.sppInputsFromRtcmMsm(nav, messages, () => {
+        throw missing;
+      }),
+    (e) => e === missing,
+  );
+  assert.throws(
+    () => s.sppInputsFromRtcmMsm(nav, messages, () => ({ ...first, tRxJ2000S: NaN })),
+    RangeError,
+  );
+});
+
+test("MSM assembly rejects invalid masks and field widths before mapping a group", () => {
+  using nav = s.parseRinexNav(fixture("nav/ESBC00DNK_R_20201770000_01D_MN.rnx"));
+  for (const mutate of [
+    (m) => {
+      m.satellites[0].id = 65;
+      m.signals[0].satelliteId = 65;
+    },
+    (m) => Object.assign(m.signals[0], { finePseudorange: 2147483647 }),
+    (m) => Object.assign(m.signals[0], { signalId: 33 }),
+    (m) => m.signals.push(m.signals[0]),
+    (m) => Object.assign(m, { signalMask: 0 }),
+  ]) {
+    const message = s.decodeRtcmMessage(Uint8Array.from(goldens.rtklib.msmBody));
+    mutate(message);
+    let detail;
+    assert.throws(
+      () => s.encodeRtcm(message),
+      (e) => {
+        detail = e.detail;
+        return e.name === "RtcmEncodeError";
+      },
+    );
+    assert.throws(
+      () => s.sppInputsFromRtcmMsm(nav, [message], () => assert.fail("unexpected epoch")),
+      (e) => {
+        assert.deepEqual(e.detail, detail);
+        return e.name === "RtcmEncodeError";
+      },
+    );
+  }
+});
+
+test("MSM receive times follow civil limits and seeds must be finite", () => {
+  using nav = s.parseRinexNav(fixture("nav/ESBC00DNK_R_20201770000_01D_MN.rnx"));
+  const message = s.decodeRtcmMessage(Uint8Array.from(goldens.rtklib.msmBody));
+  const midnight = { year: 2020, month: 6, day: 25, hour: 0, minute: 0, second: 0 };
+  const assemble = (fields, options) =>
+    s.sppInputsFromRtcmMsm(
+      nav,
+      [message],
+      () => ({ epoch: { ...midnight, ...fields }, tRxJ2000S: 646315200 }),
+      options,
+    );
+  for (const fields of [
+    { second: -1 },
+    { hour: 24 },
+    { minute: 60 },
+    { second: 60 },
+    { second: NaN },
+    { month: 2, day: 30 },
+  ])
+    assert.throws(() => assemble(fields), RangeError);
+  for (const value of [NaN, Infinity, -Infinity])
+    assert.throws(() => assemble({}, { initialGuess: [0, 0, value, 0] }), RangeError);
+  assert.equal(assemble({ hour: 23, minute: 59, second: 59.5 })[0].tRxSecondOfDayS, 86399.5);
+});
+
+test("MSM assembly keeps the selected surface and weighting options", () => {
+  using nav = s.parseRinexNav(fixture("nav/ESBC00DNK_R_20201770000_01D_MN.rnx"));
+  using obs = s.parseRinexObs(fixture("obs/ESBC00DNK_R_20201770000_01D_30S_MO_trim.rnx"));
+  const met = { pressureHpa: 970, temperatureK: 300, relativeHumidity: 0.4 };
+  const robust = { huberK: 1.75, scaleFloorM: 2, maxOuter: 4, outerTolM: 0.01 };
+  const [first] = s.sppInputsFromRinexObs(nav, obs);
+  const message = s.decodeRtcmMessage(Uint8Array.from(goldens.rtklib.msmBody));
+  const [row] = s.sppInputsFromRtcmMsm(nav, [message], () => first, { met, robust });
+  assert.deepEqual(row.met, met);
+  assert.deepEqual(row.robust, robust);
+  assert.deepEqual(row.klobuchar, first.klobuchar);
+});
+
+for (const [requirement, check] of [
+  ["exactly four seed values", checkSppSeeds],
+  ["valid active surface weather", checkSppWeather],
+]) {
+  test(`MSM assembly requires ${requirement}`, () => {
+    using nav = s.parseRinexNav(fixture("nav/ESBC00DNK_R_20201770000_01D_MN.rnx"));
+    const message = s.decodeRtcmMessage(Uint8Array.from(goldens.rtklib.msmBody));
+    const epoch = { year: 2020, month: 6, day: 25, hour: 0, minute: 0, second: 0 };
+    const mapEpoch = () => ({ epoch, tRxJ2000S: 646315200 });
+    check((options) => s.sppInputsFromRtcmMsm(nav, [message], mapEpoch, options));
+  });
+}
