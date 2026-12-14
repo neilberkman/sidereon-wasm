@@ -603,6 +603,17 @@ for each reference station, system and raw epoch group. Return
 to skip the group.
 The same SPP options apply, with RINEX 3.03 signal order by default.
 
+```js
+// resolveReceiveTime is yours: return { epoch, tRxJ2000S } or null to skip.
+const rows = sppInputsFromRtcmMsm(
+  nav,
+  messages,
+  (system, epochTime) => resolveReceiveTime(system, epochTime),
+  { galileoIonosphere: "nequickG" },
+);
+const solutions = rows.map((row) => nav.solveBroadcast(row));
+```
+
 `pppFilterUpdate(state, covariance, design, innovation, noise)` updates the
 first two `Float64Array` views in place. Their byte ranges must be disjoint
 within the same allocation, including views of a cloned `SharedArrayBuffer`.
@@ -620,6 +631,23 @@ azimuth/elevation pair per rover observation. Check `status` against
 `RelposStatus` after each update. The float and fixed states have separate
 column-major covariances. `rtklibSatelliteSystem` maps satellite numbers
 from one through `rtklibMaxsat()` back to system and PRN.
+
+```js
+const relpos = new RtklibRelpos({
+  mode: "static",
+  dynamics: false,
+  glonassAmbiguityMode: "off",
+  baseEcefM,
+});
+
+for (const { observations, roverFix } of epochs) {
+  relpos.update({ observations, roverFix });
+  if (relpos.status === RelposStatus.Fixed) {
+    console.log(relpos.positionEcefM, relpos.ratio);
+  }
+}
+relpos.free();
+```
 
 ARAIM exposes algorithm selection and per-mode status reporting through
 `AraimAlgorithm`, `araimAlgorithmDefault`, `FaultModeStatus`,
@@ -763,6 +791,9 @@ The package provides these APIs:
   interpolation with explicit fused/separate arithmetic and typed coordinate
   errors, solid Earth and pole tides, ocean tide loading, DTED terrain
   elevation lookup with batch queries, and memory-mappable terrain stores.
+  Terrain lookups interpolate bilinearly on GDAL posting coordinates, so a
+  null neighbouring an interior posting can fail the lookup. Select
+  `"nearestPosting"` to read the nearest sample.
 - **RF link budget:** free-space path loss, EIRP, C/N0, antenna gain, Doppler
   shift and range rate.
 - **GNSS/INS fusion:** strapdown mechanization with an error-state EKF (UKF
