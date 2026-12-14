@@ -392,9 +392,9 @@ export interface CoverageError extends Error {
 
 export interface PppFilterError extends Error {
     readonly name: "PppFilterError";
-    readonly detail: {
-        kind: "DIMENSIONS" | "NON_FINITE_INPUT" | "SINGULAR_INNOVATION" | "NON_FINITE_RESULT";
-    };
+    readonly detail:
+        | { kind: "DIMENSIONS" | "NON_FINITE_INPUT" | "SINGULAR_INNOVATION" | "NON_FINITE_RESULT" }
+        | { kind: "NEGATIVE_POSTERIOR_VARIANCE"; stateIndex: number };
 }
 
 export interface RelposError extends Error {

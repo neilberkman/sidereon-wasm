@@ -3,7 +3,7 @@
 GNSS and astrodynamics in the browser and in Node: propagate satellites, predict
 passes, solve precise positions (SPP / RTK / PPP), and convert between coordinate
 frames and time scales. This is the JavaScript and TypeScript interface to the
-sidereon engine.
+Sidereon 4.4.0 engine.
 
 The engine is written in Rust and compiled to WebAssembly, so a browser tab or a
 Node process gets the same numbers the native builds produce, with no server
@@ -15,7 +15,7 @@ checked against IGS products.
 ## Install
 
 ```sh
-npm install @neilberkman/sidereon@4.3.0
+npm install @neilberkman/sidereon@4.4.0
 ```
 
 The package is dual ESM/CJS and ships prebuilt wasm with bundled TypeScript
@@ -709,7 +709,8 @@ Pass the result's `dense` handle to
 `OrbitAttitudeTrajectory.fromDenseOutput`. The handle's `coverageTdbSeconds()`
 returns the chronological `[start, end]` bounds as a `Float64Array` or
 `undefined` for empty output. Free the result and its returned handles when
-finished with them.
+finished with them. An explicit Dormand–Prince 8(5,3) request with
+`denseOutput: true` throws a propagation error.
 
 Classes that have core value equality expose `equals(other)`. Return values
 owned by a class use `free()` or `Symbol.dispose`. Typed failures carry
@@ -762,7 +763,8 @@ The package provides these APIs:
   Helmert sets), and EGM2008 geoid grids alongside EGM96.
 - **Ephemeris and time:** broadcast ephemeris and SP3 (load/interpolate/merge),
   RTKLIB 11-epoch orbit interpolation with up to 900 s of extrapolation,
-  linear clocks for parsed products and configurable SP3 gap handling.
+  linear clocks for parsed products and reconstructed samples, and configurable
+  SP3 gap handling.
   By default, an intact orbit stencil can span irregular epoch intervals.
   Set a non-default `gapThresholdFactor` to restrict interpolation to
   contiguous arcs. Use window-scoped continuity checks

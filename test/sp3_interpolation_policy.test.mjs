@@ -388,17 +388,17 @@ test("mergeSp3 verifyContinuity interpolation policy", () => {
   );
 });
 
-function checkIrregularSamples(source) {
-  const state = source.observableStatesAtSharedJ2000S(["G01"], MID_HOLE_J2000_S);
+function checkIrregularSamples(state) {
   assert.equal(state.statuses[0], "valid");
   const { position, clock } = fixtureJson("sp3_bodies.json").irregular;
   assert.deepEqual(state.positionsEcefM[0].map(f64Bits), position.map(BigInt));
   assert.equal(f64Bits(state.clocksS[0]), BigInt(clock));
+}
 
-  using limited = source.withInterpolationOptions(2.0);
-  const excluded = limited.observableStatesAtSharedJ2000S(["G01"], MID_HOLE_J2000_S);
-  assert.equal(excluded.statuses[0], "gap");
-  assert.equal(excluded.elementResults[0].error, "epoch out of range");
+function checkSampleGap(source) {
+  const state = source.observableStatesAtSharedJ2000S(["G01"], MID_HOLE_J2000_S);
+  assert.equal(state.statuses[0], "gap");
+  assert.equal(state.elementResults[0].error, "epoch out of range");
 }
 
 test("preciseEphemerisSamplesFromSamples interpolation policy", () => {
@@ -408,19 +408,17 @@ test("preciseEphemerisSamplesFromSamples interpolation policy", () => {
 
   const pesDef = preciseEphemerisSamplesFromSamples(samples);
   assert.equal(pesDef.gapThresholdFactor, 1.5);
-  checkIrregularSamples(pesDef);
+  checkSampleGap(pesDef);
 
   const pesWide = preciseEphemerisSamplesFromSamples(samples, 13.0);
   assert.equal(pesWide.gapThresholdFactor, 13.0);
   const statesWide = pesWide.observableStatesAtSharedJ2000S(["G01"], MID_HOLE_J2000_S);
-  assert.equal(statesWide.statuses[0], "valid");
-  assert.ok(statesWide.positionsEcefM[0].every((v) => Number.isFinite(v)));
+  checkIrregularSamples(statesWide);
 
   const pesWide2 = pesDef.withInterpolationOptions(13.0);
   assert.equal(pesWide2.gapThresholdFactor, 13.0);
   const statesWide2 = pesWide2.observableStatesAtSharedJ2000S(["G01"], MID_HOLE_J2000_S);
-  assert.equal(statesWide2.statuses[0], "valid");
-  assert.ok(statesWide2.positionsEcefM[0].every((v) => Number.isFinite(v)));
+  assert.deepEqual(statesWide2, statesWide);
 
   assert.throws(() => preciseEphemerisSamplesFromSamples(samples, 1.0), /greater than 1\.0/);
   assert.throws(() => pesDef.withInterpolationOptions(1.0), /greater than 1\.0/);
@@ -459,13 +457,12 @@ test("PreciseEphemerisInterpolant.fromSamples interpolation policy", () => {
 
   const interpDef = PreciseEphemerisInterpolant.fromSamples(samples);
   assert.equal(interpDef.gapThresholdFactor, 1.5);
-  checkIrregularSamples(interpDef);
+  checkSampleGap(interpDef);
 
   const interpWide = PreciseEphemerisInterpolant.fromSamples(samples, 13.0);
   assert.equal(interpWide.gapThresholdFactor, 13.0);
   const statesWide = interpWide.observableStatesAtSharedJ2000S(["G01"], MID_HOLE_J2000_S);
-  assert.equal(statesWide.statuses[0], "valid");
-  assert.ok(statesWide.positionsEcefM[0].every((v) => Number.isFinite(v)));
+  checkIrregularSamples(statesWide);
 
   assert.throws(() => PreciseEphemerisInterpolant.fromSamples(samples, 1.0), /greater than 1\.0/);
 });
@@ -477,13 +474,12 @@ test("PreciseEphemerisInterpolant.fromPreciseEphemerisSamples interpolation poli
 
   const interpDef = PreciseEphemerisInterpolant.fromPreciseEphemerisSamples(samplesSrc);
   assert.equal(interpDef.gapThresholdFactor, 1.5);
-  checkIrregularSamples(interpDef);
+  checkSampleGap(interpDef);
 
   const interpWide = PreciseEphemerisInterpolant.fromPreciseEphemerisSamples(samplesSrc, 13.0);
   assert.equal(interpWide.gapThresholdFactor, 13.0);
   const statesWide = interpWide.observableStatesAtSharedJ2000S(["G01"], MID_HOLE_J2000_S);
-  assert.equal(statesWide.statuses[0], "valid");
-  assert.ok(statesWide.positionsEcefM[0].every((v) => Number.isFinite(v)));
+  checkIrregularSamples(statesWide);
 
   assert.throws(
     () => PreciseEphemerisInterpolant.fromPreciseEphemerisSamples(samplesSrc, 1.0),

@@ -1007,6 +1007,7 @@ fn map_msm_epoch(
         return Ok(None);
     };
     let e = mapped.epoch;
+    // The assembler validates the original UTC label, including leap seconds.
     if !mapped.t_rx_j2000_s.is_finite()
         || sidereon_core::astro::time::RtklibEpoch::from_civil(
             e.year,
@@ -1014,7 +1015,11 @@ fn map_msm_epoch(
             e.day.into(),
             e.hour.into(),
             e.minute.into(),
-            e.second,
+            if (60.0..61.0).contains(&e.second) {
+                59.0
+            } else {
+                e.second
+            },
         )
         .is_none()
     {
@@ -1036,7 +1041,7 @@ fn map_msm_epoch(
 /// Assemble decoded RTCM observations in stream order, grouped by reference
 /// station, system and raw epoch. The callback maps each group's system and raw
 /// epoch to its civil label and receive time, or skips the group with null.
-/// The civil time uses a continuous clock with seconds in [0, 60).
+/// The civil label uses UTC, including valid positive leap seconds.
 /// The default signal preferences are those of RINEX 3.03.
 #[wasm_bindgen(js_name = sppInputsFromRtcmMsm, unchecked_return_type = "RtcmSppEpochInputs[]")]
 pub fn spp_inputs_from_rtcm_msm(

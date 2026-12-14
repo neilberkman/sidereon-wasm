@@ -48,9 +48,11 @@ test("sp3PreciseEphemerisSamples extracts the canonical samples", () => {
   assert.deepEqual([...src.satellites].sort(), [...sp3.satellites].sort());
 });
 
-test("predictRanges uses linear SP3 clocks and cubic sample clocks", () => {
-  const sp3 = setup();
-  const src = preciseEphemerisSamplesFromSamples(sp3PreciseEphemerisSamples(sp3));
+test("extracted SP3 samples and cached interpolants reproduce parsed range predictions", () => {
+  using sp3 = setup();
+  const samples = sp3PreciseEphemerisSamples(sp3);
+  using src = preciseEphemerisSamplesFromSamples(samples);
+  using cached = PreciseEphemerisInterpolant.fromSamples(samples);
 
   const qs = queryGrid(sp3);
   const sats = gpsSats(sp3);
@@ -67,14 +69,11 @@ test("predictRanges uses linear SP3 clocks and cubic sample clocks", () => {
         for (const sat of sats) requests.push({ sat, receiverEcefM: rx, tRxJ2000S: q });
 
     const fromSp3 = sp3.predictRanges(requests, options);
-    const fromSamples = src.predictRanges(requests, options);
-    assert.equal(fromSamples.length, requests.length);
+    assert.deepEqual(src.predictRanges(requests, options), fromSp3);
+    assert.deepEqual(cached.predictRanges(requests, options), fromSp3);
     for (let i = 0; i < requests.length; i++) {
-      const { satClockS: parsed, ...a } = fromSp3[i];
-      const { satClockS: samples, ...b } = fromSamples[i];
-      assert.deepEqual(a, b);
-      assert.equal(parsed, hexToF64(clocks[idx].parsed[i]));
-      assert.equal(samples, hexToF64(clocks[idx].samples[i]));
+      assert.equal(fromSp3[i].satClockS, hexToF64(clocks[idx].parsed[i]));
+      assert.equal(fromSp3[i].satClockS, hexToF64(clocks[idx].samples[i]));
     }
   }
 });

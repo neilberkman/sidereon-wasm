@@ -289,7 +289,7 @@ fn prediction_clocks(doc: &mut Value, fixtures: &std::path::Path) {
 }
 
 fn irregular_samples(doc: &mut Value, fixtures: &std::path::Path) {
-    use sidereon_core::ephemeris::PreciseEphemerisSamples;
+    use sidereon_core::ephemeris::{PreciseEphemerisSamples, Sp3InterpolationOptions};
     use sidereon_core::observables::observable_states_at_shared_j2000_s;
     let file = fixtures.join("GRG0MGXFIN_20201760000_01D_15M_ORB.SP3");
     let text = std::fs::read_to_string(file).unwrap();
@@ -306,7 +306,9 @@ fn irregular_samples(doc: &mut Value, fixtures: &std::path::Path) {
         })
         .collect();
     let sp3 = sidereon::load_sp3(lines.join("\n").as_bytes()).unwrap();
-    let source = PreciseEphemerisSamples::from_samples(sp3.precise_ephemeris_samples()).unwrap();
+    let source = PreciseEphemerisSamples::from_samples(sp3.precise_ephemeris_samples())
+        .unwrap()
+        .with_interpolation_options(Sp3InterpolationOptions::new(13.0).unwrap());
     let result =
         observable_states_at_shared_j2000_s(&source, &["G01".parse().unwrap()], 646_260_300.);
     result.element_results[0].as_ref().unwrap();

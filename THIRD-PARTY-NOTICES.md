@@ -76,13 +76,13 @@ source documents how it is based on and differs from the original. The complete
 official IERS notice is reproduced in
 `licenses/IERS-Conventions-Software-License.txt`.
 
-The exact public non-test tide sources in `sidereon-core` 4.3.0
-at commit cb192e33bae1625df8818aca83bce5dac69d7dfb are included under
-`third_party_source/sidereon-core-4.3.0/tides/`.
+The exact public non-test tide sources in `sidereon-core` 4.4.0
+at commit a7ca3adbbf665907062ac08eaaa1b29af640bd4d are included under
+`third_party_source/sidereon-core-4.4.0/tides/`.
 These copies provide the source for every tide routine in the compiled
 WebAssembly artifact. They are not represented as original IERS
 software or as endorsed by the IERS Conventions Center.
-Source: [sidereon-core tides at the pinned commit](https://github.com/neilberkman/sidereon/tree/cb192e33bae1625df8818aca83bce5dac69d7dfb/crates/sidereon-core/src/tides).
+Source: [sidereon-core tides 4.4.0](https://github.com/neilberkman/sidereon/tree/v4.4.0/crates/sidereon-core/src/tides).
 
 --------------------------------------------------------------------------------
 ## Reference algorithms (no code copied)

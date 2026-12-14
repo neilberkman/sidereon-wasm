@@ -20,7 +20,10 @@ test("RTKLIB satellite table and status codes", () => {
     assert.equal(s.rtklibSatelliteNumber(system, prn), sat);
   }
   assert.deepEqual(s.rtklibSatelliteSystem(96), { system: "J", prn: 193 });
-  assert.equal(s.rtklibSatelliteSystem(0), undefined);
+  for (const sat of [-1, 0, s.rtklibMaxsat() + 1, 2 ** 32, Number.MAX_VALUE])
+    assert.equal(s.rtklibSatelliteSystem(sat), undefined);
+  for (const sat of [-0.5, 1.5, NaN, Infinity])
+    assert.throws(() => s.rtklibSatelliteSystem(sat), RangeError);
   assert.equal(s.rtklibSatelliteNumber("G", 33), undefined);
   assert.throws(() => s.rtklibSatelliteNumber("G", 1.5), RangeError);
   assert.deepEqual(

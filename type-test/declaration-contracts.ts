@@ -33,6 +33,7 @@ import type {
   CoreRtcmLnavRecordError,
   CoreRtcmMsmOptionalProblem,
   CoreSbasEncodeCause,
+  RtcmGlonassConversionErrorDetail,
   IonexCoverageError,
   IonexCoveragePolicy,
   IonexDiagnosticEpoch,
@@ -3025,6 +3026,46 @@ type _WebRtcmVtecEvaluation = Assert<
 type _WebRtcmConversionError = Assert<
   Equal<WebBindings.RtcmConversionErrorDetail["core"], WebBindings.RtcmConversionCoreDetail>
 >;
+type RtcmEncodeConversionCause = Extract<
+  NodeBindings.RtcmEncodeErrorDetail,
+  { kind: "RTCM_CONVERSION" }
+>["core"];
+type _RtcmEncodeConversionCause = Assert<
+  Equal<RtcmEncodeConversionCause, WebBindings.RtcmConversionCoreDetail>
+>;
+type _CoreRtcmConversionKinds = Assert<
+  Equal<CoreRtcmConversionCause["kind"], RtcmEncodeConversionCause["kind"]>
+>;
+const rtcmConversionErrorNames: Record<RtcmEncodeConversionCause["kind"], string> = {
+  satelliteIdOutOfRange: "satellite ID out of range",
+  invalidSatellite: "invalid satellite",
+  sbasPrnOutsideWindow: "SBAS PRN outside window",
+  noLnavRecord: "missing LNAV record",
+  weekMismatch: "week mismatch",
+  navicWeekMismatch: "NavIC week mismatch",
+  timeNotRepresentable: "time not representable",
+  galileoWeekOverflow: "Galileo week overflow",
+  sisaNoPrediction: "missing SISA prediction",
+  sisaSpare: "spare SISA index",
+  uraOutOfRange: "URA out of range",
+  uraNoPrediction: "missing URA prediction",
+  fitInterval: "invalid fit interval",
+  vtecEvaluation: "VTEC evaluation",
+  unrecognizedRtcmConversionError: "unrecognized RTCM conversion error",
+};
+void rtcmConversionErrorNames;
+type _RtcmGlonassConversionKinds = Assert<
+  Equal<
+    Exclude<RtcmGlonassConversionErrorDetail["core"]["kind"], RtcmEncodeConversionCause["kind"]>,
+    | "glonassFrequencyChannelOutOfRange"
+    | "glonassStatusOutOfRange"
+    | "glonassUnsignedOutOfRange"
+    | "glonassSignMagnitudeOutOfRange"
+  >
+>;
+type _NodeRtcmGlonassConversionDetail = Assert<
+  Equal<NodeBindings.RtcmGlonassConversionErrorDetail, RtcmGlonassConversionErrorDetail>
+>;
 
 // Every decoded message is an acceptable encoder input.
 type _WebDecodedIsInput = Assert<
@@ -4335,9 +4376,20 @@ void integrationMethodName;
 type _FilterError = Assert<
   Equal<
     NodeBindings.PppFilterError["detail"]["kind"],
-    "DIMENSIONS" | "NON_FINITE_INPUT" | "SINGULAR_INNOVATION" | "NON_FINITE_RESULT"
+    | "DIMENSIONS"
+    | "NON_FINITE_INPUT"
+    | "SINGULAR_INNOVATION"
+    | "NON_FINITE_RESULT"
+    | "NEGATIVE_POSTERIOR_VARIANCE"
   >
 >;
+
+function posteriorVarianceStateIndex({ detail }: WebBindings.PppFilterError): number | undefined {
+  if (detail.kind === "NEGATIVE_POSTERIOR_VARIANCE") return detail.stateIndex;
+  return undefined;
+}
+void posteriorVarianceStateIndex;
+
 type _TimeError = Assert<
   Equal<WebBindings.CoverageError["detail"]["kind"], "INVALID_INPUT" | "OUTSIDE_COVERAGE">
 >;

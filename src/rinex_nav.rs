@@ -611,6 +611,12 @@ pub struct GlonassRecordJs {
     inner: GlonassRecord,
 }
 
+impl GlonassRecordJs {
+    pub(crate) fn from_core(inner: GlonassRecord) -> Self {
+        Self { inner }
+    }
+}
+
 #[wasm_bindgen]
 impl GlonassRecordJs {
     /// RINEX satellite token such as `"R10"`.
@@ -1115,7 +1121,7 @@ impl BroadcastEphemeris {
             .glonass_records()
             .iter()
             .cloned()
-            .map(|inner| GlonassRecordJs { inner })
+            .map(GlonassRecordJs::from_core)
             .collect()
     }
 
@@ -1323,7 +1329,7 @@ pub fn parse_rinex_glonass_records(bytes: &[u8]) -> Result<Vec<GlonassRecordJs>,
     Ok(parse_glonass(&text)
         .map_err(engine_error)?
         .into_iter()
-        .map(|inner| GlonassRecordJs { inner })
+        .map(GlonassRecordJs::from_core)
         .collect())
 }
 

@@ -48,9 +48,13 @@ pub fn rtklib_satellite_number(system: &str, prn: f64) -> Result<Option<usize>, 
         .and_then(|n| core::rtklib_satellite_number(system, n)))
 }
 
-/// Return the RINEX letter and PRN, or undefined outside the satellite table.
+/// Return the RINEX letter and PRN, or undefined for integers outside the table.
+/// Non-integer or non-finite satellite numbers throw RangeError.
 #[wasm_bindgen(js_name = rtklibSatelliteSystem, unchecked_return_type = "{ system: string; prn: number } | undefined")]
 pub fn rtklib_satellite_system(sat: f64) -> Result<JsValue, JsValue> {
+    if sat.fract() == 0.0 && !(1.0..=rtklib_maxsat() as f64).contains(&sat) {
+        return Ok(JsValue::UNDEFINED);
+    }
     match core::rtklib_satellite_system(index_arg(sat, "sat")?) {
         Some((system, prn)) => to_plain_js(
             &serde_json::json!({

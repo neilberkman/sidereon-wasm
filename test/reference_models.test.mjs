@@ -1297,6 +1297,22 @@ test("an undefined integration method keeps automatic selection", () => {
   );
 });
 
+test("explicit Dormand–Prince 8(5,3) rejects a dense interpolant request", () => {
+  using initial = new s.CartesianState(0, Float64Array.of(7000, 0, 0), Float64Array.of(0, 7.5, 0));
+  using propagator = new s.StatePropagator(initial, {
+    integratorOptions: { method: s.IntegrationMethod.DormandPrince853 },
+  });
+  assert.throws(
+    () => propagator.propagateTo(300, { denseOutput: true }),
+    (error) =>
+      error.detail.family === "propagation" &&
+      error.detail.cause.kind === "invalidInput" &&
+      /does not provide a PropagationResult dense interpolant/.test(error.detail.cause.message),
+  );
+  using result = propagator.propagateTo(300);
+  assert.equal(result.dense, undefined);
+});
+
 const truthInput = {
   model: "eccentric_secular",
   epoch: { year: 2026, month: 4, day: 30, hour: 10, minute: 0, second: 0.0 },
@@ -1584,6 +1600,24 @@ test("PPP measurement update preserves inactive entries and both buffers on erro
     );
     verify();
   }
+});
+
+test("PPP rejects a negative posterior variance without changing either view", () => {
+  const state = Float64Array.of(1);
+  const covariance = Float64Array.of(1);
+  const design = Float64Array.of(3, 17);
+  const innovation = Float64Array.of(1, 1);
+  const noise = Float64Array.of(0, 0, 0, Number.MIN_VALUE);
+  assert.throws(
+    () => s.pppFilterUpdate(state, covariance, design, innovation, noise),
+    (error) => {
+      assert.equal(error.name, "PppFilterError");
+      assert.deepEqual(error.detail, { kind: "NEGATIVE_POSTERIOR_VARIANCE", stateIndex: 0 });
+      return true;
+    },
+  );
+  assert.deepEqual(state, Float64Array.of(1));
+  assert.deepEqual(covariance, Float64Array.of(1));
 });
 
 test("PPP refuses overlapping output views and accepts adjacent views", () => {
@@ -1902,7 +1936,6 @@ test("MSM receive times follow civil limits and seeds must be finite", () => {
     { second: -1 },
     { hour: 24 },
     { minute: 60 },
-    { second: 60 },
     { second: NaN },
     { month: 2, day: 30 },
   ])
@@ -1912,6 +1945,29 @@ test("MSM receive times follow civil limits and seeds must be finite", () => {
   assert.equal(assemble({ hour: 23, minute: 59, second: 59.5 })[0].tRxSecondOfDayS, 86399.5);
   const last = assemble({ hour: 23, minute: 59, second: 59.99999999999999 })[0];
   assert.equal(last.tRxSecondOfDayS, 86399.99999999999);
+});
+
+test("MSM assembly accepts an inserted UTC second and rejects skipped labels", () => {
+  using nav = s.parseRinexNav(fixture("nav/ESBC00DNK_R_20201770000_01D_MN.rnx"));
+  const message = s.decodeRtcmMessage(Uint8Array.from(goldens.rtklib.msmBody));
+  const assemble = (epoch, tRxJ2000S) =>
+    s.sppInputsFromRtcmMsm(nav, [message], () => ({ epoch, tRxJ2000S }));
+  const leap = { year: 2016, month: 12, day: 31, hour: 23, minute: 59, second: 60.5 };
+  const tRxJ2000S = 536500800.5;
+  const [row] = assemble(leap, tRxJ2000S);
+  assert.deepEqual(row.epoch, leap);
+  assert.equal(row.tRxJ2000S, tRxJ2000S);
+  assert.equal(f64Bits(row.tRxSecondOfDayS), f64Bits(86400) - 1n);
+  assert.equal(f64Bits(row.dayOfYear), f64Bits(367) - 1n);
+  const invalidLabel = (error) =>
+    error.name === "PositioningError" &&
+    error.detail.kind === "OBSERVATION" &&
+    error.detail.cause.kind === "INVALID_INPUT";
+  assert.throws(() => assemble({ ...leap, day: 30 }, tRxJ2000S), invalidLabel);
+  assert.throws(
+    () => assemble({ ...leap, year: 1961, month: 7, second: 59.99 }, -1212494400.01),
+    invalidLabel,
+  );
 });
 
 test("simultaneous MSM groups keep each station's own pseudorange", () => {
