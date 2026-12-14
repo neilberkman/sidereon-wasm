@@ -18,6 +18,7 @@
 
 ### Changed
 
+- For UTC- and GLONASS-labelled SP3 products, a scalar query that identifies one retained ordinary epoch interpolates position and variance at that exact epoch, so `Sp3.interpolate` at fractional-second epochs of such products can differ from 4.3.0. Follows core 4.4.0.
 - Engine update to the published `sidereon` and `sidereon-core` 4.4.0 and `trust-region-least-squares` 0.12.0 releases.
 - Scenario results identify the engine as `4.4.0:scenario-observables-v1`. The engine version is included in the determinism fingerprint.
 - `findPasses`, `findPassesWithValidity` and batch pass finding use Skyfield 1.54's orbital-period sampling and 0.5-second event refinement by default, and sample one step outside the requested window to bracket a peak near an endpoint. `stepSeconds` defaults to 4320 and `timeToleranceS` to 0. A positive `timeToleranceS` selects bisection. Rise, set and culmination times and peak elevations can change. Follows the core `find_passes` and exterior-sample entries.
