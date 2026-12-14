@@ -1750,11 +1750,14 @@ pub fn ppp_filter_update(
 ) -> Result<(), JsValue> {
     use sidereon::precise_positioning::{ppp_filter_update, PppFilterError};
     let failure = |error: PppFilterError| {
-        crate::error::error_with_detail(
-            "PppFilterError",
-            &error.to_string(),
-            &serde_json::json!({ "kind": crate::label::upper_snake_variant(&error) }),
-        )
+        let kind = crate::label::upper_snake_variant(&error);
+        let detail = match &error {
+            PppFilterError::NegativePosteriorVariance { state_index } => {
+                serde_json::json!({ "kind": kind, "stateIndex": state_index })
+            }
+            _ => serde_json::json!({ "kind": kind }),
+        };
+        crate::error::error_with_detail("PppFilterError", &error.to_string(), &detail)
     };
     let (state, x_range) = ppp_output(state)?;
     let (covariance, p_range) = ppp_output(covariance)?;

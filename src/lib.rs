@@ -446,9 +446,9 @@ pub use rinex_qc::{
 };
 pub use rtcm::{
     decode_rtcm, decode_rtcm_frame, decode_rtcm_message, decode_rtcm_stream, encode_rtcm,
-    encode_rtcm_frame, rtcm_derive_lli, rtcm_lli_bits, rtcm_message_number,
-    rtcm_minimum_lock_time_ms, rtcm_msm_epoch_dt_ms, rtcm_msm_signal_rinex_code, FrameScanner,
-    RtcmLockTimeTracker,
+    encode_rtcm_frame, rtcm_derive_lli, rtcm_glonass_ephemeris_to_broadcast_record, rtcm_lli_bits,
+    rtcm_message_number, rtcm_minimum_lock_time_ms, rtcm_msm_epoch_dt_ms,
+    rtcm_msm_signal_rinex_code, FrameScanner, RtcmLockTimeTracker,
 };
 pub use rtk::{solve_rtk_fixed, solve_rtk_float, RtkFixedSolution, RtkFloatSolution};
 pub use rtk_arc::{

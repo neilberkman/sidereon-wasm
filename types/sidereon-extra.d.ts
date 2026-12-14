@@ -247,6 +247,7 @@ export type {
   RtcmEncodeErrorDetail,
   RtcmEncodeCoreDetail,
   RtcmConversionCoreDetail,
+  RtcmGlonassConversionErrorDetail,
   RtcmRecordKindDetail,
   RtcmMsmMaskProblem,
   RtcmMsmOptionalProblem,

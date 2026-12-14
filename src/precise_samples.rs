@@ -518,10 +518,10 @@ impl PreciseEphemerisSampleSource {
 ///
 /// `samples` is an array of `{ sat, epoch, positionEcefM, clockS?, clockEvent? }`
 /// objects (see the sample field docs). Samples are grouped by satellite in their
-/// supplied order; each satellite needs at least two strictly time-increasing
-/// samples. Throws a `TypeError` for a malformed object or bad satellite token
+/// supplied order with strictly increasing epochs. The source uses the shared
+/// epoch grid and linear clocks. Throws a `TypeError` for a malformed object or bad satellite token
 /// and a `RangeError` for a non-finite epoch or a source validation failure
-/// (empty input, a single-sample satellite, non-monotonic epochs, a non-finite
+/// (empty input, no satellite with two samples, non-monotonic epochs, a non-finite
 /// sample). Delegates to `sidereon_core::sp3::PreciseEphemerisSamples::from_samples`.
 #[wasm_bindgen(js_name = preciseEphemerisSamplesFromSamples)]
 pub fn precise_ephemeris_samples_from_samples(
@@ -817,9 +817,10 @@ impl PreciseEphemerisInterpolant {
 /// Returns an array of `{ sat, epoch, positionEcefM, clockS, clockEvent }`
 /// objects. Round-tripping the result back through
 /// [`preciseEphemerisSamplesFromSamples`] rebuilds an interpolatable source that
-/// reproduces the SP3-parsed source's interpolated states and predicted ranges
-/// to the documented round-trip precision (byte-identical for samples whose
-/// meters are the faithful image of the fit nodes; see the core module docs).
+/// reproduces the parsed product's state and range interpolation when the
+/// samples contain every contributing record and epoch and both sources use
+/// the same interpolation options. Use the parsed product or its artifact
+/// when interpolation depends on clock-only records or epochs without positions.
 /// Delegates to `sidereon_core::sp3::Sp3::precise_ephemeris_samples`.
 #[wasm_bindgen(js_name = sp3PreciseEphemerisSamples, unchecked_return_type = "Sp3PreciseEphemerisSample[]")]
 pub fn sp3_precise_ephemeris_samples(sp3: &Sp3) -> Result<JsValue, JsValue> {

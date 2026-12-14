@@ -1,7 +1,7 @@
 # Positioning, RTCM and SBAS
 
-SPP and RTK positioning provide satellite rejection details, RINEX arc inputs,
-RTCM encoding, SBAS corrections, transmission-epoch placement and UT1 coverage.
+Sidereon 4.4.0 provides satellite rejection details, RINEX arc inputs, RTCM
+encoding, SBAS corrections, transmission-epoch placement and UT1 coverage.
 
 ## 1. Satellites left out of a solve
 
@@ -43,6 +43,16 @@ otherwise). The refusal is an `Error` named `RtcmEncodeError` whose `detail` is
 `{ kind: "RTCM_ENCODE", core, message }` for a wire-encoding refusal, or
 `{ kind: "RTCM_CONVERSION", core, message }` for a conversion refusal.
 Other engine errors use `{ kind: "UNKNOWN", message }`.
+
+`rtcmGlonassEphemerisToBroadcastRecord(message, receptionGpstJ2000S)` converts
+RTCM 1020 to a GLONASS record. The reception argument is GPS seconds since
+J2000. A conversion refusal throws `RtcmConversionError` with
+`RtcmGlonassConversionErrorDetail`, including the offending field and value
+where applicable. Other wire-encoding refusals throw `RtcmEncodeError` with
+`RtcmEncodeErrorDetail`. The raw decoder preserves the transmitted fields.
+
+`sppInputsFromRtcmMsm` accepts UTC receive labels, including a valid positive
+leap second, and rejects labels that do not exist in UTC.
 
 ## 4. SBAS
 

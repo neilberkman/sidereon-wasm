@@ -1,12 +1,13 @@
 # Changelog
 
-## [Unreleased]
+## [4.4.0] - 2026-12-14
 
 ### Added
 
 - Linearized PPP measurement update: `pppFilterUpdate(state, covariance, design, innovation, noise)` applies the RTKLIB demo5 update to the state and covariance views in place. A typed `PppFilterError` leaves both buffers unchanged.
 - Stateful RTKLIB relative positioning: `RtklibRelpos` with `RtklibRelpos.defaultOptions`, `update`, `validSatellite` and the `state`, `covariance`, `fixedState`, `fixedCovariance`, `positionEcefM`, `baseEcefM`, `status`, `satellites`, `ratio`, `fixCount` and `relativeEpochs` getters, `RelposStatus`, typed `RelposError` details, and the satellite-number conversions `rtklibSatelliteNumber`, `rtklibSatelliteSystem` and `rtklibMaxsat`.
 - Single-point assembly from RTCM MSM4–7: `sppInputsFromRtcmMsm(nav, messages, mapEpoch, options)` returns `RtcmSppEpochInputs` for each reference station, system and raw epoch group that the `RtcmSppEpochMapper` callback keeps.
+- `rtcmGlonassEphemerisToBroadcastRecord` converts a decoded RTCM 1020 message and its GPST reception epoch to a `GlonassRecordJs` with SI state and clock values. The reference and frame epochs are placed within half a day of reception. `RtcmGlonassConversionErrorDetail` identifies invalid time, orbit, clock, frequency, status, age or accuracy fields.
 - Galileo ionosphere selection in RINEX and RTCM single-point assembly: `galileoIonosphere` accepts `"gpsKlobuchar"` (default) or `"nequickG"` (`GalileoIonosphereModel`). A missing NeQuick-G coefficient set raises `MISSING_GALILEO_NEQUICK_COEFFICIENTS` with the `epochIndex`.
 - Assembled epochs (`AssembledSppEpochInputs`) pass directly to `solveBroadcast`, which carries their broadcast coefficients, surface meteorology and robust weighting settings into the solve. Broadcast solve requests accept BeiDou Klobuchar and Galileo NeQuick-G coefficients alongside the GPS set.
 - Detailed WGS84 geodesics: `geodesicDirectDetailed` and `geodesicInverseDetailed` return `GeodesicDirectResult` and `GeodesicInverseResult` with auxiliary arc, reduced length, and forward and reverse geodesic scales.
@@ -17,15 +18,19 @@
 
 ### Changed
 
-- Engine update to `sidereon` and `sidereon-core` 4.4.0.
+- Engine update to the published `sidereon` and `sidereon-core` 4.4.0 and `trust-region-least-squares` 0.12.0 releases.
+- Scenario results identify the engine as `4.4.0:scenario-observables-v1`. The engine version is included in the determinism fingerprint.
 - `findPasses`, `findPassesWithValidity` and batch pass finding use Skyfield 1.54's orbital-period sampling and 0.5-second event refinement by default, and sample one step outside the requested window to bracket a peak near an endpoint. `stepSeconds` defaults to 4320 and `timeToleranceS` to 0. A positive `timeToleranceS` selects bisection. Rise, set and culmination times and peak elevations can change. Follows the core `find_passes` and exterior-sample entries.
-- `seasonsSpk`, `moonPhasesSpk`, `lunarSolarEclipsesSpk`, `meridianTransitsSpk` and `meridianTransitsSpkWithValidity` use Skyfield 1.54's discrete searches. Event times can change. Follows the core `almanac::seasons`, `almanac::lunar_solar_eclipses` and `almanac::meridian_transits` entries.
+- `seasonsSpk`, `moonPhasesSpk` and `planetaryEvents` use Skyfield 1.54's discrete TT search and split-TDB apparent ecliptic longitudes. Event times and planetary elongations can change.
+- `lunarSolarEclipsesSpk` uses Skyfield 1.54's lunar eclipse search and classification. Lunar event `timeMaximumUnixUs`, `kind`, `magnitude`, `moonLatitudeDeg` and `uncertain` can change. Lunar latitude is the apparent ecliptic latitude at the TT of maximum eclipse.
+- `meridianTransitsSpk` and `meridianTransitsSpkWithValidity` use Skyfield 1.54's discrete search for crossings of the target's apparent topocentric hour angle. Event `timeUnixUs` and `kind` can change. `altitudeDeg` follows Skyfield's `altaz()` at the transit's TT with IAU 2000A nutation.
 - State and variational propagation select Dormand–Prince 8(5,3) automatically for adaptive propagation, with SI force integration. Propagated states, state-transition matrices, covariances and decay estimates can change. Use `IntegrationMethod.DormandPrince54` explicitly for DP5(4) dense output. Follows the core `IntegratorOptions::default().method` entry.
 - DP5(4) and RK4 retry with a smaller step when a trial state exceeds the finite range. Step and evaluation counts and fit failure details can change for those trajectories. Follows the core Dormand–Prince 5(4) and Runge–Kutta 4 retry entry.
 - `sunMoonEci` and the propagation, SRP, eclipse, solid-tide and PPP paths that use the analytic Sun and Moon follow RTKLIB demo5 `sunpos_eci` and `moonpos_eci`. Follows the core `sun_moon_eci` entries.
-- Parsed SP3 uses the RTKLIB eleven-epoch orbit interpolator and linear clocks. The default orbit stencil can span irregular gaps and extrapolate up to 900 seconds, and a missing clock is NaN in its slot. Sample-backed clocks retain cubic spline interpolation with SciPy `CubicSpline` values. Follows the core `Sp3::position` (`pephpos`), parsed SP3 clock and cubic SP3 clock entries.
+- Parsed SP3 and sources reconstructed from samples use the RTKLIB eleven-epoch orbit interpolator and linear clocks. A complete default orbit stencil can span irregular epoch intervals and extrapolate up to 900 seconds. An incomplete stencil falls back to the satellite's contiguous arcs and can report a gap where the previous sample model interpolated. A missing clock at either end of a selected interval yields no clock. Extracted samples, cached interpolants and parsed-product stores reproduce the parsed result when they retain all contributing records and epochs and use the same interpolation options.
 - SP3 and precise-interpolant satellite velocities and variances follow RTKLIB `peph2pos` and `pephpos`. SPP and static solves weight measurements with the new variances, so positions, receiver clocks and residuals can change. Follows the core `ObservableEphemerisSource` velocity and `pephpos` variance entries.
-- Parsed-SP3 interpolant stores write format version 3, which records the parsed orbit and clock model so mapped products evaluate like parsed SP3. Follows the core `Sp3::precise_interpolant_store_bytes` entry.
+- Parsed-SP3 interpolant stores write format version 3 for continuous scales and version 6 for UTC and GLO. Version 6 retains the civil interpolation axis and scalar epoch mapping so reopened products reproduce parsed results at ordinary and leap epochs. Earlier formats remain readable.
+- Explicit cubic SP3 clocks use SciPy `CubicSpline` arithmetic with Reference BLAS/LAPACK 3.12.1. `openPreciseInterpolantArtifact` refits version 1 and 2 cubic clock arcs of three nodes, or of four or more nodes with unequal final two spacings, when a contiguous run of stored clock nodes matches the arc times bit for bit. The same artifact bytes can yield different clock bits. Other arcs use their stored coefficients. A refit with non-finite coefficients fails to open.
 - SP3 continuity checks (`checkContinuity`, `continuityVerdict`, `verifyContinuity`) use the eleven-epoch stencil and 900-second coverage. Follows the core SP3 continuity inspection entry.
 - `RinexClock.clockS` and `clockSAtGpsSeconds` interpolate as RTKLIB `pephclk`. Interpolated clock biases can change in their last bits. Follows the core `RinexClock::clock_s` entry.
 - `BroadcastRecordJs.evaluate` uses Orekit 13.1.10's message-specific orbit, velocity and clock evaluation for GPS and QZSS CNAV and CNAV-2 records. Satellite positions, velocities and clock corrections can change. Follows the core `satellite_position_ecef_cnav`, `satellite_state_cnav` and `BroadcastStore` entries.
@@ -35,8 +40,8 @@
 - SPP and single-epoch static positioning whiten the settled observation set and apply RTKLIB's scaled-pivot least-squares step, with RTKLIB transmit-time satellite geometry (`satposs`, `geodist`, `satazel`). Positions, covariance and residuals can change. Follows the core single-point measurement model and settled-selection entries.
 - `klobucharDelay` and SPP ionosphere corrections follow RTKLIB `ionmodel`, and Galileo pseudoranges take the GPS Klobuchar delay by default. `tropoZenithDelay`, `tropoMappingFactors` and `tropoSlantDelay` follow RTKLIB `tropmodel` and `tropmapf`. Follows the core `atmosphere::klobuchar`, `tropo_zenith` and `tropo_mapping` entries.
 - `nequickGStecTecu` and `nequickGDelayM` follow the JRC NeQuick-G 0.1 reference implementation. Follows the core `nequick_g_stec_tecu` entries.
-- `ionexSlantDelay` and its policy and batch forms follow RTKLIB demo5 `iontec` at the receiver's height. Follows the core IONEX slant delay entries.
-- SBAS-corrected states, ionospheric grid delays and `solveSppSbas` follow RTKLIB `sbsioncorr`, `sbssatcorr`, `sbsfastcorr` and `sbslongcorr`, including their expiry rules. Follows the core `SbasIonoGrid::slant_delay_m` and `SbasCorrectionStore::ingest` entries.
+- `ionexSlantDelay`, its policy and batch forms, and IONEX observable media corrections follow RTKLIB demo5 `iontec` grid interpolation and blend the L1 delays before scaling to the requested carrier. Pierce points and delays use the receiver's height. Slant delays and the measurements they correct can change.
+- SBAS-corrected states, grid delays and `solveSppSbas` use RTKLIB's delay geometry, PRN-mask eligibility and expiry rules. Fast corrections expire after 30 seconds with system latency added to their age, and long-term corrections expire after 1,800 seconds from the reference epoch. The previous default expired both after 360 seconds from their messages. Delays and corrected-state availability can change.
 - `lambdaIlsSearch` reports RTKLIB's decorrelated best and runner-up residuals. Ratios and fix decisions in RTK and PPP ambiguity resolution can change. Follows the core `ils::lambda_ils_search` entry.
 - `solveVelocityLeastSquares` uses RTKLIB's normal equations and returns the full velocity and clock-drift covariance. The estimated velocity and residuals can change. Follows the core standalone velocity least-squares entry.
 - `detectCycleSlips` and `melbourneWubbena` use RTKLIB's geometry-free and Melbourne–Wübbena combinations. `smoothIonoFreeCode` uses RTKLIB's squared-frequency coefficients. The reported combinations and smoothed ranges can change. Follows the core Melbourne–Wübbena and ionosphere-free entries.
@@ -73,9 +78,13 @@
 
 - `tryFindLeapSeconds`, `utcToTaiJd` and `taiToUtcJd` coverage checks retain both Julian date parts at the supported limits.
 - `pppFilterUpdate` checks view types and byte ranges before changing either output. It rejects overlapping output views, including views of cloned shared storage, and accepts independent shared allocations.
+- `pppFilterUpdate` rejects a negative posterior variance with `NEGATIVE_POSTERIOR_VARIANCE` and the affected `stateIndex`. Both output arrays retain their prior contents.
+- An explicit Dormand–Prince 8(5,3) `propagateTo` or `propagateToWithContext` request with `denseOutput: true` throws a typed propagation error. Use Dormand–Prince 5(4) for a reusable dense interpolant.
 - `RtklibRelpos.update` checks the observations before changing the filter.
+- `rtklibSatelliteSystem` returns `undefined` for every integer outside the RTKLIB satellite table.
+- Default precise sample sources retain single-record satellites alongside usable orbit series. SP3 clock and orbit interpolation recover finite states when intermediate products overflow.
 - `tryDopRtklib` and `pppFilterUpdate` reject rank-deficient geometry and singular innovations.
-- `sppInputsFromRtcmMsm` separates receiver stations and retains receive times just before midnight within the civil day.
+- `sppInputsFromRtcmMsm` separates receiver stations, accepts valid positive UTC leap seconds and rejects skipped UTC labels. Receive labels and J2000 receive times are retained while the solver's seconds-of-day and day-of-year values stay within their nominal bounds.
 - `oceanTideLoading` and `oceanTideLoadingArg2` check calendar fields before integer conversion and, like geoid interpolation, recover finite results after intermediate overflow. SP3 evaluation retains the fractional epoch at leap boundaries.
 - `BroadcastEvaluation.keplerIterations` keeps the legacy Kepler solver's count for CNAV and CNAV-2 records, or zero if the legacy orbit cannot be evaluated.
 - SPP requests require exact vector lengths, and the Saastamoinen–Niell troposphere option validates surface meteorology.

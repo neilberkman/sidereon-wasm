@@ -6,17 +6,16 @@ import {
   openPreciseInterpolantArtifact,
   preciseInterpolantArtifactChecksum64,
 } from "../pkg-node/sidereon.js";
-import { coreGoldens, fixture, f64Bits } from "./helpers.mjs";
+import { coreGoldens, fixture, f64Bits, hexToF64 } from "./helpers.mjs";
 
 const STORE_ALIGNMENT = 4096n;
 const alignUp = (value) => ((value + STORE_ALIGNMENT - 1n) / STORE_ALIGNMENT) * STORE_ALIGNMENT;
 
-// FNV-1a over the store with the header checksum field (bytes 40..48) read as
-// zero, as the store format defines its checksum.
-function fnv1a64(bytes) {
+// The store checksum reads its own header field (bytes 40..48) as zero.
+function fnv1a64(bytes, hasHeader = true) {
   let hash = 0xcbf29ce484222325n;
   for (let index = 0; index < bytes.length; index++) {
-    const byte = index >= 40 && index < 48 ? 0 : bytes[index];
+    const byte = hasHeader && index >= 40 && index < 48 ? 0 : bytes[index];
     hash = ((hash ^ BigInt(byte)) * 0x100000001b3n) & 0xffffffffffffffffn;
   }
   return hash;
@@ -100,6 +99,120 @@ test("precise interpolant artifact bytes open and match SP3 interpolation bits",
     assert.equal(f64Bits(interpolated.clockS[0]), BigInt(expected.clockS));
   });
 });
+
+test("a version 6 UTC artifact reopens with the parsed SP3 state and clock bits", () => {
+  const bytes = fixture("GRG0MGXFIN_20201760000_01D_15M_ORB.SP3");
+  const text = bytes.toString("utf8").replace("%c M  cc GPS", "%c M  cc UTC");
+  using sp3 = loadSp3(Buffer.from(text));
+  const artifactBytes = sp3.preciseInterpolantArtifactBytes();
+  const view = new DataView(
+    artifactBytes.buffer,
+    artifactBytes.byteOffset,
+    artifactBytes.byteLength,
+  );
+  assert.equal(view.getUint16(8, true), 6);
+  using artifact = openPreciseInterpolantArtifact(artifactBytes);
+  assert.equal(artifact.timeScale, "Utc");
+  const epochs = sp3.epochsJ2000Seconds();
+  for (const epoch of [epochs[10], (epochs[10] + epochs[11]) / 2]) {
+    using parsed = sp3.interpolate("G16", Float64Array.of(epoch));
+    const reopened = artifact.evaluate("G16", epoch);
+    assert.deepEqual(
+      Array.from(reopened.positionM, f64Bits),
+      Array.from(parsed.positionM, f64Bits),
+    );
+    assert.equal(f64Bits(reopened.clockS), f64Bits(parsed.clockS[0]));
+  }
+});
+
+function legacyClockArtifact(version) {
+  const positionEpochs = Array.from({ length: 11 }, (_, index) => 646233300 + index * 900);
+  const clockEpochs = [646236000, 646236900, 646237800, 646239600];
+  const clockUs = [136.08157, 136.097132, 136.1127, 136.144855];
+  // Sidereon 4.3.0 coefficients for the four-node arc with a missing clock
+  // before its last node, in descending powers.
+  const coefficients = [
+    [0x3d7dbc7e13f1ca83n, 0x3d7dbc7e13f1ca83n, 0xbd8c39fecc15db01n],
+    [0xbe3395ed9bab22b4n, 0x3d9049ffe9fe2600n, 0x3e339e129ba021c0n],
+    [0x3ef4ffb60f02bc71n, 0x3ef0b2e9aa2d2c97n, 0x3ef5034a517de689n],
+    [0x4061029c38b04ab6n, 0x4061031bb4916ca4n, 0x4061039b3d07c84bn],
+  ];
+
+  const satelliteIndex = 64;
+  const dataOffset = Number(STORE_ALIGNMENT);
+  const positionArrayBytes = positionEpochs.length * 8;
+  // Version 2 has 16-byte accuracy records. Zero denotes unknown accuracy.
+  const accuracyBytes = version === 2 ? (positionEpochs.length * 3 + clockEpochs.length) * 16 : 0;
+  const clockNodes = dataOffset + 4 * positionArrayBytes + accuracyBytes;
+  const arcIndex = clockNodes + 24 * clockEpochs.length;
+  const arcTimes = arcIndex + 64;
+  const coefficientStart = arcTimes + 8 * clockEpochs.length;
+  const totalLength = coefficientStart + 8 * coefficients.length * coefficients[0].length;
+  const bytes = new Uint8Array(totalLength);
+  const view = new DataView(bytes.buffer);
+  const writeOffset = (at, value) => view.setBigUint64(at, BigInt(value), true);
+
+  bytes.set(new TextEncoder().encode("PEMAP001"));
+  view.setUint16(8, version, true);
+  bytes[10] = 7; // GPST
+  view.setUint32(12, 1, true);
+  writeOffset(16, satelliteIndex);
+  writeOffset(24, dataOffset);
+  writeOffset(32, totalLength);
+
+  bytes.set(["G".charCodeAt(0), 1], satelliteIndex);
+  view.setUint32(satelliteIndex + 4, positionEpochs.length, true);
+  view.setUint32(satelliteIndex + 8, clockEpochs.length, true);
+  view.setUint32(satelliteIndex + 12, 1, true);
+  const positions = [
+    positionEpochs,
+    ...[20000, 14000, 21000].map((km) => positionEpochs.map(() => km)),
+  ];
+  positions.forEach((column, index) => {
+    const offset = dataOffset + index * positionArrayBytes;
+    writeOffset(satelliteIndex + 16 + index * 8, offset);
+    column.forEach((value, node) => view.setFloat64(offset + node * 8, value, true));
+  });
+  writeOffset(satelliteIndex + 48, clockNodes);
+  writeOffset(satelliteIndex + 56, arcIndex);
+  writeOffset(satelliteIndex + 64, dataOffset);
+  writeOffset(satelliteIndex + 72, totalLength - dataOffset);
+
+  clockEpochs.forEach((epoch, index) => {
+    view.setFloat64(clockNodes + index * 24, epoch, true);
+    view.setFloat64(clockNodes + index * 24 + 8, clockUs[index], true);
+    view.setFloat64(arcTimes + index * 8, epoch, true);
+  });
+  view.setUint32(arcIndex, clockEpochs.length, true);
+  view.setUint32(arcIndex + 4, coefficients[0].length, true);
+  writeOffset(arcIndex + 8, arcTimes);
+  coefficients.forEach((column, index) => {
+    const offset = coefficientStart + index * 8 * column.length;
+    writeOffset(arcIndex + 16 + index * 8, offset);
+    column.forEach((bits, interval) => view.setBigUint64(offset + interval * 8, bits, true));
+  });
+
+  view.setBigUint64(satelliteIndex + 80, fnv1a64(bytes.subarray(dataOffset), false), true);
+  view.setBigUint64(40, fnv1a64(bytes), true);
+  return bytes;
+}
+
+for (const version of [1, 2]) {
+  test(`a version ${version} artifact refits a cubic clock with unequal final intervals`, () => {
+    using artifact = openPreciseInterpolantArtifact(legacyClockArtifact(version));
+    // SciPy 1.18.0 CubicSpline (not-a-knot), Reference LAPACK 3.12.1.
+    for (const [epoch, expectedClockUs] of [
+      [646238250, "0x406103dba9fbe76c"],
+      [646238700, "0x4061041cdee34fc6"],
+      [646239300, "0x4061047578832d5c"],
+    ]) {
+      assert.equal(
+        f64Bits(artifact.evaluate("G01", epoch).clockS),
+        f64Bits(hexToF64(expectedClockUs) * 1e-6),
+      );
+    }
+  });
+}
 
 test("precise interpolant artifact maps public byte framing and index failures", () => {
   const sp3 = loadSp3(fixture("GRG0MGXFIN_20201760000_01D_15M_ORB.SP3"));

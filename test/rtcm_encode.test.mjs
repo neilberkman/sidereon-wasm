@@ -14,6 +14,7 @@ import {
   encodeRtcmFrame,
   rtcmEphemerisSatellite,
   rtcmEphemerisToBroadcastRecord,
+  rtcmGlonassEphemerisToBroadcastRecord,
   evaluateRtcmSsrVtec,
   NavMessage,
 } from "../pkg-node/sidereon.js";
@@ -387,7 +388,7 @@ test("public RTCM ephemeris conversions return satellites and full broadcast rec
         () => rtcmEphemerisToBroadcastRecord(message),
         (error) =>
           error instanceof TypeError &&
-          error.message === "RTCM 1020 has no broadcast-record conversion",
+          error.message === "use rtcmGlonassEphemerisToBroadcastRecord for RTCM 1020",
       );
       continue;
     }
@@ -422,6 +423,71 @@ test("public RTCM ephemeris conversions return satellites and full broadcast rec
     }
   }
 });
+
+test("RTCM 1020 conversion places the reference epoch and validates wire fields", () => {
+  const { message } = fullEphemerisFixtures.find(({ messageNumber }) => messageNumber === 1020);
+  const ephemeris = { ...message, tK: 3 << 7 };
+  using record = rtcmGlonassEphemerisToBroadcastRecord(ephemeris, 0);
+  assert.equal(record.satellite, "R05");
+  assert.equal(record.toeUtcJ2000S, -27000);
+  assert.equal(record.freqChannel, 1);
+  assert.deepEqual(record.positionM, Float64Array.of(488281.25, -976562.5, 1464843.75));
+  assert.equal(f64Bits(record.clockBiasS), f64Bits(10000 / 2 ** 30));
+  for (const [change, detail] of [
+    [{ frequencyChannel: 32 }, { kind: "glonassFrequencyChannelOutOfRange", value: 32 }],
+    [{ p1: 4 }, { kind: "glonassStatusOutOfRange", field: "p1", value: 4 }],
+    [{ eN: 32 }, { kind: "glonassUnsignedOutOfRange", field: "e_n", value: 32, width: 5 }],
+    [
+      { xn: -(2 ** 26) },
+      { kind: "glonassSignMagnitudeOutOfRange", field: "xn", value: -(2 ** 26), width: 27 },
+    ],
+  ]) {
+    assert.throws(
+      () => rtcmGlonassEphemerisToBroadcastRecord({ ...ephemeris, ...change }, 0),
+      (error) => {
+        assert.equal(error.name, "RtcmConversionError");
+        assert.equal(error.detail.kind, "RTCM_CONVERSION");
+        assert.deepEqual(error.detail.core, detail);
+        return true;
+      },
+    );
+  }
+});
+
+for (const [field, wireField, width, limit] of [
+  ["tauC", "tau_c", 32, 2147483648n],
+  ["mTauGps", "m_tau_gps", 22, 2097152],
+]) {
+  test(`RTCM 1020 conversion enforces the ${field} sign-magnitude width`, () => {
+    const { message } = fullEphemerisFixtures.find(({ messageNumber }) => messageNumber === 1020);
+    const ephemeris = { ...message, tK: 3 << 7 };
+    const max = typeof limit === "bigint" ? limit - 1n : limit - 1;
+    for (const value of [-max, max]) {
+      const valid = { ...ephemeris, [field]: value };
+      assert.ok(encodeRtcmFrame(valid, "lenient") instanceof Uint8Array);
+      using record = rtcmGlonassEphemerisToBroadcastRecord(valid, 0);
+      assert.equal(record.satellite, "R05");
+    }
+    for (const value of [-limit, limit]) {
+      const invalid = { ...ephemeris, [field]: value };
+      const checkError = (error) => {
+        assert.equal(error.name, "RtcmEncodeError");
+        assert.equal(error.detail.kind, "RTCM_ENCODE");
+        assert.deepEqual(error.detail.core, {
+          kind: "fieldOutOfRange",
+          messageNumber: 1020,
+          field: wireField,
+          value: String(value),
+          width,
+          encoding: "signMagnitude",
+        });
+        return true;
+      };
+      assert.throws(() => encodeRtcmFrame(invalid, "lenient"), checkError);
+      assert.throws(() => rtcmGlonassEphemerisToBroadcastRecord(invalid, 0), checkError);
+    }
+  });
+}
 
 test("public SSR VTEC evaluation returns its complete physical result", () => {
   const message = {

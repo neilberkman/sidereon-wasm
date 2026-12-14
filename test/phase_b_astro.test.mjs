@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { fixtureJson, hexToF64 } from "./helpers.mjs";
+import { f64Bits, fixtureJson, hexToF64 } from "./helpers.mjs";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
@@ -28,6 +28,7 @@ import {
   mee2coe,
   mee2rv,
   meridianTransits,
+  meridianTransitsSpk,
   moonPhasesSpk,
   observe,
   observeSpkBody,
@@ -250,6 +251,57 @@ test("SPK almanac events match core oracle windows", () => {
   assert.ok(lunar);
   assert.ok(secondsApart(lunar.timeMaximumUnixUs, unixUs(2025, 3, 14, 6, 59, 0)) < 300.0);
   assert.ok(lunar.magnitude > 1.1);
+});
+
+test("SPK solar transit kinds and altitude bits match Skyfield", () => {
+  using spk = new Spk(new Uint8Array(coreFixture("almanac/almanac_de421.spk")));
+  const station = { latitudeDeg: 51.4769, longitudeDeg: 0.0, altitudeKm: 0.046 };
+  const transits = meridianTransitsSpk(
+    spk,
+    "sun",
+    station,
+    unixUs(2025, 3, 19),
+    unixUs(2025, 3, 22),
+    3600,
+    0.001,
+  );
+  // Skyfield 1.54 meridian_transits with find_discrete, and altaz() at each transit.
+  assert.deepEqual(
+    transits.map(({ kind, altitudeDeg }) => [kind, f64Bits(altitudeDeg)]),
+    [
+      ["lower", 0xc0438891b3f450e3n],
+      ["upper", 0x404316a2f95af98en],
+      ["lower", 0xc04355fbbb333d9fn],
+      ["upper", 0x404349379c9452d4n],
+      ["lower", 0xc043236a9ccafac3n],
+      ["upper", 0x40437bc5ca3d425cn],
+    ],
+  );
+});
+
+test("SPK lunar eclipses report apparent latitude and uncertainty at maximum", () => {
+  using spk = new Spk(new Uint8Array(coreFixture("almanac/almanac_de421.spk")));
+  const eclipses = lunarSolarEclipsesSpk(
+    spk,
+    unixUs(2025, 1, 1),
+    unixUs(2026, 1, 1),
+    259200,
+    0.001,
+  );
+  const lunar = eclipses.filter(({ kind }) => kind.startsWith("lunar"));
+  // Skyfield 1.54 apparent ecliptic latitude at the TT of maximum eclipse.
+  // Both events have umbral magnitudes more than 0.01 above totality's threshold of 1.
+  assert.deepEqual(
+    lunar.map(({ kind, moonLatitudeDeg, uncertain }) => [
+      kind,
+      f64Bits(moonLatitudeDeg),
+      uncertain,
+    ]),
+    [
+      ["lunarTotal", 0x3fd432abe47d565dn, false],
+      ["lunarTotal", 0xbfd153b44d6f8641n, false],
+    ],
+  );
 });
 
 test("drag force, decay estimate, and propagator drag option are wired", () => {

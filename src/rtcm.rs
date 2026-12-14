@@ -33,7 +33,7 @@ use sidereon_core::GnssSystem;
 
 use crate::error::{engine_error, error_with_detail, range_error, type_error};
 use crate::label::{lower_camel_variant, Label};
-use crate::rinex_nav::BroadcastRecordJs;
+use crate::rinex_nav::{BroadcastRecordJs, GlonassRecordJs};
 
 /// Read an RTCM policy: `"strict"` (the default) refuses a departure from RTCM
 /// 3 by name; `"lenient"` reads or writes it and reports it.
@@ -3727,6 +3727,13 @@ fn rtcm_encode_error(err: sidereon_core::Error) -> JsValue {
 }
 
 fn rtcm_conversion_error(error: sidereon_core::Error) -> JsValue {
+    rtcm_conversion_error_with_detail(error, rtcm_conversion_error_payload)
+}
+
+fn rtcm_conversion_error_with_detail(
+    error: sidereon_core::Error,
+    payload: fn(&sidereon_core::rtcm::RtcmConversionError) -> serde_json::Value,
+) -> JsValue {
     let message = error.to_string();
     match error {
         sidereon_core::Error::RtcmConversion(error) => {
@@ -3742,7 +3749,7 @@ fn rtcm_conversion_error(error: sidereon_core::Error) -> JsValue {
                 &message,
                 &Detail {
                     kind: "RTCM_CONVERSION",
-                    core: rtcm_conversion_error_payload(&error),
+                    core: payload(&error),
                     message: message.clone(),
                 },
             )
@@ -3792,8 +3799,8 @@ pub fn rtcm_ephemeris_satellite(
 }
 
 /// Convert a decoded RTCM broadcast ephemeris into a full RINEX NAV record.
-/// fullWeek is required for GPS 1019, QZSS 1044, and NavIC 1041 only. GLONASS
-/// 1020 has a validated satellite identifier but no core broadcast-record conversion.
+/// fullWeek is required for GPS 1019, QZSS 1044, and NavIC 1041 only.
+/// Use rtcmGlonassEphemerisToBroadcastRecord for GLONASS 1020.
 #[wasm_bindgen(js_name = rtcmEphemerisToBroadcastRecord)]
 pub fn rtcm_ephemeris_to_broadcast_record(
     #[wasm_bindgen(unchecked_param_type = "RtcmMessage")] message: JsValue,
@@ -3811,7 +3818,9 @@ pub fn rtcm_ephemeris_to_broadcast_record(
             value.to_broadcast_record(required_ephemeris_week(full_week, 1044)?)
         }
         Message::GlonassEphemeris(_) => {
-            return Err(type_error("RTCM 1020 has no broadcast-record conversion"));
+            return Err(type_error(
+                "use rtcmGlonassEphemerisToBroadcastRecord for RTCM 1020",
+            ));
         }
         Message::GalileoFnavEphemeris(value) => value.to_broadcast_record(),
         Message::GalileoInavEphemeris(value) => value.to_broadcast_record(),
@@ -3819,6 +3828,31 @@ pub fn rtcm_ephemeris_to_broadcast_record(
     }
     .map_err(rtcm_conversion_error)?;
     Ok(BroadcastRecordJs::from_core(record))
+}
+
+/// Convert a decoded RTCM 1020 message to a GLONASS state-vector record.
+/// The reception epoch is GPS seconds since J2000.
+/// Conversion refusals throw RtcmConversionError with RtcmGlonassConversionErrorDetail.
+/// Other wire-encoding refusals throw RtcmEncodeError with RtcmEncodeErrorDetail.
+#[wasm_bindgen(js_name = rtcmGlonassEphemerisToBroadcastRecord)]
+pub fn rtcm_glonass_ephemeris_to_broadcast_record(
+    #[wasm_bindgen(unchecked_param_type = "RtcmGlonassEphemeris | RtcmGlonassEphemerisInput")]
+    message: JsValue,
+    reception_gpst_j2000_s: f64,
+) -> Result<GlonassRecordJs, JsValue> {
+    let message = message_from_value(message)?;
+    let Message::GlonassEphemeris(ephemeris) = &message else {
+        return Err(type_error("message must be a decoded RTCM 1020 ephemeris"));
+    };
+    let record = ephemeris
+        .to_broadcast_record(reception_gpst_j2000_s)
+        .map_err(|error| {
+            rtcm_conversion_error_with_detail(error, glonass_conversion_error_payload)
+        })?;
+    message
+        .encode_with_policy(RtcmPolicy::Lenient)
+        .map_err(rtcm_encode_error)?;
+    Ok(GlonassRecordJs::from_core(record))
 }
 
 fn ecef_triplet(value: JsValue, field: &str) -> Result<[f64; 3], JsValue> {
@@ -4109,6 +4143,35 @@ fn rtcm_encode_error_payload(error: &sidereon_core::rtcm::RtcmEncodeError) -> se
     }
 }
 
+fn glonass_conversion_error_payload(
+    error: &sidereon_core::rtcm::RtcmConversionError,
+) -> serde_json::Value {
+    use sidereon_core::rtcm::RtcmConversionError as Convert;
+    match error {
+        Convert::GlonassFrequencyChannelOutOfRange { value } => {
+            serde_json::json!({"kind":"glonassFrequencyChannelOutOfRange","value":value})
+        }
+        Convert::GlonassStatusOutOfRange { field, value } => {
+            serde_json::json!({"kind":"glonassStatusOutOfRange","field":field,"value":value})
+        }
+        Convert::GlonassUnsignedOutOfRange {
+            field,
+            value,
+            width,
+        } => {
+            serde_json::json!({"kind":"glonassUnsignedOutOfRange","field":field,"value":value,"width":width})
+        }
+        Convert::GlonassSignMagnitudeOutOfRange {
+            field,
+            value,
+            width,
+        } => {
+            serde_json::json!({"kind":"glonassSignMagnitudeOutOfRange","field":field,"value":value,"width":width})
+        }
+        _ => rtcm_conversion_error_payload(error),
+    }
+}
+
 fn rtcm_conversion_error_payload(
     error: &sidereon_core::rtcm::RtcmConversionError,
 ) -> serde_json::Value {
@@ -4320,6 +4383,16 @@ const TS_RTCM_DEFINITIONS: &str = r#"
 export interface RtcmConversionErrorDetail {
   kind: "RTCM_CONVERSION";
   core: RtcmConversionCoreDetail;
+  message: string;
+}
+
+export interface RtcmGlonassConversionErrorDetail {
+  kind: "RTCM_CONVERSION";
+  core:
+    | RtcmConversionCoreDetail
+    | { kind: "glonassFrequencyChannelOutOfRange"; value: number }
+    | { kind: "glonassStatusOutOfRange"; field: string; value: number }
+    | { kind: "glonassUnsignedOutOfRange" | "glonassSignMagnitudeOutOfRange"; field: string; value: number; width: number };
   message: string;
 }
 
