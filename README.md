@@ -598,9 +598,14 @@ receive label preserves fractional seconds when it agrees with `tRxJ2000S`.
 For RTCM observations, `sppInputsFromRtcmMsm(nav, messages, mapEpoch, options)`
 checks the MSM masks and field widths before calling `mapEpoch(system, epochTime)`
 for each reference station, system and raw epoch group. Return
-`{ epoch, tRxJ2000S }` with a continuous civil clock
-(seconds in [0, 60)) and the receive time in seconds since J2000, or `null`
-to skip the group.
+`{ epoch, tRxJ2000S }` with the receive label in UTC and the receive time in
+seconds since J2000, or `null` to skip the group. The label can name a valid
+positive leap second, with seconds in [60, 61) at the end of a UTC day that
+inserts one. A well-formed label that UTC does not contain, such as second 60
+of an ordinary minute, throws `PositioningError` with `detail.kind`
+`"OBSERVATION"` and `detail.cause.kind` `"INVALID_INPUT"`. A malformed field
+(a negative or non-finite second, hour 24, minute 60, a date the calendar
+lacks) or a non-finite `tRxJ2000S` throws `RangeError`.
 The same SPP options apply, with RINEX 3.03 signal order by default.
 
 ```js

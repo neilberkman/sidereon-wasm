@@ -1964,6 +1964,12 @@ test("MSM assembly accepts an inserted UTC second and rejects skipped labels", (
     error.detail.kind === "OBSERVATION" &&
     error.detail.cause.kind === "INVALID_INPUT";
   assert.throws(() => assemble({ ...leap, day: 30 }, tRxJ2000S), invalidLabel);
+  // UTC inserted no second at the end of June 2020, and none ends an ordinary minute.
+  for (const epoch of [
+    { year: 2020, month: 6, day: 30, hour: 23, minute: 59, second: 60 },
+    { year: 2020, month: 6, day: 25, hour: 0, minute: 0, second: 60 },
+  ])
+    assert.throws(() => assemble(epoch, 646315260), invalidLabel);
   assert.throws(
     () => assemble({ ...leap, year: 1961, month: 7, second: 59.99 }, -1212494400.01),
     invalidLabel,

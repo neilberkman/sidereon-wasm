@@ -9,6 +9,7 @@
 ### Fixed
 
 - The 4.4.0 notes omitted that `sp3PreciseEphemerisSamples` and `sp3PreciseEphemerisAccuracySamples` leave out records with a `±999999.999999` coordinate sentinel, which 4.3.0 returned as samples. The parsed product keeps such a record, and it contributes no orbit node. The function documentation now lists this omission beside clock-only records and epochs without positions. Follows core 4.4.0.
+- The README described `sppInputsFromRtcmMsm` receive labels as a continuous civil clock with seconds in [0, 60). It now states that labels are UTC and can name a valid positive leap second, that a well-formed label UTC lacks throws `PositioningError` (`OBSERVATION`, `INVALID_INPUT`), and that malformed fields throw `RangeError`.
 
 ## [4.4.0] - 2026-12-14
 
