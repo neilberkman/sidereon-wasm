@@ -1,0 +1,57 @@
+{
+  "skyfield": "1.54",
+  "jplephem": "2.24",
+  "numpy": "2.5.5",
+  "flexiblas_version": "3.5.0",
+  "flexiblas_backend": "NETLIB",
+  "numpy_contraction": "binary64 einsum, optimize=False, scalar, -ffp-contract=off",
+  "libc": "glibc 2.44",
+  "portable_math_shim": {
+    "crate": "geometry-oracle-math",
+    "libm_version": "0.2.16",
+    "source_sha256": "7bdb716915dc84dee6f0bb8d5714ac330caee18c29bd864cb5ef4d920886cf46",
+    "intercepted_functions": {
+      "exp": 1,
+      "log": 3,
+      "pow": 1,
+      "sin": 2535,
+      "cos": 1373,
+      "asin": 1,
+      "atan2": 162,
+      "hypot": 1
+    }
+  },
+  "de421_sha256": "a20a7139da04cbc462454634918e9a9ca69127044e2cc9d4f9c16e238d2deedc",
+  "excerpt": {
+    "targets": "1,2,3,4,5,6,7,8,10,301,399",
+    "dates": [
+      "2015/03/01",
+      "2015/05/01"
+    ],
+    "sha256": "8cf2f02dc7d1e4c61b72885bbb0667a91dea4ab6db43d48e63d8876b7890eff7",
+    "reproduces": {
+      "almanac_de421.spk": "0979ec29c44fdd60411158283eac626d6b11bd100945652125ca35bf9114177d"
+    }
+  },
+  "window_unix_us": [
+    "1427241600000000",
+    "1429056000000000"
+  ],
+  "step_seconds": 21600.0,
+  "tolerance_seconds": 1.0,
+  "eclipses": [
+    {
+      "unix_us": "1428148815002237",
+      "tt_bits": "0x4142bf0e801f2b7e",
+      "code": 1,
+      "umbral_magnitude_bits": "0x3feffbc9a483a28a",
+      "penumbral_magnitude_bits": "0x4000a196d1f8f8eb",
+      "moon_latitude_deg_bits": "0x3fd9c231780c9df0",
+      "contact_margins": [
+        0.0005142008621265861,
+        0.9994857991378734,
+        2.078900947962315
+      ]
+    }
+  ]
+}
