@@ -1,5 +1,11 @@
 # Changelog
 
+## [Unreleased]
+
+### Fixed
+
+- The 4.4.0 notes omitted that `sp3PreciseEphemerisSamples` and `sp3PreciseEphemerisAccuracySamples` leave out records with a `±999999.999999` coordinate sentinel, which 4.3.0 returned as samples. The parsed product keeps such a record, and it contributes no orbit node. The function documentation now lists this omission beside clock-only records and epochs without positions. Follows core 4.4.0.
+
 ## [4.4.0] - 2026-12-14
 
 ### Added
