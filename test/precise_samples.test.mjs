@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 import {
   ExactEpochQuery,
   loadSp3,
+  sp3PreciseEphemerisAccuracySamples,
   sp3PreciseEphemerisSamples,
   preciseEphemerisSamplesFromSamples,
   PreciseEphemerisInterpolant,
@@ -76,6 +77,38 @@ test("extracted SP3 samples and cached interpolants reproduce parsed range predi
       assert.equal(fromSp3[i].satClockS, hexToF64(clocks[idx].samples[i]));
     }
   }
+});
+
+test("sample extraction omits a record with an SP3 coordinate sentinel", () => {
+  const record = "PG16 -18542.498741   3963.044566  18565.705143   -174.186452";
+  const text = fixture("GRG0MGXFIN_20201760000_01D_15M_ORB.SP3").toString("utf8");
+  assert.equal(text.split(record).length, 2);
+  using original = setup();
+  using sp3 = loadSp3(
+    Buffer.from(text.replace(record, record.replace(" -18542.498741", " 999999.999999"))),
+  );
+  const epoch = sp3.epochsJ2000Seconds()[0];
+  // The parsed product keeps the record.
+  using state = sp3.state("G16", 0);
+  using originalState = original.state("G16", 0);
+  assert.equal(state.clockS, originalState.clockS);
+  assert.deepEqual(sp3.recordAccuracy("G16", 0), original.recordAccuracy("G16", 0));
+
+  const isRecord = ({ sat, epoch: sampleEpoch }) => sat === "G16" && sampleEpoch === epoch;
+  const samples = sp3PreciseEphemerisSamples(sp3);
+  const accuracy = sp3PreciseEphemerisAccuracySamples(sp3);
+  const originalSamples = sp3PreciseEphemerisSamples(original);
+  const originalAccuracy = sp3PreciseEphemerisAccuracySamples(original);
+  assert.equal(originalSamples.filter(isRecord).length, 1);
+  assert.equal(originalAccuracy.filter(isRecord).length, 1);
+  assert.deepEqual(
+    samples,
+    originalSamples.filter((sample) => !isRecord(sample)),
+  );
+  assert.deepEqual(
+    accuracy,
+    originalAccuracy.filter((sample) => !isRecord(sample)),
+  );
 });
 
 test("sample and parsed orbits agree at nodes and midpoints", () => {

@@ -815,13 +815,19 @@ impl PreciseEphemerisInterpolant {
 /// per real position record in ascending epoch order.
 ///
 /// Returns an array of `{ sat, epoch, positionEcefM, clockS, clockEvent }`
-/// objects. Round-tripping the result back through
+/// objects. The extraction omits clock-only records, records with a
+/// `±999999.999999` coordinate sentinel and epochs without positions. A
+/// sentinel record stays in the parsed product, where `state` and
+/// `recordAccuracy` still read it, and contributes no orbit node to its
+/// interpolation. Passing the result back to
 /// [`preciseEphemerisSamplesFromSamples`] rebuilds an interpolatable source that
 /// reproduces the parsed product's state and range interpolation when the
 /// samples contain every contributing record and epoch and both sources use
 /// the same interpolation options. Use the parsed product or its artifact
-/// when interpolation depends on clock-only records or epochs without positions.
-/// Delegates to `sidereon_core::sp3::Sp3::precise_ephemeris_samples`.
+/// when interpolation depends on omitted records or epochs, since they can
+/// change clock intervals, orbit stencils or scalar query resolution.
+/// [`sp3PreciseEphemerisAccuracySamples`] omits the same records. Delegates to
+/// `sidereon_core::sp3::Sp3::precise_ephemeris_samples`.
 #[wasm_bindgen(js_name = sp3PreciseEphemerisSamples, unchecked_return_type = "Sp3PreciseEphemerisSample[]")]
 pub fn sp3_precise_ephemeris_samples(sp3: &Sp3) -> Result<JsValue, JsValue> {
     let samples: Vec<SampleJs> = sp3
@@ -841,6 +847,9 @@ pub fn sp3_precise_ephemeris_samples(sp3: &Sp3) -> Result<JsValue, JsValue> {
 }
 
 /// Extract identity-aligned position and clock variance sidecars from SP3.
+///
+/// Holds one sidecar for each sample [`sp3PreciseEphemerisSamples`] returns, in
+/// the same `(sat, epoch)` order, and omits the same records.
 #[wasm_bindgen(js_name = sp3PreciseEphemerisAccuracySamples, unchecked_return_type = "Sp3PreciseEphemerisAccuracySample[]")]
 pub fn sp3_precise_ephemeris_accuracy_samples(sp3: &Sp3) -> Result<JsValue, JsValue> {
     let samples: Vec<AccuracySampleJs> = sp3
