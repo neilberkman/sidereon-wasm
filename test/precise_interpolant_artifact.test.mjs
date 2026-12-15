@@ -125,6 +125,33 @@ test("a version 6 UTC artifact reopens with the parsed SP3 state and clock bits"
   }
 });
 
+test("a UTC product answers a scalar query at a fractional-second epoch on that record", () => {
+  // Every epoch moves to 0.12345678 s past its minute. A scalar query equal to
+  // one ordinary retained epoch of a UTC product interpolates at that epoch, so
+  // each Neville offset is the whole multiple of 900 s it is in the GPS product
+  // and the result carries the core bits for the GPS product's node.
+  const text = fixture("GRG0MGXFIN_20201760000_01D_15M_ORB.SP3")
+    .toString("utf8")
+    .replace("%c M  cc GPS", "%c M  cc UTC")
+    .replace(/^(\*.*) 0\.00000000$/gm, "$1 0.12345678");
+  using sp3 = loadSp3(Buffer.from(text));
+  const epochs = sp3.epochsJ2000Seconds();
+  assert.notEqual(epochs[10], Math.trunc(epochs[10]));
+  const expected = golden.g16[0];
+  const position = expected.positionM.map((value) => BigInt(value));
+  // The record's Z of -6459.396517 km. 4.3.0 returned -6459772.631243111 m here.
+  assert.equal(hexToF64(expected.positionM[2]), -6459396.517000002);
+
+  using parsed = sp3.interpolate("G16", Float64Array.of(epochs[10]));
+  assert.deepEqual(Array.from(parsed.positionM, f64Bits), position);
+  assert.equal(f64Bits(parsed.clockS[0]), BigInt(expected.clockS));
+
+  using artifact = openPreciseInterpolantArtifact(sp3.preciseInterpolantArtifactBytes());
+  const reopened = artifact.evaluate("G16", epochs[10]);
+  assert.deepEqual(Array.from(reopened.positionM, f64Bits), position);
+  assert.equal(f64Bits(reopened.clockS), BigInt(expected.clockS));
+});
+
 function legacyClockArtifact(version) {
   const positionEpochs = Array.from({ length: 11 }, (_, index) => 646233300 + index * 900);
   const clockEpochs = [646236000, 646236900, 646237800, 646239600];
