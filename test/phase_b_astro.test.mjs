@@ -304,6 +304,53 @@ test("SPK lunar eclipses report apparent latitude and uncertainty at maximum", (
   );
 });
 
+test("SPK lunar eclipse at the totality contact is reported as uncertain", () => {
+  // Skyfield 1.54 eclipselib.lunar_eclipses over a DE421 excerpt for March and
+  // April 2015, with this search's step and tolerance
+  // (test/golden-gen/skyfield_lunar_eclipse.py).
+  const reference = fixtureJson("skyfield_lunar_eclipse.json");
+  using spk = new Spk(new Uint8Array(coreFixture("almanac/lunar_eclipse_2015_de421.spk")));
+  const [start, end] = reference.window_unix_us.map(BigInt);
+  const lunar = lunarSolarEclipsesSpk(
+    spk,
+    start,
+    end,
+    reference.step_seconds,
+    reference.tolerance_seconds,
+  ).filter(({ kind }) => kind.startsWith("lunar"));
+  assert.equal(reference.eclipses.length, 1);
+  const [expected] = reference.eclipses;
+  // With closest approach a, Moon radius r and umbra radius u, the umbral
+  // magnitude is m = (u + r - a) / 2r and the eclipse is total when a < u - r,
+  // that is m > 1. Skyfield's m for 2015-04-04 is just below 1, so the eclipse is
+  // partial, and |a + r - u| / 2r = |1 - m| = 0.00051 Moon diameters. A lunar
+  // classification is uncertain when a lies within 0.01 Moon diameters of a
+  // contact.
+  assert.equal(expected.code, 1);
+  const umbral = hexToF64(expected.umbral_magnitude_bits);
+  assert.ok(umbral < 1 && 1 - umbral < 0.01);
+  assert.ok(expected.contact_margins[0] < 0.01);
+  assert.ok(Number.isSafeInteger(Number(expected.unix_us)));
+  assert.deepEqual(
+    lunar.map(({ timeMaximumUnixUs, kind, magnitude, moonLatitudeDeg, uncertain }) => [
+      timeMaximumUnixUs,
+      kind,
+      f64Bits(magnitude),
+      f64Bits(moonLatitudeDeg),
+      uncertain,
+    ]),
+    [
+      [
+        Number(expected.unix_us),
+        "lunarPartial",
+        BigInt(expected.umbral_magnitude_bits),
+        BigInt(expected.moon_latitude_deg_bits),
+        true,
+      ],
+    ],
+  );
+});
+
 test("drag force, decay estimate, and propagator drag option are wired", () => {
   const weather = new SpaceWeather(150.0, 150.0, 12.0);
   const drag = DragForce.fromBcFactor(0.02, weather, 90.0);
