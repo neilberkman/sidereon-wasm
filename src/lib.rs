@@ -395,10 +395,11 @@ pub use ppp_velocity::{
     predict_range_rate_m_s, solve_velocity_least_squares, stationary_receiver_velocity_state,
 };
 pub use precise_samples::{
-    observable_state_missing_position_ecef_m, precise_ephemeris_samples_from_samples,
-    precise_ephemeris_samples_from_samples_with_accuracy, sample_broadcast_ephemeris,
-    sample_sp3_ephemeris, sp3_precise_ephemeris_accuracy_samples, sp3_precise_ephemeris_samples,
-    PreciseEphemerisInterpolant, PreciseEphemerisSampleSource,
+    observable_state_missing_position_ecef_m, precise_ephemeris_samples_from_cubic_clock_samples,
+    precise_ephemeris_samples_from_cubic_clock_samples_with_accuracy,
+    precise_ephemeris_samples_from_samples, precise_ephemeris_samples_from_samples_with_accuracy,
+    sample_broadcast_ephemeris, sample_sp3_ephemeris, sp3_precise_ephemeris_accuracy_samples,
+    sp3_precise_ephemeris_samples, PreciseEphemerisInterpolant, PreciseEphemerisSampleSource,
 };
 pub use propagation::{
     propagate_state, propagate_state_with_space_weather, Ephemeris, StatePropagator,

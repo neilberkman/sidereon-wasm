@@ -2091,6 +2091,14 @@ const topLevelReplacements = [
     "export function preciseEphemerisSamplesFromSamples(samples: Sp3PreciseEphemerisSample[], gapThresholdFactor?: number | null): PreciseEphemerisSampleSource;",
   ],
   [
+    "export function preciseEphemerisSamplesFromCubicClockSamples(samples: Sp3PreciseEphemerisSample[], gap_threshold_factor?: number | null): PreciseEphemerisSampleSource;",
+    "export function preciseEphemerisSamplesFromCubicClockSamples(samples: Sp3PreciseEphemerisSample[], gapThresholdFactor?: number | null): PreciseEphemerisSampleSource;",
+  ],
+  [
+    "export function preciseEphemerisSamplesFromCubicClockSamplesWithAccuracy(samples: Sp3PreciseEphemerisSample[], accuracy: Sp3PreciseEphemerisAccuracySample[], gap_threshold_factor?: number | null): PreciseEphemerisSampleSource;",
+    "export function preciseEphemerisSamplesFromCubicClockSamplesWithAccuracy(samples: Sp3PreciseEphemerisSample[], accuracy: Sp3PreciseEphemerisAccuracySample[], gapThresholdFactor?: number | null): PreciseEphemerisSampleSource;",
+  ],
+  [
     "export function mergeSp3(sources: Sp3[], options: any): Sp3MergeResult;",
     "export function mergeSp3(sources: Sp3[], options?: Sp3MergeOptions | null): Sp3MergeResult;",
   ],

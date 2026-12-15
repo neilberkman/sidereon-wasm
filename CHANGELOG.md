@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Added
+
+- `preciseEphemerisSamplesFromCubicClockSamples(samples, gapThresholdFactor?)` and `preciseEphemerisSamplesFromCubicClockSamplesWithAccuracy(samples, accuracy, gapThresholdFactor?)` build sample sources with whole-second orbit nodes and a SciPy `CubicSpline` clock on each arc between clock events, the 4.3.0 sample clock model. A sample without a clock leaves no node, so the spline spans intervals where the linear default gives no clock. Follows core `PreciseEphemerisSamples::from_cubic_clock_samples` and `from_cubic_clock_samples_with_accuracy`.
+
 ### Fixed
 
 - The 4.4.0 notes omitted that `sp3PreciseEphemerisSamples` and `sp3PreciseEphemerisAccuracySamples` leave out records with a `±999999.999999` coordinate sentinel, which 4.3.0 returned as samples. The parsed product keeps such a record, and it contributes no orbit node. The function documentation now lists this omission beside clock-only records and epochs without positions. Follows core 4.4.0.
