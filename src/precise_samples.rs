@@ -557,6 +557,59 @@ pub fn precise_ephemeris_samples_from_samples_with_accuracy(
     Ok(PreciseEphemerisSampleSource { inner })
 }
 
+/// Build a sample-backed source with per-arc cubic clock splines.
+///
+/// Takes the same `samples` as [`preciseEphemerisSamplesFromSamples`]. Orbit
+/// nodes are whole J2000 seconds; a fractional sample epoch takes the whole
+/// second at or before it. Each satellite's clock arc runs from one clock
+/// event to the next and is evaluated as SciPy `CubicSpline` (not-a-knot)
+/// through the samples that carry a clock. A sample without a clock adds no
+/// clock node and does not split the arc, so the spline spans an interval
+/// where the linear default gives no clock. Every satellite needs at least two
+/// samples. Throws a `TypeError` for a malformed object or bad satellite token
+/// and a `RangeError` for a source validation failure. Delegates to
+/// `sidereon_core::sp3::PreciseEphemerisSamples::from_cubic_clock_samples`.
+#[wasm_bindgen(js_name = preciseEphemerisSamplesFromCubicClockSamples)]
+pub fn precise_ephemeris_samples_from_cubic_clock_samples(
+    #[wasm_bindgen(unchecked_param_type = "Sp3PreciseEphemerisSample[]")] samples: JsValue,
+    gap_threshold_factor: Option<f64>,
+) -> Result<PreciseEphemerisSampleSource, JsValue> {
+    let core_samples = decode_core_samples(samples)?;
+    let mut inner = CoreSamples::from_cubic_clock_samples(core_samples).map_err(samples_error)?;
+    if let Some(factor) = gap_threshold_factor {
+        let options =
+            Sp3InterpolationOptions::new(factor).map_err(|error| core_error_js(&error))?;
+        inner = inner.with_interpolation_options(options);
+    }
+    Ok(PreciseEphemerisSampleSource { inner })
+}
+
+/// Build a cubic-clock sample source with identity-aligned SP3 accuracy
+/// sidecars.
+///
+/// Positions and clocks follow [`preciseEphemerisSamplesFromCubicClockSamples`].
+/// `accuracy` must have the same length and `(sat, epoch)` order as `samples`;
+/// a mismatch or an invalid variance throws a `PreciseSamplesError`. Delegates
+/// to `sidereon_core::sp3::PreciseEphemerisSamples::from_cubic_clock_samples_with_accuracy`.
+#[wasm_bindgen(js_name = preciseEphemerisSamplesFromCubicClockSamplesWithAccuracy)]
+pub fn precise_ephemeris_samples_from_cubic_clock_samples_with_accuracy(
+    #[wasm_bindgen(unchecked_param_type = "Sp3PreciseEphemerisSample[]")] samples: JsValue,
+    #[wasm_bindgen(unchecked_param_type = "Sp3PreciseEphemerisAccuracySample[]")] accuracy: JsValue,
+    gap_threshold_factor: Option<f64>,
+) -> Result<PreciseEphemerisSampleSource, JsValue> {
+    let core_samples = decode_core_samples(samples)?;
+    let core_accuracy = decode_accuracy_samples(accuracy)?;
+    let mut inner =
+        CoreSamples::from_cubic_clock_samples_with_accuracy(core_samples, core_accuracy)
+            .map_err(samples_error)?;
+    if let Some(factor) = gap_threshold_factor {
+        let options =
+            Sp3InterpolationOptions::new(factor).map_err(|error| core_error_js(&error))?;
+        inner = inner.with_interpolation_options(options);
+    }
+    Ok(PreciseEphemerisSampleSource { inner })
+}
+
 /// A reusable precise-ephemeris interpolant with cached per-satellite nodes.
 ///
 /// Build this handle once from a parsed [`Sp3`] product, raw precise samples, or

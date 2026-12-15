@@ -764,7 +764,8 @@ The package provides these APIs:
 - **Ephemeris and time:** broadcast ephemeris and SP3 (load/interpolate/merge),
   RTKLIB 11-epoch orbit interpolation with up to 900 s of extrapolation,
   linear clocks for parsed products and reconstructed samples, and configurable
-  SP3 gap handling.
+  SP3 gap handling. `preciseEphemerisSamplesFromCubicClockSamples` and its
+  `WithAccuracy` form build sample sources with SciPy `CubicSpline` clocks.
   By default, an intact orbit stencil can span irregular epoch intervals.
   Set a non-default `gapThresholdFactor` to restrict interpolation to
   contiguous arcs. Use window-scoped continuity checks

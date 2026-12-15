@@ -760,6 +760,24 @@ const projectionMessage: WebBindings.RtcmMessageInput = {
 };
 const nodeAccuracyFactory: typeof NodeBindings.preciseEphemerisSamplesFromSamplesWithAccuracy =
   NodeBindings.preciseEphemerisSamplesFromSamplesWithAccuracy;
+type _CubicClockSamples = Assert<
+  Equal<
+    Parameters<typeof WebBindings.preciseEphemerisSamplesFromCubicClockSamples>,
+    Parameters<typeof WebBindings.preciseEphemerisSamplesFromSamples>
+  >
+>;
+type _CubicClockAccuracySamples = Assert<
+  Equal<
+    Parameters<typeof NodeBindings.preciseEphemerisSamplesFromCubicClockSamplesWithAccuracy>,
+    Parameters<typeof NodeBindings.preciseEphemerisSamplesFromSamplesWithAccuracy>
+  >
+>;
+type _CubicClockSource = Assert<
+  Equal<
+    ReturnType<typeof NodeBindings.preciseEphemerisSamplesFromCubicClockSamples>,
+    NodeBindings.PreciseEphemerisSampleSource
+  >
+>;
 const webSsrPolicy: typeof WebBindings.SsrCorrectionSizePolicy.Strict =
   WebBindings.SsrCorrectionSizePolicy.Strict;
 type _WebSp3Accuracy = Assert<

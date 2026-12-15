@@ -6,11 +6,13 @@ import {
   loadSp3,
   sp3PreciseEphemerisAccuracySamples,
   sp3PreciseEphemerisSamples,
+  preciseEphemerisSamplesFromCubicClockSamples,
+  preciseEphemerisSamplesFromCubicClockSamplesWithAccuracy,
   preciseEphemerisSamplesFromSamples,
   PreciseEphemerisInterpolant,
   sampleSp3Ephemeris,
 } from "../pkg-node/sidereon.js";
-import { fixture, fixtureJson, hexToF64 } from "./helpers.mjs";
+import { f64Bits, fixture, fixtureJson, hexToF64 } from "./helpers.mjs";
 
 const clocks = fixtureJson("sp3_bodies.json").predictionClocks;
 const setup = () => loadSp3(fixture("GRG0MGXFIN_20201760000_01D_15M_ORB.SP3"));
@@ -109,6 +111,88 @@ test("sample extraction omits a record with an SP3 coordinate sentinel", () => {
     accuracy,
     originalAccuracy.filter((sample) => !isRecord(sample)),
   );
+});
+
+test("cubic clock sample sources follow SciPy CubicSpline across a missing clock", () => {
+  // SciPy 1.18.0 CubicSpline (not-a-knot), Reference LAPACK 3.12.1
+  // (test/golden-gen/scipy_cubic_clock_samples.py).
+  const reference = fixtureJson("scipy_cubic_clock_samples.json");
+  using sp3 = setup();
+  const sat = reference.satellite;
+  const removed = sp3.epochsJ2000Seconds()[reference.removed_clock_epoch_index];
+  const samples = sp3PreciseEphemerisSamples(sp3).map((sample) =>
+    sample.sat === sat && sample.epoch === removed ? { ...sample, clockS: null } : sample,
+  );
+  const accuracy = sp3PreciseEphemerisAccuracySamples(sp3);
+  // The spline's nodes: whole J2000 seconds and clocks in microseconds.
+  const nodes = samples.filter((sample) => sample.sat === sat && sample.clockS !== null);
+  assert.deepEqual(
+    nodes.map(({ epoch }) => epoch),
+    reference.x_j2000_s,
+  );
+  assert.deepEqual(
+    nodes.map(({ clockS }) => f64Bits(clockS / 1e-6)),
+    reference.clock_us_bits.map((bits) => BigInt(bits)),
+  );
+
+  using linear = preciseEphemerisSamplesFromSamples(samples);
+  using cubic = preciseEphemerisSamplesFromCubicClockSamples(samples);
+  using cubicWithAccuracy = preciseEphemerisSamplesFromCubicClockSamplesWithAccuracy(
+    samples,
+    accuracy,
+  );
+  const queries = reference.queries.map(({ t_j2000_s }) => t_j2000_s);
+  const sats = queries.map(() => sat);
+  const states = cubic.observableStatesAtJ2000S(sats, queries);
+  assert.deepEqual(states.statuses, ["valid", "valid"]);
+  assert.deepEqual(
+    states.clocksS.map(f64Bits),
+    reference.queries.map(({ clock_us_bits }) => f64Bits(hexToF64(clock_us_bits) * 1e-6)),
+  );
+  assert.deepEqual(cubicWithAccuracy.observableStatesAtJ2000S(sats, queries), states);
+
+  // The linear default has no clock where an end of the interval lacks one,
+  // and interpolates other intervals linearly.
+  const linearStates = linear.observableStatesAtJ2000S(sats, queries);
+  assert.deepEqual(linearStates.positionsEcefM, states.positionsEcefM);
+  assert.equal(linearStates.clocksS[0], null);
+  assert.notEqual(linearStates.clocksS[1], states.clocksS[1]);
+});
+
+test("cubic clock sample sources refuse invalid samples as the core does", () => {
+  using sp3 = setup();
+  const samples = sp3PreciseEphemerisSamples(sp3);
+  const accuracy = sp3PreciseEphemerisAccuracySamples(sp3);
+  const rangeKind = (kind) => (error) => error instanceof RangeError && error.detail.kind === kind;
+  assert.throws(() => preciseEphemerisSamplesFromCubicClockSamples([]), rangeKind("EMPTY"));
+  // Unlike the default, every satellite needs two samples.
+  const single = [...samples.filter(({ sat }) => sat === "G16"), samples[0]];
+  assert.doesNotThrow(() => preciseEphemerisSamplesFromSamples(single).free());
+  assert.throws(
+    () => preciseEphemerisSamplesFromCubicClockSamples(single),
+    (error) =>
+      rangeKind("SINGLE_SAMPLE_SATELLITE")(error) && error.detail.satellite === samples[0].sat,
+  );
+  assert.throws(
+    () => preciseEphemerisSamplesFromCubicClockSamplesWithAccuracy(samples, accuracy.slice(1)),
+    (error) =>
+      error.name === "PreciseSamplesError" && error.detail.kind === "ACCURACY_SAMPLES_MISMATCH",
+  );
+  // An invalid gap threshold factor is refused as the default constructor refuses it.
+  const refusal = (build) => {
+    try {
+      build();
+    } catch ({ name, message, detail }) {
+      return { name, message, detail };
+    }
+    return assert.fail("expected a refusal");
+  };
+  assert.deepEqual(
+    refusal(() => preciseEphemerisSamplesFromCubicClockSamples(samples, 0)),
+    refusal(() => preciseEphemerisSamplesFromSamples(samples, 0)),
+  );
+  using restricted = preciseEphemerisSamplesFromCubicClockSamples(samples, 13);
+  assert.equal(restricted.gapThresholdFactor, 13);
 });
 
 test("sample and parsed orbits agree at nodes and midpoints", () => {
