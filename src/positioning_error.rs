@@ -251,6 +251,13 @@ pub(crate) enum PositioningErrorDetail {
     },
     #[serde(rename = "MISSING_APPROX_POSITION", rename_all = "camelCase")]
     MissingApproxPosition { message: String },
+    #[serde(rename = "UNDEFINED_RECEIVE_TIME", rename_all = "camelCase")]
+    UndefinedReceiveTime {
+        message: String,
+        epoch_index: usize,
+        observation_scale: &'static str,
+        target_scale: &'static str,
+    },
     #[serde(rename = "DGNSS_INVALID_INPUT", rename_all = "camelCase")]
     DgnssInvalidInput {
         message: String,
@@ -946,6 +953,16 @@ pub(crate) fn rinex_spp_detail(error: &RinexSppError) -> PositioningErrorDetail 
         RinexSppError::MissingApproxPosition => {
             PositioningErrorDetail::MissingApproxPosition { message }
         }
+        RinexSppError::UndefinedReceiveTime {
+            epoch_index,
+            observation_scale,
+            target_scale,
+        } => PositioningErrorDetail::UndefinedReceiveTime {
+            message,
+            epoch_index: *epoch_index,
+            observation_scale: observation_scale.abbrev(),
+            target_scale: target_scale.abbrev(),
+        },
         other => PositioningErrorDetail::Other {
             message,
             variant: upper_snake_variant(other),
@@ -990,6 +1007,7 @@ impl PositioningErrorDetail {
             | Self::RaimConfiguration { message, .. }
             | Self::Observation { message, .. }
             | Self::MissingApproxPosition { message }
+            | Self::UndefinedReceiveTime { message, .. }
             | Self::DgnssInvalidInput { message, .. }
             | Self::RtkFloat { message, .. }
             | Self::RtkFixed { message, .. }
@@ -1021,6 +1039,7 @@ impl PositioningErrorDetail {
             | Self::RaimConfiguration { message, .. }
             | Self::Observation { message, .. }
             | Self::MissingApproxPosition { message }
+            | Self::UndefinedReceiveTime { message, .. }
             | Self::DgnssInvalidInput { message, .. }
             | Self::RtkFloat { message, .. }
             | Self::RtkFixed { message, .. }
@@ -1098,6 +1117,28 @@ mod rinex_spp_detail_tests {
         assert_eq!(
             error.to_string(),
             "RINEX SPP observation assembly failed: parse error: malformed event record at epoch 1"
+        );
+    }
+
+    #[test]
+    fn undefined_receive_time_error_keeps_epoch_index_and_scales() {
+        use sidereon_core::astro::time::TimeScale;
+
+        let error = RinexSppError::UndefinedReceiveTime {
+            epoch_index: 3,
+            observation_scale: TimeScale::Utc,
+            target_scale: TimeScale::Gpst,
+        };
+        let detail = rinex_spp_detail(&error);
+        assert_eq!(
+            serde_json::to_value(detail).expect("serializable positioning detail"),
+            serde_json::json!({
+                "kind": "UNDEFINED_RECEIVE_TIME",
+                "message": "RINEX SPP receive epoch 3 labelled in UTC has no GPST label",
+                "epochIndex": 3,
+                "observationScale": "UTC",
+                "targetScale": "GPST"
+            })
         );
     }
 }
@@ -1429,6 +1470,13 @@ export type PositioningErrorDetail =
     }
   | { kind: "OBSERVATION"; message: string; error: string; cause: CoreErrorDetail }
   | { kind: "MISSING_APPROX_POSITION"; message: string }
+  | {
+      kind: "UNDEFINED_RECEIVE_TIME";
+      message: string;
+      epochIndex: number;
+      observationScale: string;
+      targetScale: string;
+    }
   | { kind: "DGNSS_INVALID_INPUT"; message: string; field: string; reason: string }
   | { kind: "RTK_FLOAT"; message: string; cause: FloatSolveErrorDetail }
   | { kind: "RTK_FIXED"; message: string; cause: ValidatedFixedSolveErrorDetail }

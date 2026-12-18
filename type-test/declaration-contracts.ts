@@ -2755,6 +2755,7 @@ type _WebPositioningErrorKinds = Assert<
     | "RAIM_CONFIGURATION"
     | "OBSERVATION"
     | "MISSING_APPROX_POSITION"
+    | "UNDEFINED_RECEIVE_TIME"
     | "DGNSS_INVALID_INPUT"
     | "RTK_FLOAT"
     | "RTK_FIXED"
@@ -4374,6 +4375,7 @@ const positioningErrorNames: Record<NodeBindings.PositioningErrorDetail["kind"],
   RAIM_CONFIGURATION: "RAIM configuration",
   OBSERVATION: "observation",
   MISSING_APPROX_POSITION: "missing approximate position",
+  UNDEFINED_RECEIVE_TIME: "undefined receive time",
   DGNSS_INVALID_INPUT: "invalid DGNSS input",
   RTK_FLOAT: "RTK float",
   RTK_FIXED: "RTK fixed",
@@ -4430,3 +4432,119 @@ function assembleMsm(
   return [coefficients, source.solveBroadcast(rows[0])];
 }
 void assembleMsm;
+
+function release450Contracts(
+  sp3: NodeBindings.Sp3,
+  artifact: NodeBindings.PreciseInterpolantArtifact,
+  samples: NodeBindings.PreciseEphemerisSampleSource,
+  interpolant: NodeBindings.PreciseEphemerisInterpolant,
+  nav: NodeBindings.BroadcastEphemeris,
+  ssr: NodeBindings.SsrCorrectedEphemeris,
+  ssrStore: NodeBindings.SsrCorrectionStore,
+  sbasStore: NodeBindings.SbasCorrectionStore,
+  selection: NodeBindings.Sp3Selection,
+  query: NodeBindings.ExactEpochQuery,
+  law: NodeBindings.GnssAttitudeLaw,
+  trajectory: NodeBindings.OrbitAttitudeTrajectory,
+  epochs: Float64Array,
+) {
+  const scales: Array<NodeBindings.TimeScale | undefined> = [
+    sp3.queryTimeScale,
+    sp3.rinexSppReceiveTimeScale,
+    artifact.queryTimeScale,
+    samples.queryTimeScale,
+    interpolant.queryTimeScale,
+    nav.queryTimeScale,
+    nav.rinexSppReceiveTimeScale,
+    ssr.queryTimeScale,
+    nav.ssrQueryTimeScale(ssrStore, true, null, null),
+    nav.sbasQueryTimeScale(sbasStore, "S20", null),
+    selection.queryTimeScale,
+  ];
+  const velocities: Float64Array[] = [
+    sp3.velocitySelectedAtExactQuery("G01", query, 0),
+    artifact.velocitySelectedAtExactQuery("G01", query, 0),
+    samples.velocitySelectedAtExactQuery("G01", query, 0),
+    interpolant.velocitySelectedAtExactQuery("G01", query, 0),
+    nav.velocitySelectedAtExactQuery("G01", query, 0),
+    ssr.velocitySelectedAtExactQuery("G01", query, 0),
+    nav.ssrVelocitySelectedAtExactQuery(ssrStore, "G01", query, 0, true, null, null),
+    nav.sbasVelocitySelectedAtExactQuery(sbasStore, "S20", "G01", query, 0, null),
+    nav.recordVelocityAtExactQueries("G01", null, query, query),
+    nav.recordVelocityAtExactQueries("G01", 12, query, query),
+  ];
+
+  using provider = new NodeBindings.GnssAttitudeProvider(law);
+  using configuredLaw: NodeBindings.GnssAttitudeLaw = provider.law;
+  provider.clearCache();
+  using oneAtt: NodeBindings.GnssAttitude = provider.attitude(trajectory, 0);
+  using oneEval: NodeBindings.GnssAttitudeEvaluation = provider.evaluation(trajectory, 0);
+  const batchAtt: NodeBindings.GnssAttitude[] = provider.attitudeBatch(trajectory, epochs);
+  const batchEval: NodeBindings.GnssAttitudeEvaluation[] = provider.evaluationBatch(
+    trajectory,
+    epochs,
+  );
+  const fnBatch: NodeBindings.GnssAttitude[] = NodeBindings.gnssAttitudeBatch(
+    law,
+    trajectory,
+    epochs,
+  );
+  const fnTimingBatch: NodeBindings.GnssAttitudeEvaluation[] =
+    NodeBindings.gnssAttitudeBatchWithTurnTiming(
+      law,
+      trajectory,
+      epochs,
+      NodeBindings.TurnTiming.Geometric,
+    );
+  using orekit = new NodeBindings.OrekitGnssAttitudeProvider(law);
+  const orekitBatch: NodeBindings.GnssAttitudeEvaluation[] = orekit.attitudeBatch(
+    trajectory,
+    epochs,
+  );
+
+  const trustRegionDefault: NodeBindings.OrbitFitOptions =
+    NodeBindings.orbitFitOptionsTrustRegion();
+  const trustRegionLu: NodeBindings.OrbitFitOptions =
+    NodeBindings.orbitFitOptionsTrustRegion("nalgebraLu");
+  const webTrustRegion: WebBindings.OrbitFitOptions =
+    WebBindings.orbitFitOptionsTrustRegion("ownedGaussianFirstTie");
+  const qrFit: NodeBindings.OrbitFitReport = NodeBindings.fitSp3EcefPreciseOrbit(sp3, "G02", {
+    estimator: NodeBindings.OrbitFitEstimator.NormalizedQr,
+    forceModel: "two_body",
+  });
+  const trFit: NodeBindings.OrbitFitReport = NodeBindings.fitSp3EcefPreciseOrbit(
+    sp3,
+    "G02",
+    trustRegionDefault,
+  );
+
+  const undefCheck = (detail: WebBindings.PositioningErrorDetail): number | undefined => {
+    if (detail.kind === "UNDEFINED_RECEIVE_TIME") {
+      const obsScale: string = detail.observationScale;
+      const targetScale: string = detail.targetScale;
+      void obsScale;
+      void targetScale;
+      return detail.epochIndex;
+    }
+    return undefined;
+  };
+
+  return {
+    scales,
+    velocities,
+    configuredLaw,
+    oneAtt,
+    oneEval,
+    batchAtt,
+    batchEval,
+    fnBatch,
+    fnTimingBatch,
+    orekitBatch,
+    trustRegionLu,
+    webTrustRegion,
+    qrFit,
+    trFit,
+    undefCheck,
+  };
+}
+void release450Contracts;

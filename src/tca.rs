@@ -78,8 +78,8 @@ fn julian_date_from_unix_us(unix_us: i64) -> JulianDate {
 
 // --- options ----------------------------------------------------------------
 
-/// Finder sampling controls, mirroring `TcaFinderOptions` (defaults: 60 s coarse
-/// step, 1e-3 s time tolerance).
+/// Finder sampling controls, mirroring `TcaFinderOptions` (defaults: both zero,
+/// selecting Skyfield 1.54 TEME range minima).
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 struct FinderOptionsInput {

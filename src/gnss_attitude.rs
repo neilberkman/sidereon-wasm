@@ -880,6 +880,85 @@ impl GnssAttitudeEvaluation {
     }
 }
 
+/// Stateful GNSS attitude provider with a geometric turn-window cache across epochs.
+#[wasm_bindgen]
+pub struct GnssAttitudeProvider(gnss::GnssAttitudeProvider);
+
+#[wasm_bindgen]
+impl GnssAttitudeProvider {
+    /// Create a provider for `law` with an empty geometric turn cache.
+    #[wasm_bindgen(constructor)]
+    pub fn new(law: &GnssAttitudeLaw) -> Self {
+        Self(gnss::GnssAttitudeProvider::new(law.0))
+    }
+
+    /// Attitude law configured on this provider.
+    #[wasm_bindgen(getter)]
+    pub fn law(&self) -> GnssAttitudeLaw {
+        GnssAttitudeLaw(*self.0.law())
+    }
+
+    /// Clear cached half-orbit and turn solutions before switching trajectories.
+    #[wasm_bindgen(js_name = clearCache)]
+    pub fn clear_cache(&mut self) {
+        self.0.clear_cache();
+    }
+
+    /// Evaluate attitude at `tS` (TDB seconds past J2000), reusing solved turn windows.
+    pub fn attitude(
+        &mut self,
+        trajectory: &OrbitAttitudeTrajectory,
+        t_s: f64,
+    ) -> JsResult<GnssAttitude> {
+        trajectory
+            .evaluate(|trajectory| self.0.attitude(&trajectory, t_s))
+            .map_err(score_error)?
+            .map(GnssAttitude)
+            .map_err(attitude_error)
+    }
+
+    /// Evaluate geometric attitude with optional nominal yaw and orbit angle at `tS`.
+    pub fn evaluation(
+        &mut self,
+        trajectory: &OrbitAttitudeTrajectory,
+        t_s: f64,
+    ) -> JsResult<GnssAttitudeEvaluation> {
+        trajectory
+            .evaluate(|trajectory| self.0.evaluation(&trajectory, t_s))
+            .map_err(score_error)?
+            .map(GnssAttitudeEvaluation)
+            .map_err(attitude_error)
+    }
+
+    /// Evaluate attitude at every epoch in `epochsS` (TDB seconds past J2000), reusing solved turn windows.
+    #[wasm_bindgen(js_name = attitudeBatch)]
+    pub fn attitude_batch(
+        &mut self,
+        trajectory: &OrbitAttitudeTrajectory,
+        epochs_s: &[f64],
+    ) -> JsResult<Vec<GnssAttitude>> {
+        trajectory
+            .evaluate(|trajectory| self.0.attitude_batch(&trajectory, epochs_s))
+            .map_err(score_error)?
+            .map(|items| items.into_iter().map(GnssAttitude).collect())
+            .map_err(attitude_error)
+    }
+
+    /// Evaluate geometric attitude with optional nominal yaw and orbit angle at every epoch in `epochsS`.
+    #[wasm_bindgen(js_name = evaluationBatch)]
+    pub fn evaluation_batch(
+        &mut self,
+        trajectory: &OrbitAttitudeTrajectory,
+        epochs_s: &[f64],
+    ) -> JsResult<Vec<GnssAttitudeEvaluation>> {
+        trajectory
+            .evaluate(|trajectory| self.0.evaluation_batch(&trajectory, epochs_s))
+            .map_err(score_error)?
+            .map(|items| items.into_iter().map(GnssAttitudeEvaluation).collect())
+            .map_err(attitude_error)
+    }
+}
+
 /// Stateful GNSS attitude provider retaining Orekit 13.1.10's turn-span cache across calls.
 #[wasm_bindgen]
 pub struct OrekitGnssAttitudeProvider(gnss::OrekitGnssAttitudeProvider);
@@ -902,6 +981,20 @@ impl OrekitGnssAttitudeProvider {
             .evaluate(|trajectory| self.0.attitude(&trajectory, t_s))
             .map_err(score_error)?
             .map(GnssAttitudeEvaluation)
+            .map_err(attitude_error)
+    }
+
+    /// Evaluate attitude at every epoch in `epochsS` (TDB seconds past J2000), updating the turn cache in order.
+    #[wasm_bindgen(js_name = attitudeBatch)]
+    pub fn attitude_batch(
+        &mut self,
+        trajectory: &OrbitAttitudeTrajectory,
+        epochs_s: &[f64],
+    ) -> JsResult<Vec<GnssAttitudeEvaluation>> {
+        trajectory
+            .evaluate(|trajectory| self.0.attitude_batch(&trajectory, epochs_s))
+            .map_err(score_error)?
+            .map(|items| items.into_iter().map(GnssAttitudeEvaluation).collect())
             .map_err(attitude_error)
     }
 }
@@ -1121,6 +1214,21 @@ pub fn gnss_attitude(
         .map_err(attitude_error)
 }
 
+/// Evaluate a GNSS attitude law at every epoch in `epochsS` (TDB seconds past J2000),
+/// reusing solved geometric turn windows across epochs.
+#[wasm_bindgen(js_name = gnssAttitudeBatch)]
+pub fn gnss_attitude_batch(
+    law: &GnssAttitudeLaw,
+    trajectory: &OrbitAttitudeTrajectory,
+    epochs_s: &[f64],
+) -> JsResult<Vec<GnssAttitude>> {
+    trajectory
+        .evaluate(|trajectory| gnss::gnss_attitude_batch(&law.0, &trajectory, epochs_s))
+        .map_err(score_error)?
+        .map(|items| items.into_iter().map(GnssAttitude).collect())
+        .map_err(attitude_error)
+}
+
 /// Evaluate a GNSS yaw law in GCRF at TDB seconds past J2000 with explicit turn timing.
 #[wasm_bindgen(js_name = gnssAttitudeWithTurnTiming)]
 pub fn gnss_attitude_with_turn_timing(
@@ -1136,6 +1244,25 @@ pub fn gnss_attitude_with_turn_timing(
         })
         .map_err(score_error)?
         .map(GnssAttitudeEvaluation)
+        .map_err(attitude_error)
+}
+
+/// Evaluate a GNSS yaw law in GCRF at every epoch in `epochsS` (TDB seconds past J2000)
+/// with explicit turn timing.
+#[wasm_bindgen(js_name = gnssAttitudeBatchWithTurnTiming)]
+pub fn gnss_attitude_batch_with_turn_timing(
+    law: &GnssAttitudeLaw,
+    trajectory: &OrbitAttitudeTrajectory,
+    epochs_s: &[f64],
+    #[wasm_bindgen(unchecked_param_type = "TurnTiming")] timing: f64,
+) -> JsResult<Vec<GnssAttitudeEvaluation>> {
+    let timing = parse_turn_timing(timing)?;
+    trajectory
+        .evaluate(|trajectory| {
+            gnss::gnss_attitude_batch_with_turn_timing(&law.0, &trajectory, epochs_s, timing)
+        })
+        .map_err(score_error)?
+        .map(|items| items.into_iter().map(GnssAttitudeEvaluation).collect())
         .map_err(attitude_error)
 }
 

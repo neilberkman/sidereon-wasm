@@ -44,7 +44,10 @@ use sidereon_core::ephemeris::{
     Sp3Version as CoreSp3Version, SpeedBound, StencilExtent, UnusableSampleReason,
     WindowContinuityDecision, WindowContinuityVerdict,
 };
-use sidereon_core::positioning::{ClockRelativity as CoreClockRelativity, EphemerisSource};
+use sidereon_core::observables::ObservableEphemerisSource;
+use sidereon_core::positioning::{
+    ClockRelativity as CoreClockRelativity, EphemerisSource, RinexSppAssemblySource,
+};
 use sidereon_core::DigestProvenance as CoreDigestProvenance;
 use sidereon_core::Error as CoreError;
 use sidereon_core::GnssSatelliteId;
@@ -151,6 +154,22 @@ pub(crate) fn precise_clock_relativity_at_query(
         .clock_relativity_for_state_at_epoch_query(satellite, &state_epoch.core(), position_ecef_m)
         .into();
     serde_wasm_bindgen::to_value(&relativity).map_err(engine_error)
+}
+
+pub(crate) fn velocity_selected_at_query(
+    source: &dyn ObservableEphemerisSource,
+    satellite: GnssSatelliteId,
+    state_epoch: &ExactEpochQueryValue,
+    selection_j2000_s: f64,
+) -> Result<Vec<f64>, JsValue> {
+    source
+        .velocity_selected_at_epoch_query(satellite, &state_epoch.core(), selection_j2000_s)
+        .map(|velocity| velocity.to_vec())
+        .map_err(|error| {
+            crate::core_error::observables_error_js(
+                &crate::core_error::ObservablesErrorDetail::from(&error),
+            )
+        })
 }
 
 #[derive(Serialize)]
@@ -1543,6 +1562,30 @@ impl Sp3 {
         precise_clock_relativity_at_query(&self.inner, satellite, state_epoch, position_ecef_m)
     }
 
+    /// Time scale this source's epochs are queried in, or `undefined` if undeclared.
+    #[wasm_bindgen(getter, js_name = queryTimeScale)]
+    pub fn query_time_scale(&self) -> Option<crate::frames::TimeScale> {
+        EphemerisSource::query_time_scale(&self.inner).map(Into::into)
+    }
+
+    /// Time scale of the receive epochs RINEX SPP assembly supplies to the solver.
+    #[wasm_bindgen(getter, js_name = rinexSppReceiveTimeScale)]
+    pub fn rinex_spp_receive_time_scale(&self) -> Option<crate::frames::TimeScale> {
+        RinexSppAssemblySource::rinex_spp_receive_time_scale(&self.inner).map(Into::into)
+    }
+
+    /// Satellite ECEF velocity in m/s at a split transmission epoch for the record selected at reception.
+    #[wasm_bindgen(js_name = velocitySelectedAtExactQuery)]
+    pub fn velocity_selected_at_exact_query(
+        &self,
+        satellite: &str,
+        state_epoch: &ExactEpochQueryValue,
+        selection_j2000_s: f64,
+    ) -> Result<Vec<f64>, JsValue> {
+        let satellite = parse_sat(satellite)?;
+        velocity_selected_at_query(&self.inner, satellite, state_epoch, selection_j2000_s)
+    }
+
     #[wasm_bindgen(js_name = recordAccuracyCodes, unchecked_return_type = "Sp3RawRecordAccuracy")]
     pub fn record_accuracy_codes(
         &self,
@@ -2678,6 +2721,24 @@ impl PreciseInterpolantArtifact {
             .try_into()
             .map_err(|_| type_error("positionEcefM must contain exactly three coordinates"))?;
         precise_clock_relativity_at_query(&self.inner, satellite, state_epoch, position_ecef_m)
+    }
+
+    /// Time scale this source's epochs are queried in, or `undefined` if undeclared.
+    #[wasm_bindgen(getter, js_name = queryTimeScale)]
+    pub fn query_time_scale(&self) -> Option<crate::frames::TimeScale> {
+        EphemerisSource::query_time_scale(&self.inner).map(Into::into)
+    }
+
+    /// Satellite ECEF velocity in m/s at a split transmission epoch for the record selected at reception.
+    #[wasm_bindgen(js_name = velocitySelectedAtExactQuery)]
+    pub fn velocity_selected_at_exact_query(
+        &self,
+        satellite: &str,
+        state_epoch: &ExactEpochQueryValue,
+        selection_j2000_s: f64,
+    ) -> Result<Vec<f64>, JsValue> {
+        let satellite = parse_sat(satellite)?;
+        velocity_selected_at_query(&self.inner, satellite, state_epoch, selection_j2000_s)
     }
 }
 

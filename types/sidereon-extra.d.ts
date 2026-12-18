@@ -1,4 +1,9 @@
-export type { OrbitFitError, OrbitFitErrorDetail } from "../pkg/sidereon.js";
+export type {
+  OrbitFitError,
+  OrbitFitErrorDetail,
+  OrbitFitEstimatorInput,
+  OrbitFitLinearSolve,
+} from "../pkg/sidereon.js";
 
 export type { Sp3Header } from "../pkg/sidereon.js";
 

@@ -11,16 +11,18 @@ use sidereon_core::ephemeris::{
     BroadcastRecord, ClockPolynomial, CnavParameters, CnavRates, CnavSignal as CoreCnavSignal,
     GlonassRecord, IonoCorrections, KeplerianElements, KlobucharAlphaBeta, SatelliteState,
 };
+use sidereon_core::positioning::RinexSppAssemblySource;
 use sidereon_core::prelude::EphemerisSource;
 use sidereon_core::rinex::nav::{
     encode_nav, parse_glonass, parse_iono_corrections, parse_leap_seconds, parse_nav,
     parse_nav_lenient, NavParse as CoreNavParse, SkippedNavBlock as CoreSkippedNavBlock,
 };
+use sidereon_core::sbas::IssueAwareBroadcast;
 use sidereon_core::{astro::time::GnssWeekTow, GnssSatelliteId};
 use std::{str::FromStr, sync::Arc};
 
-use crate::error::{engine_error, range_error, type_error, utf8_text};
-use crate::frames::ExactEpochQueryValue;
+use crate::error::{engine_error, index_arg, range_error, type_error, utf8_text};
+use crate::frames::{ExactEpochQueryValue, TimeScale};
 
 /// Which supported RINEX NAV message a broadcast record carries.
 #[wasm_bindgen]
@@ -1100,6 +1102,73 @@ impl BroadcastEphemeris {
             state_epoch,
             position_ecef_m,
         )
+    }
+
+    /// Time scale this source's epochs are queried in, or `undefined` if undeclared.
+    #[wasm_bindgen(getter, js_name = queryTimeScale)]
+    pub fn query_time_scale(&self) -> Option<TimeScale> {
+        EphemerisSource::query_time_scale(self.inner.as_ref()).map(Into::into)
+    }
+
+    /// Time scale of the receive epochs RINEX SPP assembly supplies to the solver.
+    #[wasm_bindgen(getter, js_name = rinexSppReceiveTimeScale)]
+    pub fn rinex_spp_receive_time_scale(&self) -> Option<TimeScale> {
+        RinexSppAssemblySource::rinex_spp_receive_time_scale(self.inner.as_ref()).map(Into::into)
+    }
+
+    /// Satellite ECEF velocity in m/s at a split transmission epoch for the record selected at reception.
+    #[wasm_bindgen(js_name = velocitySelectedAtExactQuery)]
+    pub fn velocity_selected_at_exact_query(
+        &self,
+        satellite: &str,
+        state_epoch: &ExactEpochQueryValue,
+        selection_j2000_s: f64,
+    ) -> Result<Vec<f64>, JsValue> {
+        let satellite = GnssSatelliteId::from_str(satellite)
+            .map_err(|_| type_error("invalid satellite token"))?;
+        crate::sp3::velocity_selected_at_query(
+            self.inner.as_ref(),
+            satellite,
+            state_epoch,
+            selection_j2000_s,
+        )
+    }
+
+    /// Broadcast velocity in m/s at a split transmission epoch for the record selected
+    /// at `selectionEpoch` and, when supplied, by GPS `iode`.
+    #[wasm_bindgen(js_name = recordVelocityAtExactQueries)]
+    pub fn record_velocity_at_exact_queries(
+        &self,
+        satellite: &str,
+        iode: Option<f64>,
+        state_epoch: &ExactEpochQueryValue,
+        selection_epoch: &ExactEpochQueryValue,
+    ) -> Result<Vec<f64>, JsValue> {
+        let satellite = GnssSatelliteId::from_str(satellite)
+            .map_err(|_| type_error("invalid satellite token"))?;
+        let iode = match iode {
+            Some(value) => {
+                let idx = index_arg(value, "iode")?;
+                Some(
+                    u8::try_from(idx)
+                        .map_err(|_| range_error("iode must be an integer from 0 through 255"))?,
+                )
+            }
+            None => None,
+        };
+        IssueAwareBroadcast::record_velocity_at_epoch_query(
+            self.inner.as_ref(),
+            satellite,
+            iode,
+            &state_epoch.core(),
+            &selection_epoch.core(),
+        )
+        .map(|velocity| velocity.to_vec())
+        .map_err(|error| {
+            crate::core_error::observables_error_js(
+                &crate::core_error::ObservablesErrorDetail::from(&error),
+            )
+        })
     }
 
     /// Usable GPS, Galileo, and BeiDou broadcast records in file order.

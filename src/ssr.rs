@@ -1229,6 +1229,52 @@ impl BroadcastEphemeris {
             position_ecef_m,
         )
     }
+
+    /// Return the time scale the SSR-corrected source is queried in, or `undefined` if undeclared.
+    #[wasm_bindgen(js_name = ssrQueryTimeScale)]
+    pub fn ssr_query_time_scale(
+        &self,
+        store: &SsrCorrectionStore,
+        fallback_to_broadcast: Option<bool>,
+        #[wasm_bindgen(unchecked_param_type = "number | null | undefined")]
+        allow_regional_provider: JsValue,
+        validity: Option<String>,
+    ) -> Result<Option<crate::frames::TimeScale>, JsValue> {
+        let source = exact_ssr_source(
+            self,
+            store,
+            fallback_to_broadcast,
+            allow_regional_provider,
+            validity,
+        )?;
+        Ok(EphemerisSource::query_time_scale(&source).map(Into::into))
+    }
+
+    /// Evaluate SSR-corrected satellite ECEF velocity in m/s at a split transmission epoch
+    /// for the record selected at reception.
+    #[allow(clippy::too_many_arguments)]
+    #[wasm_bindgen(js_name = ssrVelocitySelectedAtExactQuery)]
+    pub fn ssr_velocity_selected_at_exact_query(
+        &self,
+        store: &SsrCorrectionStore,
+        satellite: &str,
+        state_epoch: &ExactEpochQueryValue,
+        selection_j2000_s: f64,
+        fallback_to_broadcast: Option<bool>,
+        #[wasm_bindgen(unchecked_param_type = "number | null | undefined")]
+        allow_regional_provider: JsValue,
+        validity: Option<String>,
+    ) -> Result<Vec<f64>, JsValue> {
+        let satellite = parse_sat(satellite)?;
+        let source = exact_ssr_source(
+            self,
+            store,
+            fallback_to_broadcast,
+            allow_regional_provider,
+            validity,
+        )?;
+        crate::sp3::velocity_selected_at_query(&source, satellite, state_epoch, selection_j2000_s)
+    }
 }
 
 fn source_option(options: &JsValue, key: &str) -> Result<JsValue, JsValue> {
@@ -1669,6 +1715,28 @@ impl SsrCorrectedEphemeris {
             parse_sat(satellite)?,
             state_epoch,
             position,
+        )
+    }
+
+    /// Time scale this source's epochs are queried in, or `undefined` if undeclared.
+    #[wasm_bindgen(getter, js_name = queryTimeScale)]
+    pub fn query_time_scale(&self) -> Option<crate::frames::TimeScale> {
+        EphemerisSource::query_time_scale(&self.inner).map(Into::into)
+    }
+
+    /// Satellite ECEF velocity in m/s at a split transmission epoch for the record selected at reception.
+    #[wasm_bindgen(js_name = velocitySelectedAtExactQuery)]
+    pub fn velocity_selected_at_exact_query(
+        &self,
+        satellite: &str,
+        state_epoch: &ExactEpochQueryValue,
+        selection_j2000_s: f64,
+    ) -> Result<Vec<f64>, JsValue> {
+        crate::sp3::velocity_selected_at_query(
+            &self.inner,
+            parse_sat(satellite)?,
+            state_epoch,
+            selection_j2000_s,
         )
     }
     #[wasm_bindgen(getter, js_name = ut1Departure)]

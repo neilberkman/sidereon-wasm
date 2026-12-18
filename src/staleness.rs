@@ -447,6 +447,12 @@ impl Sp3Selection {
         }
     }
 
+    /// Time scale the selected SP3 product's epochs are queried in, or `undefined` if undeclared.
+    #[wasm_bindgen(getter, js_name = queryTimeScale)]
+    pub fn query_time_scale(&self) -> Option<crate::frames::TimeScale> {
+        sidereon_core::positioning::EphemerisSource::query_time_scale(&self.inner).map(Into::into)
+    }
+
     /// Interpolate `satellite` at `queryJ2000S` on the selected product, returning
     /// a plain object `{ positionM: [x, y, z], clockS: number | null }`. Delegates
     /// to the reference interpolation, so an exact selection matches the caller's

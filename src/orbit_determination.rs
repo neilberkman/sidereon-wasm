@@ -18,9 +18,10 @@ use sidereon_core::ephemeris::{
     OrbitFitOptions, OrbitFitReport, OrbitFitSolution, OrbitResidualLedger, OrbitResidualStats,
 };
 use sidereon_core::geometry_quality::GeometryQualityThresholds;
+use sidereon_core::orbit_determination::OrbitFitEstimator as CoreOrbitFitEstimator;
 use sidereon_core::{GnssSatelliteId, GnssSystem};
 
-use crate::error::{engine_error, range_error, type_error};
+use crate::error::{engine_error, index_arg, range_error, type_error};
 use crate::force_model_input::{
     force_model_kind, integrator_kind, reject_force_model_property, DragInput, ForceModelInput,
     IntegratorOptionsInput,
@@ -29,9 +30,57 @@ use crate::geometry_quality::GeometryQualityJs;
 use crate::precise_samples::decode_core_samples;
 use crate::sp3::Sp3;
 
+/// Least-squares estimator for a state-only precise-orbit fit.
+#[wasm_bindgen]
+#[derive(Clone, Copy, PartialEq, Eq, Hash)]
+pub enum OrbitFitEstimator {
+    /// Try normalized QR and recover with trust region if it fails.
+    Auto,
+    /// Orekit normalized Gauss–Newton QR with six Cartesian drivers.
+    NormalizedQr,
+    /// Levenberg-damped solver with a finite-difference Jacobian.
+    TrustRegion,
+}
+
+impl From<OrbitFitEstimator> for CoreOrbitFitEstimator {
+    fn from(value: OrbitFitEstimator) -> Self {
+        match value {
+            OrbitFitEstimator::Auto => Self::Auto,
+            OrbitFitEstimator::NormalizedQr => Self::NormalizedQr,
+            OrbitFitEstimator::TrustRegion => Self::TrustRegion,
+        }
+    }
+}
+
+impl TryFrom<CoreOrbitFitEstimator> for OrbitFitEstimator {
+    type Error = JsValue;
+
+    fn try_from(value: CoreOrbitFitEstimator) -> Result<Self, JsValue> {
+        match value {
+            CoreOrbitFitEstimator::Auto => Ok(Self::Auto),
+            CoreOrbitFitEstimator::NormalizedQr => Ok(Self::NormalizedQr),
+            CoreOrbitFitEstimator::TrustRegion => Ok(Self::TrustRegion),
+            _ => Err(range_error("unsupported OrbitFitEstimator value")),
+        }
+    }
+}
+
 #[wasm_bindgen(typescript_custom_section)]
 const TS_ORBIT_FIT: &str = r#"
+export type OrbitFitLinearSolve =
+  | "nalgebraLu"
+  | "nalgebra_lu"
+  | "ownedGaussianFirstTie"
+  | "owned_gaussian_first_tie";
+export type OrbitFitEstimatorInput =
+  | OrbitFitEstimator
+  | "auto"
+  | "normalizedQr"
+  | "normalized_qr"
+  | "trustRegion"
+  | "trust_region";
 export interface OrbitFitOptions {
+  estimator?: OrbitFitEstimatorInput;
   forceModel?: unknown;
   muKm3S2?: number;
   integrator?: string;
@@ -41,7 +90,7 @@ export interface OrbitFitOptions {
     denseOutput?: number;
   };
   solverOptions?: { gtol?: number; ftol?: number; xtol?: number; maxNfev?: number };
-  linearSolve?: "nalgebraLu" | "nalgebra_lu" | "ownedGaussianFirstTie" | "owned_gaussian_first_tie";
+  linearSolve?: OrbitFitLinearSolve;
   minLedgerSamples?: number;
   drag?: unknown;
 }
@@ -89,9 +138,17 @@ fn parse_satellites(value: JsValue) -> Result<Vec<GnssSatelliteId>, JsValue> {
     tokens.iter().map(|token| parse_satellite(token)).collect()
 }
 
+#[derive(Deserialize)]
+#[serde(untagged)]
+enum OrbitFitEstimatorInput {
+    Enum(f64),
+    Label(String),
+}
+
 #[derive(Deserialize, Default)]
 #[serde(rename_all = "camelCase", default)]
 struct OrbitFitOptionsInput {
+    estimator: Option<OrbitFitEstimatorInput>,
     force_model: Option<ForceModelInput>,
     mu_km3_s2: Option<f64>,
     integrator: Option<String>,
@@ -111,10 +168,37 @@ struct SolverOptionsInput {
     max_nfev: Option<usize>,
 }
 
-fn solver_options(input: Option<SolverOptionsInput>) -> SolveOptions {
-    let defaults = SolveOptions::default();
+fn estimator_option(
+    input: Option<OrbitFitEstimatorInput>,
+    default: CoreOrbitFitEstimator,
+) -> Result<CoreOrbitFitEstimator, JsValue> {
+    match input {
+        None => Ok(default),
+        Some(OrbitFitEstimatorInput::Enum(value)) => {
+            const VALUES: [CoreOrbitFitEstimator; 3] = [
+                CoreOrbitFitEstimator::Auto,
+                CoreOrbitFitEstimator::NormalizedQr,
+                CoreOrbitFitEstimator::TrustRegion,
+            ];
+            VALUES
+                .get(index_arg(value, "estimator")?)
+                .copied()
+                .ok_or_else(|| range_error("estimator must be an OrbitFitEstimator value"))
+        }
+        Some(OrbitFitEstimatorInput::Label(label)) => match label.as_str() {
+            "auto" => Ok(CoreOrbitFitEstimator::Auto),
+            "normalizedQr" | "normalized_qr" => Ok(CoreOrbitFitEstimator::NormalizedQr),
+            "trustRegion" | "trust_region" => Ok(CoreOrbitFitEstimator::TrustRegion),
+            other => Err(type_error(&format!(
+                "invalid orbit estimator {other:?}: expected \"auto\", \"normalizedQr\", or \"trustRegion\""
+            ))),
+        },
+    }
+}
+
+fn solver_options(input: Option<SolverOptionsInput>, defaults: SolveOptions) -> SolveOptions {
     let input = input.unwrap_or_default();
-    let mut options = SolveOptions::default();
+    let mut options = defaults;
     options.gtol = input.gtol.unwrap_or(defaults.gtol);
     options.ftol = input.ftol.unwrap_or(defaults.ftol);
     options.xtol = input.xtol.unwrap_or(defaults.xtol);
@@ -122,13 +206,17 @@ fn solver_options(input: Option<SolverOptionsInput>) -> SolveOptions {
     options
 }
 
-fn linear_solve(label: Option<String>) -> Result<TrustRegionSolve, JsValue> {
-    match label.as_deref().unwrap_or("ownedGaussianFirstTie") {
-        "nalgebraLu" | "nalgebra_lu" => Ok(TrustRegionSolve::NalgebraLu),
-        "ownedGaussianFirstTie" | "owned_gaussian_first_tie" => {
+fn linear_solve(
+    label: Option<String>,
+    default: TrustRegionSolve,
+) -> Result<TrustRegionSolve, JsValue> {
+    match label.as_deref() {
+        None => Ok(default),
+        Some("nalgebraLu" | "nalgebra_lu") => Ok(TrustRegionSolve::NalgebraLu),
+        Some("ownedGaussianFirstTie" | "owned_gaussian_first_tie") => {
             Ok(TrustRegionSolve::OwnedGaussianFirstTie)
         }
-        other => Err(type_error(&format!(
+        Some(other) => Err(type_error(&format!(
             "invalid orbit linearSolve {other:?}: expected \"nalgebraLu\" or \"ownedGaussianFirstTie\""
         ))),
     }
@@ -143,19 +231,22 @@ fn orbit_options(input: JsValue) -> Result<OrbitFitOptions, JsValue> {
             .map_err(|e| type_error(&format!("invalid orbit-fit options: {e}")))?
     };
     let defaults = OrbitFitOptions::default();
-    let integrator_options: IntegratorOptions =
-        input.integrator_options.unwrap_or_default().to_core()?;
+    let integrator_options: IntegratorOptions = input
+        .integrator_options
+        .unwrap_or_default()
+        .apply_to(defaults.integrator_options)?;
     if integrator_options.initial_step <= 0.0 {
         return Err(range_error(
             "integratorOptions.initialStepS must be positive",
         ));
     }
     let mut options = OrbitFitOptions::default();
+    options.estimator = estimator_option(input.estimator, defaults.estimator)?;
     options.force_model = force_model_kind(input.force_model.as_ref(), input.mu_km3_s2)?;
     options.integrator = integrator_kind(input.integrator.as_deref())?;
     options.integrator_options = integrator_options;
-    options.solver_options = solver_options(input.solver_options);
-    options.linear_solve = linear_solve(input.linear_solve)?;
+    options.solver_options = solver_options(input.solver_options, defaults.solver_options);
+    options.linear_solve = linear_solve(input.linear_solve, defaults.linear_solve)?;
     options.geometry_thresholds = GeometryQualityThresholds::default();
     options.min_ledger_samples = input
         .min_ledger_samples
@@ -164,6 +255,39 @@ fn orbit_options(input: JsValue) -> Result<OrbitFitOptions, JsValue> {
     options.space_weather = None;
     options.propagation_context = defaults.propagation_context;
     Ok(options)
+}
+
+/// Build `OrbitFitOptions` matching core `OrbitFitOptions::trust_region(linearSolve)`.
+#[wasm_bindgen(js_name = orbitFitOptionsTrustRegion, unchecked_return_type = "OrbitFitOptions")]
+pub fn orbit_fit_options_trust_region(
+    #[wasm_bindgen(unchecked_optional_param_type = "OrbitFitLinearSolve | null")]
+    linear_solve_label: Option<String>,
+) -> Result<JsValue, JsValue> {
+    let solve = linear_solve(linear_solve_label, OrbitFitOptions::default().linear_solve)?;
+    let core = OrbitFitOptions::trust_region(solve);
+    let estimator: OrbitFitEstimator = core.estimator.try_into()?;
+    let linear_solve_str = match core.linear_solve {
+        TrustRegionSolve::NalgebraLu => "nalgebraLu",
+        TrustRegionSolve::OwnedGaussianFirstTie => "ownedGaussianFirstTie",
+    };
+    let integrator = match core.integrator {
+        sidereon_core::astro::propagator::IntegratorKind::Dp54 => "dp54",
+        sidereon_core::astro::propagator::IntegratorKind::Rk4 => "rk4",
+    };
+    let options = serde_json::json!({
+        "estimator": estimator as u32,
+        "forceModel": "earthPhaseA",
+        "integrator": integrator,
+        "solverOptions": {
+            "gtol": core.solver_options.gtol,
+            "ftol": core.solver_options.ftol,
+            "xtol": core.solver_options.xtol,
+            "maxNfev": core.solver_options.max_nfev,
+        },
+        "linearSolve": linear_solve_str,
+        "minLedgerSamples": core.min_ledger_samples,
+    });
+    to_js(&options)
 }
 
 #[derive(Serialize)]
@@ -336,8 +460,8 @@ impl From<OrbitFitReport> for OrbitFitReportJs {
 /// Fit one satellite orbit from a parsed SP3 precise product.
 ///
 /// `satellite` is an IGS token such as `"G01"`. `options` may set
-/// `forceModel`, `integrator`, `integratorOptions`, `solverOptions`,
-/// `linearSolve`, `minLedgerSamples`, and `drag`.
+/// `estimator`, `forceModel`, `integrator`, `integratorOptions`,
+/// `solverOptions`, `linearSolve`, `minLedgerSamples`, and `drag`.
 #[wasm_bindgen(js_name = fitSp3PreciseOrbit, unchecked_return_type = "OrbitFitReport")]
 pub fn fit_sp3_precise_orbit(
     sp3: &Sp3,

@@ -36,16 +36,17 @@ use sidereon_core::observables::{
     predict_ranges as core_predict_ranges, ObservableEphemerisSource,
     ObservablesError as CoreObservablesError, RangePrediction, RangePredictionRequest,
 };
+use sidereon_core::positioning::EphemerisSource;
 use sidereon_core::GnssSatelliteId;
 
 use crate::core_error::{core_error_js, observables_error_js, ObservablesErrorDetail};
 use crate::error::{engine_error, error_with_detail, range_error, to_plain_js, type_error};
-use crate::frames::ExactEpochQueryValue;
+use crate::frames::{ExactEpochQueryValue, TimeScale as JsTimeScale};
 use crate::rinex_nav::BroadcastEphemeris;
 use crate::sp3::{
     instant_to_j2000_seconds, precise_clock_relativity_at_query, precise_variance_at_queries,
-    selected_position_clock_at_queries, sp3_state_from_core, transmit_epoch_clock_at_queries, Sp3,
-    Sp3State,
+    selected_position_clock_at_queries, sp3_state_from_core, transmit_epoch_clock_at_queries,
+    velocity_selected_at_query, Sp3, Sp3State,
 };
 
 fn parse_sat(token: &str) -> Result<GnssSatelliteId, JsValue> {
@@ -448,6 +449,26 @@ impl PreciseEphemerisSampleSource {
         precise_clock_relativity_at_query(&interpolant, satellite, state_epoch, position_ecef_m)
     }
 
+    /// Time scale this source's epochs are queried in, or `undefined` if undeclared.
+    #[wasm_bindgen(getter, js_name = queryTimeScale)]
+    pub fn query_time_scale(&self) -> Option<JsTimeScale> {
+        let interpolant =
+            CorePreciseEphemerisInterpolant::from_precise_ephemeris_samples(&self.inner);
+        EphemerisSource::query_time_scale(&interpolant).map(Into::into)
+    }
+
+    /// Satellite ECEF velocity in m/s at a split transmission epoch for the record selected at reception.
+    #[wasm_bindgen(js_name = velocitySelectedAtExactQuery)]
+    pub fn velocity_selected_at_exact_query(
+        &self,
+        satellite: &str,
+        state_epoch: &ExactEpochQueryValue,
+        selection_j2000_s: f64,
+    ) -> Result<Vec<f64>, JsValue> {
+        let satellite = parse_sat(satellite)?;
+        velocity_selected_at_query(&self.inner, satellite, state_epoch, selection_j2000_s)
+    }
+
     /// Predict geometric ranges for many requests in one call. See the shared
     /// [`predictRanges`](crate::precise_samples::predict_ranges_over) contract;
     /// this is the sample-source entry point.
@@ -813,6 +834,24 @@ impl PreciseEphemerisInterpolant {
             .try_into()
             .map_err(|_| type_error("positionEcefM must contain exactly three coordinates"))?;
         precise_clock_relativity_at_query(&self.inner, satellite, state_epoch, position_ecef_m)
+    }
+
+    /// Time scale this source's epochs are queried in, or `undefined` if undeclared.
+    #[wasm_bindgen(getter, js_name = queryTimeScale)]
+    pub fn query_time_scale(&self) -> Option<JsTimeScale> {
+        EphemerisSource::query_time_scale(&self.inner).map(Into::into)
+    }
+
+    /// Satellite ECEF velocity in m/s at a split transmission epoch for the record selected at reception.
+    #[wasm_bindgen(js_name = velocitySelectedAtExactQuery)]
+    pub fn velocity_selected_at_exact_query(
+        &self,
+        satellite: &str,
+        state_epoch: &ExactEpochQueryValue,
+        selection_j2000_s: f64,
+    ) -> Result<Vec<f64>, JsValue> {
+        let satellite = parse_sat(satellite)?;
+        velocity_selected_at_query(&self.inner, satellite, state_epoch, selection_j2000_s)
     }
 
     /// Predict geometric ranges for many `(satellite, receiver, epoch)`
