@@ -3,7 +3,7 @@
 GNSS and astrodynamics in the browser and in Node: propagate satellites, predict
 passes, solve precise positions (SPP / RTK / PPP), and convert between coordinate
 frames and time scales. This is the JavaScript and TypeScript interface to the
-Sidereon 4.4.0 engine.
+Sidereon 4.5.0 engine.
 
 The engine is written in Rust and compiled to WebAssembly, so a browser tab or a
 Node process gets the same numbers the native builds produce, with no server
@@ -15,7 +15,7 @@ checked against IGS products.
 ## Install
 
 ```sh
-npm install @neilberkman/sidereon@4.4.0
+npm install @neilberkman/sidereon@4.5.0
 ```
 
 The package is dual ESM/CJS and ships prebuilt wasm with bundled TypeScript
@@ -557,7 +557,13 @@ Formal fits return
 and `correlation(first, second)`. Its `evaluations` getter reports Orekit's
 evaluation count, including the seed evaluation for normalized QR. For
 column-scaled fits, it returns `undefined`. The estimate's epoch and any
-initial-state seed use TDB.
+initial-state seed use TDB. State-only precise-orbit fits (`fitSp3PreciseOrbit`,
+`fitSp3EcefPreciseOrbit`, `fitSp3EcefPreciseOrbits`,
+`fitAllSp3EcefPreciseOrbits`, `fitPreciseEphemerisSampleOrbit`) default to
+`OrbitFitEstimator.Auto` (normalized Gauss–Newton QR with automatic
+trust-region recovery); pass `estimator: OrbitFitEstimator.NormalizedQr`,
+`OrbitFitEstimator.TrustRegion`, or `orbitFitOptionsTrustRegion(linearSolve?)`
+to select an estimator explicitly.
 
 Compact secular reduced-orbit models expose structured elements via
 `ReducedOrbitElements` and `ReducedOrbit.orbitElements` (alongside the packed
@@ -567,9 +573,10 @@ scales, and `positionVelocityGcrsAtOffset` evaluates GCRS position and velocity
 at an offset from the reference epoch. Failures from reduced-orbit fitting
 and evaluation expose a typed `ReducedOrbitError` with a `detail` payload.
 Reduced-orbit fitting uses SciPy's unbounded trust-region reflective
-algorithm with Reference BLAS/LAPACK 3.12.1. SPP and single-epoch static
-positioning use RTKLIB's scaled-pivot least-squares step on the settled
-observation set.
+algorithm with Reference BLAS/LAPACK 3.12.1. Default SPP uses RTKLIB demo5
+`estpos` iteration and `solveSppWithDopplerVelocity` uses RTKLIB demo5 `estvel`
+at the SPP fix; multi-epoch static positioning and source localization use
+SciPy's trust-region reflective solver with netlib contraction disabled.
 
 ## RTKLIB reference positioning, ARAIM and chi-square quantiles
 
@@ -590,7 +597,12 @@ the 11-constituent ARG2 model on the same BLQ coefficients.
 `galileoIonosphere: "gpsKlobuchar"` (default) or `"nequickG"`. With ionosphere
 correction enabled, NeQuick-G needs GAL coefficients for each epoch with a
 Galileo pseudorange. A missing set raises `MISSING_GALILEO_NEQUICK_COEFFICIENTS`
-with the epoch index. You can pass each assembled epoch directly to
+with the epoch index. Each epoch label is read in the header's `TIME OF FIRST
+OBS` time system (GPS time when blank; `GLO` is UTC) and converted to GPS time
+and the source's query scale (`queryTimeScale`, `rinexSppReceiveTimeScale`); a
+label without a target-scale epoch throws `PositioningError` with `detail.kind`
+`"UNDEFINED_RECEIVE_TIME"`, `epochIndex`, `observationScale` and `targetScale`.
+You can pass each assembled epoch directly to
 `nav.solveBroadcast(epoch)`. It carries the broadcast coefficients, surface
 meteorology and any robust weighting settings into the solve. The civil
 receive label preserves fractional seconds when it agrees with `tRxJ2000S`.
@@ -680,9 +692,13 @@ solar axes. `GnssBlock` identifies satellite designs, and
 `GnssAttitudeLaw.forBlock` and `GnssAttitudeLaw.galileoIovYawRate` construct
 yaw laws.
 
-Use `gnssAttitude(law, trajectory, tS)`, `gnssAttitudeWithTurnTiming(law,
-trajectory, tS, timing)` (with `TurnTiming.Geometric` or
-`TurnTiming.OrekitSingleEpoch`), or a stateful `OrekitGnssAttitudeProvider`
+Use `gnssAttitude(law, trajectory, tS)`, `gnssAttitudeBatch(law, trajectory,
+epochsS)`, `gnssAttitudeWithTurnTiming(law, trajectory, tS, timing)`,
+`gnssAttitudeBatchWithTurnTiming(law, trajectory, epochsS, timing)` (with
+`TurnTiming.Geometric` or `TurnTiming.OrekitSingleEpoch`), a stateful geometric
+`GnssAttitudeProvider` (`attitude`, `evaluation`, `attitudeBatch`,
+`evaluationBatch`, `clearCache`, `law`), or a stateful
+`OrekitGnssAttitudeProvider` (`attitude`, `attitudeBatch`)
 handle to evaluate yaw along an `OrbitAttitudeTrajectory`. `gnssAttitude`
 uses geometric turn timing. Both `gnssAttitude`
 and `trajectory.sample(tS)` take TDB seconds past J2000. The sample contains
@@ -776,7 +792,11 @@ The package provides these APIs:
   contiguous arcs. Use window-scoped continuity checks
   (`checkContinuity`, `continuityVerdict`, `verifyContinuity`), source-agnostic
   precise ephemeris sampling (one sampling interface over SP3, broadcast, or
-  caller-supplied samples), JPL SPK (DAF/.bsp) kernels, scale-aware time
+  caller-supplied samples), split-epoch satellite velocity queries
+  (`velocitySelectedAtExactQuery`, `ssrVelocitySelectedAtExactQuery`,
+  `sbasVelocitySelectedAtExactQuery`, `recordVelocityAtExactQueries`), query
+  time-scale inspection (`queryTimeScale`, `ssrQueryTimeScale`,
+  `sbasQueryTimeScale`, `rinexSppReceiveTimeScale`), JPL SPK (DAF/.bsp) kernels, scale-aware time
   (`Instant` with GMST/GAST and resolved TT/UT1/TDB), Earth orientation
   parameters. `tryFindLeapSeconds` returns TAI minus UTC in seconds from
   1960 onward. `utcToTaiJd(part1, part2)` and `taiToUtcJd(part1, part2)`

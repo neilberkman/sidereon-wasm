@@ -6,8 +6,8 @@ import { fileURLToPath } from "node:url";
 
 const root = dirname(dirname(fileURLToPath(import.meta.url)));
 const registry = "registry+https://github.com/rust-lang/crates.io-index";
-const coreVersion = "4.4.0";
-const coreRevision = "a7ca3adbbf665907062ac08eaaa1b29af640bd4d";
+const coreVersion = "4.5.0";
+const coreRevision = "0df27c582267ffbb5a37a191604d2218937aaf68";
 
 for (const manifest of ["Cargo.toml", "test/golden-gen/Cargo.toml"]) {
   const metadata = JSON.parse(
@@ -22,7 +22,7 @@ for (const manifest of ["Cargo.toml", "test/golden-gen/Cargo.toml"]) {
   for (const [name, version] of [
     ["sidereon", coreVersion],
     ["sidereon-core", coreVersion],
-    ["trust-region-least-squares", "0.12.0"],
+    ["trust-region-least-squares", "0.13.0"],
   ]) {
     if (name !== "trust-region-least-squares" || manifest === "Cargo.toml") {
       const requirement = owner.dependencies.find((dependency) => dependency.name === name);

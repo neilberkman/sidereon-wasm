@@ -1,7 +1,8 @@
 # Positioning, RTCM and SBAS
 
-Sidereon 4.4.0 provides satellite rejection details, RINEX arc inputs, RTCM
-encoding, SBAS corrections, transmission-epoch placement and UT1 coverage.
+Sidereon 4.5.0 provides satellite rejection details, RINEX arc inputs, RTCM
+encoding, SBAS corrections, transmission-epoch placement, scale-aware RINEX SPP
+receive times and UT1 coverage.
 
 ## 1. Satellites left out of a solve
 
@@ -53,6 +54,15 @@ where applicable. Other wire-encoding refusals throw `RtcmEncodeError` with
 
 `sppInputsFromRtcmMsm` accepts UTC receive labels, including a valid positive
 leap second, and rejects labels that do not exist in UTC.
+
+`sppInputsFromRinexObs` and `solveSppFromRinexObs` read each observation epoch
+in the time scale declared by `TIME OF FIRST OBS` (GPS time when blank; `GLO`
+is UTC) and convert it to GPS time for clock/seasonal model arguments and
+broadcast queries, and to the ephemeris query scale (`queryTimeScale` /
+`rinexSppReceiveTimeScale`) for `tRxJ2000S`. An observation label with no
+corresponding epoch in GPS time or the ephemeris scale throws
+`PositioningError` with `detail.kind === "UNDEFINED_RECEIVE_TIME"`,
+`epochIndex`, `observationScale` and `targetScale`.
 
 ## 4. SBAS
 
