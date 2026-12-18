@@ -1264,6 +1264,39 @@ impl BroadcastEphemeris {
             position_ecef_m,
         )
     }
+
+    /// Return the time scale the SBAS-corrected source is queried in, or `undefined` if undeclared.
+    #[wasm_bindgen(js_name = sbasQueryTimeScale)]
+    pub fn sbas_query_time_scale(
+        &self,
+        store: &SbasCorrectionStore,
+        geo: &str,
+        mode: Option<String>,
+    ) -> Result<Option<crate::frames::TimeScale>, JsValue> {
+        let geo = parse_sat(geo)?;
+        let source = SbasCorrectedEphemeris::new(self.inner.as_ref(), store.core(), geo)
+            .with_mode(parse_mode(mode)?);
+        Ok(EphemerisSource::query_time_scale(&source).map(Into::into))
+    }
+
+    /// Evaluate SBAS-corrected satellite ECEF velocity in m/s at a split transmission epoch
+    /// for the record selected at reception.
+    #[wasm_bindgen(js_name = sbasVelocitySelectedAtExactQuery)]
+    pub fn sbas_velocity_selected_at_exact_query(
+        &self,
+        store: &SbasCorrectionStore,
+        geo: &str,
+        satellite: &str,
+        state_epoch: &ExactEpochQueryValue,
+        selection_j2000_s: f64,
+        mode: Option<String>,
+    ) -> Result<Vec<f64>, JsValue> {
+        let geo = parse_sat(geo)?;
+        let satellite = parse_sat(satellite)?;
+        let source = SbasCorrectedEphemeris::new(self.inner.as_ref(), store.core(), geo)
+            .with_mode(parse_mode(mode)?);
+        crate::sp3::velocity_selected_at_query(&source, satellite, state_epoch, selection_j2000_s)
+    }
 }
 
 /// Convert an SBAS broadcast PRN number such as `129` to an SBAS satellite

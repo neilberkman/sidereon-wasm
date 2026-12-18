@@ -338,6 +338,7 @@ pub use opm::{
 pub use orbit_determination::{
     fit_all_sp3_ecef_precise_orbits, fit_precise_ephemeris_sample_orbit,
     fit_sp3_ecef_precise_orbit, fit_sp3_ecef_precise_orbits, fit_sp3_precise_orbit,
+    orbit_fit_options_trust_region, OrbitFitEstimator,
 };
 pub use ppp::{
     default_ppp_auto_init_strategy, ppp_filter_update, solve_ppp_auto_init_fixed_js,
@@ -586,13 +587,15 @@ pub use gnss_attitude::{
     beidou2_on_to_ys_beta_rad, beidou2_ys_to_on_beta_rad, beidou3_cast_igso_turn,
     beidou3_cast_meo_turn, beidou3_secm_beta0_rad, dyb_axes, galileo_foc_turn,
     galileo_iov_beta_x_rad, galileo_iov_beta_y_rad, glonass_m_default_yaw_rate_rad_s,
-    glonass_m_shadow_limit_rad, gnss_attitude, gnss_attitude_with_turn_timing,
+    glonass_m_shadow_limit_rad, gnss_attitude, gnss_attitude_batch,
+    gnss_attitude_batch_with_turn_timing, gnss_attitude_with_turn_timing,
     gps_iia_default_yaw_bias_rad, gps_iia_default_yaw_rate_rad_s, gps_iif_default_yaw_bias_rad,
     gps_iif_default_yaw_rate_rad_s, gps_iii_beta_x_rad, gps_iii_beta_y_rad,
     gps_iir_default_yaw_rate_rad_s, gps_shadow_limit_rad, nominal_yaw, turn_timing_default,
     AttitudeMode, AttitudeSample, BeidouManufacturer, BeidouOrbitClass, CosineTurnParameters,
     CosineTurnStartAngle, DybAxes, GnssAttitude, GnssAttitudeEvaluation, GnssAttitudeLaw,
-    GnssBlock, NominalYaw, OrbitAttitudeTrajectory, OrekitGnssAttitudeProvider, TurnTiming,
+    GnssAttitudeProvider, GnssBlock, NominalYaw, OrbitAttitudeTrajectory,
+    OrekitGnssAttitudeProvider, TurnTiming,
 };
 
 pub use gravity_field::{
