@@ -319,12 +319,57 @@ fn irregular_samples(doc: &mut Value, fixtures: &std::path::Path) {
 }
 
 fn covariance(doc: &mut Value) {
+    use sidereon_core::astro::conjunction::{
+        collision_probability, encounter_frame, encounter_plane_covariance, ConjunctionState,
+        PcMethod,
+    };
     use sidereon_core::astro::covariance::{
         eci_to_rtn_covariance6, interpolate_covariance_psd, rtn_to_eci, rtn_to_eci_covariance6,
         Covariance6,
     };
     use sidereon_core::astro::state::CartesianState;
     use sidereon_core::error_metrics::{metrics_from_enu_covariance_m2, vertical_radius_at};
+    let state = |entry: &Value| ConjunctionState {
+        position_km: triple(&entry["position_km_hex"]),
+        velocity_km_s: triple(&entry["velocity_km_s_hex"]),
+        covariance_km2: [0, 1, 2].map(|i| triple(&entry["covariance_km2_hex"][i])),
+    };
+    let obj1 = state(&doc["object1"]);
+    let obj2 = state(&doc["object2"]);
+    let frame = encounter_frame(
+        obj1.position_km,
+        obj1.velocity_km_s,
+        obj2.position_km,
+        obj2.velocity_km_s,
+    )
+    .unwrap();
+    doc["frame"] = json!({
+        "x_hat_hex": frame.x_hat.map(bits),
+        "y_hat_hex": frame.y_hat.map(bits),
+        "z_hat_hex": frame.z_hat.map(bits),
+        "relative_position_km_hex": frame.relative_position_km.map(bits),
+        "relative_velocity_km_s_hex": frame.relative_velocity_km_s.map(bits),
+        "miss_km_hex": bits(frame.miss_km),
+        "relative_speed_km_s_hex": bits(frame.relative_speed_km_s),
+    });
+    let combined = [0, 1, 2].map(|i| triple(&doc["combined_covariance_km2_hex"][i]));
+    let projected = encounter_plane_covariance(&frame, &combined).unwrap();
+    doc["encounter_plane_covariance_hex"] = json!(projected.map(|row| row.map(bits)));
+    let hbr = from_hex(&doc["hard_body_radius_km_hex"]);
+    for entry in doc["collision_probability"].as_array_mut().unwrap() {
+        let method = match entry["method"].as_str().unwrap() {
+            "FOSTER_EQUAL_AREA" => PcMethod::FosterEqualArea,
+            "FOSTER_NUMERICAL" => PcMethod::FosterNumerical,
+            "ALFANO_2005" => PcMethod::Alfano2005,
+            other => panic!("unexpected PcMethod: {other}"),
+        };
+        let pc = collision_probability(&obj1, &obj2, hbr, method).unwrap();
+        entry["pc_hex"] = bits(pc.pc).into();
+        entry["miss_km_hex"] = bits(pc.miss_km).into();
+        entry["relative_speed_km_s_hex"] = bits(pc.relative_speed_km_s).into();
+        entry["sigma_x_km_hex"] = bits(pc.sigma_x_km).into();
+        entry["sigma_z_km_hex"] = bits(pc.sigma_z_km).into();
+    }
     let r = &mut doc["rtn"];
     let cov = [0, 1, 2].map(|i| triple(&r["covariance_rtn_hex"][i]));
     let eci = rtn_to_eci(

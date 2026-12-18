@@ -1506,7 +1506,314 @@ fn precise_artifact_section() -> Value {
     })
 }
 
-const CORE_REV: &str = "a7ca3adbbf665907062ac08eaaa1b29af640bd4d";
+fn v450_apis_section() -> Value {
+    use sidereon_core::astro::attitude::gnss::{
+        gnss_attitude_batch, gnss_attitude_batch_with_turn_timing, GnssAttitudeLaw,
+        GnssAttitudeProvider, GnssBlock, OrbitAttitudeTrajectory, OrekitGnssAttitudeProvider,
+        TurnTiming,
+    };
+    use sidereon_core::astro::frames::TdbEarthOrientationProvider;
+    use sidereon_core::astro::math::least_squares::TrustRegionSolve;
+    use sidereon_core::astro::propagator::{ForceModelKind, IntegratorKind};
+    use sidereon_core::astro::time::ExactEpoch;
+    use sidereon_core::ephemeris::{
+        fit_sp3_ecef_precise_orbit, OrbitFitCovariance, OrbitFitOptions,
+        PreciseEphemerisInterpolant, PreciseEphemerisSamples,
+    };
+    use sidereon_core::observables::ObservableEphemerisSource;
+    use sidereon_core::orbit_determination::OrbitFitEstimator;
+    use sidereon_core::positioning::{
+        spp_inputs_from_rinex_obs, RinexSppAssemblySource, RinexSppError, RinexSppOptions,
+    };
+    use sidereon_core::rinex::observations::RinexObs;
+    use sidereon_core::sbas::{
+        IssueAwareBroadcast, SbasCorrectedEphemeris, SbasCorrectionStore, SbasSolveMode,
+    };
+    use sidereon_core::ssr::{
+        MissingCorrectionAction, SsrCorrectedEphemeris, SsrCorrectionStore, SsrFallbackPolicy,
+    };
+    use sidereon_core::staleness::{select_sp3, StalenessPolicy};
+
+    let sp3_grg = load_sp3(GRG_SP3);
+    let sp3_g02_text = fixture_text("sp3/g02_ecef_two_epoch.sp3");
+    let sp3_g02 = Sp3::parse(sp3_g02_text.as_bytes()).expect("parse g02 sp3");
+    let sp3_utc = Sp3::parse(
+        sp3_g02_text
+            .replace("%c M  cc GPS", "%c M  cc UTC")
+            .as_bytes(),
+    )
+    .expect("parse utc sp3");
+    let sp3_glo = Sp3::parse(
+        sp3_g02_text
+            .replace("%c M  cc GPS", "%c M  cc GLO")
+            .as_bytes(),
+    )
+    .expect("parse glo sp3");
+
+    let artifact_bytes = sp3_grg
+        .precise_interpolant_store_bytes()
+        .expect("artifact bytes");
+    let artifact =
+        MmapPreciseEphemerisInterpolant::from_vec(artifact_bytes).expect("open artifact");
+    let samples = PreciseEphemerisSamples::from_samples(sp3_grg.precise_ephemeris_samples())
+        .expect("precise samples");
+    let interpolant = PreciseEphemerisInterpolant::from_precise_ephemeris_samples(&samples);
+
+    let nav = BroadcastEphemeris::from_nav(&fixture_text("nav/ESBC00DNK_R_20201770000_01D_MN.rnx"))
+        .expect("parse nav");
+    let ssr_store = SsrCorrectionStore::new();
+    let ssr_source =
+        SsrCorrectedEphemeris::new(&nav, &ssr_store).with_fallback(SsrFallbackPolicy {
+            on_missing_correction: MissingCorrectionAction::FallBackToBroadcast,
+            ..Default::default()
+        });
+    let sbas_store = SbasCorrectionStore::new();
+    let sbas_geo: GnssSatelliteId = "S20".parse().unwrap();
+    let sbas_source = SbasCorrectedEphemeris::new(&nav, &sbas_store, sbas_geo)
+        .with_mode(SbasSolveMode::MixedAugmentation);
+    let selection = select_sp3(
+        std::slice::from_ref(&sp3_grg),
+        sp3_grg.epochs_j2000_seconds()[10],
+        StalenessPolicy::default(),
+    )
+    .expect("select sp3");
+
+    let scale_abbrev = |scale: Option<sidereon_core::astro::time::TimeScale>| {
+        scale.map(|s| s.abbrev().to_string())
+    };
+    let time_scales = json!({
+        "queryTimeScale": {
+            "sp3Gpst": scale_abbrev(EphemerisSource::query_time_scale(&sp3_grg)),
+            "sp3Utc": scale_abbrev(EphemerisSource::query_time_scale(&sp3_utc)),
+            "sp3Glo": scale_abbrev(EphemerisSource::query_time_scale(&sp3_glo)),
+            "artifact": scale_abbrev(EphemerisSource::query_time_scale(&artifact)),
+            "interpolant": scale_abbrev(EphemerisSource::query_time_scale(&interpolant)),
+            "broadcast": scale_abbrev(EphemerisSource::query_time_scale(&nav)),
+            "ssr": scale_abbrev(EphemerisSource::query_time_scale(&ssr_source)),
+            "sbas": scale_abbrev(EphemerisSource::query_time_scale(&sbas_source)),
+            "sp3Selection": scale_abbrev(EphemerisSource::query_time_scale(&selection)),
+        },
+        "rinexSppReceiveTimeScale": {
+            "broadcast": scale_abbrev(RinexSppAssemblySource::rinex_spp_receive_time_scale(&nav)),
+            "sp3Gpst": scale_abbrev(RinexSppAssemblySource::rinex_spp_receive_time_scale(&sp3_grg)),
+            "sp3Utc": scale_abbrev(RinexSppAssemblySource::rinex_spp_receive_time_scale(&sp3_utc)),
+            "sp3Glo": scale_abbrev(RinexSppAssemblySource::rinex_spp_receive_time_scale(&sp3_glo)),
+        },
+    });
+
+    // Pre-1960 UTC RINEX OBS triggers RinexSppError::UndefinedReceiveTime.
+    let pre_1960_rinex_obs = concat!(
+        "     3.04           OBSERVATION DATA    M                   RINEX VERSION / TYPE\n",
+        "TEST                                                        PGM / RUN BY / DATE \n",
+        "  4000000.0000   1000000.0000   4800000.0000                APPROX POSITION XYZ \n",
+        "G    1 C1C                                                  SYS / # / OBS TYPES \n",
+        "  1959    12    31    23    59   59.0000000     UTC         TIME OF FIRST OBS   \n",
+        "                                                            END OF HEADER       \n",
+        "> 1959 12 31 23 59 59.0000000  0  1\n",
+        "G01  21000000.000\n",
+    );
+    let pre_1960_obs = RinexObs::parse(pre_1960_rinex_obs).expect("parse pre-1960 obs");
+    let rinex_options = RinexSppOptions::default_for(&pre_1960_obs).expect("rinex options");
+    let undefined_receive_time =
+        match spp_inputs_from_rinex_obs(&pre_1960_obs, &nav, &rinex_options) {
+            Err(
+                err @ RinexSppError::UndefinedReceiveTime {
+                    epoch_index,
+                    observation_scale,
+                    target_scale,
+                },
+            ) => json!({
+                "rinexObs": pre_1960_rinex_obs,
+                "message": err.to_string(),
+                "epochIndex": epoch_index,
+                "observationScale": observation_scale.abbrev(),
+                "targetScale": target_scale.abbrev(),
+            }),
+            other => panic!("expected UndefinedReceiveTime, got {other:?}"),
+        };
+
+    // GNSS attitude batch APIs over GRG SP3 G01.
+    let g01: GnssSatelliteId = "G01".parse().unwrap();
+    let eop = TdbEarthOrientationProvider::new();
+    let trajectory = OrbitAttitudeTrajectory::from_sp3(&sp3_grg, g01, &eop);
+    let law = GnssAttitudeLaw::for_block(GnssBlock::GpsIIR, None).expect("GpsIIR law");
+    let sp3_epochs = sp3_grg.epochs_j2000_seconds();
+    let t_base = sp3_epochs[48] + 51.184;
+    let att_epochs = [t_base, t_base + 900.0, t_base + 1800.0];
+    let att_batch = gnss_attitude_batch(&law, &trajectory, &att_epochs).expect("att batch");
+    let mut geo_provider = GnssAttitudeProvider::new(law);
+    let geo_eval_batch = geo_provider
+        .evaluation_batch(&trajectory, &att_epochs)
+        .expect("geo eval batch");
+    let orekit_timing_batch = gnss_attitude_batch_with_turn_timing(
+        &law,
+        &trajectory,
+        &att_epochs,
+        TurnTiming::OrekitSingleEpoch,
+    )
+    .expect("orekit single-epoch batch");
+    let mut orekit_provider = OrekitGnssAttitudeProvider::new(law);
+    let orekit_provider_batch = orekit_provider
+        .attitude_batch(&trajectory, &att_epochs)
+        .expect("orekit provider batch");
+
+    let att_json = |a: &sidereon_core::astro::attitude::gnss::GnssAttitude| {
+        json!({
+            "mode": format!("{:?}", a.mode),
+            "yawRad": hex(a.yaw_rad),
+            "nominalYawRad": hex(a.nominal_yaw_rad),
+            "betaRad": hex(a.beta_rad),
+            "orbitAngleRad": hex(a.orbit_angle_rad),
+            "bodyX": hexes(&a.body_x),
+            "bodyY": hexes(&a.body_y),
+            "bodyZ": hexes(&a.body_z),
+        })
+    };
+    let eval_json = |a: &sidereon_core::astro::attitude::gnss::GnssAttitudeEvaluation| {
+        json!({
+            "mode": format!("{:?}", a.mode),
+            "yawRad": hex(a.yaw_rad),
+            "nominalYawRad": a.nominal_yaw_rad.map(hex),
+            "betaRad": hex(a.beta_rad),
+            "orbitAngleRad": a.orbit_angle_rad.map(hex),
+            "bodyX": hexes(&a.body_x),
+            "bodyY": hexes(&a.body_y),
+            "bodyZ": hexes(&a.body_z),
+        })
+    };
+    let attitude_batch = json!({
+        "satellite": "G01",
+        "epochsS": hexes(&att_epochs),
+        "geometricBatch": att_batch.iter().map(att_json).collect::<Vec<_>>(),
+        "geometricEvalBatch": geo_eval_batch.iter().map(eval_json).collect::<Vec<_>>(),
+        "orekitTimingBatch": orekit_timing_batch.iter().map(eval_json).collect::<Vec<_>>(),
+        "orekitProviderBatch": orekit_provider_batch.iter().map(eval_json).collect::<Vec<_>>(),
+    });
+
+    // OrbitFitEstimator and OrbitFitOptions::trust_region on g02_ecef_two_epoch.sp3.
+    let g02: GnssSatelliteId = "G02".parse().unwrap();
+    let fit_summary = |report: &sidereon_core::ephemeris::OrbitFitReport| {
+        let fit = report.fits.values().next().expect("fit");
+        let cov_kind = match &fit.covariance {
+            OrbitFitCovariance::Estimated { .. } => "estimated",
+            OrbitFitCovariance::Unbounded => "unbounded",
+        };
+        json!({
+            "initialEpochS": hex(fit.initial_state.epoch_tdb_seconds),
+            "initialPositionKm": hexes(&fit.initial_state.position_array()),
+            "initialVelocityKmS": hexes(&fit.initial_state.velocity_array()),
+            "seedRms3dM": hex(fit.seed_rms_3d_m),
+            "fitRms3dM": hex(fit.fit_rms_3d_m),
+            "iterations": fit.iterations,
+            "covarianceKind": cov_kind,
+        })
+    };
+    let mut qr_opts = OrbitFitOptions::default();
+    qr_opts.estimator = OrbitFitEstimator::NormalizedQr;
+    qr_opts.force_model = ForceModelKind::TwoBody {
+        mu_km3_s2: sidereon_core::astro::constants::MU_EARTH,
+    };
+    qr_opts.integrator = IntegratorKind::Rk4;
+    qr_opts.integrator_options.initial_step = 60.0;
+    qr_opts.integrator_options.max_step = 60.0;
+    let qr_fit = fit_sp3_ecef_precise_orbit(&sp3_g02, g02, &eop, &qr_opts).expect("qr fit");
+
+    let mut auto_opts = qr_opts.clone();
+    auto_opts.estimator = OrbitFitEstimator::Auto;
+    let auto_fit = fit_sp3_ecef_precise_orbit(&sp3_g02, g02, &eop, &auto_opts).expect("auto fit");
+
+    let mut tr_two_body_opts = qr_opts.clone();
+    tr_two_body_opts.estimator = OrbitFitEstimator::TrustRegion;
+    let tr_two_body_fit =
+        fit_sp3_ecef_precise_orbit(&sp3_g02, g02, &eop, &tr_two_body_opts).expect("tr fit");
+
+    let tr_default_opts = OrbitFitOptions::trust_region(TrustRegionSolve::OwnedGaussianFirstTie);
+    let tr_default_fit =
+        fit_sp3_ecef_precise_orbit(&sp3_g02, g02, &eop, &tr_default_opts).expect("tr default fit");
+    let tr_lu_opts = OrbitFitOptions::trust_region(TrustRegionSolve::NalgebraLu);
+    let tr_lu_fit =
+        fit_sp3_ecef_precise_orbit(&sp3_g02, g02, &eop, &tr_lu_opts).expect("tr lu fit");
+
+    let orbit_fit = json!({
+        "autoTwoBody": fit_summary(&auto_fit),
+        "normalizedQrTwoBody": fit_summary(&qr_fit),
+        "trustRegionTwoBody": fit_summary(&tr_two_body_fit),
+        "trustRegionDefault": fit_summary(&tr_default_fit),
+        "trustRegionNalgebraLu": fit_summary(&tr_lu_fit),
+    });
+
+    // Split-epoch velocity queries on ObservableEphemerisSource and IssueAwareBroadcast.
+    let g16: GnssSatelliteId = "G16".parse().unwrap();
+    let sp3_whole = sp3_epochs[10].trunc() as i64;
+    let sp3_frac = 0.125_f64;
+    let sp3_query = ExactEpoch::from_binary_j2000_seconds(sp3_whole as f64)
+        .expect("sp3 whole")
+        .checked_add_binary_seconds(sp3_frac)
+        .expect("sp3 exact query");
+    let sp3_selection_s = sp3_epochs[10] + 0.25;
+
+    let first_gps_record = nav
+        .records()
+        .iter()
+        .find(|r| {
+            r.satellite_id.system == sidereon_core::GnssSystem::Gps && r.issue_of_data.is_some()
+        })
+        .expect("gps record");
+    let nav_sat = first_gps_record.satellite_id;
+    let nav_iode = first_gps_record.issue_of_data.expect("iode").issue as u8;
+    let gps_epoch = j2000_seconds(1980, 1, 6, 0, 0, 0.0);
+    let nav_toe_s = gps_epoch
+        + f64::from(first_gps_record.week) * 604_800.0
+        + first_gps_record.elements.toe_sow;
+    let nav_whole = nav_toe_s.trunc() as i64 + 60;
+    let nav_frac = 0.25_f64;
+    let nav_tx_query = ExactEpoch::from_binary_j2000_seconds(nav_whole as f64)
+        .expect("nav tx whole")
+        .checked_add_binary_seconds(nav_frac)
+        .expect("nav tx query");
+    let nav_rx_query = ExactEpoch::from_binary_j2000_seconds(nav_whole as f64)
+        .expect("nav rx whole")
+        .checked_add_binary_seconds(0.325)
+        .expect("nav rx query");
+    let nav_rx_s = (nav_whole as f64) + 0.325;
+
+    let split_velocity = json!({
+        "sp3": {
+            "satellite": "G16",
+            "wholeS": sp3_whole,
+            "fracS": hex(sp3_frac),
+            "selectionS": hex(sp3_selection_s),
+            "sp3VelocityMS": hexes(&ObservableEphemerisSource::velocity_selected_at_epoch_query(&sp3_grg, g16, &sp3_query, sp3_selection_s).expect("sp3 vel")),
+            "artifactVelocityMS": hexes(&ObservableEphemerisSource::velocity_selected_at_epoch_query(&artifact, g16, &sp3_query, sp3_selection_s).expect("artifact vel")),
+            "samplesVelocityMS": hexes(&ObservableEphemerisSource::velocity_selected_at_epoch_query(&samples, g16, &sp3_query, sp3_selection_s).expect("samples vel")),
+            "interpolantVelocityMS": hexes(&ObservableEphemerisSource::velocity_selected_at_epoch_query(&interpolant, g16, &sp3_query, sp3_selection_s).expect("interp vel")),
+        },
+        "broadcast": {
+            "satellite": nav_sat.to_string(),
+            "iode": nav_iode,
+            "txWholeS": nav_whole,
+            "txFracS": hex(nav_frac),
+            "rxWholeS": nav_whole,
+            "rxFracS": hex(0.325),
+            "rxS": hex(nav_rx_s),
+            "observableVelocityMS": hexes(&ObservableEphemerisSource::velocity_selected_at_epoch_query(&nav, nav_sat, &nav_tx_query, nav_rx_s).expect("nav obs vel")),
+            "ssrVelocityMS": hexes(&ObservableEphemerisSource::velocity_selected_at_epoch_query(&ssr_source, nav_sat, &nav_tx_query, nav_rx_s).expect("ssr vel")),
+            "sbasVelocityMS": hexes(&ObservableEphemerisSource::velocity_selected_at_epoch_query(&sbas_source, nav_sat, &nav_tx_query, nav_rx_s).expect("sbas vel")),
+            "recordVelocityNoneMS": hexes(&IssueAwareBroadcast::record_velocity_at_epoch_query(&nav, nav_sat, None, &nav_tx_query, &nav_rx_query).expect("record vel none")),
+            "recordVelocityIodeMS": hexes(&IssueAwareBroadcast::record_velocity_at_epoch_query(&nav, nav_sat, Some(nav_iode), &nav_tx_query, &nav_rx_query).expect("record vel iode")),
+        },
+    });
+
+    json!({
+        "timeScales": time_scales,
+        "undefinedReceiveTime": undefined_receive_time,
+        "attitudeBatch": attitude_batch,
+        "orbitFit": orbit_fit,
+        "splitVelocity": split_velocity,
+    })
+}
+
+const CORE_REV: &str = "0df27c582267ffbb5a37a191604d2218937aaf68";
 
 fn esbc() -> Value {
     use sidereon_core::precise_positioning::{
@@ -1569,7 +1876,7 @@ fn main() {
     let (velocity, range_rates) = velocity_section();
     let doc = json!({
         "source": format!(
-            "sidereon-core 4.4.0 ({rev})"
+            "sidereon-core 4.5.0 ({rev})"
         ),
         "coreRev": rev,
         "velocity": velocity,
@@ -1592,6 +1899,7 @@ fn main() {
         "qcReport": qc_report_section(),
         "emissionMedia": emission_media_section(),
         "preciseArtifact": precise_artifact_section(),
+        "v450Apis": v450_apis_section(),
     });
     println!(
         "{}",

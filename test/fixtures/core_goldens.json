@@ -1,6 +1,6 @@
 {
-  "source": "sidereon-core 4.4.0 (a7ca3adbbf665907062ac08eaaa1b29af640bd4d)",
-  "coreRev": "a7ca3adbbf665907062ac08eaaa1b29af640bd4d",
+  "source": "sidereon-core 4.5.0 (0df27c582267ffbb5a37a191604d2218937aaf68)",
+  "coreRev": "0df27c582267ffbb5a37a191604d2218937aaf68",
   "velocity": {
     "tRxJ2000S": "0x41c342aa00000000",
     "receiverEcefM": [
@@ -234,49 +234,49 @@
       }
     ],
     "receiver": {
-      "rxClockDriftSS": "0x3e1134993f7a1b39",
+      "rxClockDriftSS": "0x3e1116ae701c439e",
       "positionM": [
-        "0x41512a87fff86a49",
-        "0x411e84800029f99e",
+        "0x41512a87fff86a4a",
+        "0x411e84800029f9d9",
         "0x41512a87fff93670"
       ],
       "positionCovarianceEcefM2": [
-        "0x4054f272ea0d5800",
-        "0xc0246acace78edb9",
-        "0x404614ef70246dd8",
-        "0xc0246acace78edb9",
-        "0x4032a29cc30c6336",
-        "0x3ff782834df60e2a",
-        "0x404614ef70246dd8",
-        "0x3ff782834df60e2a",
-        "0x4052685b79946dee"
+        "0x4054f272ea0dc146",
+        "0xc0246acace7a0af4",
+        "0x404614ef7025196e",
+        "0xc0246acace7a0af0",
+        "0x4032a29cc30c7bfd",
+        "0x3ff782834def66d8",
+        "0x404614ef70251974",
+        "0x3ff782834def66a8",
+        "0x4052685b79951530"
       ]
     },
     "velocity": {
       "velocityMS": [
-        "0x4028004d21ebb700",
-        "0xc01bffcc3f014497",
-        "0x4008000e0c0cf200"
+        "0x4027ff897593f583",
+        "0xc01c0106d5cbcacc",
+        "0x400806b9d325e3fe"
       ],
-      "speedMS": "0x402c6d1841c025b8",
-      "clockDriftSS": "0x3e1134993f7a1b39",
+      "speedMS": "0x402c6d1ab1436d4c",
+      "clockDriftSS": "0x3e1116ae701c439e",
       "stateCovariance": [
-        "0x400276afd2729504",
-        "0xbfd2d9a7e6e3fd79",
-        "0x3ff35eadd0c5ed1f",
-        "0x3e3a3af46cf18dcd",
-        "0xbfd2d9a7e6e3fd79",
-        "0x3fe0638dc5d5aa37",
-        "0x3fa01c2744c227b9",
-        "0xbdfa4894ac20a4d4",
-        "0x3ff35eadd0c5ed20",
-        "0x3fa01c2744c227a7",
-        "0x400037899dc3240e",
-        "0x3e379558eb15ddd8",
-        "0x3e3a3af46cf18dce",
-        "0xbdfa4894ac20a4dd",
-        "0x3e379558eb15ddd7",
-        "0x3c78971fc9869d9e"
+        "0x400276b47f5cfee6",
+        "0xbfd2d954e1b7c816",
+        "0x3ff35eaf4643c495",
+        "0x3e3a3af6d4a2fb80",
+        "0xbfd2d954e1b7c816",
+        "0x3fe063803559869a",
+        "0x3fa01de8a6072734",
+        "0xbdfa4756478863f2",
+        "0x3ff35eaf4643c495",
+        "0x3fa01de8a6072734",
+        "0x4000378a430ea03f",
+        "0x3e37955a44a20899",
+        "0x3e3a3af6d4a2fb80",
+        "0xbdfa4756478863f2",
+        "0x3e37955a44a20899",
+        "0x3c789720a0347e95"
       ]
     }
   },
@@ -441,38 +441,38 @@
       }
     ],
     "positionM": [
-      "0x4150032cbb4eb1b4",
+      "0x4150032cbb4eb1b8",
       "0x4128e6640c78b983",
       "0x4151fec28ddffdc3"
     ],
     "geodetic": [
-      "0x3feacee9f371db92",
+      "0x3feacee9f371db8e",
       "0x3fc893011f3cbd50",
-      "0x4082bfff32f94747"
+      "0x4082bfff32f9afc5"
     ],
-    "residualRmsM": "0x3f29a93ac2e44a76",
+    "residualRmsM": "0x3f29a93acf04672e",
     "stateParameterCount": 7,
     "positionCovarianceEcefM2": [
-      "0x4029ba5abb72e474",
-      "0x3ff05045944ad06e",
-      "0x401e282550265774",
-      "0x3ff05045944ad06e",
-      "0x400e901b944b165c",
-      "0x3fef26f04d952dc9",
-      "0x401e282550265774",
-      "0x3fef26f04d952dc9",
-      "0x402b58a7114ead09"
+      "0x4029ba5ad1f8af70",
+      "0x3ff050459aee1e0d",
+      "0x401e2825770a2320",
+      "0x3ff050459aee1e0d",
+      "0x400e901b8db25661",
+      "0x3fef26f04b5f2166",
+      "0x401e2825770a2321",
+      "0x3fef26f04b5f2168",
+      "0x402b58a71dfb305b"
     ],
     "positionCovarianceEnuM2": [
-      "0x400e243415b881e6",
-      "0x3fcdd746ca498b20",
-      "0xbfeb8328f3448030",
-      "0x3fcdd746ca498b20",
-      "0x4016d78997b0a32e",
-      "0xbfdaad4aae36fbf8",
-      "0xbfeb8328f3448030",
-      "0xbfdaad4aae36fc00",
-      "0x4034e11b7046f282"
+      "0x400e24341166a464",
+      "0x3fcdd746d8547ac6",
+      "0xbfeb8329493b54a6",
+      "0x3fcdd746d8547ac8",
+      "0x4016d789955f9eae",
+      "0xbfdaad4b81a1d4f8",
+      "0xbfeb8329493b54a4",
+      "0xbfdaad4b81a1d4e0",
+      "0x4034e11b822b7e7a"
     ],
     "usedSatCounts": [
       8,
@@ -483,7 +483,7 @@
     "residualCount": 33,
     "perEpochClockCount": 4,
     "metadata": {
-      "iterations": 4,
+      "iterations": 2,
       "converged": true,
       "status": "SelectionSettled",
       "outerIterations": 0,
@@ -495,13 +495,13 @@
   },
   "sppTrace": {
     "positionM": [
-      "0x41511b0a63f4ad0c",
-      "0x4120cd6408337420",
-      "0x41511e64676205e6"
+      "0x41511b0a63f4ad0f",
+      "0x4120cd640833740e",
+      "0x41511e64676205e7"
     ],
-    "rxClockS": "0x3f1a3cfb33e9e903",
+    "rxClockS": "0x3f1a3cfb33e9e743",
     "metadata": {
-      "iterations": 6,
+      "iterations": 4,
       "converged": true,
       "status": "SelectionSettled",
       "outerIterations": 0,
@@ -546,7 +546,7 @@
     "faultDetected": false,
     "dof": 1,
     "worstSat": "G07",
-    "testStatistic": "0x4009798f65eec1f5"
+    "testStatistic": "0x4009798f65dc491e"
   },
   "navStore": {
     "satellite": "G01",
@@ -663,7 +663,7 @@
     "geometricRangeM0": "0x41733f3670013e3d",
     "thermalNoiseM0": "0x3fd7711c52a2af5b",
     "receiverTruth1PositionEcefM0": "0x415854a640000000",
-    "determinismFingerprintHex": "0xd072e4a3b3bcebb0",
+    "determinismFingerprintHex": "0x6a338ad85a2f2e45",
     "rinexText": "3.05                OBSERVATION DATA    M (MIXED)           RINEX VERSION / TYPE\nSIDEREON-SCENARIO   sidereon-core       SCENARIO-V1         PGM / RUN BY / DATE\nSynthetic observations from sidereon-core scenario engine   COMMENT\nSYNTHETIC                                                   MARKER NAME\nSIMULATED                                                   MARKER TYPE\n  6378137.0000        0.0000        0.0000                  APPROX POSITION XYZ\nG    3 C1C L1C D1C                                          SYS / # / OBS TYPES\n    30.000                                                  INTERVAL\n  2026     1     1     0     0    0.0000000     GPS         TIME OF FIRST OBS\n  2026     1     1     0     0   30.0000000     GPS         TIME OF LAST OBS\n     5                                                      # OF SATELLITES\n                                                            END OF HEADER\n> 2026 01 01 00 00  0.0000000  0  5\nG01  20181893.405   106056575.667          -0.125\nG02  24014764.773   126198452.626       -2341.612\nG03  24014907.414   126199202.796        2341.310\nG04  24014764.960   126198452.614       -4682.605\nG05  24014907.578   126199202.795        4682.330\n> 2026 01 01 00 00 30.0000000  0  5\nG01  20181913.983   106056685.098          -7.188\nG02  24028137.277   126268725.839       -2343.279\nG03  24001546.254   126128987.801        2339.659\nG04  24041523.888   126339073.482       -4692.113\nG05  23988204.104   126058876.770        4672.685\n",
     "sppObservationsEpoch0": [
       {
@@ -1143,7 +1143,7 @@
   "preciseArtifact": {
     "version": 3,
     "byteLength": 1237376,
-    "checksum64": "12598822074495107581",
+    "checksum64": "4207902920380937602",
     "g16": [
       {
         "queryJ2000S": "0x41c3426734000000",
@@ -1164,5 +1164,462 @@
         "clockS": "0xbf26d63a18b38ac6"
       }
     ]
+  },
+  "v450Apis": {
+    "timeScales": {
+      "queryTimeScale": {
+        "sp3Gpst": "GPST",
+        "sp3Utc": "UTC",
+        "sp3Glo": "GLONASST",
+        "artifact": "GPST",
+        "interpolant": "GPST",
+        "broadcast": "GPST",
+        "ssr": "GPST",
+        "sbas": "GPST",
+        "sp3Selection": "GPST"
+      },
+      "rinexSppReceiveTimeScale": {
+        "broadcast": "GPST",
+        "sp3Gpst": "GPST",
+        "sp3Utc": "UTC",
+        "sp3Glo": "GLONASST"
+      }
+    },
+    "undefinedReceiveTime": {
+      "rinexObs": "     3.04           OBSERVATION DATA    M                   RINEX VERSION / TYPE\nTEST                                                        PGM / RUN BY / DATE \n  4000000.0000   1000000.0000   4800000.0000                APPROX POSITION XYZ \nG    1 C1C                                                  SYS / # / OBS TYPES \n  1959    12    31    23    59   59.0000000     UTC         TIME OF FIRST OBS   \n                                                            END OF HEADER       \n> 1959 12 31 23 59 59.0000000  0  1\nG01  21000000.000\n",
+      "message": "RINEX SPP receive epoch 0 labelled in UTC has no GPST label",
+      "epochIndex": 0,
+      "observationScale": "UTC",
+      "targetScale": "GPST"
+    },
+    "attitudeBatch": {
+      "satellite": "G01",
+      "epochsS": [
+        "0x41c342aa19978d50",
+        "0x41c342abdb978d50",
+        "0x41c342ad9d978d50"
+      ],
+      "geometricBatch": [
+        {
+          "mode": "Nominal",
+          "yawRad": "0x3fceb416a361b675",
+          "nominalYawRad": "0x3fceb416a361b675",
+          "betaRad": "0xbfce6071bd7ff818",
+          "orbitAngleRad": "0x3ffb8392d587639c",
+          "bodyX": [
+            "0xbfc47d725a14cfcc",
+            "0x3feb983753d1f79e",
+            "0x3fdebe7668d4f362"
+          ],
+          "bodyY": [
+            "0xbfe5acad629dc216",
+            "0x3fd083ddfb26d5d0",
+            "0xbfe60bc96ad9ba75"
+          ],
+          "bodyZ": [
+            "0xbfe6fa4b1859d2a3",
+            "0xbfdbe1c9607d7afa",
+            "0x3fe15e66e0ce6b96"
+          ]
+        },
+        {
+          "mode": "Nominal",
+          "yawRad": "0x3fcf944be80030e6",
+          "nominalYawRad": "0x3fcf944be80030e6",
+          "betaRad": "0xbfce64aa492d8048",
+          "orbitAngleRad": "0x3ffd9e39da0a1171",
+          "bodyX": [
+            "0xbfd064a669fdc5ce",
+            "0x3fe9aae6acd3dee2",
+            "0x3fe1432e2cc235d0"
+          ],
+          "bodyY": [
+            "0xbfe4e6f06108bd3e",
+            "0x3fd122dd31584510",
+            "0xbfe6aa2b6a981caa"
+          ],
+          "bodyZ": [
+            "0xbfe6cd3cf123f44a",
+            "0xbfe114c11173ff5c",
+            "0x3fdd247056696f50"
+          ]
+        },
+        {
+          "mode": "Nominal",
+          "yawRad": "0x3fd08931cb2be41a",
+          "nominalYawRad": "0x3fd08931cb2be41a",
+          "betaRad": "0xbfce68d5f8bc3850",
+          "orbitAngleRad": "0x3fffba4540cb5b56",
+          "bodyX": [
+            "0xbfd6a21bb2ee655c",
+            "0x3fe766a3a8e83f2d",
+            "0x3fe2a9e27cd01cf1"
+          ],
+          "bodyY": [
+            "0xbfe40b7a32b241e1",
+            "0x3fd1c96110ca3e8c",
+            "0xbfe74e07246f96df"
+          ],
+          "bodyZ": [
+            "0xbfe63aaf0c438075",
+            "0xbfe3eeb945cb4b67",
+            "0x3fd706cf0e447cb0"
+          ]
+        }
+      ],
+      "geometricEvalBatch": [
+        {
+          "mode": "Nominal",
+          "yawRad": "0x3fceb416a361b675",
+          "nominalYawRad": "0x3fceb416a361b675",
+          "betaRad": "0xbfce6071bd7ff818",
+          "orbitAngleRad": "0x3ffb8392d587639c",
+          "bodyX": [
+            "0xbfc47d725a14cfcc",
+            "0x3feb983753d1f79e",
+            "0x3fdebe7668d4f362"
+          ],
+          "bodyY": [
+            "0xbfe5acad629dc216",
+            "0x3fd083ddfb26d5d0",
+            "0xbfe60bc96ad9ba75"
+          ],
+          "bodyZ": [
+            "0xbfe6fa4b1859d2a3",
+            "0xbfdbe1c9607d7afa",
+            "0x3fe15e66e0ce6b96"
+          ]
+        },
+        {
+          "mode": "Nominal",
+          "yawRad": "0x3fcf944be80030e6",
+          "nominalYawRad": "0x3fcf944be80030e6",
+          "betaRad": "0xbfce64aa492d8048",
+          "orbitAngleRad": "0x3ffd9e39da0a1171",
+          "bodyX": [
+            "0xbfd064a669fdc5ce",
+            "0x3fe9aae6acd3dee2",
+            "0x3fe1432e2cc235d0"
+          ],
+          "bodyY": [
+            "0xbfe4e6f06108bd3e",
+            "0x3fd122dd31584510",
+            "0xbfe6aa2b6a981caa"
+          ],
+          "bodyZ": [
+            "0xbfe6cd3cf123f44a",
+            "0xbfe114c11173ff5c",
+            "0x3fdd247056696f50"
+          ]
+        },
+        {
+          "mode": "Nominal",
+          "yawRad": "0x3fd08931cb2be41a",
+          "nominalYawRad": "0x3fd08931cb2be41a",
+          "betaRad": "0xbfce68d5f8bc3850",
+          "orbitAngleRad": "0x3fffba4540cb5b56",
+          "bodyX": [
+            "0xbfd6a21bb2ee655c",
+            "0x3fe766a3a8e83f2d",
+            "0x3fe2a9e27cd01cf1"
+          ],
+          "bodyY": [
+            "0xbfe40b7a32b241e1",
+            "0x3fd1c96110ca3e8c",
+            "0xbfe74e07246f96df"
+          ],
+          "bodyZ": [
+            "0xbfe63aaf0c438075",
+            "0xbfe3eeb945cb4b67",
+            "0x3fd706cf0e447cb0"
+          ]
+        }
+      ],
+      "orekitTimingBatch": [
+        {
+          "mode": "Nominal",
+          "yawRad": "0x3fceb416a361b675",
+          "nominalYawRad": "0x3fceb416a361b675",
+          "betaRad": "0xbfce6071bd7ff818",
+          "orbitAngleRad": "0x3ffb8392d587639c",
+          "bodyX": [
+            "0xbfc47d725a14cfcc",
+            "0x3feb983753d1f79e",
+            "0x3fdebe7668d4f362"
+          ],
+          "bodyY": [
+            "0xbfe5acad629dc216",
+            "0x3fd083ddfb26d5d0",
+            "0xbfe60bc96ad9ba75"
+          ],
+          "bodyZ": [
+            "0xbfe6fa4b1859d2a3",
+            "0xbfdbe1c9607d7afa",
+            "0x3fe15e66e0ce6b96"
+          ]
+        },
+        {
+          "mode": "Nominal",
+          "yawRad": "0x3fcf944be80030e6",
+          "nominalYawRad": "0x3fcf944be80030e6",
+          "betaRad": "0xbfce64aa492d8048",
+          "orbitAngleRad": "0x3ffd9e39da0a1171",
+          "bodyX": [
+            "0xbfd064a669fdc5ce",
+            "0x3fe9aae6acd3dee2",
+            "0x3fe1432e2cc235d0"
+          ],
+          "bodyY": [
+            "0xbfe4e6f06108bd3e",
+            "0x3fd122dd31584510",
+            "0xbfe6aa2b6a981caa"
+          ],
+          "bodyZ": [
+            "0xbfe6cd3cf123f44a",
+            "0xbfe114c11173ff5c",
+            "0x3fdd247056696f50"
+          ]
+        },
+        {
+          "mode": "Nominal",
+          "yawRad": "0x3fd08931cb2be41a",
+          "nominalYawRad": "0x3fd08931cb2be41a",
+          "betaRad": "0xbfce68d5f8bc3848",
+          "orbitAngleRad": "0x3fffba4540cb5b56",
+          "bodyX": [
+            "0xbfd6a21bb2ee655c",
+            "0x3fe766a3a8e83f2d",
+            "0x3fe2a9e27cd01cf1"
+          ],
+          "bodyY": [
+            "0xbfe40b7a32b241e1",
+            "0x3fd1c96110ca3e8c",
+            "0xbfe74e07246f96df"
+          ],
+          "bodyZ": [
+            "0xbfe63aaf0c438075",
+            "0xbfe3eeb945cb4b67",
+            "0x3fd706cf0e447cb0"
+          ]
+        }
+      ],
+      "orekitProviderBatch": [
+        {
+          "mode": "Nominal",
+          "yawRad": "0x3fceb416a361b675",
+          "nominalYawRad": "0x3fceb416a361b675",
+          "betaRad": "0xbfce6071bd7ff818",
+          "orbitAngleRad": "0x3ffb8392d587639c",
+          "bodyX": [
+            "0xbfc47d725a14cfcc",
+            "0x3feb983753d1f79e",
+            "0x3fdebe7668d4f362"
+          ],
+          "bodyY": [
+            "0xbfe5acad629dc216",
+            "0x3fd083ddfb26d5d0",
+            "0xbfe60bc96ad9ba75"
+          ],
+          "bodyZ": [
+            "0xbfe6fa4b1859d2a3",
+            "0xbfdbe1c9607d7afa",
+            "0x3fe15e66e0ce6b96"
+          ]
+        },
+        {
+          "mode": "Nominal",
+          "yawRad": "0x3fcf944be80030e6",
+          "nominalYawRad": "0x3fcf944be80030e6",
+          "betaRad": "0xbfce64aa492d8048",
+          "orbitAngleRad": "0x3ffd9e39da0a1171",
+          "bodyX": [
+            "0xbfd064a669fdc5ce",
+            "0x3fe9aae6acd3dee2",
+            "0x3fe1432e2cc235d0"
+          ],
+          "bodyY": [
+            "0xbfe4e6f06108bd3e",
+            "0x3fd122dd31584510",
+            "0xbfe6aa2b6a981caa"
+          ],
+          "bodyZ": [
+            "0xbfe6cd3cf123f44a",
+            "0xbfe114c11173ff5c",
+            "0x3fdd247056696f50"
+          ]
+        },
+        {
+          "mode": "Nominal",
+          "yawRad": "0x3fd08931cb2be41a",
+          "nominalYawRad": "0x3fd08931cb2be41a",
+          "betaRad": "0xbfce68d5f8bc3848",
+          "orbitAngleRad": "0x3fffba4540cb5b56",
+          "bodyX": [
+            "0xbfd6a21bb2ee655c",
+            "0x3fe766a3a8e83f2d",
+            "0x3fe2a9e27cd01cf1"
+          ],
+          "bodyY": [
+            "0xbfe40b7a32b241e1",
+            "0x3fd1c96110ca3e8c",
+            "0xbfe74e07246f96df"
+          ],
+          "bodyZ": [
+            "0xbfe63aaf0c438075",
+            "0xbfe3eeb945cb4b67",
+            "0x3fd706cf0e447cb0"
+          ]
+        }
+      ]
+    },
+    "orbitFit": {
+      "autoTwoBody": {
+        "initialEpochS": "0x41c8c29c4797bd9e",
+        "initialPositionKm": [
+          "0x40d13229cd439c42",
+          "0xc0d16e0691a15661",
+          "0xc0bd1168405055da"
+        ],
+        "initialVelocityKmS": [
+          "0x400291e00f477448",
+          "0x3fefc756d95e6d70",
+          "0x4008228788040886"
+        ],
+        "seedRms3dM": "0x410478aaeba8707f",
+        "fitRms3dM": "0x3e47059005e2c01e",
+        "iterations": 3,
+        "covarianceKind": "unbounded"
+      },
+      "normalizedQrTwoBody": {
+        "initialEpochS": "0x41c8c29c4797bd9e",
+        "initialPositionKm": [
+          "0x40d13229cd439c42",
+          "0xc0d16e0691a15661",
+          "0xc0bd1168405055da"
+        ],
+        "initialVelocityKmS": [
+          "0x400291e00f477448",
+          "0x3fefc756d95e6d70",
+          "0x4008228788040886"
+        ],
+        "seedRms3dM": "0x410478aaeba8707f",
+        "fitRms3dM": "0x3e47059005e2c01e",
+        "iterations": 3,
+        "covarianceKind": "unbounded"
+      },
+      "trustRegionTwoBody": {
+        "initialEpochS": "0x41c8c29c4797bd9e",
+        "initialPositionKm": [
+          "0x40d13229cd439c54",
+          "0xc0d16e0691a15679",
+          "0xc0bd116840505677"
+        ],
+        "initialVelocityKmS": [
+          "0x400291e00f47741f",
+          "0x3fefc756d95e6daf",
+          "0x4008228788040883"
+        ],
+        "seedRms3dM": "0x410478aaeba87d07",
+        "fitRms3dM": "0x3e425fb8d070e2f8",
+        "iterations": 8,
+        "covarianceKind": "unbounded"
+      },
+      "trustRegionDefault": {
+        "initialEpochS": "0x41c8c29c4797bd9e",
+        "initialPositionKm": [
+          "0x40d13229cd439c55",
+          "0xc0d16e0691a1567a",
+          "0xc0bd116840505677"
+        ],
+        "initialVelocityKmS": [
+          "0x400291e662f0cd2e",
+          "0x3fefc73be8136474",
+          "0x4008227e5e32b37b"
+        ],
+        "seedRms3dM": "0x41047919dde94114",
+        "fitRms3dM": "0x3e3bc255cfc89949",
+        "iterations": 8,
+        "covarianceKind": "unbounded"
+      },
+      "trustRegionNalgebraLu": {
+        "initialEpochS": "0x41c8c29c4797bd9e",
+        "initialPositionKm": [
+          "0x40d13229cd439c55",
+          "0xc0d16e0691a1567a",
+          "0xc0bd116840505677"
+        ],
+        "initialVelocityKmS": [
+          "0x400291e662f0cd2e",
+          "0x3fefc73be8136474",
+          "0x4008227e5e32b37b"
+        ],
+        "seedRms3dM": "0x41047919dde94114",
+        "fitRms3dM": "0x3e3bc255cfc89949",
+        "iterations": 8,
+        "covarianceKind": "unbounded"
+      }
+    },
+    "splitVelocity": {
+      "sp3": {
+        "satellite": "G16",
+        "wholeS": 646237800,
+        "fracS": "0x3fc0000000000000",
+        "selectionS": "0x41c3426734200000",
+        "sp3VelocityMS": [
+          "0x40874e71725c0000",
+          "0xc0721119a58d4000",
+          "0xc0a7cd0811160000"
+        ],
+        "artifactVelocityMS": [
+          "0x40874e71725c0000",
+          "0xc0721119a58d4000",
+          "0xc0a7cd0811160000"
+        ],
+        "samplesVelocityMS": [
+          "0x40874e71725c0000",
+          "0xc0721119a58d4000",
+          "0xc0a7cd0811160000"
+        ],
+        "interpolantVelocityMS": [
+          "0x40874e71725c0000",
+          "0xc0721119a58d4000",
+          "0xc0a7cd0811160000"
+        ]
+      },
+      "broadcast": {
+        "satellite": "G01",
+        "iode": 58,
+        "txWholeS": 646329660,
+        "txFracS": "0x3fd0000000000000",
+        "rxWholeS": 646329660,
+        "rxFracS": "0x3fd4cccccccccccd",
+        "rxS": "0x41c3431a9e29999a",
+        "observableVelocityMS": [
+          "0xc077f371cf900000",
+          "0xc0a5c3c820548000",
+          "0x4079cb7713680000"
+        ],
+        "ssrVelocityMS": [
+          "0xc077f371cf900000",
+          "0xc0a5c3c820548000",
+          "0x4079cb7713680000"
+        ],
+        "sbasVelocityMS": [
+          "0xc077f371cf900000",
+          "0xc0a5c3c820548000",
+          "0x4079cb7713680000"
+        ],
+        "recordVelocityNoneMS": [
+          "0xc077f371cf900000",
+          "0xc0a5c3c820548000",
+          "0x4079cb7713680000"
+        ],
+        "recordVelocityIodeMS": [
+          "0xc077f371cf900000",
+          "0xc0a5c3c820548000",
+          "0x4079cb7713680000"
+        ]
+      }
+    }
   }
 }

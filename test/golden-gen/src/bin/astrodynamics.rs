@@ -336,11 +336,7 @@ fn parameter_fit() -> Value {
         )
     });
     let initial_col = CartesianState::new(times[0].0, [7000.0, 1.0, 2.0], [0.0, 7.5, 1.0]);
-    let initial = CartesianState::new(
-        tdb_from_tt_j2000_seconds(0.0),
-        [7000.0, 1.0, 2.0],
-        [0.0, 7.5, 1.0],
-    );
+    let initial = initial_col;
     let truth = forces::EmpiricalRtnAcceleration::new()
         .with_term(
             forces::RtnAxis::Radial,
