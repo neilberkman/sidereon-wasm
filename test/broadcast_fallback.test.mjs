@@ -87,7 +87,7 @@ function scenario() {
     request: {
       observations,
       tRxJ2000S: tRx,
-      tRxSecondOfDayS: 0,
+      tRxSecondOfDayS: 3600,
       dayOfYear: 177,
       initialGuess: [rx[0], rx[1], rx[2], 0],
       corrections: { ionosphere: false, troposphere: false },
