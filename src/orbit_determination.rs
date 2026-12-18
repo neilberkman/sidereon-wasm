@@ -32,6 +32,7 @@ use crate::sp3::Sp3;
 
 /// Least-squares estimator for a state-only precise-orbit fit.
 #[wasm_bindgen]
+#[non_exhaustive]
 #[derive(Clone, Copy, PartialEq, Eq, Hash)]
 pub enum OrbitFitEstimator {
     /// Try normalized QR and recover with trust region if it fails.
