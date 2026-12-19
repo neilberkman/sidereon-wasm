@@ -3,7 +3,7 @@
 GNSS and astrodynamics in the browser and in Node: propagate satellites, predict
 passes, solve precise positions (SPP / RTK / PPP), and convert between coordinate
 frames and time scales. This is the JavaScript and TypeScript interface to the
-Sidereon 4.5.1 engine.
+Sidereon 4.6.0 engine.
 
 The engine is written in Rust and compiled to WebAssembly, so a browser tab or a
 Node process gets the same numbers the native builds produce, with no server
@@ -15,7 +15,7 @@ checked against IGS products.
 ## Install
 
 ```sh
-npm install @neilberkman/sidereon@4.5.1
+npm install @neilberkman/sidereon@4.6.0
 ```
 
 The package is dual ESM/CJS and ships prebuilt wasm with bundled TypeScript
