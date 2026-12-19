@@ -1,5 +1,16 @@
 # Changelog
 
+## [4.5.1] - 2026-12-18
+
+### Changed
+
+- Engine update to the published `sidereon` and `sidereon-core` 4.5.1 and `trust-region-least-squares` 0.13.1 releases, keeping `@neilberkman/sidereon` in step with the other Sidereon 4.5.1 interfaces.
+- Scenario results identify the engine as `4.5.1:scenario-observables-v1`. The engine version is included in the determinism fingerprint.
+
+### Fixed
+
+- The 4.5.1 engine release evaluates runtime integer powers by repeated multiplication on every target so native Windows builds no longer delegate them to the C library's `pow` (which could shift zonal gravity, orbit fits using zonal gravity, and the last bits of robust-loss fits by one or two units in the last place per term); native Linux and macOS outputs are unchanged. WebAssembly already lowers integer powers to `__powidf2`, so numerical outputs of this WebAssembly package do not change.
+
 ## [4.5.0] - 2026-12-18
 
 ### Added
