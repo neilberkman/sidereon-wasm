@@ -9,12 +9,14 @@ use sidereon_core::astro::time::ValidityMode;
 use sidereon_core::positioning::EphemerisSource;
 use sidereon_core::rtcm::{decode_frame, Message, SsrKind, SsrMessage};
 use sidereon_core::ssr::{
-    MissingCorrectionAction, OrbitBasis, SsrCorrectedEphemeris as CoreSsrCorrectedEphemeris,
+    ActiveProvenanceStatus, HasCodeBiasIngestionRecord, HasIngestionReport,
+    HasPhaseBiasIngestionRecord, IngestionActionReason, MissingCorrectionAction, OrbitBasis,
+    PhaseContinuityToken, SsrCorrectedEphemeris as CoreSsrCorrectedEphemeris,
     SsrCorrectedEphemerisOwned, SsrCorrectionSize,
     SsrCorrectionSizePolicy as CoreCorrectionSizePolicy,
     SsrCorrectionStore as CoreSsrCorrectionStore, SsrFallbackPolicy, SsrNavigationMessage,
-    SsrOversizedCorrection, SsrReferencePoint, SsrSatelliteAttitude, SsrSource as CoreSsrSource,
-    SsrStateUnavailable,
+    SsrOversizedCorrection, SsrRawSignal, SsrReferencePoint, SsrSatelliteAttitude, SsrSignalKey,
+    SsrSource as CoreSsrSource, SsrStateUnavailable,
 };
 use sidereon_core::staleness::StalenessPolicy;
 use sidereon_core::GnssSatelliteId;
@@ -791,6 +793,37 @@ impl SsrCorrectionStore {
         self.inner.ingest(&message, epoch).map_err(engine_error)
     }
 
+    /// Ingest one decoded Galileo HAS MT1 message using its GST reception epoch.
+    #[wasm_bindgen(js_name = ingestHasMt1)]
+    pub fn ingest_has_mt1(
+        &mut self,
+        #[wasm_bindgen(unchecked_param_type = "HasMt1Message")] message: JsValue,
+        reception_gst: &crate::frames::GnssWeekTow,
+    ) -> Result<(), JsValue> {
+        let message = crate::has::message_from_js(message)?;
+        self.inner
+            .ingest_has_mt1(&message, reception_gst.core())
+            .map_err(|error| crate::core_error::core_error_js(&error))
+    }
+
+    /// Ingest one decoded Galileo HAS MT1 message and return the detailed code
+    /// and phase bias ingestion report.
+    #[wasm_bindgen(js_name = ingestHasMt1WithReport, unchecked_return_type = "HasIngestionReport")]
+    pub fn ingest_has_mt1_with_report(
+        &mut self,
+        #[wasm_bindgen(unchecked_param_type = "HasMt1Message")] message: JsValue,
+        reception_gst: &crate::frames::GnssWeekTow,
+    ) -> Result<JsValue, JsValue> {
+        let message = crate::has::message_from_js(message)?;
+        let report = self
+            .inner
+            .ingest_has_mt1_with_report(&message, reception_gst.core())
+            .map_err(|error| crate::core_error::core_error_js(&error))?;
+        HasIngestionReportJs::from(&report)
+            .serialize(&serde_wasm_bindgen::Serializer::json_compatible())
+            .map_err(engine_error)
+    }
+
     #[wasm_bindgen(unchecked_return_type = "SsrOrbitCorrection | null")]
     pub fn orbit(&self, sat: &str) -> Result<JsValue, JsValue> {
         let sat = parse_sat(sat)?;
@@ -1250,6 +1283,40 @@ impl BroadcastEphemeris {
         Ok(EphemerisSource::query_time_scale(&source).map(Into::into))
     }
 
+    /// Position in ECEF metres and optional clock offset in seconds for an
+    /// SSR-corrected broadcast source at `tJ2000S` selected at `selectionJ2000S`.
+    #[allow(clippy::too_many_arguments)]
+    #[wasm_bindgen(
+        js_name = ssrPositionOptionalClockSelectedAtJ2000S,
+        unchecked_return_type = "Ut1Validated<SelectedPositionOptionalClock> | null"
+    )]
+    pub fn ssr_position_optional_clock_selected_at_j2000_s(
+        &self,
+        store: &SsrCorrectionStore,
+        satellite: &str,
+        t_j2000_s: f64,
+        selection_j2000_s: f64,
+        fallback_to_broadcast: Option<bool>,
+        #[wasm_bindgen(unchecked_param_type = "number | null | undefined")]
+        allow_regional_provider: JsValue,
+        validity: Option<String>,
+    ) -> Result<JsValue, JsValue> {
+        let satellite = parse_sat(satellite)?;
+        let source = exact_ssr_source(
+            self,
+            store,
+            fallback_to_broadcast,
+            allow_regional_provider,
+            validity,
+        )?;
+        crate::sp3::position_optional_clock_selected_at_j2000_s(
+            &source,
+            satellite,
+            t_j2000_s,
+            selection_j2000_s,
+        )
+    }
+
     /// Evaluate SSR-corrected satellite ECEF velocity in m/s at a split transmission epoch
     /// for the record selected at reception.
     #[allow(clippy::too_many_arguments)]
@@ -1358,7 +1425,7 @@ fn optional_staleness(options: &JsValue) -> Result<Option<StalenessPolicy>, JsVa
 /// SSR store is cloned at construction, so later input-store ingestion is not visible.
 #[wasm_bindgen]
 pub struct SsrCorrectedEphemeris {
-    inner: SsrCorrectedEphemerisOwned,
+    pub(crate) inner: SsrCorrectedEphemerisOwned,
 }
 
 #[wasm_bindgen]
@@ -1724,6 +1791,33 @@ impl SsrCorrectedEphemeris {
         EphemerisSource::query_time_scale(&self.inner).map(Into::into)
     }
 
+    /// Position in ECEF metres and optional clock offset in seconds at `tJ2000S`
+    /// for the record selected at `selectionJ2000S`, returning `null` when no
+    /// position is available.
+    #[wasm_bindgen(
+        js_name = positionOptionalClockSelectedAtJ2000S,
+        unchecked_return_type = "Ut1Validated<SelectedPositionOptionalClock> | null"
+    )]
+    pub fn position_optional_clock_selected_at_j2000_s(
+        &self,
+        satellite: &str,
+        t_j2000_s: f64,
+        selection_j2000_s: f64,
+    ) -> Result<JsValue, JsValue> {
+        crate::sp3::position_optional_clock_selected_at_j2000_s(
+            &self.inner,
+            parse_sat(satellite)?,
+            t_j2000_s,
+            selection_j2000_s,
+        )
+    }
+
+    /// View this SSR-corrected source as a polymorphic [`EphemerisSource`] handle.
+    #[wasm_bindgen(js_name = asEphemerisSource)]
+    pub fn as_ephemeris_source(&self) -> crate::ephemeris_source::EphemerisSource {
+        crate::ephemeris_source::EphemerisSource::from_ssr(self.inner.clone())
+    }
+
     /// Satellite ECEF velocity in m/s at a split transmission epoch for the record selected at reception.
     #[wasm_bindgen(js_name = velocitySelectedAtExactQuery)]
     pub fn velocity_selected_at_exact_query(
@@ -1764,3 +1858,265 @@ impl SsrCorrectedEphemeris {
         serde_wasm_bindgen::to_value(&rows).map_err(engine_error)
     }
 }
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct SsrRawSignalJs {
+    source: &'static str,
+    system: &'static str,
+    index: u8,
+}
+
+impl From<SsrRawSignal> for SsrRawSignalJs {
+    fn from(s: SsrRawSignal) -> Self {
+        Self {
+            source: source_label(s.source()),
+            system: s.system().as_str(),
+            index: s.index(),
+        }
+    }
+}
+
+#[derive(Serialize)]
+#[serde(tag = "kind", rename_all = "camelCase")]
+enum SsrSignalKeyJs {
+    Physical { signal: String },
+    Unknown { signal: SsrRawSignalJs },
+}
+
+impl From<SsrSignalKey> for SsrSignalKeyJs {
+    fn from(key: SsrSignalKey) -> Self {
+        match key {
+            SsrSignalKey::Physical(signal) => Self::Physical {
+                signal: format!("{signal:?}"),
+            },
+            SsrSignalKey::Unknown(raw) => Self::Unknown { signal: raw.into() },
+        }
+    }
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct PhaseContinuityTokenJs {
+    satellite: String,
+    signal: SsrSignalKeyJs,
+    source: &'static str,
+    provider_id: u16,
+    solution_id: u8,
+    continuity_ref_epoch_j2000_s: f64,
+    raw_indicator: u8,
+    generation: u32,
+}
+
+impl From<PhaseContinuityToken> for PhaseContinuityTokenJs {
+    fn from(token: PhaseContinuityToken) -> Self {
+        Self {
+            satellite: token.satellite().to_string(),
+            signal: token.signal().into(),
+            source: source_label(token.source()),
+            provider_id: token.provider_id(),
+            solution_id: token.solution_id(),
+            continuity_ref_epoch_j2000_s: token.continuity_ref_epoch_j2000_s(),
+            raw_indicator: token.raw_indicator(),
+            generation: token.generation(),
+        }
+    }
+}
+
+fn ingestion_action_reason_label(reason: IngestionActionReason) -> &'static str {
+    match reason {
+        IngestionActionReason::AcceptedInitialRecord => "acceptedInitialRecord",
+        IngestionActionReason::AcceptedNewerRecord => "acceptedNewerRecord",
+        IngestionActionReason::AcceptedUsableOverUnavailable => "acceptedUsableOverUnavailable",
+        IngestionActionReason::AcceptedUpdatedRecord => "acceptedUpdatedRecord",
+        IngestionActionReason::AcceptedFirstUnavailableWithMetadata => {
+            "acceptedFirstUnavailableWithMetadata"
+        }
+        IngestionActionReason::AcceptedUnavailableClearingOlderHas => {
+            "acceptedUnavailableClearingOlderHas"
+        }
+        IngestionActionReason::RetainedActiveRtcmOnHasUnavailable => {
+            "retainedActiveRtcmOnHasUnavailable"
+        }
+        IngestionActionReason::RetainedEquivalentUnavailable => "retainedEquivalentUnavailable",
+        IngestionActionReason::RefusedOlderThanWatermark => "refusedOlderThanWatermark",
+        IngestionActionReason::RefusedEqualEpochUnavailableUnderUsable => {
+            "refusedEqualEpochUnavailableUnderUsable"
+        }
+        _ => "unknown",
+    }
+}
+
+fn active_provenance_status_label(status: ActiveProvenanceStatus) -> &'static str {
+    match status {
+        ActiveProvenanceStatus::ActiveHasUsable => "activeHasUsable",
+        ActiveProvenanceStatus::ActiveHasUnavailable => "activeHasUnavailable",
+        ActiveProvenanceStatus::ActiveRtcmUsable => "activeRtcmUsable",
+        ActiveProvenanceStatus::NoActiveEntry => "noActiveEntry",
+    }
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct HasCodeBiasIngestionRecordJs {
+    sat: String,
+    signal: SsrRawSignalJs,
+    key: SsrSignalKeyJs,
+    source: &'static str,
+    solution: SsrSolutionJs,
+    ref_epoch_j2000_s: f64,
+    native_bias_m: Option<f64>,
+    reason: &'static str,
+    resulting_status: &'static str,
+}
+
+impl From<&HasCodeBiasIngestionRecord> for HasCodeBiasIngestionRecordJs {
+    fn from(r: &HasCodeBiasIngestionRecord) -> Self {
+        Self {
+            sat: r.sat.to_string(),
+            signal: r.signal.into(),
+            key: r.key.into(),
+            source: source_label(r.source),
+            solution: SsrSolutionJs {
+                source: source_label(r.solution.source),
+                provider_id: r.solution.provider_id,
+                solution_id: r.solution.solution_id,
+            },
+            ref_epoch_j2000_s: r.ref_epoch_j2000_s,
+            native_bias_m: r.native_bias_m,
+            reason: ingestion_action_reason_label(r.reason),
+            resulting_status: active_provenance_status_label(r.resulting_status),
+        }
+    }
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct HasPhaseBiasIngestionRecordJs {
+    sat: String,
+    signal: SsrRawSignalJs,
+    key: SsrSignalKeyJs,
+    source: &'static str,
+    solution: SsrSolutionJs,
+    ref_epoch_j2000_s: f64,
+    native_cycles: Option<f64>,
+    pdi: u8,
+    continuity_token: Option<PhaseContinuityTokenJs>,
+    reason: &'static str,
+    resulting_status: &'static str,
+}
+
+impl From<&HasPhaseBiasIngestionRecord> for HasPhaseBiasIngestionRecordJs {
+    fn from(r: &HasPhaseBiasIngestionRecord) -> Self {
+        Self {
+            sat: r.sat.to_string(),
+            signal: r.signal.into(),
+            key: r.key.into(),
+            source: source_label(r.source),
+            solution: SsrSolutionJs {
+                source: source_label(r.solution.source),
+                provider_id: r.solution.provider_id,
+                solution_id: r.solution.solution_id,
+            },
+            ref_epoch_j2000_s: r.ref_epoch_j2000_s,
+            native_cycles: r.native_cycles,
+            pdi: r.pdi,
+            continuity_token: r.continuity_token.map(Into::into),
+            reason: ingestion_action_reason_label(r.reason),
+            resulting_status: active_provenance_status_label(r.resulting_status),
+        }
+    }
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct HasIngestionReportJs {
+    code_records: Vec<HasCodeBiasIngestionRecordJs>,
+    phase_records: Vec<HasPhaseBiasIngestionRecordJs>,
+    has_refusals: bool,
+}
+
+impl From<&HasIngestionReport> for HasIngestionReportJs {
+    fn from(r: &HasIngestionReport) -> Self {
+        Self {
+            code_records: r.code_records.iter().map(Into::into).collect(),
+            phase_records: r.phase_records.iter().map(Into::into).collect(),
+            has_refusals: r.has_refusals(),
+        }
+    }
+}
+
+#[wasm_bindgen(typescript_custom_section)]
+const TS_HAS_INGESTION_REPORT: &str = r#"
+export interface SsrRawSignal {
+  source: "rtcmSsr" | "galileoHas" | "igsSsr";
+  system: string;
+  index: number;
+}
+
+export type SsrSignalKey =
+  | { kind: "physical"; signal: string }
+  | { kind: "unknown"; signal: SsrRawSignal };
+
+export interface PhaseContinuityToken {
+  satellite: string;
+  signal: SsrSignalKey;
+  source: "rtcmSsr" | "galileoHas" | "igsSsr";
+  providerId: number;
+  solutionId: number;
+  continuityRefEpochJ2000S: number;
+  rawIndicator: number;
+  generation: number;
+}
+
+export type HasIngestionActionReason =
+  | "acceptedInitialRecord"
+  | "acceptedNewerRecord"
+  | "acceptedUsableOverUnavailable"
+  | "acceptedUpdatedRecord"
+  | "acceptedFirstUnavailableWithMetadata"
+  | "acceptedUnavailableClearingOlderHas"
+  | "retainedActiveRtcmOnHasUnavailable"
+  | "retainedEquivalentUnavailable"
+  | "refusedOlderThanWatermark"
+  | "refusedEqualEpochUnavailableUnderUsable"
+  | "unknown";
+
+export type ActiveProvenanceStatus =
+  | "activeHasUsable"
+  | "activeHasUnavailable"
+  | "activeRtcmUsable"
+  | "noActiveEntry";
+
+export interface HasCodeBiasIngestionRecord {
+  sat: string;
+  signal: SsrRawSignal;
+  key: SsrSignalKey;
+  source: "rtcmSsr" | "galileoHas" | "igsSsr";
+  solution: SsrSolution;
+  refEpochJ2000S: number;
+  nativeBiasM: number | null;
+  reason: HasIngestionActionReason;
+  resultingStatus: ActiveProvenanceStatus;
+}
+
+export interface HasPhaseBiasIngestionRecord {
+  sat: string;
+  signal: SsrRawSignal;
+  key: SsrSignalKey;
+  source: "rtcmSsr" | "galileoHas" | "igsSsr";
+  solution: SsrSolution;
+  refEpochJ2000S: number;
+  nativeCycles: number | null;
+  pdi: number;
+  continuityToken: PhaseContinuityToken | null;
+  reason: HasIngestionActionReason;
+  resultingStatus: ActiveProvenanceStatus;
+}
+
+export interface HasIngestionReport {
+  codeRecords: HasCodeBiasIngestionRecord[];
+  phaseRecords: HasPhaseBiasIngestionRecord[];
+  hasRefusals: boolean;
+}
+"#;

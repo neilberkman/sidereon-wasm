@@ -9,6 +9,7 @@ use wasm_bindgen::prelude::*;
 use sidereon_core::astro::frames::orientation::TdbEarthOrientationProvider;
 use sidereon_core::astro::math::least_squares::{SolveOptions, TrustRegionSolve};
 use sidereon_core::astro::propagator::IntegratorOptions;
+use sidereon_core::astro::time::model::{Instant as CoreInstant, InstantRepr, TimeScale};
 use sidereon_core::ephemeris::{
     fit_all_sp3_ecef_precise_orbits as core_fit_all_sp3_ecef_precise_orbits,
     fit_precise_ephemeris_sample_orbit as core_fit_precise_ephemeris_sample_orbit,
@@ -16,19 +17,29 @@ use sidereon_core::ephemeris::{
     fit_sp3_ecef_precise_orbits as core_fit_sp3_ecef_precise_orbits,
     fit_sp3_precise_orbit as core_fit_sp3_precise_orbit, OrbitArcSpan, OrbitFitCovariance,
     OrbitFitOptions, OrbitFitReport, OrbitFitSolution, OrbitResidualLedger, OrbitResidualStats,
+    OrientedPreciseEphemerisStateSample as CoreOrientedStateSample,
+    PreciseEphemerisStateSample as CoreStateSample,
 };
 use sidereon_core::geometry_quality::GeometryQualityThresholds;
-use sidereon_core::orbit_determination::OrbitFitEstimator as CoreOrbitFitEstimator;
+use sidereon_core::orbit_determination::{
+    self as core_od, OrbitFitEstimator as CoreOrbitFitEstimator,
+};
 use sidereon_core::{GnssSatelliteId, GnssSystem};
 
-use crate::error::{engine_error, index_arg, range_error, type_error};
+use crate::earth_orientation::EarthOrientation;
+use crate::error::{
+    engine_error, index_arg, range_error, type_error, ut1_validity, validated_object,
+};
 use crate::force_model_input::{
     force_model_kind, integrator_kind, reject_force_model_property, DragInput, ForceModelInput,
     IntegratorOptionsInput,
 };
 use crate::geometry_quality::GeometryQualityJs;
-use crate::precise_samples::decode_core_samples;
-use crate::sp3::Sp3;
+use crate::orbit_state::CartesianState;
+use crate::precise_samples::{
+    decode_core_samples, instant_from_js, instant_to_js, j2000_to_split, InstantJs,
+};
+use crate::sp3::{instant_to_j2000_seconds, Sp3};
 
 /// Least-squares estimator for a state-only precise-orbit fit.
 #[wasm_bindgen]
@@ -92,6 +103,7 @@ export interface OrbitFitOptions {
   };
   solverOptions?: { gtol?: number; ftol?: number; xtol?: number; maxNfev?: number };
   linearSolve?: OrbitFitLinearSolve;
+  geometryThresholds?: { condCutoff?: number; gdopCutoff?: number };
   minLedgerSamples?: number;
   drag?: unknown;
 }
@@ -148,6 +160,13 @@ enum OrbitFitEstimatorInput {
 
 #[derive(Deserialize, Default)]
 #[serde(rename_all = "camelCase", default)]
+struct GeometryThresholdsInput {
+    cond_cutoff: Option<f64>,
+    gdop_cutoff: Option<f64>,
+}
+
+#[derive(Deserialize, Default)]
+#[serde(rename_all = "camelCase", default)]
 struct OrbitFitOptionsInput {
     estimator: Option<OrbitFitEstimatorInput>,
     force_model: Option<ForceModelInput>,
@@ -156,6 +175,7 @@ struct OrbitFitOptionsInput {
     integrator_options: Option<IntegratorOptionsInput>,
     solver_options: Option<SolverOptionsInput>,
     linear_solve: Option<String>,
+    geometry_thresholds: Option<GeometryThresholdsInput>,
     min_ledger_samples: Option<usize>,
     drag: Option<DragInput>,
 }
@@ -223,7 +243,7 @@ fn linear_solve(
     }
 }
 
-fn orbit_options(input: JsValue) -> Result<OrbitFitOptions, JsValue> {
+pub(crate) fn orbit_options(input: JsValue) -> Result<OrbitFitOptions, JsValue> {
     let input: OrbitFitOptionsInput = if input.is_undefined() || input.is_null() {
         OrbitFitOptionsInput::default()
     } else {
@@ -248,7 +268,17 @@ fn orbit_options(input: JsValue) -> Result<OrbitFitOptions, JsValue> {
     options.integrator_options = integrator_options;
     options.solver_options = solver_options(input.solver_options, defaults.solver_options);
     options.linear_solve = linear_solve(input.linear_solve, defaults.linear_solve)?;
-    options.geometry_thresholds = GeometryQualityThresholds::default();
+    options.geometry_thresholds = match input.geometry_thresholds {
+        Some(t) => GeometryQualityThresholds {
+            cond_cutoff: t
+                .cond_cutoff
+                .unwrap_or(defaults.geometry_thresholds.cond_cutoff),
+            gdop_cutoff: t
+                .gdop_cutoff
+                .unwrap_or(defaults.geometry_thresholds.gdop_cutoff),
+        },
+        None => GeometryQualityThresholds::default(),
+    };
     options.min_ledger_samples = input
         .min_ledger_samples
         .unwrap_or(defaults.min_ledger_samples);
@@ -546,4 +576,507 @@ pub fn fit_precise_ephemeris_sample_orbit(
     let report = core_fit_precise_ephemeris_sample_orbit(&samples, sat, &options)
         .map_err(crate::orbit_fit_error::js)?;
     to_js(&OrbitFitReportJs::from(report))
+}
+
+#[derive(Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct StateSampleInputJs {
+    sat: String,
+    #[serde(default)]
+    epoch: Option<f64>,
+    #[serde(default)]
+    instant: Option<InstantJs>,
+    #[serde(deserialize_with = "crate::exact::vec3")]
+    position_ecef_m: [f64; 3],
+    #[serde(deserialize_with = "crate::exact::vec3")]
+    velocity_ecef_m_s: [f64; 3],
+    #[serde(default)]
+    clock_s: Option<f64>,
+    #[serde(default)]
+    clock_rate_s_s: Option<f64>,
+    #[serde(default)]
+    clock_event: bool,
+}
+
+impl StateSampleInputJs {
+    fn to_core(&self) -> Result<CoreStateSample, JsValue> {
+        let sat = parse_satellite(&self.sat)?;
+        let epoch = match (&self.instant, self.epoch) {
+            (Some(inst), _) => instant_from_js(inst.clone())?,
+            (None, Some(t)) => CoreInstant {
+                scale: TimeScale::Gpst,
+                repr: InstantRepr::JulianDate(j2000_to_split(t)?),
+            },
+            (None, None) => {
+                return Err(type_error(
+                    "state sample must provide either epoch or instant",
+                ))
+            }
+        };
+        let mut sample = CoreStateSample::new(
+            sat,
+            epoch,
+            self.position_ecef_m,
+            self.velocity_ecef_m_s,
+            self.clock_s,
+            self.clock_rate_s_s,
+        );
+        sample.clock_event = self.clock_event;
+        Ok(sample)
+    }
+
+    fn from_core(sample: &CoreStateSample) -> Self {
+        Self {
+            sat: sample.sat.to_string(),
+            epoch: Some(instant_to_j2000_seconds(&sample.epoch)),
+            instant: Some(instant_to_js(&sample.epoch)),
+            position_ecef_m: sample.position_ecef_m,
+            velocity_ecef_m_s: sample.velocity_ecef_m_s,
+            clock_s: sample.clock_s,
+            clock_rate_s_s: sample.clock_rate_s_s,
+            clock_event: sample.clock_event,
+        }
+    }
+}
+
+/// ECEF SP3 position and velocity sample paired with its evaluated Earth orientation.
+#[wasm_bindgen]
+#[derive(Clone)]
+pub struct OrientedPreciseEphemerisStateSample {
+    inner: CoreOrientedStateSample,
+}
+
+#[wasm_bindgen]
+impl OrientedPreciseEphemerisStateSample {
+    /// Pair an SP3 ECEF state sample with its evaluated [`EarthOrientation`].
+    #[wasm_bindgen(constructor)]
+    pub fn new(
+        #[wasm_bindgen(unchecked_param_type = "Sp3PreciseEphemerisStateSample")] sample: JsValue,
+        orientation: &EarthOrientation,
+    ) -> Result<OrientedPreciseEphemerisStateSample, JsValue> {
+        let parsed: StateSampleInputJs = serde_wasm_bindgen::from_value(sample)
+            .map_err(|e| type_error(&format!("invalid state sample: {e}")))?;
+        let sample = parsed.to_core()?;
+        Ok(Self {
+            inner: CoreOrientedStateSample::new(sample, orientation.0),
+        })
+    }
+
+    /// Underlying ECEF state sample.
+    #[wasm_bindgen(getter, unchecked_return_type = "Sp3PreciseEphemerisStateSample")]
+    pub fn sample(&self) -> Result<JsValue, JsValue> {
+        to_js(&StateSampleInputJs::from_core(&self.inner.sample))
+    }
+
+    /// Evaluated Earth orientation at the sample epoch.
+    #[wasm_bindgen(getter)]
+    pub fn orientation(&self) -> EarthOrientation {
+        EarthOrientation(self.inner.orientation)
+    }
+
+    /// Compare sample and orientation by value.
+    pub fn equals(&self, other: &OrientedPreciseEphemerisStateSample) -> bool {
+        self.inner == other.inner
+    }
+
+    #[wasm_bindgen(js_name = __cloneHandle, skip_typescript)]
+    pub fn clone_handle(&self) -> OrientedPreciseEphemerisStateSample {
+        self.clone()
+    }
+}
+
+fn validated_report(
+    validated: sidereon_core::astro::time::Validated<OrbitFitReport>,
+) -> Result<JsValue, JsValue> {
+    let report = to_js(&OrbitFitReportJs::from(validated.value))?;
+    validated_object(&report, validated.degraded)
+}
+
+/// Fit one satellite from a parsed SP3 product under an explicit UT1 validity mode.
+#[wasm_bindgen(
+    js_name = fitSp3PreciseOrbitWithValidity,
+    unchecked_return_type = "Ut1Validated<OrbitFitReport>"
+)]
+pub fn fit_sp3_precise_orbit_with_validity(
+    sp3: &Sp3,
+    satellite: &str,
+    #[wasm_bindgen(unchecked_param_type = "OrbitFitOptions | undefined | null")] options: JsValue,
+    #[wasm_bindgen(unchecked_param_type = "Ut1Validity")] mode: String,
+) -> Result<JsValue, JsValue> {
+    let sat = parse_satellite(satellite)?;
+    let options = orbit_options(options)?;
+    let mode = ut1_validity(Some(mode))?;
+    let report = core_od::fit_sp3_precise_orbit_with_validity(&sp3.inner, sat, &options, mode)
+        .map_err(crate::orbit_fit_error::js)?;
+    validated_report(report)
+}
+
+/// Fit one satellite from a parsed SP3 product with a caller-supplied initial state seed.
+#[wasm_bindgen(
+    js_name = fitSp3PreciseOrbitWithInitialState,
+    unchecked_return_type = "OrbitFitReport"
+)]
+pub fn fit_sp3_precise_orbit_with_initial_state(
+    sp3: &Sp3,
+    satellite: &str,
+    initial_state: &CartesianState,
+    #[wasm_bindgen(unchecked_param_type = "OrbitFitOptions | undefined | null")] options: JsValue,
+) -> Result<JsValue, JsValue> {
+    let sat = parse_satellite(satellite)?;
+    let options = orbit_options(options)?;
+    let report = core_od::fit_sp3_precise_orbit_with_initial_state(
+        &sp3.inner,
+        sat,
+        initial_state.0,
+        &options,
+    )
+    .map_err(crate::orbit_fit_error::js)?;
+    to_js(&OrbitFitReportJs::from(report))
+}
+
+/// Fit one satellite from a parsed SP3 product with a caller-supplied initial state seed
+/// under an explicit UT1 validity mode.
+#[wasm_bindgen(
+    js_name = fitSp3PreciseOrbitWithInitialStateWithValidity,
+    unchecked_return_type = "Ut1Validated<OrbitFitReport>"
+)]
+pub fn fit_sp3_precise_orbit_with_initial_state_with_validity(
+    sp3: &Sp3,
+    satellite: &str,
+    initial_state: &CartesianState,
+    #[wasm_bindgen(unchecked_param_type = "OrbitFitOptions | undefined | null")] options: JsValue,
+    #[wasm_bindgen(unchecked_param_type = "Ut1Validity")] mode: String,
+) -> Result<JsValue, JsValue> {
+    let sat = parse_satellite(satellite)?;
+    let options = orbit_options(options)?;
+    let mode = ut1_validity(Some(mode))?;
+    let report = core_od::fit_sp3_precise_orbit_with_initial_state_with_validity(
+        &sp3.inner,
+        sat,
+        initial_state.0,
+        &options,
+        mode,
+    )
+    .map_err(crate::orbit_fit_error::js)?;
+    validated_report(report)
+}
+
+/// Fit selected satellites from a parsed SP3 product.
+#[wasm_bindgen(js_name = fitSp3PreciseOrbits, unchecked_return_type = "OrbitFitReport")]
+pub fn fit_sp3_precise_orbits(
+    sp3: &Sp3,
+    #[wasm_bindgen(unchecked_param_type = "string[]")] satellites: JsValue,
+    #[wasm_bindgen(unchecked_param_type = "OrbitFitOptions | undefined | null")] options: JsValue,
+) -> Result<JsValue, JsValue> {
+    let sats = parse_satellites(satellites)?;
+    let options = orbit_options(options)?;
+    let report = core_od::fit_sp3_precise_orbits(&sp3.inner, &sats, &options)
+        .map_err(crate::orbit_fit_error::js)?;
+    to_js(&OrbitFitReportJs::from(report))
+}
+
+/// Fit selected satellites from a parsed SP3 product under an explicit UT1 validity mode.
+#[wasm_bindgen(
+    js_name = fitSp3PreciseOrbitsWithValidity,
+    unchecked_return_type = "Ut1Validated<OrbitFitReport>"
+)]
+pub fn fit_sp3_precise_orbits_with_validity(
+    sp3: &Sp3,
+    #[wasm_bindgen(unchecked_param_type = "string[]")] satellites: JsValue,
+    #[wasm_bindgen(unchecked_param_type = "OrbitFitOptions | undefined | null")] options: JsValue,
+    #[wasm_bindgen(unchecked_param_type = "Ut1Validity")] mode: String,
+) -> Result<JsValue, JsValue> {
+    let sats = parse_satellites(satellites)?;
+    let options = orbit_options(options)?;
+    let mode = ut1_validity(Some(mode))?;
+    let report = core_od::fit_sp3_precise_orbits_with_validity(&sp3.inner, &sats, &options, mode)
+        .map_err(crate::orbit_fit_error::js)?;
+    validated_report(report)
+}
+
+/// Fit every satellite declared in a parsed SP3 product.
+#[wasm_bindgen(js_name = fitAllSp3PreciseOrbits, unchecked_return_type = "OrbitFitReport")]
+pub fn fit_all_sp3_precise_orbits(
+    sp3: &Sp3,
+    #[wasm_bindgen(unchecked_param_type = "OrbitFitOptions | undefined | null")] options: JsValue,
+) -> Result<JsValue, JsValue> {
+    let options = orbit_options(options)?;
+    let report = core_od::fit_all_sp3_precise_orbits(&sp3.inner, &options)
+        .map_err(crate::orbit_fit_error::js)?;
+    to_js(&OrbitFitReportJs::from(report))
+}
+
+/// Fit every satellite declared in a parsed SP3 product under an explicit UT1 validity mode.
+#[wasm_bindgen(
+    js_name = fitAllSp3PreciseOrbitsWithValidity,
+    unchecked_return_type = "Ut1Validated<OrbitFitReport>"
+)]
+pub fn fit_all_sp3_precise_orbits_with_validity(
+    sp3: &Sp3,
+    #[wasm_bindgen(unchecked_param_type = "OrbitFitOptions | undefined | null")] options: JsValue,
+    #[wasm_bindgen(unchecked_param_type = "Ut1Validity")] mode: String,
+) -> Result<JsValue, JsValue> {
+    let options = orbit_options(options)?;
+    let mode = ut1_validity(Some(mode))?;
+    let report = core_od::fit_all_sp3_precise_orbits_with_validity(&sp3.inner, &options, mode)
+        .map_err(crate::orbit_fit_error::js)?;
+    validated_report(report)
+}
+
+/// Fit one satellite from a parsed ECEF SP3 product under an explicit UT1 validity mode.
+#[wasm_bindgen(
+    js_name = fitSp3EcefPreciseOrbitWithValidity,
+    unchecked_return_type = "Ut1Validated<OrbitFitReport>"
+)]
+pub fn fit_sp3_ecef_precise_orbit_with_validity(
+    sp3: &Sp3,
+    satellite: &str,
+    #[wasm_bindgen(unchecked_param_type = "OrbitFitOptions | undefined | null")] options: JsValue,
+    #[wasm_bindgen(unchecked_param_type = "Ut1Validity")] mode: String,
+) -> Result<JsValue, JsValue> {
+    let sat = parse_satellite(satellite)?;
+    let options = orbit_options(options)?;
+    let mode = ut1_validity(Some(mode))?;
+    let provider = TdbEarthOrientationProvider::new().with_validity(mode);
+    let report = core_od::fit_sp3_ecef_precise_orbit_with_validity(
+        &sp3.inner, sat, &provider, &options, mode,
+    )
+    .map_err(crate::orbit_fit_error::js)?;
+    validated_report(report)
+}
+
+/// Fit selected satellites from a parsed ECEF SP3 product under an explicit UT1 validity mode.
+#[wasm_bindgen(
+    js_name = fitSp3EcefPreciseOrbitsWithValidity,
+    unchecked_return_type = "Ut1Validated<OrbitFitReport>"
+)]
+pub fn fit_sp3_ecef_precise_orbits_with_validity(
+    sp3: &Sp3,
+    #[wasm_bindgen(unchecked_param_type = "string[]")] satellites: JsValue,
+    #[wasm_bindgen(unchecked_param_type = "OrbitFitOptions | undefined | null")] options: JsValue,
+    #[wasm_bindgen(unchecked_param_type = "Ut1Validity")] mode: String,
+) -> Result<JsValue, JsValue> {
+    let sats = parse_satellites(satellites)?;
+    let options = orbit_options(options)?;
+    let mode = ut1_validity(Some(mode))?;
+    let provider = TdbEarthOrientationProvider::new().with_validity(mode);
+    let report = core_od::fit_sp3_ecef_precise_orbits_with_validity(
+        &sp3.inner, &sats, &provider, &options, mode,
+    )
+    .map_err(crate::orbit_fit_error::js)?;
+    validated_report(report)
+}
+
+/// Fit every satellite from a parsed ECEF SP3 product under an explicit UT1 validity mode.
+#[wasm_bindgen(
+    js_name = fitAllSp3EcefPreciseOrbitsWithValidity,
+    unchecked_return_type = "Ut1Validated<OrbitFitReport>"
+)]
+pub fn fit_all_sp3_ecef_precise_orbits_with_validity(
+    sp3: &Sp3,
+    #[wasm_bindgen(unchecked_param_type = "OrbitFitOptions | undefined | null")] options: JsValue,
+    #[wasm_bindgen(unchecked_param_type = "Ut1Validity")] mode: String,
+) -> Result<JsValue, JsValue> {
+    let options = orbit_options(options)?;
+    let mode = ut1_validity(Some(mode))?;
+    let provider = TdbEarthOrientationProvider::new().with_validity(mode);
+    let report = core_od::fit_all_sp3_ecef_precise_orbits_with_validity(
+        &sp3.inner, &provider, &options, mode,
+    )
+    .map_err(crate::orbit_fit_error::js)?;
+    validated_report(report)
+}
+
+/// Fit one satellite from precise ephemeris samples under an explicit UT1 validity mode.
+#[wasm_bindgen(
+    js_name = fitPreciseEphemerisSampleOrbitWithValidity,
+    unchecked_return_type = "Ut1Validated<OrbitFitReport>"
+)]
+pub fn fit_precise_ephemeris_sample_orbit_with_validity(
+    #[wasm_bindgen(unchecked_param_type = "Sp3PreciseEphemerisSample[]")] samples: JsValue,
+    satellite: &str,
+    #[wasm_bindgen(unchecked_param_type = "OrbitFitOptions | undefined | null")] options: JsValue,
+    #[wasm_bindgen(unchecked_param_type = "Ut1Validity")] mode: String,
+) -> Result<JsValue, JsValue> {
+    let samples = decode_core_samples(samples)?;
+    let sat = parse_satellite(satellite)?;
+    let options = orbit_options(options)?;
+    let mode = ut1_validity(Some(mode))?;
+    let report =
+        core_od::fit_precise_ephemeris_sample_orbit_with_validity(&samples, sat, &options, mode)
+            .map_err(crate::orbit_fit_error::js)?;
+    validated_report(report)
+}
+
+/// Fit one satellite from precise ephemeris samples with a caller-supplied initial state seed.
+#[wasm_bindgen(
+    js_name = fitPreciseEphemerisSampleOrbitWithInitialState,
+    unchecked_return_type = "OrbitFitReport"
+)]
+pub fn fit_precise_ephemeris_sample_orbit_with_initial_state(
+    #[wasm_bindgen(unchecked_param_type = "Sp3PreciseEphemerisSample[]")] samples: JsValue,
+    satellite: &str,
+    initial_state: &CartesianState,
+    #[wasm_bindgen(unchecked_param_type = "OrbitFitOptions | undefined | null")] options: JsValue,
+) -> Result<JsValue, JsValue> {
+    let samples = decode_core_samples(samples)?;
+    let sat = parse_satellite(satellite)?;
+    let options = orbit_options(options)?;
+    let report = core_od::fit_precise_ephemeris_sample_orbit_with_initial_state(
+        &samples,
+        sat,
+        initial_state.0,
+        &options,
+    )
+    .map_err(crate::orbit_fit_error::js)?;
+    to_js(&OrbitFitReportJs::from(report))
+}
+
+/// Fit one satellite from precise ephemeris samples with a caller-supplied initial state seed
+/// under an explicit UT1 validity mode.
+#[wasm_bindgen(
+    js_name = fitPreciseEphemerisSampleOrbitWithInitialStateWithValidity,
+    unchecked_return_type = "Ut1Validated<OrbitFitReport>"
+)]
+pub fn fit_precise_ephemeris_sample_orbit_with_initial_state_with_validity(
+    #[wasm_bindgen(unchecked_param_type = "Sp3PreciseEphemerisSample[]")] samples: JsValue,
+    satellite: &str,
+    initial_state: &CartesianState,
+    #[wasm_bindgen(unchecked_param_type = "OrbitFitOptions | undefined | null")] options: JsValue,
+    #[wasm_bindgen(unchecked_param_type = "Ut1Validity")] mode: String,
+) -> Result<JsValue, JsValue> {
+    let samples = decode_core_samples(samples)?;
+    let sat = parse_satellite(satellite)?;
+    let options = orbit_options(options)?;
+    let mode = ut1_validity(Some(mode))?;
+    let report = core_od::fit_precise_ephemeris_sample_orbit_with_initial_state_with_validity(
+        &samples,
+        sat,
+        initial_state.0,
+        &options,
+        mode,
+    )
+    .map_err(crate::orbit_fit_error::js)?;
+    validated_report(report)
+}
+
+/// Fit selected satellites from precise ephemeris samples.
+#[wasm_bindgen(
+    js_name = fitPreciseEphemerisSampleOrbits,
+    unchecked_return_type = "OrbitFitReport"
+)]
+pub fn fit_precise_ephemeris_sample_orbits(
+    #[wasm_bindgen(unchecked_param_type = "Sp3PreciseEphemerisSample[]")] samples: JsValue,
+    #[wasm_bindgen(unchecked_param_type = "string[]")] satellites: JsValue,
+    #[wasm_bindgen(unchecked_param_type = "OrbitFitOptions | undefined | null")] options: JsValue,
+) -> Result<JsValue, JsValue> {
+    let samples = decode_core_samples(samples)?;
+    let sats = parse_satellites(satellites)?;
+    let options = orbit_options(options)?;
+    let report = core_od::fit_precise_ephemeris_sample_orbits(&samples, &sats, &options)
+        .map_err(crate::orbit_fit_error::js)?;
+    to_js(&OrbitFitReportJs::from(report))
+}
+
+/// Fit selected satellites from precise ephemeris samples under an explicit UT1 validity mode.
+#[wasm_bindgen(
+    js_name = fitPreciseEphemerisSampleOrbitsWithValidity,
+    unchecked_return_type = "Ut1Validated<OrbitFitReport>"
+)]
+pub fn fit_precise_ephemeris_sample_orbits_with_validity(
+    #[wasm_bindgen(unchecked_param_type = "Sp3PreciseEphemerisSample[]")] samples: JsValue,
+    #[wasm_bindgen(unchecked_param_type = "string[]")] satellites: JsValue,
+    #[wasm_bindgen(unchecked_param_type = "OrbitFitOptions | undefined | null")] options: JsValue,
+    #[wasm_bindgen(unchecked_param_type = "Ut1Validity")] mode: String,
+) -> Result<JsValue, JsValue> {
+    let samples = decode_core_samples(samples)?;
+    let sats = parse_satellites(satellites)?;
+    let options = orbit_options(options)?;
+    let mode = ut1_validity(Some(mode))?;
+    let report =
+        core_od::fit_precise_ephemeris_sample_orbits_with_validity(&samples, &sats, &options, mode)
+            .map_err(crate::orbit_fit_error::js)?;
+    validated_report(report)
+}
+
+/// Fit one satellite from ECEF state samples paired with Earth orientation.
+#[wasm_bindgen(
+    js_name = fitPreciseEphemerisStateSampleOrbit,
+    unchecked_return_type = "OrbitFitReport"
+)]
+pub fn fit_precise_ephemeris_state_sample_orbit(
+    samples: Vec<OrientedPreciseEphemerisStateSample>,
+    satellite: &str,
+    #[wasm_bindgen(unchecked_param_type = "OrbitFitOptions | undefined | null")] options: JsValue,
+) -> Result<JsValue, JsValue> {
+    let samples: Vec<_> = samples.into_iter().map(|s| s.inner).collect();
+    let sat = parse_satellite(satellite)?;
+    let options = orbit_options(options)?;
+    let report = core_od::fit_precise_ephemeris_state_sample_orbit(&samples, sat, &options)
+        .map_err(crate::orbit_fit_error::js)?;
+    to_js(&OrbitFitReportJs::from(report))
+}
+
+/// Fit one satellite from ECEF state samples paired with Earth orientation under an explicit
+/// UT1 validity mode.
+#[wasm_bindgen(
+    js_name = fitPreciseEphemerisStateSampleOrbitWithValidity,
+    unchecked_return_type = "Ut1Validated<OrbitFitReport>"
+)]
+pub fn fit_precise_ephemeris_state_sample_orbit_with_validity(
+    samples: Vec<OrientedPreciseEphemerisStateSample>,
+    satellite: &str,
+    #[wasm_bindgen(unchecked_param_type = "OrbitFitOptions | undefined | null")] options: JsValue,
+    #[wasm_bindgen(unchecked_param_type = "Ut1Validity")] mode: String,
+) -> Result<JsValue, JsValue> {
+    let samples: Vec<_> = samples.into_iter().map(|s| s.inner).collect();
+    let sat = parse_satellite(satellite)?;
+    let options = orbit_options(options)?;
+    let mode = ut1_validity(Some(mode))?;
+    let report = core_od::fit_precise_ephemeris_state_sample_orbit_with_validity(
+        &samples, sat, &options, mode,
+    )
+    .map_err(crate::orbit_fit_error::js)?;
+    validated_report(report)
+}
+
+/// Fit selected satellites from ECEF state samples paired with Earth orientation.
+#[wasm_bindgen(
+    js_name = fitPreciseEphemerisStateSampleOrbits,
+    unchecked_return_type = "OrbitFitReport"
+)]
+pub fn fit_precise_ephemeris_state_sample_orbits(
+    samples: Vec<OrientedPreciseEphemerisStateSample>,
+    #[wasm_bindgen(unchecked_param_type = "string[]")] satellites: JsValue,
+    #[wasm_bindgen(unchecked_param_type = "OrbitFitOptions | undefined | null")] options: JsValue,
+) -> Result<JsValue, JsValue> {
+    let samples: Vec<_> = samples.into_iter().map(|s| s.inner).collect();
+    let sats = parse_satellites(satellites)?;
+    let options = orbit_options(options)?;
+    let report = core_od::fit_precise_ephemeris_state_sample_orbits(&samples, &sats, &options)
+        .map_err(crate::orbit_fit_error::js)?;
+    to_js(&OrbitFitReportJs::from(report))
+}
+
+/// Fit selected satellites from ECEF state samples paired with Earth orientation under an explicit
+/// UT1 validity mode.
+#[wasm_bindgen(
+    js_name = fitPreciseEphemerisStateSampleOrbitsWithValidity,
+    unchecked_return_type = "Ut1Validated<OrbitFitReport>"
+)]
+pub fn fit_precise_ephemeris_state_sample_orbits_with_validity(
+    samples: Vec<OrientedPreciseEphemerisStateSample>,
+    #[wasm_bindgen(unchecked_param_type = "string[]")] satellites: JsValue,
+    #[wasm_bindgen(unchecked_param_type = "OrbitFitOptions | undefined | null")] options: JsValue,
+    #[wasm_bindgen(unchecked_param_type = "Ut1Validity")] mode: String,
+) -> Result<JsValue, JsValue> {
+    let samples: Vec<_> = samples.into_iter().map(|s| s.inner).collect();
+    let sats = parse_satellites(satellites)?;
+    let options = orbit_options(options)?;
+    let mode = ut1_validity(Some(mode))?;
+    let report = core_od::fit_precise_ephemeris_state_sample_orbits_with_validity(
+        &samples, &sats, &options, mode,
+    )
+    .map_err(crate::orbit_fit_error::js)?;
+    validated_report(report)
 }

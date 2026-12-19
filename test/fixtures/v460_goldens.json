@@ -1,0 +1,3405 @@
+{
+  "optionalClock": {
+    "tSp3J2000S": "0x41c342aa00000000",
+    "tNavJ2000S": "0x41c3430c70000000",
+    "sp3Clocked": {
+      "positionEcefM": [
+        "0x416445abe3a5e356",
+        "0xc172b643c570a3d7",
+        "0xc16b67ae7547ae14"
+      ],
+      "clockS": "0x3ef06410e60d9e39",
+      "ut1Degraded": null
+    },
+    "sp3Clockless": {
+      "positionEcefM": [
+        "0x416445abe3a5e356",
+        "0xc172b643c570a3d7",
+        "0xc16b67ae7547ae14"
+      ],
+      "clockS": null,
+      "ut1Degraded": null
+    },
+    "artifactClockless": {
+      "positionEcefM": [
+        "0x416445abe3a5e356",
+        "0xc172b643c570a3d7",
+        "0xc16b67ae7547ae14"
+      ],
+      "clockS": null,
+      "ut1Degraded": null
+    },
+    "interpolantClockless": {
+      "positionEcefM": [
+        "0x416445abe3a5e356",
+        "0xc172b643c570a3d7",
+        "0xc16b67ae7547ae14"
+      ],
+      "clockS": null,
+      "ut1Degraded": null
+    },
+    "selectionClockless": {
+      "positionEcefM": [
+        "0x416445abe3a5e356",
+        "0xc172b643c570a3d7",
+        "0xc16b67ae7547ae14"
+      ],
+      "clockS": null,
+      "ut1Degraded": null
+    },
+    "broadcast": {
+      "positionEcefM": [
+        "0xc16bda4b963cb5a0",
+        "0x417378b750de7ea4",
+        "0x415e2ae98309e0f1"
+      ],
+      "clockS": "0x3ef0c782642fbe66",
+      "ut1Degraded": null
+    },
+    "ssr": {
+      "positionEcefM": [
+        "0xc16bda4b963cb5a0",
+        "0x417378b750de7ea4",
+        "0x415e2ae98309e0f1"
+      ],
+      "clockS": "0x3ef0c782642fbe66",
+      "ut1Degraded": null
+    },
+    "sbas": {
+      "positionEcefM": [
+        "0xc16bda4b963cb5a0",
+        "0x417378b750de7ea4",
+        "0x415e2ae98309e0f1"
+      ],
+      "clockS": "0x3ef0c782642fbe66",
+      "ut1Degraded": null
+    }
+  },
+  "tolerances": {
+    "PIVOT_EPSILON": "0x3d719799812dea11",
+    "FREQUENCY_MATCH_EPS_HZ": "0x3eb0c6f7a0b5ed8d",
+    "FREQUENCY_DENOMINATOR_EPS_HZ": "0x3ff0000000000000",
+    "WHOLE_SECOND_EPS_S": "0x3eb0c6f7a0b5ed8d",
+    "ECCENTRICITY_ZERO_EPS": "0x3d719799812dea11",
+    "VECTOR_NORM_ZERO_EPS": "0x3d719799812dea11",
+    "YAW_SINGULARITY_EPS_RAD": "0x3d719799812dea11",
+    "GLONASS_TIME_EPS_S": "0x3e112e0be826d695",
+    "DOPPLER_GRID_EDGE_EPS_HZ": "0x3e112e0be826d695",
+    "SBAS_IGP_COORD_EPS_DEG": "0x3e112e0be826d695",
+    "PPP_FREQUENCY_REL_EPS": "0x3d719799812dea11",
+    "PPP_FREQUENCY_ABS_EPS_HZ": "0x3f50624dd2f1a9fc",
+    "LAMBDA_REDUCTION_EPS": "0x3eb0c6f7a0b5ed8d",
+    "REDUCED_ORBIT_SOLVER_TOL": "0x3d719799812dea11",
+    "REDUCED_ORBIT_KEPLER_STEP_EPS_RAD": "0x3d06849b86a12b9b"
+  },
+  "frame": {
+    "positionM": [
+      "0x414ebafb00000000",
+      "0x4112bd9400000000",
+      "0x4152c42c80000000"
+    ],
+    "geocentricUp": [
+      "0x3fe43fa8583fbda2",
+      "0x3fa8b26020dc1700",
+      "0x3fe8bb1147436fa3"
+    ],
+    "geocentricEast": [
+      "0xbfb37555bf50c874",
+      "0x3fefe84d3169badb",
+      "0x0000000000000000"
+    ],
+    "geocentricNeu": {
+      "north": [
+        "0xbfe8a8c0a29fb93a",
+        "0xbfae1380fc7af7b9",
+        "0x3fe44eb2614fe572"
+      ],
+      "east": [
+        "0xbfb37555bf50c874",
+        "0x3fefe84d3169badb",
+        "0x0000000000000000"
+      ],
+      "up": [
+        "0x3fe43fa8583fbda2",
+        "0x3fa8b26020dc1700",
+        "0x3fe8bb1147436fa3"
+      ]
+    },
+    "itrfDisplay": "ITRF[4027894.000, 307045.000, 4919474.000] m",
+    "geodeticInput": [
+      "0x3fe64ff22ea656af",
+      "0xbff4fd16f36d7fff",
+      "0x4059000000000000"
+    ],
+    "geodeticToItrf": [
+      "0x413322a8abb4df5d",
+      "0xc1520e1a12fb93b1",
+      "0x414f14a1afb758a5"
+    ],
+    "itrfToGeodetic": [
+      "0x3fe64ff22e8a6abe",
+      "0xbff4fd16f36d8000",
+      "0x4058ffffffffa6b0"
+    ],
+    "velocity": [
+      "0x4029000000000000",
+      "0xc041200000000000",
+      "0x404c600000000000"
+    ]
+  },
+  "integrity": {
+    "covariance": [
+      "0x4010000000000000",
+      "0x3ff4000000000000",
+      "0x3ff4000000000000",
+      "0x4004000000000000"
+    ],
+    "ellipse95": {
+      "confidence": "0x3fee666666666666",
+      "chiSquareScale": "0x4017f7427b73e38e",
+      "semiMajor": "0x40153e6b0a6adcd3",
+      "semiMinor": "0x400a372768b4987a",
+      "orientationRad": "0x3fe07c6c6947a6a9"
+    },
+    "ellipseUnit": {
+      "confidence": "0x3fd92e9a0720d3ec",
+      "chiSquareScale": "0x3ff0000000000000",
+      "semiMajor": "0x40015b9c9303f2c9",
+      "semiMinor": "0x3ff56b8937c6b060",
+      "orientationRad": "0x3fe07c6c6947a6a9"
+    },
+    "gainRowA": [
+      "0x3fd0000000000000",
+      "0xbfe0000000000000",
+      "0x3fe8000000000000",
+      "0xbfc0000000000000"
+    ],
+    "gainRowB": [
+      "0xbfb999999999999a",
+      "0x3fd999999999999a",
+      "0x3fc999999999999a",
+      "0x3fe3333333333333"
+    ],
+    "sigmasM": [
+      "0x3ff8000000000000",
+      "0x4000000000000000",
+      "0x3fe999999999999a",
+      "0x3ff3333333333333"
+    ],
+    "metricSigma": "0x3ff3bf138d1255ad",
+    "metricCross": "0xbfebc8b439581063",
+    "erfcInv025": "0x3fea07890f6b2ba0",
+    "normalQ196": "0x3f99990c58859312",
+    "normalQInv0025": "0x3fff5c0331eeff86"
+  },
+  "has": {
+    "sentinels": {
+      "orbitRadialInvalid": -4096,
+      "orbitAlongCrossInvalid": -2048,
+      "clockInvalid": -4096,
+      "clockDoNotUse": 4095,
+      "codeBiasInvalid": -1024,
+      "phaseBiasInvalid": -1024
+    },
+    "dcmMultipliers": [
+      "0x3ff0000000000000",
+      "0x4000000000000000",
+      "0x4008000000000000",
+      "0x4010000000000000"
+    ],
+    "validityIntervals": [
+      "0x4014000000000000",
+      "0x4024000000000000",
+      "0x402e000000000000",
+      "0x4034000000000000",
+      "0x403e000000000000",
+      "0x404e000000000000",
+      "0x4056800000000000",
+      "0x405e000000000000",
+      "0x4066800000000000",
+      "0x406e000000000000",
+      "0x4072c00000000000",
+      "0x4082c00000000000",
+      "0x408c200000000000",
+      "0x409c200000000000",
+      "0x40ac200000000000",
+      null
+    ],
+    "referenceJ2000S": "0x41c6a95e00000000",
+    "fullBytes": [
+      75,
+      14,
+      192,
+      103,
+      18,
+      192,
+      0,
+      0,
+      0,
+      0,
+      136,
+      0,
+      0,
+      20,
+      42,
+      1,
+      151,
+      241,
+      0,
+      80,
+      87,
+      0,
+      8,
+      0,
+      128,
+      2,
+      64,
+      200,
+      255,
+      245,
+      2,
+      159,
+      218,
+      0,
+      0,
+      85,
+      15,
+      172,
+      0,
+      62,
+      116,
+      18,
+      192
+    ],
+    "clockOnlyBytes": [
+      75,
+      162,
+      0,
+      103,
+      32,
+      12,
+      159,
+      206
+    ],
+    "decodedClockOnlyE01M": "0x3fd0000000000000",
+    "phaseBiasM": "0x3fce726dc850c097",
+    "phaseBiasFreqHz": "0x41d779c018000000",
+    "ingestCodeRecords": 4,
+    "ingestPhaseRecords": 4,
+    "ingestHasRefusals": false
+  },
+  "orbitDetermination": {
+    "singleValidity": {
+      "degraded": null,
+      "fit": {
+        "satellite": "G01",
+        "initialEpochS": "0x41c34255b997975f",
+        "initialPositionKm": [
+          "0x40d29ac6a5c36918",
+          "0x40c5e194531a09e6",
+          "0xc0ccb77b45dfaa51"
+        ],
+        "initialVelocityKmS": [
+          "0x3fa55a89ef024499",
+          "0x40082dbf8b3aa6ec",
+          "0x400369d0974816a1"
+        ],
+        "fitRms3dM": "0x400c1cbd1ba87e13",
+        "iterations": 3
+      }
+    },
+    "withInitialState": {
+      "satellite": "G01",
+      "initialEpochS": "0x41c34255b997975f",
+      "initialPositionKm": [
+        "0x40d29ac6a5c36916",
+        "0x40c5e194531a09e1",
+        "0xc0ccb77b45dfaa51"
+      ],
+      "initialVelocityKmS": [
+        "0x3fa55a89ef024621",
+        "0x40082dbf8b3aa6f1",
+        "0x400369d0974816a0"
+      ],
+      "fitRms3dM": "0x400c1cbd1b58748e",
+      "iterations": 1
+    },
+    "multiCount": 2,
+    "allCount": 2,
+    "ecefValidity": {
+      "degraded": null,
+      "fit": {
+        "satellite": "G01",
+        "initialEpochS": "0x41c34255b997975f",
+        "initialPositionKm": [
+          "0x40d29ac6a5c36ac5",
+          "0x40c5e194531a3189",
+          "0xc0ccb77b45dfabb2"
+        ],
+        "initialVelocityKmS": [
+          "0x3fa55a89eefe5160",
+          "0x40082dbf8b3a8ced",
+          "0x400369d097481c9c"
+        ],
+        "fitRms3dM": "0x400c1cb162d1f509",
+        "iterations": 3
+      }
+    },
+    "sampleOrbitsG02": {
+      "satellite": "G02",
+      "initialEpochS": "0x41c34255b997975f",
+      "initialPositionKm": [
+        "0xc0c98ccd034507be",
+        "0xc0d5eb08cad0c4c6",
+        "0xc0b29323323258f7"
+      ],
+      "initialVelocityKmS": [
+        "0x400242bd1997b2bb",
+        "0xbfe2c43563118d71",
+        "0xc008d1e4e0d9755b"
+      ],
+      "fitRms3dM": "0x3fffb30b49b8ff1d",
+      "iterations": 3
+    },
+    "stateSampleFit": {
+      "satellite": "G01",
+      "initialEpochS": "0x41c34255b997975f",
+      "initialPositionKm": [
+        "0x40d2a5259bebb83e",
+        "0x40c5be1a6aa36bdf",
+        "0xc0ccb785bc9fc116"
+      ],
+      "initialVelocityKmS": [
+        "0x3fab1a0b1879e7f0",
+        "0x40082d6caf0e8866",
+        "0x400369c5193418cb"
+      ],
+      "fitRms3dM": "0x400b654bebb1f2fe",
+      "iterations": 4
+    }
+  },
+  "satMetadata": {
+    "headerVersion": "2.02",
+    "headerFileAgency": "DLR",
+    "counts": {
+      "identifiers": 297,
+      "orbitalSlots": 262,
+      "prnAssignments": 409,
+      "frequencyChannels": 158,
+      "masses": 514,
+      "centersOfMass": 508,
+      "eccentricities": 442,
+      "transmitPowers": 232,
+      "otherBlocks": 2,
+      "satellitesAt2024": 152
+    },
+    "g04At2024": {
+      "svn": "G074",
+      "noradId": 43873,
+      "cosparId": "2018-109A",
+      "block": "GPS-IIIA",
+      "launchDate": "2018:357:00000",
+      "decommissionEpoch": null,
+      "massKg": "0x40a0e20000000000",
+      "txPowerW": 300,
+      "plane": "6",
+      "slot": "F4",
+      "centerOfMassM": [
+        "0x0000000000000000",
+        "0x0000000000000000",
+        "0x0000000000000000"
+      ],
+      "historyCount": 13,
+      "eccentricityCount": 1,
+      "firstEccPosM": [
+        "0x0000000000000000",
+        "0x0000000000000000",
+        "0x0000000000000000"
+      ]
+    },
+    "g036Decommission": "2019:282:00000",
+    "reassignments2019Count": 8,
+    "reassignments2019First": {
+      "prn": "G04",
+      "epoch": "2019:009:00000",
+      "fromSvn": "G036",
+      "fromEnd": "2019:005:00000",
+      "toSvn": "G074"
+    },
+    "r01At2024": {
+      "svn": "R730",
+      "channel": 1
+    },
+    "constellation": {
+      "gpsCount": 32,
+      "gpsWithoutNorad": [],
+      "gpsFirstSp3Id": "G01",
+      "gpsFirstSvn": 63,
+      "gpsFirstNorad": 37753,
+      "gloCount": 26,
+      "gloPlainCount": 26,
+      "gloOutOfBandChannels": 0,
+      "overlaidCount": 4,
+      "overlaidPlainCount": 4,
+      "overlaidMatched": 3,
+      "overlaidConflicts": 1,
+      "overlaidFirstRecordSp3": "G03",
+      "overlaidFirstRecordSvn": 69
+    }
+  },
+  "broadcastFit": {
+    "constants": {
+      "GPS_CNAV_A_REF_M": "0x4179544de0000000",
+      "GPS_CNAV_OMEGA_DOT_REF_SEMICIRCLES_S": "0xbe265575e0ff4a28",
+      "lnavNominalFitIntervalS": "0x40cc200000000000",
+      "cnavNominalFitIntervalS": "0x40c5180000000000",
+      "lnavReferenceTimeStepS": "0x4030000000000000",
+      "cnavReferenceTimeStepS": "0x4072c00000000000"
+    },
+    "g01LnavFit": {
+      "float": {
+        "record": {
+          "satellite": "G01",
+          "week": 2425,
+          "toeSow": "0x40f6da0000000000",
+          "sqrtA": "0x40b4219b308adbf3",
+          "e": "0x3f5d7105cc198991",
+          "m0": "0xc0082541f6a7aabc",
+          "deltaN": "0x3e336bb387368b69",
+          "omega0": "0x3ff0195a1f4e8048",
+          "i0": "0x3feea07e1c576b8c",
+          "omega": "0x3fca5626df472028",
+          "omegaDot": "0xbe41c85d8848cfe6",
+          "idot": "0x3defe732a1257a0b",
+          "cuc": "0x3ed4b940caaabb44",
+          "cus": "0x3ebeb7da268aa57e",
+          "crc": "0x407563380c6b1dd6",
+          "crs": "0x4057b5167ccf788c",
+          "cic": "0xbe51efa6d3e49100",
+          "cis": "0x3e51cc9c81c3999d",
+          "af0": "0x3f2ee656ce216abd",
+          "af1": "0xbda5abdc25872071",
+          "af2": "0x3c5864e2e0cecb7e",
+          "tocSow": "0x40f6da0000000000",
+          "adotMS": null,
+          "deltaN0DotRadS2": null
+        },
+        "accuracy": {
+          "positionMaxM": "0x3fd9c1d7049c0327",
+          "positionRmsM": "0x3fc04ff6e190b645",
+          "orbitUreMaxM": "0x3fd074fec9070d77",
+          "orbitUreRmsM": "0x3fb1e42c90c737ad",
+          "clockMaxM": "0x3f9b1f53d32dd98f",
+          "clockRmsM": "0x3f842ed8648f0377",
+          "ureMaxM": "0x3fd085fe8ab33d1c",
+          "ureRmsM": "0x3fb1db267e87fa34"
+        }
+      },
+      "quantized": {
+        "record": {
+          "satellite": "G01",
+          "week": 2425,
+          "toeSow": "0x40f6da0000000000",
+          "sqrtA": "0x40b4219b30800000",
+          "e": "0x3f5d7105c0000000",
+          "m0": "0xc0082541f6b58e4b",
+          "deltaN": "0x3e336b92040cee18",
+          "omega0": "0x3ff0195a1f7f1a1d",
+          "i0": "0x3feea07e1c773c67",
+          "omega": "0x3fca5626de6fb379",
+          "omegaDot": "0xbe41c85d35f564f0",
+          "idot": "0x3defe82411fa8d3f",
+          "cuc": "0x3ed4ba0000000000",
+          "cus": "0x3ebeb80000000000",
+          "crc": "0x4075630000000000",
+          "crs": "0x4057b60000000000",
+          "cic": "0xbe52000000000000",
+          "cis": "0x3e52000000000000",
+          "af0": "0x3f2ee65800000000",
+          "af1": "0xbda5c00000000000",
+          "af2": "0x0000000000000000",
+          "tocSow": "0x40f6da0000000000",
+          "adotMS": null,
+          "deltaN0DotRadS2": null
+        },
+        "accuracy": {
+          "positionMaxM": "0x3fdb3403b67e5ada",
+          "positionRmsM": "0x3fc0a7f56fcdb3ce",
+          "orbitUreMaxM": "0x3fcfafbf03c1bedf",
+          "orbitUreRmsM": "0x3fb270a1fa5a9b8b",
+          "clockMaxM": "0x3fbdde96f0e1c9c8",
+          "clockRmsM": "0x3fac01425332e04b",
+          "ureMaxM": "0x3fc6b4a7af18a623",
+          "ureRmsM": "0x3fb86660bb1ed241"
+        }
+      },
+      "sampleCount": 49,
+      "status": 3,
+      "nfev": 4,
+      "njev": 4,
+      "cost": "0x3fd9774803e459b7",
+      "optimality": "0x3ead29beb7519000"
+    },
+    "g01CnavFit": {
+      "float": {
+        "record": {
+          "satellite": "G01",
+          "week": 2425,
+          "toeSow": "0x40f6698000000000",
+          "sqrtA": "0x40b4219afc6f5a16",
+          "e": "0x3f5d725739d93bde",
+          "m0": "0x400805fdb34f36aa",
+          "deltaN": "0x3e337d2d237abded",
+          "omega0": "0x3ff01969c0b41be4",
+          "i0": "0x3feea07d419a81cb",
+          "omega": "0x3fca46388abd4312",
+          "omegaDot": "0xbe41c7137f7a90c7",
+          "idot": "0x3defe270adf1e02d",
+          "cuc": "0x3ed4e0d05f4fee62",
+          "cus": "0x3ec0ab66834035d8",
+          "crc": "0x4075286f5e8ae7f8",
+          "crs": "0x40584f14b52f526b",
+          "cic": "0xbe4d9be672c3f4ae",
+          "cis": "0x3e5276261cd5e36d",
+          "af0": "0x3f2ee6ef76b0ff9a",
+          "af1": "0xbda5bf36c628734f",
+          "af2": "0x3c52455860e9ede1",
+          "tocSow": "0x40f6698000000000",
+          "adotMS": "0x3f6333978fcefbe7",
+          "deltaN0DotRadS2": "0xbd206daefdc2efc9"
+        },
+        "accuracy": {
+          "positionMaxM": "0x3fa630b7ceec4339",
+          "positionRmsM": "0x3f93f66e96fe1253",
+          "orbitUreMaxM": "0x3f8fc2651b6857e3",
+          "orbitUreRmsM": "0x3f7591eeff9af36d",
+          "clockMaxM": "0x3f9e50eb7de5d1ac",
+          "clockRmsM": "0x3f8790cf4d3461ca",
+          "ureMaxM": "0x3fa4f7f78ae81b1b",
+          "ureRmsM": "0x3f888ee28afc547e"
+        }
+      },
+      "quantized": {
+        "record": {
+          "satellite": "G01",
+          "week": 2425,
+          "toeSow": "0x40f6698000000000",
+          "sqrtA": "0x40b4219afc708eac",
+          "e": "0x3f5d725740000000",
+          "m0": "0x400805fdb3455afd",
+          "deltaN": "0x3e337d3de8c42e08",
+          "omega0": "0x3ff01969c0b51a81",
+          "i0": "0x3feea07d41bb7d0e",
+          "omega": "0x3fca46388aaaa4f4",
+          "omegaDot": "0xbe41c70e893a18d9",
+          "idot": "0x3defe1db93257c34",
+          "cuc": "0x3ed4e10000000000",
+          "cus": "0x3ec0ac0000000000",
+          "crc": "0x4075287000000000",
+          "crs": "0x40584f0000000000",
+          "cic": "0xbe4e000000000000",
+          "cis": "0x3e52000000000000",
+          "af0": "0x3f2ee6ef80000000",
+          "af1": "0xbda5c00000000000",
+          "af2": "0x3c54000000000000",
+          "tocSow": "0x40f6698000000000",
+          "adotMS": "0x3f63340000000000",
+          "deltaN0DotRadS2": "0xbd206e97b23812fc"
+        },
+        "accuracy": {
+          "positionMaxM": "0x3fa9074fd85fe03c",
+          "positionRmsM": "0x3f98283e31c335b9",
+          "orbitUreMaxM": "0x3f8bb5d0132f9d5e",
+          "orbitUreRmsM": "0x3f777db74e0ae740",
+          "clockMaxM": "0x3fa0e0dd4d506433",
+          "clockRmsM": "0x3f885474e27f544f",
+          "ureMaxM": "0x3fa79f77bac48f50",
+          "ureRmsM": "0x3f895d3f0907f0f9"
+        }
+      },
+      "sampleCount": 37,
+      "status": 3,
+      "nfev": 4,
+      "njev": 3,
+      "cost": "0x3f7ccc5e2666ad82",
+      "optimality": "0x3ebdd673d11e2b00"
+    },
+    "g01LnavTxAccuracy": {
+      "positionMaxM": "0x4004828104164f88",
+      "positionRmsM": "0x4003ac5a07d2e39d",
+      "orbitUreMaxM": "0x40018cc611a69f59",
+      "orbitUreRmsM": "0x40002965e245821a",
+      "clockMaxM": "0x3fea122db144c756",
+      "clockRmsM": "0x3fe5fb41ce139108",
+      "ureMaxM": "0x3ff8f6111c48124c",
+      "ureRmsM": "0x3ff58d8a44ae59f2"
+    },
+    "g01CnavTxAccuracy": {
+      "positionMaxM": "0x400430ff9c710757",
+      "positionRmsM": "0x4003942ca95fdfcd",
+      "orbitUreMaxM": "0x4000ca1587c040ab",
+      "orbitUreRmsM": "0x400066c2ddafae8e",
+      "clockMaxM": "0x3fe9dc2d69b33cad",
+      "clockRmsM": "0x3fe78ea826450c86",
+      "ureMaxM": "0x3ff5d441e6f949fc",
+      "ureRmsM": "0x3ff51c890f8b7c56"
+    },
+    "g01LnavQuantized": {
+      "satellite": "G01",
+      "week": 2425,
+      "toeSow": "0x40f6da0000000000",
+      "sqrtA": "0x40b4219b28c00000",
+      "e": "0x3f5d70d520000000",
+      "m0": "0xc008254654226aa0",
+      "deltaN": "0x3e33591d0f7b0c07",
+      "omega0": "0x3ff0195a236c6962",
+      "i0": "0x3feea07e1a1c0cd7",
+      "omega": "0x3fca566cce5f7416",
+      "omegaDot": "0xbe41c85d35f564f0",
+      "idot": "0x3defdb9314506b29",
+      "cuc": "0x3ed4ba0000000000",
+      "cus": "0x3ebe680000000000",
+      "crc": "0x4075698000000000",
+      "crs": "0x4057b40000000000",
+      "cic": "0xbe52000000000000",
+      "cis": "0x3e52000000000000",
+      "af0": "0x3f2ee64400000000",
+      "af1": "0xbda5c00000000000",
+      "af2": "0x0000000000000000",
+      "tocSow": "0x40f6da0000000000",
+      "adotMS": null,
+      "deltaN0DotRadS2": null
+    },
+    "g01CnavQuantized": {
+      "satellite": "G01",
+      "week": 2425,
+      "toeSow": "0x40f6698000000000",
+      "sqrtA": "0x40b4219af5036f77",
+      "e": "0x3f5d722aa0000000",
+      "m0": "0x400805f32df1bb88",
+      "deltaN": "0x3e336b2d7c1f9d07",
+      "omega0": "0x3ff01969c506f1b3",
+      "i0": "0x3feea07d3efbc590",
+      "omega": "0x3fca46e0bd55e2a5",
+      "omegaDot": "0xbe41c759ef2c15a5",
+      "idot": "0x3defdb9314506b29",
+      "cuc": "0x3ed4dc0000000000",
+      "cus": "0x3ec08a0000000000",
+      "crc": "0x40752d5000000000",
+      "crs": "0x40584b0000000000",
+      "cic": "0xbe50000000000000",
+      "cis": "0x3e52000000000000",
+      "af0": "0x3f2ee6dac0000000",
+      "af1": "0xbda5aa0000000000",
+      "af2": "0x0000000000000000",
+      "tocSow": "0x40f6698000000000",
+      "adotMS": "0x3f62a00000000000",
+      "deltaN0DotRadS2": "0xbd2006eb857c79c2"
+    },
+    "code2020G01LnavFit": {
+      "float": {
+        "record": {
+          "satellite": "G01",
+          "week": 2111,
+          "toeSow": "0x4115f90000000000",
+          "sqrtA": "0x40b421b508c88167",
+          "e": "0x3f847ceeadb7dab4",
+          "m0": "0x3fe44b77a1c7c437",
+          "deltaN": "0x3e328bb004035542",
+          "omega0": "0x4004952c628e1398",
+          "i0": "0x3fef618003b134a1",
+          "omega": "0x3fe969d1bd36c283",
+          "omegaDot": "0xbe420165741d46f5",
+          "idot": "0xbdd273f87f1feaab",
+          "cuc": "0xbec24b8f89edea7c",
+          "cus": "0x3ec034ad303003d6",
+          "crc": "0x407624e0603c79c0",
+          "crs": "0xc043ce42fa63571c",
+          "cic": "0xbe8341c776756b6d",
+          "cis": "0x3e7f6e2ad49f437a",
+          "af0": "0x3ef0d3c2a5e8199b",
+          "af1": "0x3d9f48fbfa25027e",
+          "af2": "0xbc554b9d73de1d04",
+          "tocSow": "0x4115f90000000000",
+          "adotMS": null,
+          "deltaN0DotRadS2": null
+        },
+        "accuracy": {
+          "positionMaxM": "0x3fdd15c6037673cb",
+          "positionRmsM": "0x3fc1fca2bb848e16",
+          "orbitUreMaxM": "0x3fc187bbbd9db8d6",
+          "orbitUreRmsM": "0x3fa3bfed06435b45",
+          "clockMaxM": "0x3f95db4335085223",
+          "clockRmsM": "0x3f807206373e4f5b",
+          "ureMaxM": "0x3fc2f7d9f3532d36",
+          "ureRmsM": "0x3fa604703776b835"
+        }
+      },
+      "quantized": {
+        "record": {
+          "satellite": "G01",
+          "week": 2111,
+          "toeSow": "0x4115f90000000000",
+          "sqrtA": "0x40b421b508c00000",
+          "e": "0x3f847ceeac000000",
+          "m0": "0x3fe44b77a19f8547",
+          "deltaN": "0x3e328bbb5da66ee6",
+          "omega0": "0x4004952c62916ba5",
+          "i0": "0x3fef6180040fe2a0",
+          "omega": "0x3fe969d1bd76c172",
+          "omegaDot": "0xbe42014e33604f66",
+          "idot": "0xbdd274f491e2111e",
+          "cuc": "0xbec24c0000000000",
+          "cus": "0x3ec0340000000000",
+          "crc": "0x4076250000000000",
+          "crs": "0xc043d00000000000",
+          "cic": "0xbe83400000000000",
+          "cis": "0x3e7f800000000000",
+          "af0": "0x3ef0d3c000000000",
+          "af1": "0x3d9f800000000000",
+          "af2": "0x0000000000000000",
+          "tocSow": "0x4115f90000000000",
+          "adotMS": null,
+          "deltaN0DotRadS2": null
+        },
+        "accuracy": {
+          "positionMaxM": "0x3fdad0ea625b60d5",
+          "positionRmsM": "0x3fc29e2a671f9bcc",
+          "orbitUreMaxM": "0x3fc20d22cf55d4a1",
+          "orbitUreRmsM": "0x3fa4ea667ad6d4ea",
+          "clockMaxM": "0x3fc2f4d4f62e245e",
+          "clockRmsM": "0x3fb15dcbb10b814c",
+          "ureMaxM": "0x3fbd54be76752eea",
+          "ureRmsM": "0x3fb18587fcd51dcf"
+        }
+      },
+      "sampleCount": 49,
+      "status": 3,
+      "nfev": 4,
+      "njev": 3,
+      "cost": "0x3fdef669c236c81a",
+      "optimality": "0x3eb119a5201f9ac0"
+    }
+  },
+  "eclipseSeason": {
+    "startS": "0x41c7832270000000",
+    "end200dS": "0x41c806f870000000",
+    "yawRateBetaLimitRad": "0x3fa5639f3bffc2d2",
+    "limitsIifNoon": {
+      "kind": "yawRate",
+      "yawRateRadS": "0x3f5f747c50e35227"
+    },
+    "limitsIifMidnight": {
+      "kind": "fixed",
+      "limitRad": "0x3fcd99ccfcd8d460"
+    },
+    "limitsBds2LowBeta": {
+      "kind": "hysteresis",
+      "enterRad": "0x3fb251a866617ac0",
+      "exitRad": "0x3fb16ce4de43bfb1"
+    },
+    "geometry": {
+      "betaRad": "0x3fe151a124051210",
+      "penumbraFunctionRad": "0x3ff807a9acd50793",
+      "umbraFunctionRad": "0x3ff82e6848dd6af1",
+      "penumbraClearanceRad": "0x3fd2d3cbcd640703",
+      "umbraClearanceRad": "0x3fd36ebed4f43d85",
+      "eccentricity": "0x3f0b2395f09b9126",
+      "periodS": "0x40e5093a342f55f8",
+      "noonRateRadS": "0x3f231dc926baba2e",
+      "midnightRateRadS": "0x3f231d93f4835f19",
+      "oblatePenumbraClearanceRad": "0x3fd2db664dc9892b"
+    },
+    "seasons200dCount": 1,
+    "seasons200dFirst": {
+      "span": {
+        "entryS": "0x41c7a2f25f66b472",
+        "exitS": "0x41c7c5a4aa0e9356",
+        "entryInWindow": true,
+        "exitInWindow": true,
+        "entryBetaRad": "0x3fcf9dd4498c65c8",
+        "exitBetaRad": "0xbfcf9ac142650638",
+        "minAbsBetaRad": "0x3da32d2000000000",
+        "minAbsBetaEpochS": "0x41c7b432ee720af5",
+        "durationS": "0x4151592553ef7200"
+      },
+      "passCount": 0,
+      "firstPass": null,
+      "longestPass": null
+    },
+    "umbra200dFirst": {
+      "span": {
+        "entryS": "0x41c7a3a4b4cf88f4",
+        "exitS": "0x41c7c4f2a5ef67e2",
+        "entryInWindow": true,
+        "exitInWindow": true,
+        "entryBetaRad": "0x3fce684adbbfe718",
+        "exitBetaRad": "0xbfce6b633f1156b8",
+        "minAbsBetaRad": "0x3dac83a000000000",
+        "minAbsBetaEpochS": "0x41c7b432ee721105",
+        "durationS": "0x4150a6f88fef7700"
+      },
+      "passCount": 0,
+      "firstPass": null,
+      "longestPass": null
+    },
+    "beta200dFirst": {
+      "span": {
+        "entryS": "0x41c7a82d486f9b5c",
+        "exitS": "0x41c7c052b60568f5",
+        "entryInWindow": true,
+        "exitInWindow": true,
+        "entryBetaRad": "0x3fc657184add9b48",
+        "exitBetaRad": "0xbfc657184aee9ef0",
+        "minAbsBetaRad": "0x3dc25f8000000000",
+        "minAbsBetaEpochS": "0x41c7b432ee72040f",
+        "durationS": "0x4148256d95cd9900"
+      },
+      "passCount": 0,
+      "firstPass": null,
+      "longestPass": null
+    },
+    "passesWindow": {
+      "startS": "0x41c7b38a2e720af5",
+      "endS": "0x41c7b4dbae720af5",
+      "season": {
+        "span": {
+          "entryS": "0x41c7b38a2e720af5",
+          "exitS": "0x41c7b4dbae720af5",
+          "entryInWindow": false,
+          "exitInWindow": false,
+          "entryBetaRad": "0x3f83ccc37fdb0980",
+          "exitBetaRad": "0xbf83ca71c31b5780",
+          "minAbsBetaRad": "0x3dbeaae000000000",
+          "minAbsBetaEpochS": "0x41c7b432ee721530",
+          "durationS": "0x4105180000000000"
+        },
+        "passCount": 4,
+        "firstPass": {
+          "penumbraEntryS": "0x41c7b39829b6b4e2",
+          "penumbraExitS": "0x41c7b39ec7c737ec",
+          "umbraEntryS": "0x41c7b39849d58f04",
+          "umbraExitS": "0x41c7b39ea7a87e22",
+          "deepestS": "0x41c7b39b78bf43df",
+          "betaRad": "0x3f81ca6c864d5e00",
+          "durationS": "0x40aa78420c280000",
+          "umbraDurationS": "0x40a9774bbc780000"
+        },
+        "longestPass": {
+          "penumbraEntryS": "0x41c7b440a1ad0043",
+          "penumbraExitS": "0x41c7b44740beb694",
+          "umbraEntryS": "0x41c7b440c1c43478",
+          "umbraExitS": "0x41c7b44720a79f80",
+          "deepestS": "0x41c7b443f135fe68",
+          "betaRad": "0xbf4f9087df290800",
+          "durationS": "0x40aa7c46d9440000",
+          "umbraDurationS": "0x40a97b8dac200000"
+        }
+      }
+    },
+    "turnsIif": {
+      "noonCount": 1,
+      "midnightCount": 1,
+      "noonFirst": {
+        "entryS": "0x41c7af069cecd1b2",
+        "exitS": "0x41c7b9652f296a6e",
+        "entryInWindow": true,
+        "exitInWindow": true,
+        "entryBetaRad": "0x3fb368c52e85b0f0",
+        "exitBetaRad": "0xbfb36957e49e5b20",
+        "minAbsBetaRad": "0x3da0c8e000000000",
+        "minAbsBetaEpochS": "0x41c7b432ee720f88",
+        "durationS": "0x4134bd2479317800"
+      },
+      "midnightFirst": {
+        "entryS": "0x41c7a41ab6fc5dea",
+        "exitS": "0x41c7c477e8b3b563",
+        "entryInWindow": true,
+        "exitInWindow": true,
+        "entryBetaRad": "0x3fcd99ccfccb9828",
+        "exitBetaRad": "0xbfcd99ccfce9e710",
+        "minAbsBetaRad": "0x3db4e61000000000",
+        "minAbsBetaEpochS": "0x41c7b432ee720816",
+        "durationS": "0x41502e98dbabbc80"
+      }
+    },
+    "turnsBds2": {
+      "lowBetaCount": 1,
+      "lowBetaFirst": {
+        "entryS": "0x41c7af50bbd5fd56",
+        "exitS": "0x41c7b8dbc9b5d04e",
+        "entryInWindow": true,
+        "exitInWindow": true,
+        "entryBetaRad": "0x3fb251a86642acd0",
+        "exitBetaRad": "0xbfb16ce4de494300",
+        "minAbsBetaRad": "0x3dc180a800000000",
+        "minAbsBetaEpochS": "0x41c7b432ee72164c",
+        "durationS": "0x4133161bbfa5f000"
+      }
+    },
+    "constellationSat1NoonFirst": {
+      "entryS": "0x41c7e29182361518",
+      "exitS": "0x41c7ed952fd4c2c2",
+      "entryInWindow": true,
+      "exitInWindow": true,
+      "entryBetaRad": "0x3fb9ea266b4182c0",
+      "exitBetaRad": "0xbfb9ea266b6ddea0",
+      "minAbsBetaRad": "0x3dbc937000000000",
+      "minAbsBetaEpochS": "0x41c7e80f24a75fea",
+      "durationS": "0x4136075b3d5b5400"
+    },
+    "constellationSat2EclipseCount": 1,
+    "constellationSat2TurnsEmpty": true
+  },
+  "predictionQuality": {
+    "constants": {
+      "MAX_SPAN_EPOCHS": 1000000,
+      "DEFAULT_GRID_LATITUDE_BANDS": 36,
+      "DEFAULT_GRID_LONGITUDES": 72,
+      "MAX_GRID_RECEIVERS": 1000000
+    },
+    "spanEpochsCount": 13,
+    "smallGridCount": 72,
+    "smallGridFirstTwoPositions": [
+      "0xc14a0ae8fa5ec656",
+      "0xc12be9929afd1f84",
+      "0xc1542fd1eaf48c79",
+      "0xc1431084539f7e77",
+      "0xc1431084539f7e77",
+      "0xc1542fd1eaf48c79"
+    ],
+    "ultVsFinG01": {
+      "scored": 13,
+      "clocked": 13,
+      "radial": {
+        "rmsM": "0x3f75756c0df2dffa",
+        "meanM": "0x3f70884225e0f65f",
+        "maxAbsM": "0x3f806bf9b1a8abf0"
+      },
+      "transverse": {
+        "rmsM": "0x3f898341ca9b0b2c",
+        "meanM": "0xbf80df30a873d076",
+        "maxAbsM": "0x3f93ba76081e4ba6"
+      },
+      "normal": {
+        "rmsM": "0x3faa9588e19a864c",
+        "meanM": "0xbfaa4929f4ead371",
+        "maxAbsM": "0x3fadf5bba472e834"
+      },
+      "orbit3d": {
+        "rmsM": "0x3fab7846c13d6544",
+        "meanM": "0x3fab22d9db137c26",
+        "maxAbsM": "0x3faf33de399e20ac"
+      },
+      "sisreOrbit": {
+        "rmsM": "0x3f82d4bec3c5e8ef",
+        "meanM": "0x3f824d904d6abd0c",
+        "maxAbsM": "0x3f87bb45f3495676"
+      },
+      "clock": {
+        "rmsM": "0x3fb68bcf5fd22cba",
+        "meanM": "0x3fb2eeca03667b8f",
+        "maxAbsM": "0x3fc6555acfbe7aa0"
+      },
+      "sisre": {
+        "rmsM": "0x3fb638f030980c4e",
+        "meanM": "0x3fb26380b353bec2",
+        "maxAbsM": "0x3fc6819a9fb4943f"
+      },
+      "losOrbit": {
+        "count": 12805,
+        "rangeMaxAbsM": "0x3f9693da80000000",
+        "rangeRmsM": "0x3f82cb4e6470e400",
+        "rangeRateMaxAbsMS": "0x3f00d4cd0f000000",
+        "rangeRateRmsMS": "0x3edb6a2ef4578010",
+        "codePhaseMaxAbsChips": "0x3f13b912eba25023",
+        "codePhaseRmsChips": "0x3f006afc4bc7c219",
+        "dopplerMaxAbsHz": "0x3f261cb9bc958375",
+        "dopplerRmsHz": "0x3f020219b055c81f"
+      },
+      "los": {
+        "count": 12805,
+        "rangeMaxAbsM": "0x3fc7b21e8fbe7aa0",
+        "rangeRmsM": "0x3fb63a4308556561",
+        "rangeRateMaxAbsMS": "0x3efa8213c624bc08",
+        "rangeRateRmsMS": "0x3ee88f9b98701665",
+        "codePhaseMaxAbsChips": "0x3f44b3254359cba2",
+        "codePhaseRmsChips": "0x3f336acf50636895",
+        "dopplerMaxAbsHz": "0x3f2169a2738215cd",
+        "dopplerRmsHz": "0x3f102233435ee5cf"
+      },
+      "ep0RadialM": "0x3f77ecdbe785f940",
+      "ep0Orbit3dM": "0x3facd3b6dd6f71f3",
+      "ep0ClockM": "0x0000000000000000",
+      "ep0ClockRateMS": "0x3efa21ae39fb9b00",
+      "ep0SisreM": "0x3f842562390177f5"
+    },
+    "ultVsBrdcG05": {
+      "scored": 13,
+      "orbit3d": {
+        "rmsM": "0x3ff194dfde4551fe",
+        "meanM": "0x3ff188f78a7126ec",
+        "maxAbsM": "0x3ff393a74da56973"
+      },
+      "clock": {
+        "rmsM": "0x3fd19fd39f2a1957",
+        "meanM": "0xbfd10f48d6b552b1",
+        "maxAbsM": "0x3fd45c52b7c771f8"
+      },
+      "los": {
+        "count": 277,
+        "rangeMaxAbsM": "0x3ff3aa0bae9bce66",
+        "rangeRmsM": "0x3fec3825543820fd",
+        "rangeRateMaxAbsMS": "0x3f285778c3dc2144",
+        "rangeRateRmsMS": "0x3f150e0c9c314045",
+        "codePhaseMaxAbsChips": "0x3f712d900faac894",
+        "codePhaseRmsChips": "0x3f68a6c1935fdfb0",
+        "dopplerMaxAbsHz": "0x3f4ffaa6b8720a9b",
+        "dopplerRmsHz": "0x3f3ba9399a165c06"
+      }
+    },
+    "continuityG01": {
+      "overlapEpochs": 13,
+      "overlapStartJ2000S": "0x41c8cae960000000",
+      "overlapEndJ2000S": "0x41c8cafe78000000",
+      "orbit3dMaxM": "0x3fa9ee3ff56b5b97",
+      "clockMaxAbsM": "0x3f8eb314b02e35a0",
+      "losOrbit": {
+        "count": 12805,
+        "rangeMaxAbsM": "0x3f910270c0000000",
+        "rangeRmsM": "0x3f7dc3bd7289a4d0",
+        "rangeRateMaxAbsMS": "0x3ed2bd4098000000",
+        "rangeRateRmsMS": "0x3eba556b5c81009a",
+        "codePhaseMaxAbsChips": "0x3f0db7c48a926d36",
+        "codePhaseRmsChips": "0x3efa00554967c701",
+        "dopplerMaxAbsHz": "0x3ef89e6eca2cd86b",
+        "dopplerRmsHz": "0x3ee14c4cbc053a83"
+      },
+      "los": {
+        "count": 12805,
+        "rangeMaxAbsM": "0x3f96e24f58171ad0",
+        "rangeRmsM": "0x3f81d61e48a16247",
+        "rangeRateMaxAbsMS": "0x3ed6988d5c9762e0",
+        "rangeRateRmsMS": "0x3ec2a37611e236bf",
+        "codePhaseMaxAbsChips": "0x3f13fd9c52f06045",
+        "codePhaseRmsChips": "0x3eff2998a129df8c",
+        "dopplerMaxAbsHz": "0x3efdaf81b98b3b0f",
+        "dopplerRmsHz": "0x3ee87c8caa5a2790"
+      }
+    }
+  },
+  "gaps": {
+    "geometryQuality": {
+      "defaultThresholds": {
+        "condCutoff": "0x4197d78400000000",
+        "gdopCutoff": "0x4024000000000000"
+      },
+      "rankDeficient": {
+        "tier": "RankDeficient",
+        "redundancy": 2,
+        "rank": 3,
+        "conditionNumber": "0x4049000000000000",
+        "gdop": "0x4000000000000000",
+        "raimCheckable": false,
+        "covarianceValidated": false
+      },
+      "zeroRedundancyNoPrior": {
+        "tier": "ZeroRedundancy",
+        "redundancy": 0,
+        "rank": 4,
+        "conditionNumber": "0x4049000000000000",
+        "gdop": "0x4000000000000000",
+        "raimCheckable": false,
+        "covarianceValidated": false
+      },
+      "zeroRedundancyWithPrior": {
+        "tier": "ZeroRedundancy",
+        "redundancy": 0,
+        "rank": 4,
+        "conditionNumber": "0x4049000000000000",
+        "gdop": "0x4000000000000000",
+        "raimCheckable": false,
+        "covarianceValidated": true
+      },
+      "weakByCondStrict": {
+        "tier": "Weak",
+        "redundancy": 2,
+        "rank": 4,
+        "conditionNumber": "0x405e000000000000",
+        "gdop": "0x4000000000000000",
+        "raimCheckable": true,
+        "covarianceValidated": true
+      },
+      "nominalByCondDefault": {
+        "tier": "Nominal",
+        "redundancy": 2,
+        "rank": 4,
+        "conditionNumber": "0x405e000000000000",
+        "gdop": "0x4000000000000000",
+        "raimCheckable": true,
+        "covarianceValidated": true
+      },
+      "weakByGdopStrict": {
+        "tier": "Weak",
+        "redundancy": 2,
+        "rank": 4,
+        "conditionNumber": "0x4049000000000000",
+        "gdop": "0x4012000000000000",
+        "raimCheckable": true,
+        "covarianceValidated": true
+      },
+      "nominalStrict": {
+        "tier": "Nominal",
+        "redundancy": 2,
+        "rank": 4,
+        "conditionNumber": "0x4049000000000000",
+        "gdop": "0x400c000000000000",
+        "raimCheckable": true,
+        "covarianceValidated": true
+      }
+    },
+    "broadcastFde": {
+      "basePositionM": [
+        "0x414b544bbdadbfdb",
+        "0x412040dbaa7f13c3",
+        "0x4153f61d16b80878"
+      ],
+      "baseRxClockS": "0x3f3f84a4384cc982",
+      "baseExcluded": [],
+      "sbasPositionM": [
+        "0x414b544b0db27adc",
+        "0x412040dad466621d",
+        "0x4153f61c449c9244"
+      ],
+      "sbasRxClockS": "0x3f3f84479563aa7e",
+      "sbasExcluded": []
+    },
+    "rinexObsSpp": {
+      "sp3ObsCount": 39,
+      "sp3PositionM": [
+        "0x414b544b02ecd204",
+        "0x412040db690a8ef2",
+        "0x4153f61d3e464e93"
+      ],
+      "sp3RxClockS": "0x3f3f847caa2aed48",
+      "composedObsCount": 39,
+      "composedPositionM": [
+        "0x414b544b936af286",
+        "0x412040dbc9305af7",
+        "0x4153f61c676f0711"
+      ],
+      "composedRxClockS": "0x3f3f8485a7479f77",
+      "interpPositionM": [
+        "0x414b544b02ecd204",
+        "0x412040db690a8ef2",
+        "0x4153f61d3e464e93"
+      ],
+      "interpRxClockS": "0x3f3f847caa2aed48"
+    },
+    "pppAutoInit": {
+      "floatInterpPositionM": [
+        "0x414b544c9fbace8b",
+        "0x412040dc7a49b9de",
+        "0x4153f61ce25da781"
+      ],
+      "floatInterpClock0M": "0x41019992be37aeee",
+      "floatCanonicalPositionM": [
+        "0x414b544c9fbace8b",
+        "0x412040dc7a49b9de",
+        "0x4153f61ce25da781"
+      ],
+      "floatCanonicalClock0M": "0x41019992be37aeee",
+      "fixedInterpPositionM": [
+        "0x414b544ca241ba6d",
+        "0x412040dc34728d51",
+        "0x4153f61cdede5fe5"
+      ],
+      "fixedInterpStatus": "NotFixed",
+      "fixedCanonicalPositionM": [
+        "0x414b544ca241ba6d",
+        "0x412040dc34728d51",
+        "0x4153f61cdede5fe5"
+      ],
+      "fixedCanonicalStatus": "NotFixed"
+    },
+    "rtkArcAntenna": {
+      "seqNoAntBaselineM": [
+        "0xbfef89be666c4510",
+        "0xbfe4e3f02934fb64",
+        "0x3ff115c779a834f1"
+      ],
+      "seqWithAntBaselineM": [
+        "0xbff030fa1406c9b3",
+        "0xbfe5614806869f28",
+        "0x3ff0bc48e1b3bb23"
+      ],
+      "staticNoAntFloatM": [
+        "0xbfef8e153302d5bb",
+        "0xbfe52c747b43e030",
+        "0x3ff117bbc5cead47"
+      ],
+      "staticNoAntFixedM": [
+        "0xbfef89bca8a2d840",
+        "0xbfe4e3efaa193216",
+        "0x3ff115c8171f8e7c"
+      ],
+      "staticWithAntFloatM": [
+        "0xbff0372708c04b92",
+        "0xbfe599b941b464b4",
+        "0x3ff0be854552558d"
+      ],
+      "staticWithAntFixedM": [
+        "0xbff030f912404b03",
+        "0xbfe5614771e7fffa",
+        "0x3ff0bc4996b99369"
+      ]
+    },
+    "wideLaneRtk": {
+      "sequentialEpochs": 120,
+      "sequentialFinalBaselineM": [
+        "0xbfef7fb04c240d7e",
+        "0xbfe4de39a9df22b7",
+        "0x3ff0f829b4f8afc0"
+      ],
+      "sequentialWideLaneCycles": {
+        "G05": 12,
+        "G07": -10,
+        "G08": -12,
+        "G09": -1,
+        "G13": -6,
+        "G18": -6,
+        "G28": 6
+      },
+      "staticFloatBaselineM": [
+        "0xbfefd5abd29c3aeb",
+        "0xbfe5a435df0a3c6b",
+        "0x3ff10d0b25c0c3ef"
+      ],
+      "staticFixedBaselineM": [
+        "0xbfef7fb0ca54a567",
+        "0xbfe4de39bf4bf579",
+        "0x3ff0f8296d4a0b32"
+      ],
+      "staticIntegerStatus": "Fixed",
+      "staticWideLaneCycles": {
+        "G05": 12,
+        "G07": -10,
+        "G08": -12,
+        "G09": -1,
+        "G13": -6,
+        "G18": -6,
+        "G28": 6
+      }
+    }
+  },
+  "satelliteEvents": {
+    "sp3Orbit": {
+      "timeScale": "GPST",
+      "satellites": [
+        "G03",
+        "G04",
+        "G05"
+      ],
+      "timelines": {
+        "G03": {
+          "satellite": "G03",
+          "firstJ2000S": "0x41c6940460000000",
+          "lastJ2000S": "0x41c695fcde000000",
+          "events": [
+            {
+              "satellite": "G03",
+              "kind": "Maneuver",
+              "startJ2000S": "0x41c694c238000000",
+              "endJ2000S": "0x41c6958010000000",
+              "evidence": [
+                {
+                  "kind": "arcFitResidual",
+                  "rms3dM": "0x40a6044a48b73665",
+                  "boundM": "0x407f400000000000",
+                  "samples": 50
+                }
+              ],
+              "size": {
+                "kind": "positionM",
+                "value": "0x40a6044a48b73665"
+              }
+            }
+          ],
+          "untested": [
+            {
+              "startJ2000S": "0x41c6940460000000",
+              "endJ2000S": "0x41c69415f4000000",
+              "reason": "RunEnd"
+            },
+            {
+              "startJ2000S": "0x41c694dad4000000",
+              "endJ2000S": "0x41c694ec68000000",
+              "reason": "RunEnd"
+            },
+            {
+              "startJ2000S": "0x41c69555e0000000",
+              "endJ2000S": "0x41c6956774000000",
+              "reason": "RunEnd"
+            },
+            {
+              "startJ2000S": "0x41c695eb4a000000",
+              "endJ2000S": "0x41c695fcde000000",
+              "reason": "RunEnd"
+            }
+          ],
+          "cleanHistoryAfterS": [
+            "0x40ef338000000000"
+          ],
+          "arcsOrbit": [
+            {
+              "satellite": "G03",
+              "startJ2000S": "0x41c6940460000000",
+              "endJ2000S": "0x41c694c238000000",
+              "durationS": "0x40f7bb0000000000"
+            },
+            {
+              "satellite": "G03",
+              "startJ2000S": "0x41c6958010000000",
+              "endJ2000S": "0x41c695fcde000000",
+              "durationS": "0x40ef338000000000"
+            }
+          ],
+          "arcsClock": [
+            {
+              "satellite": "G03",
+              "startJ2000S": "0x41c6940460000000",
+              "endJ2000S": "0x41c695fcde000000",
+              "durationS": "0x410f87e000000000"
+            }
+          ],
+          "arcsOrbitAndClock": [
+            {
+              "satellite": "G03",
+              "startJ2000S": "0x41c6940460000000",
+              "endJ2000S": "0x41c694c238000000",
+              "durationS": "0x40f7bb0000000000"
+            },
+            {
+              "satellite": "G03",
+              "startJ2000S": "0x41c6958010000000",
+              "endJ2000S": "0x41c695fcde000000",
+              "durationS": "0x40ef338000000000"
+            }
+          ]
+        },
+        "G04": {
+          "satellite": "G04",
+          "firstJ2000S": "0x41c6940460000000",
+          "lastJ2000S": "0x41c695fcde000000",
+          "events": [],
+          "untested": [
+            {
+              "startJ2000S": "0x41c6940460000000",
+              "endJ2000S": "0x41c69415f4000000",
+              "reason": "RunEnd"
+            },
+            {
+              "startJ2000S": "0x41c695eb4a000000",
+              "endJ2000S": "0x41c695fcde000000",
+              "reason": "RunEnd"
+            }
+          ],
+          "cleanHistoryAfterS": [],
+          "arcsOrbit": [
+            {
+              "satellite": "G04",
+              "startJ2000S": "0x41c6940460000000",
+              "endJ2000S": "0x41c695fcde000000",
+              "durationS": "0x410f87e000000000"
+            }
+          ],
+          "arcsClock": [
+            {
+              "satellite": "G04",
+              "startJ2000S": "0x41c6940460000000",
+              "endJ2000S": "0x41c695fcde000000",
+              "durationS": "0x410f87e000000000"
+            }
+          ],
+          "arcsOrbitAndClock": [
+            {
+              "satellite": "G04",
+              "startJ2000S": "0x41c6940460000000",
+              "endJ2000S": "0x41c695fcde000000",
+              "durationS": "0x410f87e000000000"
+            }
+          ]
+        },
+        "G05": {
+          "satellite": "G05",
+          "firstJ2000S": "0x41c6940460000000",
+          "lastJ2000S": "0x41c695fcde000000",
+          "events": [],
+          "untested": [
+            {
+              "startJ2000S": "0x41c6940460000000",
+              "endJ2000S": "0x41c69415f4000000",
+              "reason": "RunEnd"
+            },
+            {
+              "startJ2000S": "0x41c695eb4a000000",
+              "endJ2000S": "0x41c695fcde000000",
+              "reason": "RunEnd"
+            }
+          ],
+          "cleanHistoryAfterS": [],
+          "arcsOrbit": [
+            {
+              "satellite": "G05",
+              "startJ2000S": "0x41c6940460000000",
+              "endJ2000S": "0x41c695fcde000000",
+              "durationS": "0x410f87e000000000"
+            }
+          ],
+          "arcsClock": [
+            {
+              "satellite": "G05",
+              "startJ2000S": "0x41c6940460000000",
+              "endJ2000S": "0x41c695fcde000000",
+              "durationS": "0x410f87e000000000"
+            }
+          ],
+          "arcsOrbitAndClock": [
+            {
+              "satellite": "G05",
+              "startJ2000S": "0x41c6940460000000",
+              "endJ2000S": "0x41c695fcde000000",
+              "durationS": "0x410f87e000000000"
+            }
+          ]
+        }
+      },
+      "events": [
+        {
+          "satellite": "G03",
+          "kind": "Maneuver",
+          "startJ2000S": "0x41c694c238000000",
+          "endJ2000S": "0x41c6958010000000",
+          "evidence": [
+            {
+              "kind": "arcFitResidual",
+              "rms3dM": "0x40a6044a48b73665",
+              "boundM": "0x407f400000000000",
+              "samples": 50
+            }
+          ],
+          "size": {
+            "kind": "positionM",
+            "value": "0x40a6044a48b73665"
+          }
+        }
+      ],
+      "arcsOrbit": [
+        {
+          "satellite": "G03",
+          "startJ2000S": "0x41c6940460000000",
+          "endJ2000S": "0x41c694c238000000",
+          "durationS": "0x40f7bb0000000000"
+        },
+        {
+          "satellite": "G03",
+          "startJ2000S": "0x41c6958010000000",
+          "endJ2000S": "0x41c695fcde000000",
+          "durationS": "0x40ef338000000000"
+        },
+        {
+          "satellite": "G04",
+          "startJ2000S": "0x41c6940460000000",
+          "endJ2000S": "0x41c695fcde000000",
+          "durationS": "0x410f87e000000000"
+        },
+        {
+          "satellite": "G05",
+          "startJ2000S": "0x41c6940460000000",
+          "endJ2000S": "0x41c695fcde000000",
+          "durationS": "0x410f87e000000000"
+        }
+      ],
+      "arcsClock": [
+        {
+          "satellite": "G03",
+          "startJ2000S": "0x41c6940460000000",
+          "endJ2000S": "0x41c695fcde000000",
+          "durationS": "0x410f87e000000000"
+        },
+        {
+          "satellite": "G04",
+          "startJ2000S": "0x41c6940460000000",
+          "endJ2000S": "0x41c695fcde000000",
+          "durationS": "0x410f87e000000000"
+        },
+        {
+          "satellite": "G05",
+          "startJ2000S": "0x41c6940460000000",
+          "endJ2000S": "0x41c695fcde000000",
+          "durationS": "0x410f87e000000000"
+        }
+      ],
+      "arcsOrbitAndClock": [
+        {
+          "satellite": "G03",
+          "startJ2000S": "0x41c6940460000000",
+          "endJ2000S": "0x41c694c238000000",
+          "durationS": "0x40f7bb0000000000"
+        },
+        {
+          "satellite": "G03",
+          "startJ2000S": "0x41c6958010000000",
+          "endJ2000S": "0x41c695fcde000000",
+          "durationS": "0x40ef338000000000"
+        },
+        {
+          "satellite": "G04",
+          "startJ2000S": "0x41c6940460000000",
+          "endJ2000S": "0x41c695fcde000000",
+          "durationS": "0x410f87e000000000"
+        },
+        {
+          "satellite": "G05",
+          "startJ2000S": "0x41c6940460000000",
+          "endJ2000S": "0x41c695fcde000000",
+          "durationS": "0x410f87e000000000"
+        }
+      ]
+    },
+    "sp3Clock": {
+      "timeScale": "GPST",
+      "satellites": [
+        "G03",
+        "G04",
+        "G05"
+      ],
+      "timelines": {
+        "G03": {
+          "satellite": "G03",
+          "firstJ2000S": "0x41c6940460000000",
+          "lastJ2000S": "0x41c695fcde000000",
+          "events": [
+            {
+              "satellite": "G03",
+              "kind": "ClockJump",
+              "startJ2000S": "0x41c695e280000000",
+              "endJ2000S": "0x41c695e442000000",
+              "evidence": [
+                {
+                  "kind": "clockSeriesStep",
+                  "stepS": "0xbdfa869574c8001f",
+                  "noiseS": "0x3dd4c8c58c1c1d15",
+                  "thresholdSigmas": "0x4014000000000000"
+                }
+              ],
+              "size": {
+                "kind": "clockS",
+                "value": "0xbdfa869574c8001f"
+              }
+            }
+          ],
+          "untested": [
+            {
+              "startJ2000S": "0x41c694ab5e000000",
+              "endJ2000S": "0x41c69555e0000000",
+              "reason": "ClockGap"
+            }
+          ],
+          "cleanHistoryAfterS": [
+            "0x40c89c0000000000"
+          ],
+          "arcsOrbit": [
+            {
+              "satellite": "G03",
+              "startJ2000S": "0x41c6940460000000",
+              "endJ2000S": "0x41c695fcde000000",
+              "durationS": "0x410f87e000000000"
+            }
+          ],
+          "arcsClock": [
+            {
+              "satellite": "G03",
+              "startJ2000S": "0x41c6940460000000",
+              "endJ2000S": "0x41c695e280000000",
+              "durationS": "0x410de20000000000"
+            },
+            {
+              "satellite": "G03",
+              "startJ2000S": "0x41c695e442000000",
+              "endJ2000S": "0x41c695fcde000000",
+              "durationS": "0x40c89c0000000000"
+            }
+          ],
+          "arcsOrbitAndClock": [
+            {
+              "satellite": "G03",
+              "startJ2000S": "0x41c6940460000000",
+              "endJ2000S": "0x41c695e280000000",
+              "durationS": "0x410de20000000000"
+            },
+            {
+              "satellite": "G03",
+              "startJ2000S": "0x41c695e442000000",
+              "endJ2000S": "0x41c695fcde000000",
+              "durationS": "0x40c89c0000000000"
+            }
+          ]
+        },
+        "G04": {
+          "satellite": "G04",
+          "firstJ2000S": "0x41c6940460000000",
+          "lastJ2000S": "0x41c695fcde000000",
+          "events": [
+            {
+              "satellite": "G04",
+              "kind": "ClockJump",
+              "startJ2000S": "0x41c694715c000000",
+              "endJ2000S": "0x41c694731e000000",
+              "evidence": [
+                {
+                  "kind": "clockSeriesStep",
+                  "stepS": "0x3de6d09b13a0000a",
+                  "noiseS": "0x3dc1ee783cd8e603",
+                  "thresholdSigmas": "0x4014000000000000"
+                }
+              ],
+              "size": {
+                "kind": "clockS",
+                "value": "0x3de6d09b13a0000a"
+              }
+            }
+          ],
+          "untested": [],
+          "cleanHistoryAfterS": [
+            "0x41089c0000000000"
+          ],
+          "arcsOrbit": [
+            {
+              "satellite": "G04",
+              "startJ2000S": "0x41c6940460000000",
+              "endJ2000S": "0x41c695fcde000000",
+              "durationS": "0x410f87e000000000"
+            }
+          ],
+          "arcsClock": [
+            {
+              "satellite": "G04",
+              "startJ2000S": "0x41c6940460000000",
+              "endJ2000S": "0x41c694715c000000",
+              "durationS": "0x40eb3f0000000000"
+            },
+            {
+              "satellite": "G04",
+              "startJ2000S": "0x41c694731e000000",
+              "endJ2000S": "0x41c695fcde000000",
+              "durationS": "0x41089c0000000000"
+            }
+          ],
+          "arcsOrbitAndClock": [
+            {
+              "satellite": "G04",
+              "startJ2000S": "0x41c6940460000000",
+              "endJ2000S": "0x41c694715c000000",
+              "durationS": "0x40eb3f0000000000"
+            },
+            {
+              "satellite": "G04",
+              "startJ2000S": "0x41c694731e000000",
+              "endJ2000S": "0x41c695fcde000000",
+              "durationS": "0x41089c0000000000"
+            }
+          ]
+        },
+        "G05": {
+          "satellite": "G05",
+          "firstJ2000S": "0x41c6940460000000",
+          "lastJ2000S": "0x41c695fcde000000",
+          "events": [],
+          "untested": [],
+          "cleanHistoryAfterS": [],
+          "arcsOrbit": [
+            {
+              "satellite": "G05",
+              "startJ2000S": "0x41c6940460000000",
+              "endJ2000S": "0x41c695fcde000000",
+              "durationS": "0x410f87e000000000"
+            }
+          ],
+          "arcsClock": [
+            {
+              "satellite": "G05",
+              "startJ2000S": "0x41c6940460000000",
+              "endJ2000S": "0x41c695fcde000000",
+              "durationS": "0x410f87e000000000"
+            }
+          ],
+          "arcsOrbitAndClock": [
+            {
+              "satellite": "G05",
+              "startJ2000S": "0x41c6940460000000",
+              "endJ2000S": "0x41c695fcde000000",
+              "durationS": "0x410f87e000000000"
+            }
+          ]
+        }
+      },
+      "events": [
+        {
+          "satellite": "G03",
+          "kind": "ClockJump",
+          "startJ2000S": "0x41c695e280000000",
+          "endJ2000S": "0x41c695e442000000",
+          "evidence": [
+            {
+              "kind": "clockSeriesStep",
+              "stepS": "0xbdfa869574c8001f",
+              "noiseS": "0x3dd4c8c58c1c1d15",
+              "thresholdSigmas": "0x4014000000000000"
+            }
+          ],
+          "size": {
+            "kind": "clockS",
+            "value": "0xbdfa869574c8001f"
+          }
+        },
+        {
+          "satellite": "G04",
+          "kind": "ClockJump",
+          "startJ2000S": "0x41c694715c000000",
+          "endJ2000S": "0x41c694731e000000",
+          "evidence": [
+            {
+              "kind": "clockSeriesStep",
+              "stepS": "0x3de6d09b13a0000a",
+              "noiseS": "0x3dc1ee783cd8e603",
+              "thresholdSigmas": "0x4014000000000000"
+            }
+          ],
+          "size": {
+            "kind": "clockS",
+            "value": "0x3de6d09b13a0000a"
+          }
+        }
+      ],
+      "arcsOrbit": [
+        {
+          "satellite": "G03",
+          "startJ2000S": "0x41c6940460000000",
+          "endJ2000S": "0x41c695fcde000000",
+          "durationS": "0x410f87e000000000"
+        },
+        {
+          "satellite": "G04",
+          "startJ2000S": "0x41c6940460000000",
+          "endJ2000S": "0x41c695fcde000000",
+          "durationS": "0x410f87e000000000"
+        },
+        {
+          "satellite": "G05",
+          "startJ2000S": "0x41c6940460000000",
+          "endJ2000S": "0x41c695fcde000000",
+          "durationS": "0x410f87e000000000"
+        }
+      ],
+      "arcsClock": [
+        {
+          "satellite": "G03",
+          "startJ2000S": "0x41c6940460000000",
+          "endJ2000S": "0x41c695e280000000",
+          "durationS": "0x410de20000000000"
+        },
+        {
+          "satellite": "G03",
+          "startJ2000S": "0x41c695e442000000",
+          "endJ2000S": "0x41c695fcde000000",
+          "durationS": "0x40c89c0000000000"
+        },
+        {
+          "satellite": "G04",
+          "startJ2000S": "0x41c6940460000000",
+          "endJ2000S": "0x41c694715c000000",
+          "durationS": "0x40eb3f0000000000"
+        },
+        {
+          "satellite": "G04",
+          "startJ2000S": "0x41c694731e000000",
+          "endJ2000S": "0x41c695fcde000000",
+          "durationS": "0x41089c0000000000"
+        },
+        {
+          "satellite": "G05",
+          "startJ2000S": "0x41c6940460000000",
+          "endJ2000S": "0x41c695fcde000000",
+          "durationS": "0x410f87e000000000"
+        }
+      ],
+      "arcsOrbitAndClock": [
+        {
+          "satellite": "G03",
+          "startJ2000S": "0x41c6940460000000",
+          "endJ2000S": "0x41c695e280000000",
+          "durationS": "0x410de20000000000"
+        },
+        {
+          "satellite": "G03",
+          "startJ2000S": "0x41c695e442000000",
+          "endJ2000S": "0x41c695fcde000000",
+          "durationS": "0x40c89c0000000000"
+        },
+        {
+          "satellite": "G04",
+          "startJ2000S": "0x41c6940460000000",
+          "endJ2000S": "0x41c694715c000000",
+          "durationS": "0x40eb3f0000000000"
+        },
+        {
+          "satellite": "G04",
+          "startJ2000S": "0x41c694731e000000",
+          "endJ2000S": "0x41c695fcde000000",
+          "durationS": "0x41089c0000000000"
+        },
+        {
+          "satellite": "G05",
+          "startJ2000S": "0x41c6940460000000",
+          "endJ2000S": "0x41c695fcde000000",
+          "durationS": "0x410f87e000000000"
+        }
+      ]
+    },
+    "broadcastDefault": {
+      "timeScale": "GPST",
+      "satellites": [
+        "G03",
+        "G04",
+        "G05"
+      ],
+      "timelines": {
+        "G03": {
+          "satellite": "G03",
+          "firstJ2000S": "0x41c6949f19000000",
+          "lastJ2000S": "0x41c69547d9000000",
+          "events": [
+            {
+              "satellite": "G03",
+              "kind": "Maneuver",
+              "startJ2000S": "0x41c694e410000000",
+              "endJ2000S": "0x41c695050d000000",
+              "evidence": [
+                {
+                  "kind": "broadcastHealth",
+                  "health": 63,
+                  "records": 4
+                },
+                {
+                  "kind": "broadcastUpload",
+                  "toeOffsetS": "0xc030000000000000"
+                },
+                {
+                  "kind": "broadcastOrbitStep",
+                  "separationM": "0x408ec9966f189ce7",
+                  "boundM": "0x4072c00000000000",
+                  "semiMajorAxisStepM": "0x40a56ca8eef00000",
+                  "alongTrackDeltaVMS": "0x3fc999ca4ab49ac5"
+                }
+              ],
+              "size": {
+                "kind": "alongTrackDeltaVMS",
+                "value": "0x3fc999ca4ab49ac5"
+              }
+            }
+          ],
+          "untested": [],
+          "cleanHistoryAfterS": [
+            "0x40e0b30000000000"
+          ],
+          "arcsOrbit": [
+            {
+              "satellite": "G03",
+              "startJ2000S": "0x41c6949f19000000",
+              "endJ2000S": "0x41c694e410000000",
+              "durationS": "0x40e13dc000000000"
+            },
+            {
+              "satellite": "G03",
+              "startJ2000S": "0x41c695050d000000",
+              "endJ2000S": "0x41c69547d9000000",
+              "durationS": "0x40e0b30000000000"
+            }
+          ],
+          "arcsClock": [
+            {
+              "satellite": "G03",
+              "startJ2000S": "0x41c6949f19000000",
+              "endJ2000S": "0x41c69547d9000000",
+              "durationS": "0x40f5180000000000"
+            }
+          ],
+          "arcsOrbitAndClock": [
+            {
+              "satellite": "G03",
+              "startJ2000S": "0x41c6949f19000000",
+              "endJ2000S": "0x41c694e410000000",
+              "durationS": "0x40e13dc000000000"
+            },
+            {
+              "satellite": "G03",
+              "startJ2000S": "0x41c695050d000000",
+              "endJ2000S": "0x41c69547d9000000",
+              "durationS": "0x40e0b30000000000"
+            }
+          ]
+        },
+        "G04": {
+          "satellite": "G04",
+          "firstJ2000S": "0x41c6949f19000000",
+          "lastJ2000S": "0x41c69547d9000000",
+          "events": [],
+          "untested": [],
+          "cleanHistoryAfterS": [],
+          "arcsOrbit": [
+            {
+              "satellite": "G04",
+              "startJ2000S": "0x41c6949f19000000",
+              "endJ2000S": "0x41c69547d9000000",
+              "durationS": "0x40f5180000000000"
+            }
+          ],
+          "arcsClock": [
+            {
+              "satellite": "G04",
+              "startJ2000S": "0x41c6949f19000000",
+              "endJ2000S": "0x41c69547d9000000",
+              "durationS": "0x40f5180000000000"
+            }
+          ],
+          "arcsOrbitAndClock": [
+            {
+              "satellite": "G04",
+              "startJ2000S": "0x41c6949f19000000",
+              "endJ2000S": "0x41c69547d9000000",
+              "durationS": "0x40f5180000000000"
+            }
+          ]
+        },
+        "G05": {
+          "satellite": "G05",
+          "firstJ2000S": "0x41c6949f19000000",
+          "lastJ2000S": "0x41c69547d9000000",
+          "events": [],
+          "untested": [],
+          "cleanHistoryAfterS": [],
+          "arcsOrbit": [
+            {
+              "satellite": "G05",
+              "startJ2000S": "0x41c6949f19000000",
+              "endJ2000S": "0x41c69547d9000000",
+              "durationS": "0x40f5180000000000"
+            }
+          ],
+          "arcsClock": [
+            {
+              "satellite": "G05",
+              "startJ2000S": "0x41c6949f19000000",
+              "endJ2000S": "0x41c69547d9000000",
+              "durationS": "0x40f5180000000000"
+            }
+          ],
+          "arcsOrbitAndClock": [
+            {
+              "satellite": "G05",
+              "startJ2000S": "0x41c6949f19000000",
+              "endJ2000S": "0x41c69547d9000000",
+              "durationS": "0x40f5180000000000"
+            }
+          ]
+        }
+      },
+      "events": [
+        {
+          "satellite": "G03",
+          "kind": "Maneuver",
+          "startJ2000S": "0x41c694e410000000",
+          "endJ2000S": "0x41c695050d000000",
+          "evidence": [
+            {
+              "kind": "broadcastHealth",
+              "health": 63,
+              "records": 4
+            },
+            {
+              "kind": "broadcastUpload",
+              "toeOffsetS": "0xc030000000000000"
+            },
+            {
+              "kind": "broadcastOrbitStep",
+              "separationM": "0x408ec9966f189ce7",
+              "boundM": "0x4072c00000000000",
+              "semiMajorAxisStepM": "0x40a56ca8eef00000",
+              "alongTrackDeltaVMS": "0x3fc999ca4ab49ac5"
+            }
+          ],
+          "size": {
+            "kind": "alongTrackDeltaVMS",
+            "value": "0x3fc999ca4ab49ac5"
+          }
+        }
+      ],
+      "arcsOrbit": [
+        {
+          "satellite": "G03",
+          "startJ2000S": "0x41c6949f19000000",
+          "endJ2000S": "0x41c694e410000000",
+          "durationS": "0x40e13dc000000000"
+        },
+        {
+          "satellite": "G03",
+          "startJ2000S": "0x41c695050d000000",
+          "endJ2000S": "0x41c69547d9000000",
+          "durationS": "0x40e0b30000000000"
+        },
+        {
+          "satellite": "G04",
+          "startJ2000S": "0x41c6949f19000000",
+          "endJ2000S": "0x41c69547d9000000",
+          "durationS": "0x40f5180000000000"
+        },
+        {
+          "satellite": "G05",
+          "startJ2000S": "0x41c6949f19000000",
+          "endJ2000S": "0x41c69547d9000000",
+          "durationS": "0x40f5180000000000"
+        }
+      ],
+      "arcsClock": [
+        {
+          "satellite": "G03",
+          "startJ2000S": "0x41c6949f19000000",
+          "endJ2000S": "0x41c69547d9000000",
+          "durationS": "0x40f5180000000000"
+        },
+        {
+          "satellite": "G04",
+          "startJ2000S": "0x41c6949f19000000",
+          "endJ2000S": "0x41c69547d9000000",
+          "durationS": "0x40f5180000000000"
+        },
+        {
+          "satellite": "G05",
+          "startJ2000S": "0x41c6949f19000000",
+          "endJ2000S": "0x41c69547d9000000",
+          "durationS": "0x40f5180000000000"
+        }
+      ],
+      "arcsOrbitAndClock": [
+        {
+          "satellite": "G03",
+          "startJ2000S": "0x41c6949f19000000",
+          "endJ2000S": "0x41c694e410000000",
+          "durationS": "0x40e13dc000000000"
+        },
+        {
+          "satellite": "G03",
+          "startJ2000S": "0x41c695050d000000",
+          "endJ2000S": "0x41c69547d9000000",
+          "durationS": "0x40e0b30000000000"
+        },
+        {
+          "satellite": "G04",
+          "startJ2000S": "0x41c6949f19000000",
+          "endJ2000S": "0x41c69547d9000000",
+          "durationS": "0x40f5180000000000"
+        },
+        {
+          "satellite": "G05",
+          "startJ2000S": "0x41c6949f19000000",
+          "endJ2000S": "0x41c69547d9000000",
+          "durationS": "0x40f5180000000000"
+        }
+      ]
+    },
+    "broadcastNoExtrap": {
+      "timeScale": "GPST",
+      "satellites": [
+        "G03",
+        "G04",
+        "G05"
+      ],
+      "timelines": {
+        "G03": {
+          "satellite": "G03",
+          "firstJ2000S": "0x41c6949f19000000",
+          "lastJ2000S": "0x41c69547d9000000",
+          "events": [
+            {
+              "satellite": "G03",
+              "kind": "Outage",
+              "startJ2000S": "0x41c694e410000000",
+              "endJ2000S": "0x41c695050d000000",
+              "evidence": [
+                {
+                  "kind": "broadcastHealth",
+                  "health": 63,
+                  "records": 4
+                },
+                {
+                  "kind": "broadcastUpload",
+                  "toeOffsetS": "0xc030000000000000"
+                }
+              ],
+              "size": null
+            }
+          ],
+          "untested": [
+            {
+              "startJ2000S": "0x41c694d759000000",
+              "endJ2000S": "0x41c695050d000000",
+              "reason": "BroadcastExtrapolation"
+            }
+          ],
+          "cleanHistoryAfterS": [
+            "0x40e0b30000000000"
+          ],
+          "arcsOrbit": [
+            {
+              "satellite": "G03",
+              "startJ2000S": "0x41c6949f19000000",
+              "endJ2000S": "0x41c694e410000000",
+              "durationS": "0x40e13dc000000000"
+            },
+            {
+              "satellite": "G03",
+              "startJ2000S": "0x41c695050d000000",
+              "endJ2000S": "0x41c69547d9000000",
+              "durationS": "0x40e0b30000000000"
+            }
+          ],
+          "arcsClock": [
+            {
+              "satellite": "G03",
+              "startJ2000S": "0x41c6949f19000000",
+              "endJ2000S": "0x41c694e410000000",
+              "durationS": "0x40e13dc000000000"
+            },
+            {
+              "satellite": "G03",
+              "startJ2000S": "0x41c695050d000000",
+              "endJ2000S": "0x41c69547d9000000",
+              "durationS": "0x40e0b30000000000"
+            }
+          ],
+          "arcsOrbitAndClock": [
+            {
+              "satellite": "G03",
+              "startJ2000S": "0x41c6949f19000000",
+              "endJ2000S": "0x41c694e410000000",
+              "durationS": "0x40e13dc000000000"
+            },
+            {
+              "satellite": "G03",
+              "startJ2000S": "0x41c695050d000000",
+              "endJ2000S": "0x41c69547d9000000",
+              "durationS": "0x40e0b30000000000"
+            }
+          ]
+        },
+        "G04": {
+          "satellite": "G04",
+          "firstJ2000S": "0x41c6949f19000000",
+          "lastJ2000S": "0x41c69547d9000000",
+          "events": [],
+          "untested": [],
+          "cleanHistoryAfterS": [],
+          "arcsOrbit": [
+            {
+              "satellite": "G04",
+              "startJ2000S": "0x41c6949f19000000",
+              "endJ2000S": "0x41c69547d9000000",
+              "durationS": "0x40f5180000000000"
+            }
+          ],
+          "arcsClock": [
+            {
+              "satellite": "G04",
+              "startJ2000S": "0x41c6949f19000000",
+              "endJ2000S": "0x41c69547d9000000",
+              "durationS": "0x40f5180000000000"
+            }
+          ],
+          "arcsOrbitAndClock": [
+            {
+              "satellite": "G04",
+              "startJ2000S": "0x41c6949f19000000",
+              "endJ2000S": "0x41c69547d9000000",
+              "durationS": "0x40f5180000000000"
+            }
+          ]
+        },
+        "G05": {
+          "satellite": "G05",
+          "firstJ2000S": "0x41c6949f19000000",
+          "lastJ2000S": "0x41c69547d9000000",
+          "events": [],
+          "untested": [],
+          "cleanHistoryAfterS": [],
+          "arcsOrbit": [
+            {
+              "satellite": "G05",
+              "startJ2000S": "0x41c6949f19000000",
+              "endJ2000S": "0x41c69547d9000000",
+              "durationS": "0x40f5180000000000"
+            }
+          ],
+          "arcsClock": [
+            {
+              "satellite": "G05",
+              "startJ2000S": "0x41c6949f19000000",
+              "endJ2000S": "0x41c69547d9000000",
+              "durationS": "0x40f5180000000000"
+            }
+          ],
+          "arcsOrbitAndClock": [
+            {
+              "satellite": "G05",
+              "startJ2000S": "0x41c6949f19000000",
+              "endJ2000S": "0x41c69547d9000000",
+              "durationS": "0x40f5180000000000"
+            }
+          ]
+        }
+      },
+      "events": [
+        {
+          "satellite": "G03",
+          "kind": "Outage",
+          "startJ2000S": "0x41c694e410000000",
+          "endJ2000S": "0x41c695050d000000",
+          "evidence": [
+            {
+              "kind": "broadcastHealth",
+              "health": 63,
+              "records": 4
+            },
+            {
+              "kind": "broadcastUpload",
+              "toeOffsetS": "0xc030000000000000"
+            }
+          ],
+          "size": null
+        }
+      ],
+      "arcsOrbit": [
+        {
+          "satellite": "G03",
+          "startJ2000S": "0x41c6949f19000000",
+          "endJ2000S": "0x41c694e410000000",
+          "durationS": "0x40e13dc000000000"
+        },
+        {
+          "satellite": "G03",
+          "startJ2000S": "0x41c695050d000000",
+          "endJ2000S": "0x41c69547d9000000",
+          "durationS": "0x40e0b30000000000"
+        },
+        {
+          "satellite": "G04",
+          "startJ2000S": "0x41c6949f19000000",
+          "endJ2000S": "0x41c69547d9000000",
+          "durationS": "0x40f5180000000000"
+        },
+        {
+          "satellite": "G05",
+          "startJ2000S": "0x41c6949f19000000",
+          "endJ2000S": "0x41c69547d9000000",
+          "durationS": "0x40f5180000000000"
+        }
+      ],
+      "arcsClock": [
+        {
+          "satellite": "G03",
+          "startJ2000S": "0x41c6949f19000000",
+          "endJ2000S": "0x41c694e410000000",
+          "durationS": "0x40e13dc000000000"
+        },
+        {
+          "satellite": "G03",
+          "startJ2000S": "0x41c695050d000000",
+          "endJ2000S": "0x41c69547d9000000",
+          "durationS": "0x40e0b30000000000"
+        },
+        {
+          "satellite": "G04",
+          "startJ2000S": "0x41c6949f19000000",
+          "endJ2000S": "0x41c69547d9000000",
+          "durationS": "0x40f5180000000000"
+        },
+        {
+          "satellite": "G05",
+          "startJ2000S": "0x41c6949f19000000",
+          "endJ2000S": "0x41c69547d9000000",
+          "durationS": "0x40f5180000000000"
+        }
+      ],
+      "arcsOrbitAndClock": [
+        {
+          "satellite": "G03",
+          "startJ2000S": "0x41c6949f19000000",
+          "endJ2000S": "0x41c694e410000000",
+          "durationS": "0x40e13dc000000000"
+        },
+        {
+          "satellite": "G03",
+          "startJ2000S": "0x41c695050d000000",
+          "endJ2000S": "0x41c69547d9000000",
+          "durationS": "0x40e0b30000000000"
+        },
+        {
+          "satellite": "G04",
+          "startJ2000S": "0x41c6949f19000000",
+          "endJ2000S": "0x41c69547d9000000",
+          "durationS": "0x40f5180000000000"
+        },
+        {
+          "satellite": "G05",
+          "startJ2000S": "0x41c6949f19000000",
+          "endJ2000S": "0x41c69547d9000000",
+          "durationS": "0x40f5180000000000"
+        }
+      ]
+    },
+    "combinedOrbitBroadcast": {
+      "timeScale": "GPST",
+      "satellites": [
+        "G03",
+        "G04",
+        "G05"
+      ],
+      "timelines": {
+        "G03": {
+          "satellite": "G03",
+          "firstJ2000S": "0x41c6940460000000",
+          "lastJ2000S": "0x41c695fcde000000",
+          "events": [
+            {
+              "satellite": "G03",
+              "kind": "Maneuver",
+              "startJ2000S": "0x41c694c238000000",
+              "endJ2000S": "0x41c6958010000000",
+              "evidence": [
+                {
+                  "kind": "arcFitResidual",
+                  "rms3dM": "0x40a6044a48b73665",
+                  "boundM": "0x407f400000000000",
+                  "samples": 50
+                },
+                {
+                  "kind": "broadcastHealth",
+                  "health": 63,
+                  "records": 4
+                },
+                {
+                  "kind": "broadcastUpload",
+                  "toeOffsetS": "0xc030000000000000"
+                },
+                {
+                  "kind": "broadcastOrbitStep",
+                  "separationM": "0x408ec9966f189ce7",
+                  "boundM": "0x4072c00000000000",
+                  "semiMajorAxisStepM": "0x40a56ca8eef00000",
+                  "alongTrackDeltaVMS": "0x3fc999ca4ab49ac5"
+                }
+              ],
+              "size": {
+                "kind": "alongTrackDeltaVMS",
+                "value": "0x3fc999ca4ab49ac5"
+              }
+            }
+          ],
+          "untested": [
+            {
+              "startJ2000S": "0x41c6940460000000",
+              "endJ2000S": "0x41c69415f4000000",
+              "reason": "RunEnd"
+            },
+            {
+              "startJ2000S": "0x41c694dad4000000",
+              "endJ2000S": "0x41c694ec68000000",
+              "reason": "RunEnd"
+            },
+            {
+              "startJ2000S": "0x41c69555e0000000",
+              "endJ2000S": "0x41c6956774000000",
+              "reason": "RunEnd"
+            },
+            {
+              "startJ2000S": "0x41c695eb4a000000",
+              "endJ2000S": "0x41c695fcde000000",
+              "reason": "RunEnd"
+            }
+          ],
+          "cleanHistoryAfterS": [
+            "0x40ef338000000000"
+          ],
+          "arcsOrbit": [
+            {
+              "satellite": "G03",
+              "startJ2000S": "0x41c6940460000000",
+              "endJ2000S": "0x41c694c238000000",
+              "durationS": "0x40f7bb0000000000"
+            },
+            {
+              "satellite": "G03",
+              "startJ2000S": "0x41c6958010000000",
+              "endJ2000S": "0x41c695fcde000000",
+              "durationS": "0x40ef338000000000"
+            }
+          ],
+          "arcsClock": [
+            {
+              "satellite": "G03",
+              "startJ2000S": "0x41c6940460000000",
+              "endJ2000S": "0x41c695fcde000000",
+              "durationS": "0x410f87e000000000"
+            }
+          ],
+          "arcsOrbitAndClock": [
+            {
+              "satellite": "G03",
+              "startJ2000S": "0x41c6940460000000",
+              "endJ2000S": "0x41c694c238000000",
+              "durationS": "0x40f7bb0000000000"
+            },
+            {
+              "satellite": "G03",
+              "startJ2000S": "0x41c6958010000000",
+              "endJ2000S": "0x41c695fcde000000",
+              "durationS": "0x40ef338000000000"
+            }
+          ]
+        },
+        "G04": {
+          "satellite": "G04",
+          "firstJ2000S": "0x41c6940460000000",
+          "lastJ2000S": "0x41c695fcde000000",
+          "events": [],
+          "untested": [
+            {
+              "startJ2000S": "0x41c6940460000000",
+              "endJ2000S": "0x41c69415f4000000",
+              "reason": "RunEnd"
+            },
+            {
+              "startJ2000S": "0x41c695eb4a000000",
+              "endJ2000S": "0x41c695fcde000000",
+              "reason": "RunEnd"
+            }
+          ],
+          "cleanHistoryAfterS": [],
+          "arcsOrbit": [
+            {
+              "satellite": "G04",
+              "startJ2000S": "0x41c6940460000000",
+              "endJ2000S": "0x41c695fcde000000",
+              "durationS": "0x410f87e000000000"
+            }
+          ],
+          "arcsClock": [
+            {
+              "satellite": "G04",
+              "startJ2000S": "0x41c6940460000000",
+              "endJ2000S": "0x41c695fcde000000",
+              "durationS": "0x410f87e000000000"
+            }
+          ],
+          "arcsOrbitAndClock": [
+            {
+              "satellite": "G04",
+              "startJ2000S": "0x41c6940460000000",
+              "endJ2000S": "0x41c695fcde000000",
+              "durationS": "0x410f87e000000000"
+            }
+          ]
+        },
+        "G05": {
+          "satellite": "G05",
+          "firstJ2000S": "0x41c6940460000000",
+          "lastJ2000S": "0x41c695fcde000000",
+          "events": [],
+          "untested": [
+            {
+              "startJ2000S": "0x41c6940460000000",
+              "endJ2000S": "0x41c69415f4000000",
+              "reason": "RunEnd"
+            },
+            {
+              "startJ2000S": "0x41c695eb4a000000",
+              "endJ2000S": "0x41c695fcde000000",
+              "reason": "RunEnd"
+            }
+          ],
+          "cleanHistoryAfterS": [],
+          "arcsOrbit": [
+            {
+              "satellite": "G05",
+              "startJ2000S": "0x41c6940460000000",
+              "endJ2000S": "0x41c695fcde000000",
+              "durationS": "0x410f87e000000000"
+            }
+          ],
+          "arcsClock": [
+            {
+              "satellite": "G05",
+              "startJ2000S": "0x41c6940460000000",
+              "endJ2000S": "0x41c695fcde000000",
+              "durationS": "0x410f87e000000000"
+            }
+          ],
+          "arcsOrbitAndClock": [
+            {
+              "satellite": "G05",
+              "startJ2000S": "0x41c6940460000000",
+              "endJ2000S": "0x41c695fcde000000",
+              "durationS": "0x410f87e000000000"
+            }
+          ]
+        }
+      },
+      "events": [
+        {
+          "satellite": "G03",
+          "kind": "Maneuver",
+          "startJ2000S": "0x41c694c238000000",
+          "endJ2000S": "0x41c6958010000000",
+          "evidence": [
+            {
+              "kind": "arcFitResidual",
+              "rms3dM": "0x40a6044a48b73665",
+              "boundM": "0x407f400000000000",
+              "samples": 50
+            },
+            {
+              "kind": "broadcastHealth",
+              "health": 63,
+              "records": 4
+            },
+            {
+              "kind": "broadcastUpload",
+              "toeOffsetS": "0xc030000000000000"
+            },
+            {
+              "kind": "broadcastOrbitStep",
+              "separationM": "0x408ec9966f189ce7",
+              "boundM": "0x4072c00000000000",
+              "semiMajorAxisStepM": "0x40a56ca8eef00000",
+              "alongTrackDeltaVMS": "0x3fc999ca4ab49ac5"
+            }
+          ],
+          "size": {
+            "kind": "alongTrackDeltaVMS",
+            "value": "0x3fc999ca4ab49ac5"
+          }
+        }
+      ],
+      "arcsOrbit": [
+        {
+          "satellite": "G03",
+          "startJ2000S": "0x41c6940460000000",
+          "endJ2000S": "0x41c694c238000000",
+          "durationS": "0x40f7bb0000000000"
+        },
+        {
+          "satellite": "G03",
+          "startJ2000S": "0x41c6958010000000",
+          "endJ2000S": "0x41c695fcde000000",
+          "durationS": "0x40ef338000000000"
+        },
+        {
+          "satellite": "G04",
+          "startJ2000S": "0x41c6940460000000",
+          "endJ2000S": "0x41c695fcde000000",
+          "durationS": "0x410f87e000000000"
+        },
+        {
+          "satellite": "G05",
+          "startJ2000S": "0x41c6940460000000",
+          "endJ2000S": "0x41c695fcde000000",
+          "durationS": "0x410f87e000000000"
+        }
+      ],
+      "arcsClock": [
+        {
+          "satellite": "G03",
+          "startJ2000S": "0x41c6940460000000",
+          "endJ2000S": "0x41c695fcde000000",
+          "durationS": "0x410f87e000000000"
+        },
+        {
+          "satellite": "G04",
+          "startJ2000S": "0x41c6940460000000",
+          "endJ2000S": "0x41c695fcde000000",
+          "durationS": "0x410f87e000000000"
+        },
+        {
+          "satellite": "G05",
+          "startJ2000S": "0x41c6940460000000",
+          "endJ2000S": "0x41c695fcde000000",
+          "durationS": "0x410f87e000000000"
+        }
+      ],
+      "arcsOrbitAndClock": [
+        {
+          "satellite": "G03",
+          "startJ2000S": "0x41c6940460000000",
+          "endJ2000S": "0x41c694c238000000",
+          "durationS": "0x40f7bb0000000000"
+        },
+        {
+          "satellite": "G03",
+          "startJ2000S": "0x41c6958010000000",
+          "endJ2000S": "0x41c695fcde000000",
+          "durationS": "0x40ef338000000000"
+        },
+        {
+          "satellite": "G04",
+          "startJ2000S": "0x41c6940460000000",
+          "endJ2000S": "0x41c695fcde000000",
+          "durationS": "0x410f87e000000000"
+        },
+        {
+          "satellite": "G05",
+          "startJ2000S": "0x41c6940460000000",
+          "endJ2000S": "0x41c695fcde000000",
+          "durationS": "0x410f87e000000000"
+        }
+      ]
+    },
+    "combinedOrbitClock": {
+      "timeScale": "GPST",
+      "satellites": [
+        "G03",
+        "G04",
+        "G05"
+      ],
+      "timelines": {
+        "G03": {
+          "satellite": "G03",
+          "firstJ2000S": "0x41c6940460000000",
+          "lastJ2000S": "0x41c695fcde000000",
+          "events": [
+            {
+              "satellite": "G03",
+              "kind": "Maneuver",
+              "startJ2000S": "0x41c694c238000000",
+              "endJ2000S": "0x41c6958010000000",
+              "evidence": [
+                {
+                  "kind": "arcFitResidual",
+                  "rms3dM": "0x40a6044a48b73665",
+                  "boundM": "0x407f400000000000",
+                  "samples": 50
+                }
+              ],
+              "size": {
+                "kind": "positionM",
+                "value": "0x40a6044a48b73665"
+              }
+            },
+            {
+              "satellite": "G03",
+              "kind": "ClockJump",
+              "startJ2000S": "0x41c695e280000000",
+              "endJ2000S": "0x41c695e442000000",
+              "evidence": [
+                {
+                  "kind": "clockSeriesStep",
+                  "stepS": "0xbdfa869574c8001f",
+                  "noiseS": "0x3dd4c8c58c1c1d15",
+                  "thresholdSigmas": "0x4014000000000000"
+                }
+              ],
+              "size": {
+                "kind": "clockS",
+                "value": "0xbdfa869574c8001f"
+              }
+            }
+          ],
+          "untested": [
+            {
+              "startJ2000S": "0x41c6940460000000",
+              "endJ2000S": "0x41c69415f4000000",
+              "reason": "RunEnd"
+            },
+            {
+              "startJ2000S": "0x41c694ab5e000000",
+              "endJ2000S": "0x41c69555e0000000",
+              "reason": "ClockGap"
+            },
+            {
+              "startJ2000S": "0x41c694dad4000000",
+              "endJ2000S": "0x41c694ec68000000",
+              "reason": "RunEnd"
+            },
+            {
+              "startJ2000S": "0x41c69555e0000000",
+              "endJ2000S": "0x41c6956774000000",
+              "reason": "RunEnd"
+            },
+            {
+              "startJ2000S": "0x41c695eb4a000000",
+              "endJ2000S": "0x41c695fcde000000",
+              "reason": "RunEnd"
+            }
+          ],
+          "cleanHistoryAfterS": [
+            "0x40e89c0000000000",
+            "0x40c89c0000000000"
+          ],
+          "arcsOrbit": [
+            {
+              "satellite": "G03",
+              "startJ2000S": "0x41c6940460000000",
+              "endJ2000S": "0x41c694c238000000",
+              "durationS": "0x40f7bb0000000000"
+            },
+            {
+              "satellite": "G03",
+              "startJ2000S": "0x41c6958010000000",
+              "endJ2000S": "0x41c695fcde000000",
+              "durationS": "0x40ef338000000000"
+            }
+          ],
+          "arcsClock": [
+            {
+              "satellite": "G03",
+              "startJ2000S": "0x41c6940460000000",
+              "endJ2000S": "0x41c695e280000000",
+              "durationS": "0x410de20000000000"
+            },
+            {
+              "satellite": "G03",
+              "startJ2000S": "0x41c695e442000000",
+              "endJ2000S": "0x41c695fcde000000",
+              "durationS": "0x40c89c0000000000"
+            }
+          ],
+          "arcsOrbitAndClock": [
+            {
+              "satellite": "G03",
+              "startJ2000S": "0x41c6940460000000",
+              "endJ2000S": "0x41c694c238000000",
+              "durationS": "0x40f7bb0000000000"
+            },
+            {
+              "satellite": "G03",
+              "startJ2000S": "0x41c6958010000000",
+              "endJ2000S": "0x41c695e280000000",
+              "durationS": "0x40e89c0000000000"
+            },
+            {
+              "satellite": "G03",
+              "startJ2000S": "0x41c695e442000000",
+              "endJ2000S": "0x41c695fcde000000",
+              "durationS": "0x40c89c0000000000"
+            }
+          ]
+        },
+        "G04": {
+          "satellite": "G04",
+          "firstJ2000S": "0x41c6940460000000",
+          "lastJ2000S": "0x41c695fcde000000",
+          "events": [
+            {
+              "satellite": "G04",
+              "kind": "ClockJump",
+              "startJ2000S": "0x41c694715c000000",
+              "endJ2000S": "0x41c694731e000000",
+              "evidence": [
+                {
+                  "kind": "clockSeriesStep",
+                  "stepS": "0x3de6d09b13a0000a",
+                  "noiseS": "0x3dc1ee783cd8e603",
+                  "thresholdSigmas": "0x4014000000000000"
+                }
+              ],
+              "size": {
+                "kind": "clockS",
+                "value": "0x3de6d09b13a0000a"
+              }
+            }
+          ],
+          "untested": [
+            {
+              "startJ2000S": "0x41c6940460000000",
+              "endJ2000S": "0x41c69415f4000000",
+              "reason": "RunEnd"
+            },
+            {
+              "startJ2000S": "0x41c695eb4a000000",
+              "endJ2000S": "0x41c695fcde000000",
+              "reason": "RunEnd"
+            }
+          ],
+          "cleanHistoryAfterS": [
+            "0x41089c0000000000"
+          ],
+          "arcsOrbit": [
+            {
+              "satellite": "G04",
+              "startJ2000S": "0x41c6940460000000",
+              "endJ2000S": "0x41c695fcde000000",
+              "durationS": "0x410f87e000000000"
+            }
+          ],
+          "arcsClock": [
+            {
+              "satellite": "G04",
+              "startJ2000S": "0x41c6940460000000",
+              "endJ2000S": "0x41c694715c000000",
+              "durationS": "0x40eb3f0000000000"
+            },
+            {
+              "satellite": "G04",
+              "startJ2000S": "0x41c694731e000000",
+              "endJ2000S": "0x41c695fcde000000",
+              "durationS": "0x41089c0000000000"
+            }
+          ],
+          "arcsOrbitAndClock": [
+            {
+              "satellite": "G04",
+              "startJ2000S": "0x41c6940460000000",
+              "endJ2000S": "0x41c694715c000000",
+              "durationS": "0x40eb3f0000000000"
+            },
+            {
+              "satellite": "G04",
+              "startJ2000S": "0x41c694731e000000",
+              "endJ2000S": "0x41c695fcde000000",
+              "durationS": "0x41089c0000000000"
+            }
+          ]
+        },
+        "G05": {
+          "satellite": "G05",
+          "firstJ2000S": "0x41c6940460000000",
+          "lastJ2000S": "0x41c695fcde000000",
+          "events": [],
+          "untested": [
+            {
+              "startJ2000S": "0x41c6940460000000",
+              "endJ2000S": "0x41c69415f4000000",
+              "reason": "RunEnd"
+            },
+            {
+              "startJ2000S": "0x41c695eb4a000000",
+              "endJ2000S": "0x41c695fcde000000",
+              "reason": "RunEnd"
+            }
+          ],
+          "cleanHistoryAfterS": [],
+          "arcsOrbit": [
+            {
+              "satellite": "G05",
+              "startJ2000S": "0x41c6940460000000",
+              "endJ2000S": "0x41c695fcde000000",
+              "durationS": "0x410f87e000000000"
+            }
+          ],
+          "arcsClock": [
+            {
+              "satellite": "G05",
+              "startJ2000S": "0x41c6940460000000",
+              "endJ2000S": "0x41c695fcde000000",
+              "durationS": "0x410f87e000000000"
+            }
+          ],
+          "arcsOrbitAndClock": [
+            {
+              "satellite": "G05",
+              "startJ2000S": "0x41c6940460000000",
+              "endJ2000S": "0x41c695fcde000000",
+              "durationS": "0x410f87e000000000"
+            }
+          ]
+        }
+      },
+      "events": [
+        {
+          "satellite": "G03",
+          "kind": "Maneuver",
+          "startJ2000S": "0x41c694c238000000",
+          "endJ2000S": "0x41c6958010000000",
+          "evidence": [
+            {
+              "kind": "arcFitResidual",
+              "rms3dM": "0x40a6044a48b73665",
+              "boundM": "0x407f400000000000",
+              "samples": 50
+            }
+          ],
+          "size": {
+            "kind": "positionM",
+            "value": "0x40a6044a48b73665"
+          }
+        },
+        {
+          "satellite": "G03",
+          "kind": "ClockJump",
+          "startJ2000S": "0x41c695e280000000",
+          "endJ2000S": "0x41c695e442000000",
+          "evidence": [
+            {
+              "kind": "clockSeriesStep",
+              "stepS": "0xbdfa869574c8001f",
+              "noiseS": "0x3dd4c8c58c1c1d15",
+              "thresholdSigmas": "0x4014000000000000"
+            }
+          ],
+          "size": {
+            "kind": "clockS",
+            "value": "0xbdfa869574c8001f"
+          }
+        },
+        {
+          "satellite": "G04",
+          "kind": "ClockJump",
+          "startJ2000S": "0x41c694715c000000",
+          "endJ2000S": "0x41c694731e000000",
+          "evidence": [
+            {
+              "kind": "clockSeriesStep",
+              "stepS": "0x3de6d09b13a0000a",
+              "noiseS": "0x3dc1ee783cd8e603",
+              "thresholdSigmas": "0x4014000000000000"
+            }
+          ],
+          "size": {
+            "kind": "clockS",
+            "value": "0x3de6d09b13a0000a"
+          }
+        }
+      ],
+      "arcsOrbit": [
+        {
+          "satellite": "G03",
+          "startJ2000S": "0x41c6940460000000",
+          "endJ2000S": "0x41c694c238000000",
+          "durationS": "0x40f7bb0000000000"
+        },
+        {
+          "satellite": "G03",
+          "startJ2000S": "0x41c6958010000000",
+          "endJ2000S": "0x41c695fcde000000",
+          "durationS": "0x40ef338000000000"
+        },
+        {
+          "satellite": "G04",
+          "startJ2000S": "0x41c6940460000000",
+          "endJ2000S": "0x41c695fcde000000",
+          "durationS": "0x410f87e000000000"
+        },
+        {
+          "satellite": "G05",
+          "startJ2000S": "0x41c6940460000000",
+          "endJ2000S": "0x41c695fcde000000",
+          "durationS": "0x410f87e000000000"
+        }
+      ],
+      "arcsClock": [
+        {
+          "satellite": "G03",
+          "startJ2000S": "0x41c6940460000000",
+          "endJ2000S": "0x41c695e280000000",
+          "durationS": "0x410de20000000000"
+        },
+        {
+          "satellite": "G03",
+          "startJ2000S": "0x41c695e442000000",
+          "endJ2000S": "0x41c695fcde000000",
+          "durationS": "0x40c89c0000000000"
+        },
+        {
+          "satellite": "G04",
+          "startJ2000S": "0x41c6940460000000",
+          "endJ2000S": "0x41c694715c000000",
+          "durationS": "0x40eb3f0000000000"
+        },
+        {
+          "satellite": "G04",
+          "startJ2000S": "0x41c694731e000000",
+          "endJ2000S": "0x41c695fcde000000",
+          "durationS": "0x41089c0000000000"
+        },
+        {
+          "satellite": "G05",
+          "startJ2000S": "0x41c6940460000000",
+          "endJ2000S": "0x41c695fcde000000",
+          "durationS": "0x410f87e000000000"
+        }
+      ],
+      "arcsOrbitAndClock": [
+        {
+          "satellite": "G03",
+          "startJ2000S": "0x41c6940460000000",
+          "endJ2000S": "0x41c694c238000000",
+          "durationS": "0x40f7bb0000000000"
+        },
+        {
+          "satellite": "G03",
+          "startJ2000S": "0x41c6958010000000",
+          "endJ2000S": "0x41c695e280000000",
+          "durationS": "0x40e89c0000000000"
+        },
+        {
+          "satellite": "G03",
+          "startJ2000S": "0x41c695e442000000",
+          "endJ2000S": "0x41c695fcde000000",
+          "durationS": "0x40c89c0000000000"
+        },
+        {
+          "satellite": "G04",
+          "startJ2000S": "0x41c6940460000000",
+          "endJ2000S": "0x41c694715c000000",
+          "durationS": "0x40eb3f0000000000"
+        },
+        {
+          "satellite": "G04",
+          "startJ2000S": "0x41c694731e000000",
+          "endJ2000S": "0x41c695fcde000000",
+          "durationS": "0x41089c0000000000"
+        },
+        {
+          "satellite": "G05",
+          "startJ2000S": "0x41c6940460000000",
+          "endJ2000S": "0x41c695fcde000000",
+          "durationS": "0x410f87e000000000"
+        }
+      ]
+    },
+    "clockSeriesSynthetic": {
+      "satellite": "G03",
+      "firstJ2000S": "0x41c65a0bc0000000",
+      "lastJ2000S": "0x41c65a0e09000000",
+      "events": [
+        {
+          "satellite": "G03",
+          "kind": "ClockJump",
+          "startJ2000S": "0x41c65a0cec000000",
+          "endJ2000S": "0x41c65a0cfb000000",
+          "evidence": [
+            {
+              "kind": "clockSeriesStep",
+              "stepS": "0x3e35798ee2308000",
+              "noiseS": "0x0000000000000000",
+              "thresholdSigmas": "0x4014000000000000"
+            }
+          ],
+          "size": {
+            "kind": "clockS",
+            "value": "0x3e35798ee2308000"
+          }
+        }
+      ],
+      "untested": [],
+      "cleanHistoryAfterS": [
+        "0x4080e00000000000"
+      ],
+      "arcsOrbit": [
+        {
+          "satellite": "G03",
+          "startJ2000S": "0x41c65a0bc0000000",
+          "endJ2000S": "0x41c65a0e09000000",
+          "durationS": "0x4092480000000000"
+        }
+      ],
+      "arcsClock": [
+        {
+          "satellite": "G03",
+          "startJ2000S": "0x41c65a0bc0000000",
+          "endJ2000S": "0x41c65a0cec000000",
+          "durationS": "0x4082c00000000000"
+        },
+        {
+          "satellite": "G03",
+          "startJ2000S": "0x41c65a0cfb000000",
+          "endJ2000S": "0x41c65a0e09000000",
+          "durationS": "0x4080e00000000000"
+        }
+      ],
+      "arcsOrbitAndClock": [
+        {
+          "satellite": "G03",
+          "startJ2000S": "0x41c65a0bc0000000",
+          "endJ2000S": "0x41c65a0cec000000",
+          "durationS": "0x4082c00000000000"
+        },
+        {
+          "satellite": "G03",
+          "startJ2000S": "0x41c65a0cfb000000",
+          "endJ2000S": "0x41c65a0e09000000",
+          "durationS": "0x4080e00000000000"
+        }
+      ]
+    },
+    "postEventSeedsOracle": [
+      {
+        "satellite": "G03",
+        "epochJ2000S": "0x41c6950f88000000",
+        "positionEcefM": [
+          "0xc16b39f022e881e9",
+          "0xc14c1b7460aaf6d2",
+          "0x4174ee7ba417bda0"
+        ],
+        "velocityEcefMS": [
+          "0x408f226c98b40000",
+          "0xc0a491e921dce000",
+          "0x406af5bd1f900000"
+        ],
+        "clockS": "0x3f1b99cee630deb5",
+        "clockDriftSS": "0x3dbb6f6e0c000000",
+        "toeJ2000S": "0x41c6950f88000000",
+        "transmittedJ2000S": "0x41c695050d000000",
+        "postEventJ2000S": "0x41c695050d000000",
+        "issue": 46,
+        "svAccuracyM": "0x4006666666666666",
+        "broadcastHistoryS": "0x40e0b30000000000",
+        "historyAtProbeAfterS": "0x40d5180000000000",
+        "historyAtProbeBeforeS": "0x0000000000000000"
+      },
+      {
+        "satellite": "G03",
+        "epochJ2000S": "0x41c6950880000000",
+        "positionEcefM": [
+          "0xc171b0157dab3cc7",
+          "0x415243ae64a9a267",
+          "0x41715d9041c8a489"
+        ],
+        "velocityEcefMS": [
+          "0x4093efd5767e0000",
+          "0xc09eb65913b18000",
+          "0x409c55b1abcc0000"
+        ],
+        "clockS": "0x3f1b93ce603aaed4",
+        "clockDriftSS": "0x3dbb480916000000",
+        "toeJ2000S": "0x41c6950f88000000",
+        "transmittedJ2000S": "0x41c695050d000000",
+        "postEventJ2000S": "0x41c695050d000000",
+        "issue": 46,
+        "svAccuracyM": "0x4006666666666666",
+        "broadcastHistoryS": "0x40e0b30000000000",
+        "historyAtProbeAfterS": "0x40d5180000000000",
+        "historyAtProbeBeforeS": "0x0000000000000000"
+      },
+      {
+        "satellite": "G03",
+        "epochJ2000S": "0x41c6951a14400000",
+        "positionEcefM": [
+          "0xc165c9ec5455778b",
+          "0xc1708fc7312c229a",
+          "0x416f6594631471f5"
+        ],
+        "velocityEcefMS": [
+          "0x40556a5ae9000000",
+          "0xc0a07c8ec8a80000",
+          "0xc0a0b2b3412c8000"
+        ],
+        "clockS": "0x3f1ba3008af0bfa7",
+        "clockDriftSS": "0x3dbc7a6d9c000000",
+        "toeJ2000S": "0x41c6950f88000000",
+        "transmittedJ2000S": "0x41c695050d000000",
+        "postEventJ2000S": "0x41c695050d000000",
+        "issue": 46,
+        "svAccuracyM": "0x4006666666666666",
+        "broadcastHistoryS": "0x40e0b30000000000",
+        "historyAtProbeAfterS": "0x40d5180000000000",
+        "historyAtProbeBeforeS": "0x0000000000000000"
+      },
+      {
+        "satellite": "G03",
+        "epochJ2000S": "0x41c6950177800000",
+        "positionEcefM": [
+          "0xc17586524f2d5e47",
+          "0x41631b36329ee9ae",
+          "0x416219d24af3b8f7"
+        ],
+        "velocityEcefMS": [
+          "0x4089de3c25100000",
+          "0xc08cfab372540000",
+          "0x40a6c6692fdc8000"
+        ],
+        "clockS": "0x3f1b8dc7c77d5863",
+        "clockDriftSS": "0x3dbba19102000000",
+        "toeJ2000S": "0x41c6950f88000000",
+        "transmittedJ2000S": "0x41c695050d000000",
+        "postEventJ2000S": "0x41c695050d000000",
+        "issue": 46,
+        "svAccuracyM": "0x4006666666666666",
+        "broadcastHistoryS": "0x40e0b30000000000",
+        "historyAtProbeAfterS": "0x40d5180000000000",
+        "historyAtProbeBeforeS": "0x0000000000000000"
+      }
+    ],
+    "postEventSeedFromSp3Event": {
+      "satellite": "G03",
+      "epochJ2000S": "0x41c6950f88000000",
+      "positionEcefM": [
+        "0xc16b39f022e881e9",
+        "0xc14c1b7460aaf6d2",
+        "0x4174ee7ba417bda0"
+      ],
+      "velocityEcefMS": [
+        "0x408f226c98b40000",
+        "0xc0a491e921dce000",
+        "0x406af5bd1f900000"
+      ],
+      "clockS": "0x3f1b99cee630deb5",
+      "clockDriftSS": "0x3dbb6f6e0c000000",
+      "toeJ2000S": "0x41c6950f88000000",
+      "transmittedJ2000S": "0x41c695050d000000",
+      "postEventJ2000S": "0x41c695050d000000",
+      "issue": 46,
+      "svAccuracyM": "0x4006666666666666",
+      "broadcastHistoryS": "0x40e0b30000000000",
+      "historyAtProbeAfterS": "0x40d5180000000000",
+      "historyAtProbeBeforeS": "0x0000000000000000"
+    },
+    "ultOrbitSelected": {
+      "timeScale": "GPST",
+      "satellites": [
+        "G01",
+        "G02"
+      ],
+      "timelines": {
+        "G01": {
+          "satellite": "G01",
+          "firstJ2000S": "0x41c8cad98e000000",
+          "lastJ2000S": "0x41c8cb0742000000",
+          "events": [],
+          "untested": [
+            {
+              "startJ2000S": "0x41c8cad98e000000",
+              "endJ2000S": "0x41c8caeb22000000",
+              "reason": "RunEnd"
+            },
+            {
+              "startJ2000S": "0x41c8caf5ae000000",
+              "endJ2000S": "0x41c8cb0742000000",
+              "reason": "RunEnd"
+            }
+          ],
+          "cleanHistoryAfterS": [],
+          "arcsOrbit": [
+            {
+              "satellite": "G01",
+              "startJ2000S": "0x41c8cad98e000000",
+              "endJ2000S": "0x41c8cb0742000000",
+              "durationS": "0x40d6da0000000000"
+            }
+          ],
+          "arcsClock": [
+            {
+              "satellite": "G01",
+              "startJ2000S": "0x41c8cad98e000000",
+              "endJ2000S": "0x41c8cb0742000000",
+              "durationS": "0x40d6da0000000000"
+            }
+          ],
+          "arcsOrbitAndClock": [
+            {
+              "satellite": "G01",
+              "startJ2000S": "0x41c8cad98e000000",
+              "endJ2000S": "0x41c8cb0742000000",
+              "durationS": "0x40d6da0000000000"
+            }
+          ]
+        },
+        "G02": {
+          "satellite": "G02",
+          "firstJ2000S": "0x41c8cad98e000000",
+          "lastJ2000S": "0x41c8cb0742000000",
+          "events": [],
+          "untested": [
+            {
+              "startJ2000S": "0x41c8cad98e000000",
+              "endJ2000S": "0x41c8caeb22000000",
+              "reason": "RunEnd"
+            },
+            {
+              "startJ2000S": "0x41c8caf5ae000000",
+              "endJ2000S": "0x41c8cb0742000000",
+              "reason": "RunEnd"
+            }
+          ],
+          "cleanHistoryAfterS": [],
+          "arcsOrbit": [
+            {
+              "satellite": "G02",
+              "startJ2000S": "0x41c8cad98e000000",
+              "endJ2000S": "0x41c8cb0742000000",
+              "durationS": "0x40d6da0000000000"
+            }
+          ],
+          "arcsClock": [
+            {
+              "satellite": "G02",
+              "startJ2000S": "0x41c8cad98e000000",
+              "endJ2000S": "0x41c8cb0742000000",
+              "durationS": "0x40d6da0000000000"
+            }
+          ],
+          "arcsOrbitAndClock": [
+            {
+              "satellite": "G02",
+              "startJ2000S": "0x41c8cad98e000000",
+              "endJ2000S": "0x41c8cb0742000000",
+              "durationS": "0x40d6da0000000000"
+            }
+          ]
+        }
+      },
+      "events": [],
+      "arcsOrbit": [
+        {
+          "satellite": "G01",
+          "startJ2000S": "0x41c8cad98e000000",
+          "endJ2000S": "0x41c8cb0742000000",
+          "durationS": "0x40d6da0000000000"
+        },
+        {
+          "satellite": "G02",
+          "startJ2000S": "0x41c8cad98e000000",
+          "endJ2000S": "0x41c8cb0742000000",
+          "durationS": "0x40d6da0000000000"
+        }
+      ],
+      "arcsClock": [
+        {
+          "satellite": "G01",
+          "startJ2000S": "0x41c8cad98e000000",
+          "endJ2000S": "0x41c8cb0742000000",
+          "durationS": "0x40d6da0000000000"
+        },
+        {
+          "satellite": "G02",
+          "startJ2000S": "0x41c8cad98e000000",
+          "endJ2000S": "0x41c8cb0742000000",
+          "durationS": "0x40d6da0000000000"
+        }
+      ],
+      "arcsOrbitAndClock": [
+        {
+          "satellite": "G01",
+          "startJ2000S": "0x41c8cad98e000000",
+          "endJ2000S": "0x41c8cb0742000000",
+          "durationS": "0x40d6da0000000000"
+        },
+        {
+          "satellite": "G02",
+          "startJ2000S": "0x41c8cad98e000000",
+          "endJ2000S": "0x41c8cb0742000000",
+          "durationS": "0x40d6da0000000000"
+        }
+      ]
+    }
+  }
+}

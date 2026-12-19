@@ -753,26 +753,35 @@ The package provides these APIs:
 - **GNSS positioning:** SPP, public `solveStatic` multi-epoch static
   positioning with covariance, leave-one-out redundancy diagnostics, and
   robust weighting, RINEX observation to SPP helpers
-  (`sppInputsFromRinexObs` and `solveSppFromRinexObs`), RTK (float/fixed,
-  sequential/static arcs, wide-lane fixed), PPP (float/fixed, including
-  SPP-seeded auto-init), static PPP temporal-correlation covariance with
-  calibrated day-length bounds, optional elevation cutoff, optional
-  tropospheric-gradient estimation, DGNSS, moving-baseline RTK, DOP, velocity,
-  RAIM over existing SPP solutions, broadcast-ephemeris FDE, and a
+  (`sppInputsFromRinexObs`, `sppInputsFromRtcmMsm`, and `solveSppFromRinexObs`
+  over `BroadcastEphemeris`, `Sp3`, or delegating `RinexSppSource`), RTK
+  (float/fixed, sequential/static arcs with receiver antenna PCO/PCV
+  calibrations, structured static and sequential wide-lane fixed arcs), PPP
+  (float/fixed, including SPP-seeded auto-init over any exposed ephemeris
+  source with optional `PppRangeCorrections`), static PPP temporal-correlation
+  covariance with calibrated day-length bounds, optional elevation cutoff,
+  optional tropospheric-gradient estimation, DGNSS, moving-baseline RTK, DOP,
+  velocity, RAIM over existing SPP solutions, broadcast-ephemeris FDE (with
+  SBAS ionosphere grid and full solution-validation limits), and a
   Huber-reweighted SPP driver that runs fault detection and exclusion
   (RAIM/FDE) with iterative reweighting.
 - **Integrity and error bounds:** direct post-solve RAIM fault detection,
   multi-constellation ARAIM protection levels,
   SBAS protection levels (DO-229), per-observation reliability (minimal
-  detectable bias, internal/external), observability classification of every
-  solution (rank, redundancy, conditioning), and covariance-derived error
-  metrics (CEP, R95, SEP, error ellipse) that report wide or flagged bounds
-  for weak geometry rather than fabricated confidence.
+  detectable bias, internal/external), observability classification
+  (`GeometryQuality`, `GeometryQualityThresholds`, `classifyGeometryQuality`),
+  normal-tail and 2×2 ellipse utilities (`errorEllipse2x2`,
+  `errorEllipse2x2Unit`, `metricSigma`, `metricCross`, `erfcInv`, `normalQ`,
+  `normalQInv`), numerical tolerances (`tolerances` constants), and
+  covariance-derived error metrics (CEP, R95, SEP, error ellipse) that report
+  wide or flagged bounds for weak geometry rather than fabricated confidence.
 - **GNSS corrections and biases:** SBAS message decoding with SBAS-corrected
-  solves, RTCM SSR orbit and clock correction streams, RTCM 3 broadcast
-  ephemeris decode for GPS (1019), GLONASS (1020), Galileo (1045/1046),
-  BeiDou (1042), and QZSS (1044), each real-data validated, Bias-SINEX code
-  and phase biases (DCB/OSB).
+  ephemerides (`SbasCorrectedEphemeris`) and solves, Galileo HAS MT1 decoding,
+  encoding, context management, and SSR ingestion (`decodeHasMt1`,
+  `encodeHasMt1`, `HasMt1Context`, `ingestHasMt1WithReport`), RTCM SSR orbit
+  and clock correction streams, RTCM 3 broadcast ephemeris decode for GPS
+  (1019), GLONASS (1020), Galileo (1045/1046), BeiDou (1042), and QZSS (1044),
+  each real-data validated, Bias-SINEX code and phase biases (DCB/OSB).
 - **Timing, estimation, and geodesy:** Allan-family clock stability with
   power-law noise identification (IEEE 1139), scalar Kalman and alpha-beta
   trackers, CFAR detection thresholds, source localization (ToA/TDOA),
@@ -796,17 +805,32 @@ The package provides these APIs:
   (`velocitySelectedAtExactQuery`, `ssrVelocitySelectedAtExactQuery`,
   `sbasVelocitySelectedAtExactQuery`, `recordVelocityAtExactQueries`), query
   time-scale inspection (`queryTimeScale`, `ssrQueryTimeScale`,
-  `sbasQueryTimeScale`, `rinexSppReceiveTimeScale`), JPL SPK (DAF/.bsp) kernels, scale-aware time
+  `sbasQueryTimeScale`, `rinexSppReceiveTimeScale`), optional-clock ephemeris
+  reads (`positionOptionalClockSelectedAtJ2000S` and polymorphic
+  `EphemerisSource` handles), broadcast ephemeris fitting and quantization
+  (`fitBroadcastEphemeris`, `broadcastRecordFitAccuracy`,
+  `quantizeBroadcastRecord`), prediction quality and continuity assessment
+  (`assessPrediction`, `predictionContinuity`, `PredictionSpan`,
+  `ReceiverGrid`), satellite maneuver and clock-jump detection
+  (`sp3OrbitEvents`, `sp3ClockEvents`, `clockSeriesJumps`, `broadcastEvents`,
+  `postEventBroadcastSeed`, `SatelliteEventReport`, `SatelliteTimeline`,
+  `SatelliteEvent`, `PostEventSeed`), IGS SINEX satellite metadata (`parseSatMetadata`,
+  `SatelliteMetadata`, `fromSatMetadataAt`, `mergeSatMetadataAt`,
+  `datedRecords`), JPL SPK (DAF/.bsp) kernels, scale-aware time
   (`Instant` with GMST/GAST and resolved TT/UT1/TDB), Earth orientation
   parameters. `tryFindLeapSeconds` returns TAI minus UTC in seconds from
   1960 onward. `utcToTaiJd(part1, part2)` and `taiToUtcJd(part1, part2)`
   preserve the order of the two Julian date parts. UTC uses a quasi-Julian date.
-- **Geometry and events:** reference frames (TEME, GCRS, ITRS, geodetic, ECEF),
+- **Geometry and events:** reference frames (TEME, GCRS, ITRS, geodetic, ECEF,
+  geocentric NEU basis, `ItrfPositionM`, `ItrfVelocityMS`),
   relative motion in RIC/RTN/LVLH frames with Clohessy-Wiltshire propagation,
-  look angles, eclipse and shadow geometry, angular separation, position angle,
-  phase angle, beta angle, conjunction screening with collision probability,
-  initial orbit determination, Lambert transfer solutions, orbital elements
-  with anomaly conversions and equinoctial / modified equinoctial forms.
+  look angles, eclipse and shadow geometry, eclipse and GNSS yaw-turn season
+  planning (`eclipseSeasons`, `gnssTurnSeasons`, `gnssTurnLimits`,
+  `constellationSeasonsSerial`, `seasonGeometry`), angular separation, position
+  angle, phase angle, beta angle, conjunction screening with collision
+  probability, initial orbit determination, Lambert transfer solutions, orbital
+  elements with anomaly conversions and equinoctial / modified equinoctial
+  forms.
 - **Observational astronomy:** apparent places (astrometric and apparent
   RA/Dec plus topocentric azimuth/elevation with optional refraction) for the
   Sun, Moon, and any SPK body; Moon rise/set and meridian-transit finding;

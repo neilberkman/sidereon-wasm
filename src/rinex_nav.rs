@@ -118,7 +118,7 @@ pub fn cnav_ura_nominal_m(index: i8) -> Option<f64> {
     core_cnav_ura_nominal_m(index)
 }
 
-fn map_nav_message(message: sidereon_core::ephemeris::NavMessage) -> NavMessage {
+pub(crate) fn map_nav_message(message: sidereon_core::ephemeris::NavMessage) -> NavMessage {
     use sidereon_core::ephemeris::NavMessage as Core;
     match message {
         Core::GpsLnav => NavMessage::GpsLnav,
@@ -463,6 +463,23 @@ impl BroadcastRecordJs {
     #[wasm_bindgen(getter)]
     pub fn week(&self) -> u32 {
         self.inner.week
+    }
+
+    /// Ephemeris reference epoch (`toe`) as a [`GnssWeekTow`].
+    #[wasm_bindgen(getter)]
+    pub fn toe(&self) -> crate::frames::GnssWeekTow {
+        crate::frames::GnssWeekTow::from_core(self.inner.toe)
+    }
+
+    /// Clock reference epoch (`toc`) as a [`GnssWeekTow`].
+    #[wasm_bindgen(getter)]
+    pub fn toc(&self) -> crate::frames::GnssWeekTow {
+        crate::frames::GnssWeekTow::from_core(self.inner.toc)
+    }
+
+    /// Compare this broadcast record by value.
+    pub fn equals(&self, other: &BroadcastRecordJs) -> bool {
+        self.inner == other.inner
     }
 
     /// Keplerian orbital elements in SI units.
@@ -1110,10 +1127,47 @@ impl BroadcastEphemeris {
         EphemerisSource::query_time_scale(self.inner.as_ref()).map(Into::into)
     }
 
+    /// Position in ECEF metres and optional clock offset in seconds at `tJ2000S`
+    /// for the record selected at `selectionJ2000S`, returning `null` when no
+    /// position is available.
+    #[wasm_bindgen(
+        js_name = positionOptionalClockSelectedAtJ2000S,
+        unchecked_return_type = "Ut1Validated<SelectedPositionOptionalClock> | null"
+    )]
+    pub fn position_optional_clock_selected_at_j2000_s(
+        &self,
+        satellite: &str,
+        t_j2000_s: f64,
+        selection_j2000_s: f64,
+    ) -> Result<JsValue, JsValue> {
+        let satellite = GnssSatelliteId::from_str(satellite)
+            .map_err(|_| type_error("invalid satellite token"))?;
+        crate::sp3::position_optional_clock_selected_at_j2000_s(
+            self.inner.as_ref(),
+            satellite,
+            t_j2000_s,
+            selection_j2000_s,
+        )
+    }
+
     /// Time scale of the receive epochs RINEX SPP assembly supplies to the solver.
     #[wasm_bindgen(getter, js_name = rinexSppReceiveTimeScale)]
     pub fn rinex_spp_receive_time_scale(&self) -> Option<TimeScale> {
         RinexSppAssemblySource::rinex_spp_receive_time_scale(self.inner.as_ref()).map(Into::into)
+    }
+
+    /// View this broadcast store as a polymorphic [`EphemerisSource`] handle.
+    #[wasm_bindgen(js_name = asEphemerisSource)]
+    pub fn as_ephemeris_source(&self) -> crate::ephemeris_source::EphemerisSource {
+        crate::ephemeris_source::EphemerisSource::from_broadcast(Arc::clone(&self.inner))
+    }
+
+    #[wasm_bindgen(js_name = __cloneHandle, skip_typescript)]
+    pub fn clone_handle(&self) -> Self {
+        Self {
+            inner: Arc::clone(&self.inner),
+            leap_seconds: self.leap_seconds,
+        }
     }
 
     /// Satellite ECEF velocity in m/s at a split transmission epoch for the record selected at reception.

@@ -1,3 +1,5 @@
+use std::sync::Arc;
+
 use serde::Serialize;
 use wasm_bindgen::prelude::*;
 
@@ -11,7 +13,10 @@ use sidereon_core::sbas::message::{
     SbasMessage, SbasMixedCorrections, SbasNetworkTime, SbasPrnMask, SbasUnsupported, SbasWireForm,
     SpareBits,
 };
-use sidereon_core::sbas::source::{SbasCorrectedEphemeris, SbasSolveMode};
+use sidereon_core::sbas::source::{
+    SbasCorrectedEphemeris as CoreSbasCorrectedEphemeris, SbasCorrectedEphemerisOwned,
+    SbasSolveMode,
+};
 use sidereon_core::sbas::store::{
     sat_to_sbas_prn as core_sat_to_sbas_prn, sbas_prn_to_sat as core_sbas_prn_to_sat,
     SbasCorrectionStore as CoreSbasCorrectionStore, SbasFastCorrection, SbasGeoState, SbasIgp,
@@ -971,11 +976,28 @@ pub fn parse_sbas_rtklib_lines(text: &str) -> Result<Vec<SbasLogBlock>, JsValue>
 /// fast, long-term, ionospheric, and GEO navigation correction records.
 pub struct SbasCorrectionStore {
     pub(crate) inner: CoreSbasCorrectionStore,
+    staleness_s: Option<f64>,
+    allow_partial: bool,
+    ingested: Vec<(SbasMessage, GnssSatelliteId, GnssWeekTow)>,
 }
 
 impl Default for SbasCorrectionStore {
     fn default() -> Self {
         Self::new()
+    }
+}
+
+impl SbasCorrectionStore {
+    pub(crate) fn snapshot_core(&self) -> CoreSbasCorrectionStore {
+        let mut store = CoreSbasCorrectionStore::new();
+        if let Some(seconds) = self.staleness_s {
+            store = store.with_policy(StalenessPolicy::seconds(seconds));
+        }
+        store = store.allow_partial(self.allow_partial);
+        for (message, geo, epoch) in &self.ingested {
+            let _ = store.ingest(message, *geo, *epoch);
+        }
+        store
     }
 }
 
@@ -986,6 +1008,9 @@ impl SbasCorrectionStore {
     pub fn new() -> SbasCorrectionStore {
         SbasCorrectionStore {
             inner: CoreSbasCorrectionStore::new(),
+            staleness_s: None,
+            allow_partial: false,
+            ingested: Vec::new(),
         }
     }
 
@@ -1011,7 +1036,9 @@ impl SbasCorrectionStore {
             .map_err(engine_error)?;
         self.inner
             .ingest(&block.message, geo, epoch)
-            .map_err(engine_error)
+            .map_err(engine_error)?;
+        self.ingested.push((block.message, geo, epoch));
+        Ok(())
     }
 
     /// Ready SBAS GEO source satellites at `tJ2000S`.
@@ -1036,6 +1063,7 @@ impl SbasCorrectionStore {
         let inner = std::mem::replace(&mut self.inner, CoreSbasCorrectionStore::new())
             .with_policy(StalenessPolicy::seconds(seconds));
         self.inner = inner;
+        self.staleness_s = Some(seconds);
         Ok(())
     }
 
@@ -1046,6 +1074,7 @@ impl SbasCorrectionStore {
         let inner =
             std::mem::replace(&mut self.inner, CoreSbasCorrectionStore::new()).allow_partial(yes);
         self.inner = inner;
+        self.allow_partial = yes;
     }
 
     /// Fast pseudorange correction for `(geo, sat)`, or `null`.
@@ -1180,7 +1209,7 @@ impl BroadcastEphemeris {
     ) -> Result<JsValue, JsValue> {
         let geo = parse_sat(geo)?;
         let satellite = parse_sat(satellite)?;
-        let source = SbasCorrectedEphemeris::new(self.inner.as_ref(), store.core(), geo)
+        let source = CoreSbasCorrectedEphemeris::new(self.inner.as_ref(), store.core(), geo)
             .with_mode(parse_mode(mode)?);
         crate::sp3::selected_position_clock_at_queries(
             &source,
@@ -1204,7 +1233,7 @@ impl BroadcastEphemeris {
     ) -> Result<JsValue, JsValue> {
         let geo = parse_sat(geo)?;
         let satellite = parse_sat(satellite)?;
-        let source = SbasCorrectedEphemeris::new(self.inner.as_ref(), store.core(), geo)
+        let source = CoreSbasCorrectedEphemeris::new(self.inner.as_ref(), store.core(), geo)
             .with_mode(parse_mode(mode)?);
         crate::sp3::transmit_epoch_clock_at_queries(
             &source,
@@ -1228,7 +1257,7 @@ impl BroadcastEphemeris {
     ) -> Result<f64, JsValue> {
         let geo = parse_sat(geo)?;
         let satellite = parse_sat(satellite)?;
-        let source = SbasCorrectedEphemeris::new(self.inner.as_ref(), store.core(), geo)
+        let source = CoreSbasCorrectedEphemeris::new(self.inner.as_ref(), store.core(), geo)
             .with_mode(parse_mode(mode)?);
         Ok(crate::sp3::precise_variance_at_queries(
             &source,
@@ -1255,7 +1284,7 @@ impl BroadcastEphemeris {
         let position_ecef_m: [f64; 3] = position_ecef_m
             .try_into()
             .map_err(|_| type_error("positionEcefM must contain exactly three coordinates"))?;
-        let source = SbasCorrectedEphemeris::new(self.inner.as_ref(), store.core(), geo)
+        let source = CoreSbasCorrectedEphemeris::new(self.inner.as_ref(), store.core(), geo)
             .with_mode(parse_mode(mode)?);
         crate::sp3::precise_clock_relativity_at_query(
             &source,
@@ -1274,9 +1303,36 @@ impl BroadcastEphemeris {
         mode: Option<String>,
     ) -> Result<Option<crate::frames::TimeScale>, JsValue> {
         let geo = parse_sat(geo)?;
-        let source = SbasCorrectedEphemeris::new(self.inner.as_ref(), store.core(), geo)
+        let source = CoreSbasCorrectedEphemeris::new(self.inner.as_ref(), store.core(), geo)
             .with_mode(parse_mode(mode)?);
         Ok(EphemerisSource::query_time_scale(&source).map(Into::into))
+    }
+
+    /// Position in ECEF metres and optional clock offset in seconds for an
+    /// SBAS-corrected broadcast source at `tJ2000S` selected at `selectionJ2000S`.
+    #[wasm_bindgen(
+        js_name = sbasPositionOptionalClockSelectedAtJ2000S,
+        unchecked_return_type = "Ut1Validated<SelectedPositionOptionalClock> | null"
+    )]
+    pub fn sbas_position_optional_clock_selected_at_j2000_s(
+        &self,
+        store: &SbasCorrectionStore,
+        geo: &str,
+        satellite: &str,
+        t_j2000_s: f64,
+        selection_j2000_s: f64,
+        mode: Option<String>,
+    ) -> Result<JsValue, JsValue> {
+        let geo = parse_sat(geo)?;
+        let satellite = parse_sat(satellite)?;
+        let source = CoreSbasCorrectedEphemeris::new(self.inner.as_ref(), store.core(), geo)
+            .with_mode(parse_mode(mode)?);
+        crate::sp3::position_optional_clock_selected_at_j2000_s(
+            &source,
+            satellite,
+            t_j2000_s,
+            selection_j2000_s,
+        )
     }
 
     /// Evaluate SBAS-corrected satellite ECEF velocity in m/s at a split transmission epoch
@@ -1293,9 +1349,115 @@ impl BroadcastEphemeris {
     ) -> Result<Vec<f64>, JsValue> {
         let geo = parse_sat(geo)?;
         let satellite = parse_sat(satellite)?;
-        let source = SbasCorrectedEphemeris::new(self.inner.as_ref(), store.core(), geo)
+        let source = CoreSbasCorrectedEphemeris::new(self.inner.as_ref(), store.core(), geo)
             .with_mode(parse_mode(mode)?);
         crate::sp3::velocity_selected_at_query(&source, satellite, state_epoch, selection_j2000_s)
+    }
+}
+
+/// Owned SBAS-corrected broadcast ephemeris source for one GEO.
+///
+/// Retains a reference to the broadcast store and a snapshot of the SBAS
+/// correction store at construction time so callers can pass it to any
+/// ephemeris-source or observable-source entry point.
+#[wasm_bindgen]
+pub struct SbasCorrectedEphemeris {
+    pub(crate) inner: Arc<SbasCorrectedEphemerisOwned>,
+}
+
+#[wasm_bindgen]
+impl SbasCorrectedEphemeris {
+    /// Construct an owned SBAS-corrected broadcast source for `geo`.
+    #[wasm_bindgen(constructor)]
+    pub fn new(
+        broadcast: &BroadcastEphemeris,
+        store: &SbasCorrectionStore,
+        geo: &str,
+        mode: Option<String>,
+    ) -> Result<SbasCorrectedEphemeris, JsValue> {
+        let geo = parse_sat(geo)?;
+        let broadcast: Arc<dyn sidereon_core::sbas::IssueAwareBroadcast + Send + Sync> =
+            broadcast.inner.clone();
+        let owned =
+            SbasCorrectedEphemerisOwned::new(broadcast, Arc::new(store.snapshot_core()), geo)
+                .with_mode(parse_mode(mode)?);
+        Ok(Self {
+            inner: Arc::new(owned),
+        })
+    }
+
+    /// Time scale this source's epochs are queried in.
+    #[wasm_bindgen(getter, js_name = queryTimeScale)]
+    pub fn query_time_scale(&self) -> Option<crate::frames::TimeScale> {
+        EphemerisSource::query_time_scale(self.inner.as_ref()).map(Into::into)
+    }
+
+    /// Position in ECEF metres and optional clock offset in seconds at `tJ2000S`
+    /// selected at `selectionJ2000S`, returning `null` when unavailable.
+    #[wasm_bindgen(
+        js_name = positionOptionalClockSelectedAtJ2000S,
+        unchecked_return_type = "Ut1Validated<SelectedPositionOptionalClock> | null"
+    )]
+    pub fn position_optional_clock_selected_at_j2000_s(
+        &self,
+        satellite: &str,
+        t_j2000_s: f64,
+        selection_j2000_s: f64,
+    ) -> Result<JsValue, JsValue> {
+        crate::sp3::position_optional_clock_selected_at_j2000_s(
+            self.inner.as_ref(),
+            parse_sat(satellite)?,
+            t_j2000_s,
+            selection_j2000_s,
+        )
+    }
+
+    /// Selected position, clock and group delay at exact queries.
+    #[wasm_bindgen(
+        js_name = selectedPositionClockAtExactQueries,
+        unchecked_return_type = "Ut1Validated<SelectedPositionClock> | null"
+    )]
+    pub fn selected_position_clock_at_exact_queries(
+        &self,
+        satellite: &str,
+        state_epoch: &ExactEpochQueryValue,
+        selection_epoch: &ExactEpochQueryValue,
+    ) -> Result<JsValue, JsValue> {
+        crate::sp3::selected_position_clock_at_queries(
+            self.inner.as_ref(),
+            parse_sat(satellite)?,
+            state_epoch,
+            selection_epoch,
+        )
+    }
+
+    /// Satellite ECEF velocity in m/s at a split transmission epoch for the
+    /// record selected at reception.
+    #[wasm_bindgen(js_name = velocitySelectedAtExactQuery)]
+    pub fn velocity_selected_at_exact_query(
+        &self,
+        satellite: &str,
+        state_epoch: &ExactEpochQueryValue,
+        selection_j2000_s: f64,
+    ) -> Result<Vec<f64>, JsValue> {
+        crate::sp3::velocity_selected_at_query(
+            self.inner.as_ref(),
+            parse_sat(satellite)?,
+            state_epoch,
+            selection_j2000_s,
+        )
+    }
+
+    /// Current SBAS ionospheric grid for this source's GEO, or `null`.
+    #[wasm_bindgen(getter, js_name = ionoGrid)]
+    pub fn iono_grid(&self) -> Result<JsValue, JsValue> {
+        nullable(self.inner.iono_grid().map(iono_grid))
+    }
+
+    /// View this SBAS-corrected source as a polymorphic [`EphemerisSource`] handle.
+    #[wasm_bindgen(js_name = asEphemerisSource)]
+    pub fn as_ephemeris_source(&self) -> crate::ephemeris_source::EphemerisSource {
+        crate::ephemeris_source::EphemerisSource::from_sbas(Arc::clone(&self.inner))
     }
 }
 
@@ -1335,7 +1497,7 @@ pub fn sbas_corrected_state(
 ) -> Result<JsValue, JsValue> {
     let geo = parse_sat(geo)?;
     let sat = parse_sat(sat)?;
-    let eph = SbasCorrectedEphemeris::new(broadcast.inner.as_ref(), store.core(), geo)
+    let eph = CoreSbasCorrectedEphemeris::new(broadcast.inner.as_ref(), store.core(), geo)
         .with_mode(parse_mode(mode)?);
     let Some((position_ecef_m, clock_s)) = eph.position_clock_at_j2000_s(sat, t_j2000_s) else {
         return Ok(JsValue::NULL);
@@ -1362,7 +1524,7 @@ pub fn solve_spp_sbas(
 ) -> Result<SppSolution, JsValue> {
     let geo = parse_sat(geo)?;
     let (mut inputs, with_geodetic) = spp::build_inputs(request)?;
-    let eph = SbasCorrectedEphemeris::new(broadcast.inner.as_ref(), store.core(), geo)
+    let eph = CoreSbasCorrectedEphemeris::new(broadcast.inner.as_ref(), store.core(), geo)
         .with_mode(parse_mode(mode)?);
     inputs.sbas_iono = eph.iono_grid().cloned();
     let solution = sidereon::solve_spp(

@@ -476,10 +476,15 @@ impl CosineTurnParameters {
 /// Parameterized GNSS satellite yaw law.
 #[wasm_bindgen]
 #[derive(Clone, PartialEq)]
-pub struct GnssAttitudeLaw(gnss::GnssAttitudeLaw);
+pub struct GnssAttitudeLaw(pub(crate) gnss::GnssAttitudeLaw);
 
 #[wasm_bindgen]
 impl GnssAttitudeLaw {
+    #[wasm_bindgen(js_name = __cloneHandle, skip_typescript)]
+    pub fn clone_handle(&self) -> Self {
+        self.clone()
+    }
+
     /// Compare the stored value.
     pub fn equals(&self, other: &GnssAttitudeLaw) -> bool {
         self.0 == other.0
@@ -586,7 +591,7 @@ impl GnssAttitudeLaw {
 /// Inertial satellite state and Sun position at one epoch.
 #[wasm_bindgen]
 #[derive(Clone, PartialEq)]
-pub struct AttitudeSample(gnss::AttitudeSample);
+pub struct AttitudeSample(pub(crate) gnss::AttitudeSample);
 
 #[wasm_bindgen]
 impl AttitudeSample {
@@ -1054,7 +1059,7 @@ impl OrbitAttitudeTrajectory {
         }))
     }
 
-    fn evaluate<T>(
+    pub(crate) fn evaluate<T>(
         &self,
         operation: impl FnOnce(gnss::OrbitAttitudeTrajectory<'_>) -> T,
     ) -> Result<T, OrbitScoreError> {
@@ -1197,6 +1202,11 @@ impl OrbitAttitudeTrajectory {
     pub fn sample(&self, t_s: f64) -> JsResult<Option<AttitudeSample>> {
         self.evaluate(|trajectory| trajectory.sample(t_s).map(AttitudeSample))
             .map_err(score_error)
+    }
+
+    #[wasm_bindgen(js_name = __cloneHandle, skip_typescript)]
+    pub fn clone_handle(&self) -> Self {
+        self.clone()
     }
 }
 

@@ -311,6 +311,19 @@ export interface SppCorrections {
     troposphere?: boolean;
 }
 
+export interface SbasIgpInput {
+    latDeg: number;
+    lonDeg: number;
+    verticalDelayM: number;
+    giveVarianceM2?: number | null;
+    t0J2000S?: number;
+}
+
+export interface SbasIonoGridInput {
+    iodi?: number;
+    igps: SbasIgpInput[];
+}
+
 export interface SppRequest {
     observations: SppObservation[];
     tRxJ2000S: number;
@@ -324,6 +337,8 @@ export interface SppRequest {
     beidouKlobuchar?: { alpha?: Vec4; beta?: Vec4 };
     /** Galileo broadcast [ai0, ai1, ai2]. Null or absent selects GPS Klobuchar. */
     galileoNequick?: Vec3 | null;
+    /** Optional SBAS ionospheric grid. */
+    sbasIono?: SbasIonoGridInput | null;
     met?: SurfaceMetInput;
     glonassChannels?: Array<[number, number]>;
     withGeodetic?: boolean;
@@ -341,6 +356,14 @@ export type PseudorangeCode = "singleFrequency" | "ionosphereFree";
 export type QzssClock = "gps" | "separate";
 export type TroposphereModel = "rtklib" | "saastamoinenNiell";
 
+export interface SolutionValidationOptionsInput {
+    maxPdop?: number | null;
+    maxGdop?: number | null;
+    minPlausibleRadiusM?: number;
+    maxPlausibleRadiusM?: number;
+    maxConvergedResidualRmsM?: number;
+}
+
 export interface FdeRequest extends Omit<SppRequest, "coarseSearchSeeds"> {
     pFa?: number;
     weights?: RaimWeightsInput | RaimWeights | RaimWeightsMode | {
@@ -355,7 +378,13 @@ export interface FdeRequest extends Omit<SppRequest, "coarseSearchSeeds"> {
     varianceOptions?: { aM?: number; bM?: number; model?: "elevation" | "elevation_cn0"; cn0Dbhz?: number; cn0ScaleM2?: number };
     maxExclusions?: number;
     maxExclusionRmsM?: number;
+    minPlausibleRadiusM?: number;
+    maxPlausibleRadiusM?: number;
+    maxConvergedResidualRmsM?: number;
+    validation?: SolutionValidationOptionsInput;
 }
+
+export type RinexSppAssemblySourceInput = BroadcastEphemeris | Sp3 | RinexSppSource;
 
 export type RaimWeightsMode = "solution" | "unit" | "bySatellite";
 
@@ -886,6 +915,20 @@ export interface RtkWideLaneArcConfig {
     cycleSlip?: { policy: "error" | "dropSatellite" | "splitArc"; options?: { gfThresholdM?: number; mwThresholdCycles?: number; minArcGapS?: number } } | null;
 }
 
+export type RtkNoAziPcvSample = [number, number] | { zenithDeg: number; valueM: number };
+export type RtkAziPcvSample = [number, number, number] | { azimuthDeg: number; zenithDeg: number; valueM: number };
+
+export interface RtkReceiverAntennaCalibration {
+    pcoNeuM: Vec3;
+    noaziPcvM?: RtkNoAziPcvSample[];
+    aziPcvM?: RtkAziPcvSample[];
+}
+
+export interface RtkReceiverAntennaCorrections {
+    base: RtkReceiverAntennaCalibration;
+    rover: RtkReceiverAntennaCalibration;
+}
+
 export interface RtkUpdateOptions {
     holdSigmaM?: number;
     positionTolM?: number;
@@ -895,9 +938,26 @@ export interface RtkUpdateOptions {
     dynamicsModel?: "constantPosition" | "velocityPropagated";
     floatOnlySystems?: string[];
     reportResiduals?: boolean;
+    receiverAntennaCorrections?: RtkReceiverAntennaCorrections | null;
     arArmingSigmaM?: number | null;
     ratioThreshold?: number;
 }
+
+export interface RtkWideLaneFixedArcStaticConfig {
+    wideLane: RtkWideLaneArcConfig;
+    ionosphereFree: RtkIonosphereFreeArcConfig;
+    solve: { mode: "static"; config: RtkStaticArcConfig };
+}
+
+export interface RtkWideLaneFixedArcSequentialConfig {
+    wideLane: RtkWideLaneArcConfig;
+    ionosphereFree: RtkIonosphereFreeArcConfig;
+    solve: { mode: "sequential"; config: RtkArcConfig };
+}
+
+export type RtkWideLaneFixedArcConfig =
+    | RtkWideLaneFixedArcStaticConfig
+    | RtkWideLaneFixedArcSequentialConfig;
 
 export interface RtkWideLaneCombinedConfig {
     baseM: Vec3;
@@ -919,6 +979,14 @@ export interface RtkWideLaneCombinedMetadata {
     splitCycleSlipArcs: RtkCycleSlipSplitArc[];
 }
 
+export interface RtkWideLaneSequentialMetadata {
+    integerMethod: "wideLaneNarrowLaneSequential";
+    wideLaneFixed: boolean;
+    wideLaneAmbiguitiesCycles: Record<string, number>;
+    droppedCycleSlipSats: string[];
+    splitCycleSlipArcs: RtkCycleSlipSplitArc[];
+}
+
 export interface RtkWideLaneArcResult {
     geometryQuality: RtkGeometryQuality;
     references: Record<string, string>;
@@ -930,6 +998,7 @@ export interface RtkWideLaneArcResult {
 
 /** A static combined wide-lane / ionosphere-free solution. */
 export interface RtkWideLaneCombinedResult {
+    mode: "static";
     wideLane: RtkWideLaneArcResult;
     ionosphereFree: RtkIonosphereFreeArcResult & { references: Record<string, string> };
     solution: RtkStaticArcSolution;
@@ -941,6 +1010,22 @@ export interface RtkWideLaneCombinedResult {
     wideLaneFixed: boolean;
     wideLaneAmbiguitiesCycles: Record<string, number>;
 }
+
+/** A sequential combined wide-lane / ionosphere-free solution. */
+export interface RtkWideLaneFixedSequentialArcResult {
+    mode: "sequential";
+    wideLane: RtkWideLaneArcResult;
+    ionosphereFree: RtkIonosphereFreeArcResult & { references: Record<string, string> };
+    solution: RtkArcSolution;
+    metadata: RtkWideLaneSequentialMetadata;
+    finalBaselineM: Vec3;
+    wideLaneFixed: boolean;
+    wideLaneAmbiguitiesCycles: Record<string, number>;
+}
+
+export type RtkWideLaneFixedArcResult =
+    | RtkWideLaneCombinedResult
+    | RtkWideLaneFixedSequentialArcResult;
 
 export interface RtkWideLaneFixedResult {
     wideLaneCycles: Record<string, number>;
@@ -1052,6 +1137,7 @@ export interface PppFloatConfig {
     elevationCutoffDeg?: number;
     residualScreen?: boolean;
     estimateResidualIonosphere?: boolean;
+    rangeCorrections?: PppRangeCorrections | null;
 }
 
 export interface PppFixedAmbiguity {
@@ -1067,6 +1153,7 @@ export interface PppFixedConfig {
     options?: PppSolveOptions;
     elevationCutoffDeg?: number;
     estimateResidualIonosphere?: boolean;
+    rangeCorrections?: PppRangeCorrections | null;
 }
 
 export interface PppAutoInitOptions {
@@ -2065,6 +2152,58 @@ const topLevelReplacements = [
     "export function scoreOrbitWithHermiteReference(source: OrbitSource, reference: Sp3, satellites: string[], options: OrbitScoreOptions, orientation?: Iers2010EarthOrientationProvider | null): OrbitScoreReport;",
     "export function scoreOrbitWithHermiteReference(source: OrbitSource | PredictedSp3 | BroadcastOrbit | OrbitTrajectory, reference: Sp3, satellites: string[], options: OrbitScoreOptions, orientation?: Iers2010EarthOrientationProvider | null): OrbitScoreReport;",
   ],
+  [
+    "export function fitBroadcastEphemeris(source: EphemerisSource, satellite: string, toe: GnssWeekTow, options: BroadcastFitOptions | undefined | null): BroadcastFit;",
+    "export function fitBroadcastEphemeris(source: EphemerisSourceInput, satellite: string, toe: GnssWeekTow, options?: BroadcastFitOptions | null): BroadcastFit;",
+  ],
+  [
+    "export function broadcastRecordFitAccuracy(source: EphemerisSource, record: BroadcastRecordJs, options: BroadcastFitOptions | undefined | null): BroadcastFitAccuracy;",
+    "export function broadcastRecordFitAccuracy(source: EphemerisSourceInput, record: BroadcastRecordJs, options?: BroadcastFitOptions | null): BroadcastFitAccuracy;",
+  ],
+  [
+    "export function seasonGeometry(sample: AttitudeSample, options: SeasonOptions | undefined | null): SeasonGeometry;",
+    "export function seasonGeometry(sample: AttitudeSample, options?: SeasonOptions | null): SeasonGeometry;",
+  ],
+  [
+    "export function eclipseSeasons(trajectory: OrbitAttitudeTrajectory, start_s: number, end_s: number, options: SeasonOptions | undefined | null): EclipseSeason[];",
+    "export function eclipseSeasons(trajectory: OrbitAttitudeTrajectory, startS: number, endS: number, options?: SeasonOptions | null): EclipseSeason[];",
+  ],
+  [
+    "export function gnssTurnSeasons(law: GnssAttitudeLaw, trajectory: OrbitAttitudeTrajectory, start_s: number, end_s: number, options: SeasonOptions | undefined | null): GnssTurnSeasons;",
+    "export function gnssTurnSeasons(law: GnssAttitudeLaw, trajectory: OrbitAttitudeTrajectory, startS: number, endS: number, options?: SeasonOptions | null): GnssTurnSeasons;",
+  ],
+  [
+    "export function constellationSeasonsSerial(law_indices: Int32Array, laws: GnssAttitudeLaw[], trajectories: OrbitAttitudeTrajectory[], start_s: number, end_s: number, options: SeasonOptions | undefined | null): SatelliteSeasonsResult[];",
+    "export function constellationSeasonsSerial(laws: Array<GnssAttitudeLaw | null | undefined>, trajectories: OrbitAttitudeTrajectory[] | ((index: number) => OrbitAttitudeTrajectory), startS: number, endS: number, options?: SeasonOptions | null): SatelliteSeasonsResult[];",
+  ],
+  [
+    "export function assessPrediction(predicted: EphemerisSource, truth: EphemerisSource, satellites: string[], span: PredictionSpan, options: PredictionQualityOptions | undefined | null, grid?: ReceiverGrid | null): PredictionQualityReport;",
+    "export function assessPrediction(predicted: EphemerisSourceInput, truth: EphemerisSourceInput, satellites: string[], span: PredictionSpan, options?: PredictionQualityOptions | null): PredictionQualityReport;",
+  ],
+  [
+    "export function predictionContinuity(earlier: EphemerisSource, later: EphemerisSource, satellites: string[], span: PredictionSpan, options: PredictionQualityOptions | undefined | null, grid?: ReceiverGrid | null): PredictionContinuityReport;",
+    "export function predictionContinuity(earlier: EphemerisSourceInput, later: EphemerisSourceInput, satellites: string[], span: PredictionSpan, options?: PredictionQualityOptions | null): PredictionContinuityReport;",
+  ],
+  [
+    "export function sp3OrbitEvents(products: Sp3[], options: Sp3OrbitEventOptions | undefined | null): SatelliteEventReport;",
+    "export function sp3OrbitEvents(products: Sp3[], options?: Sp3OrbitEventOptions | null): SatelliteEventReport;",
+  ],
+  [
+    "export function sp3ClockEvents(products: Sp3[], options: ClockJumpOptions | undefined | null): SatelliteEventReport;",
+    "export function sp3ClockEvents(products: Sp3[], options?: ClockJumpOptions | null): SatelliteEventReport;",
+  ],
+  [
+    "export function clockSeriesJumps(satellite: string, samples: ClockSampleSeriesInput, options: ClockJumpOptions | undefined | null): SatelliteTimeline;",
+    "export function clockSeriesJumps(satellite: string, samples: ClockSampleSeriesInput, options?: ClockJumpOptions | null): SatelliteTimeline;",
+  ],
+  [
+    "export function broadcastEvents(broadcast: BroadcastEphemeris, options: BroadcastEventOptions | undefined | null): SatelliteEventReport;",
+    "export function broadcastEvents(broadcast: BroadcastEphemeris, options?: BroadcastEventOptions | null): SatelliteEventReport;",
+  ],
+  [
+    "export function postEventBroadcastSeed(broadcast: BroadcastEphemeris, event: SatelliteEvent, epoch_j2000_s: number | null | undefined, options: BroadcastEventOptions | undefined | null): PostEventSeed;",
+    "export function postEventBroadcastSeed(broadcast: BroadcastEphemeris, event: SatelliteEvent, epochJ2000S?: number | null, options?: BroadcastEventOptions | null): PostEventSeed;",
+  ],
   ["export function sourceSolveModeToa(): string;", 'export function sourceSolveModeToa(): "toa";'],
   [
     "export function sourceSolveModeTdoa(reference_sensor: number): any;",
@@ -2131,12 +2270,20 @@ const topLevelReplacements = [
     "export function raimFdeDesign(rows: RangeFdeRow[], options?: RangeFdeOptions | null): RangeFdeResult;",
   ],
   [
-    "export function sppInputsFromRinexObs(source: BroadcastEphemeris, obs: RinexObs, options: any): any;",
-    "export function sppInputsFromRinexObs(source: BroadcastEphemeris, obs: RinexObs, options?: RinexSppOptions | null): AssembledSppEpochInputs[];",
+    "export function classifyGeometryQuality(rank: number, n_params: number, redundancy: number, condition_number: number, gdop: number, has_valid_prior: boolean, thresholds_input: GeometryQualityThresholdsInput | undefined | null, thresholds_handle?: GeometryQualityThresholds | null): GeometryQuality;",
+    "export function classifyGeometryQuality(rank: number, nParams: number, redundancy: number, conditionNumber: number, gdop: number, hasValidPrior: boolean, thresholds?: GeometryQualityThresholdsInput | null): GeometryQuality;",
   ],
   [
-    "export function solveSppFromRinexObs(source: BroadcastEphemeris, obs: RinexObs, rinex_options: any, solve_options: any): RinexSppSolutionBatch;",
-    "export function solveSppFromRinexObs(source: BroadcastEphemeris, obs: RinexObs, rinex_options?: RinexSppOptions | null, solve_options?: RinexSppSolveOptions | null): RinexSppSolutionBatch;",
+    "export function sppInputsFromRinexObs(source: RinexSppSource, obs: RinexObs, options: any): any;",
+    "export function sppInputsFromRinexObs(source: RinexSppAssemblySourceInput, obs: RinexObs, options?: RinexSppOptions | null): AssembledSppEpochInputs[];",
+  ],
+  [
+    "export function sppInputsFromRtcmMsm(source: RinexSppSource, messages: (RtcmMsmMessage | RtcmMsmMessageInput)[], map_epoch: RtcmSppEpochMapper, options?: RinexSppOptions | null): RtcmSppEpochInputs[];",
+    "export function sppInputsFromRtcmMsm(source: RinexSppAssemblySourceInput, messages: (RtcmMsmMessage | RtcmMsmMessageInput)[], map_epoch: RtcmSppEpochMapper, options?: RinexSppOptions | null): RtcmSppEpochInputs[];",
+  ],
+  [
+    "export function solveSppFromRinexObs(source: RinexSppSource, obs: RinexObs, rinex_options: any, solve_options: any): RinexSppSolutionBatch;",
+    "export function solveSppFromRinexObs(source: RinexSppAssemblySourceInput, obs: RinexObs, rinex_options?: RinexSppOptions | null, solve_options?: RinexSppSolveOptions | null): RinexSppSolutionBatch;",
   ],
   [
     "export function solveStatic(sp3: Sp3, epochs: any, options: any): StaticSolution;",
@@ -2168,7 +2315,9 @@ const topLevelReplacements = [
   ],
   [
     "export function solveWideLaneFixedRtkArc(epochs: any, config: any): any;",
-    "export function solveWideLaneFixedRtkArc(epochs: RtkDualFrequencyArcEpoch[], config: RtkWideLaneCombinedConfig): RtkWideLaneCombinedResult;",
+    `export function solveWideLaneFixedRtkArc(epochs: RtkDualFrequencyArcEpoch[], config: RtkWideLaneFixedArcSequentialConfig): RtkWideLaneFixedSequentialArcResult;
+export function solveWideLaneFixedRtkArc(epochs: RtkDualFrequencyArcEpoch[], config: RtkWideLaneFixedArcStaticConfig | RtkWideLaneCombinedConfig): RtkWideLaneCombinedResult;
+export function solveWideLaneFixedRtkArc(epochs: RtkDualFrequencyArcEpoch[], config: RtkWideLaneFixedArcConfig | RtkWideLaneCombinedConfig): RtkWideLaneFixedArcResult;`,
   ],
   [
     "export function fixWideLaneRtkArc(epochs: any, config: any): any;",
@@ -2191,12 +2340,20 @@ const topLevelReplacements = [
     "export function pppRaimFaultFreeAccuracyBounds(geometry_values: PppRaimGeometryRow[], weights: Float64Array, latitude_rad: number, longitude_rad: number, height_m: number, config?: PppRaimConfig | null): PppProtectionLevels;",
   ],
   [
-    "export function solvePppAutoInitFixed(sp3: Sp3, epochs: any, options: any, float_config: any, fixed_config: any): PppFixedSolution;",
-    "export function solvePppAutoInitFixed(sp3: Sp3, epochs: PppEpoch[], options: PppAutoInitOptions | null | undefined, float_config: PppFloatConfig, fixed_config: PppFixedConfig): PppFixedSolution;",
+    "export function solvePppAutoInitFixed(source: EphemerisSource, epochs: any, options: any, float_config: any, fixed_config: any, float_corrections?: PppRangeCorrections | null, fixed_corrections?: PppRangeCorrections | null): PppFixedSolution;",
+    "export function solvePppAutoInitFixed(source: EphemerisSourceInput, epochs: PppEpoch[], options: PppAutoInitOptions | null | undefined, float_config: PppFloatConfig, fixed_config: PppFixedConfig, float_corrections?: PppRangeCorrections | null, fixed_corrections?: PppRangeCorrections | null): PppFixedSolution;",
   ],
   [
-    "export function solvePppAutoInitFloat(sp3: Sp3, epochs: any, options: any, config: any): PppFloatSolution;",
-    "export function solvePppAutoInitFloat(sp3: Sp3, epochs: PppEpoch[], options: PppAutoInitOptions | null | undefined, config: PppFloatConfig): PppFloatSolution;",
+    "export function solvePppAutoInitFixedWithStrategy(source: EphemerisSource, epochs: any, options: any, float_config: any, fixed_config: any, strategy: PppAutoInitStrategy, float_corrections?: PppRangeCorrections | null, fixed_corrections?: PppRangeCorrections | null): PppFixedSolution;",
+    "export function solvePppAutoInitFixedWithStrategy(source: EphemerisSourceInput, epochs: PppEpoch[], options: PppAutoInitOptions | null | undefined, float_config: PppFloatConfig, fixed_config: PppFixedConfig, strategy: PppAutoInitStrategy, float_corrections?: PppRangeCorrections | null, fixed_corrections?: PppRangeCorrections | null): PppFixedSolution;",
+  ],
+  [
+    "export function solvePppAutoInitFloat(source: EphemerisSource, epochs: any, options: any, config: any, range_corrections?: PppRangeCorrections | null): PppFloatSolution;",
+    "export function solvePppAutoInitFloat(source: EphemerisSourceInput, epochs: PppEpoch[], options: PppAutoInitOptions | null | undefined, config: PppFloatConfig, range_corrections?: PppRangeCorrections | null): PppFloatSolution;",
+  ],
+  [
+    "export function solvePppAutoInitFloatWithStrategy(source: EphemerisSource, epochs: any, options: any, config: any, strategy: PppAutoInitStrategy, range_corrections?: PppRangeCorrections | null): PppFloatSolution;",
+    "export function solvePppAutoInitFloatWithStrategy(source: EphemerisSourceInput, epochs: PppEpoch[], options: PppAutoInitOptions | null | undefined, config: PppFloatConfig, strategy: PppAutoInitStrategy, range_corrections?: PppRangeCorrections | null): PppFloatSolution;",
   ],
   [
     "export function solvePppFixed(sp3: Sp3, epochs: any, float_solution: PppFloatSolution, config: any): PppFixedSolution;",
@@ -2235,6 +2392,19 @@ const classMemberReplacements = [
       [
         "solveBroadcast(request: any): SppSolution;",
         "solveBroadcast(request: SppInputRequest): SppSolution;",
+      ],
+    ],
+  ],
+  [
+    "RinexSppSource",
+    [
+      [
+        "constructor(ephemeris: EphemerisSource, broadcast_context?: BroadcastEphemeris | null);",
+        "constructor(ephemeris: EphemerisSourceInput, broadcastContext?: BroadcastEphemeris | null);",
+      ],
+      [
+        "static withBroadcastContext(ephemeris: EphemerisSource, broadcast_context: BroadcastEphemeris): RinexSppSource;",
+        "static withBroadcastContext(ephemeris: EphemerisSourceInput, broadcastContext: BroadcastEphemeris): RinexSppSource;",
       ],
     ],
   ],
@@ -2647,6 +2817,112 @@ function patchOrbitAdapters(text, path) {
       `function solveRtklib(source, request, receive_epoch, options) {
     options = __cloneRtklibSppOptions(options);`,
     ],
+    [
+      "function decodeHasMt1WithContext(body, context) {",
+      `function decodeHasMt1WithContext(body, context) {
+    context = __cloneHasMt1Context(context);`,
+    ],
+    [
+      "function encodeHasMt1WithContext(message, context) {",
+      `function encodeHasMt1WithContext(message, context) {
+    context = __cloneHasMt1Context(context);`,
+    ],
+    [
+      "function fitPreciseEphemerisStateSampleOrbit(samples, satellite, options) {",
+      `function fitPreciseEphemerisStateSampleOrbit(samples, satellite, options) {
+    samples = __cloneOrientedStateSamples(samples);`,
+    ],
+    [
+      "function fitPreciseEphemerisStateSampleOrbitWithValidity(samples, satellite, options, mode) {",
+      `function fitPreciseEphemerisStateSampleOrbitWithValidity(samples, satellite, options, mode) {
+    samples = __cloneOrientedStateSamples(samples);`,
+    ],
+    [
+      "function fitPreciseEphemerisStateSampleOrbits(samples, satellites, options) {",
+      `function fitPreciseEphemerisStateSampleOrbits(samples, satellites, options) {
+    samples = __cloneOrientedStateSamples(samples);`,
+    ],
+    [
+      "function fitPreciseEphemerisStateSampleOrbitsWithValidity(samples, satellites, options, mode) {",
+      `function fitPreciseEphemerisStateSampleOrbitsWithValidity(samples, satellites, options, mode) {
+    samples = __cloneOrientedStateSamples(samples);`,
+    ],
+    [
+      "function constellationSeasonsSerial(law_indices, laws, trajectories, start_s, end_s, options) {",
+      `function constellationSeasonsSerial(lawsInput, trajectoriesInput, start_s, end_s, options) {
+    const packed = __packConstellationSeasonsInputs(lawsInput, trajectoriesInput);
+    const law_indices = packed.lawIndices;
+    const laws = packed.laws;
+    const trajectories = packed.trajectories;`,
+    ],
+    [
+      "function classifyGeometryQuality(rank, n_params, redundancy, condition_number, gdop, has_valid_prior, thresholds_input, thresholds_handle) {",
+      `function classifyGeometryQuality(rank, n_params, redundancy, condition_number, gdop, has_valid_prior, thresholds_input, thresholds_handle) {
+    if (thresholds_input instanceof GeometryQualityThresholds) {
+        thresholds_handle = __cloneGeometryQualityThresholds(thresholds_input);
+        thresholds_input = undefined;
+    } else if (thresholds_handle != null) {
+        thresholds_handle = __cloneGeometryQualityThresholds(thresholds_handle);
+    }`,
+    ],
+    [
+      "constructor(ephemeris, broadcast_context) {",
+      `constructor(ephemeris, broadcast_context) {
+        if (!(ephemeris instanceof EphemerisSource)) {
+            const owned = __toOwnedEphemerisSource(ephemeris);
+            if (owned !== undefined) {
+                try {
+                    return new RinexSppSource(owned, broadcast_context);
+                } finally {
+                    owned.free();
+                }
+            }
+        }
+        _assertClass(ephemeris, EphemerisSource);
+        broadcast_context = __cloneBroadcastEphemeris(broadcast_context);`,
+    ],
+    [
+      "static withBroadcastContext(ephemeris, broadcast_context) {",
+      `static withBroadcastContext(ephemeris, broadcast_context) {
+        if (!(ephemeris instanceof EphemerisSource)) {
+            const owned = __toOwnedEphemerisSource(ephemeris);
+            if (owned !== undefined) {
+                try {
+                    return RinexSppSource.withBroadcastContext(owned, broadcast_context);
+                } finally {
+                    owned.free();
+                }
+            }
+        }`,
+    ],
+    [
+      "function solvePppFloat(sp3, epochs, initial_state, config) {",
+      `function solvePppFloat(sp3, epochs, initial_state, config) {
+    if (config != null && typeof config === "object" && Object.prototype.hasOwnProperty.call(config, "rangeCorrections")) {
+        const rc = config.rangeCorrections;
+        const plain = Object.assign({}, config);
+        delete plain.rangeCorrections;
+        if (rc != null) {
+            _assertClass(rc, PppRangeCorrections);
+            return solvePppFloatWithCorrections(sp3, epochs, initial_state, plain, rc);
+        }
+        config = plain;
+    }`,
+    ],
+    [
+      "function solvePppFixed(sp3, epochs, float_solution, config) {",
+      `function solvePppFixed(sp3, epochs, float_solution, config) {
+    if (config != null && typeof config === "object" && Object.prototype.hasOwnProperty.call(config, "rangeCorrections")) {
+        const rc = config.rangeCorrections;
+        const plain = Object.assign({}, config);
+        delete plain.rangeCorrections;
+        if (rc != null) {
+            _assertClass(rc, PppRangeCorrections);
+            return solvePppFixedWithCorrections(sp3, epochs, float_solution, plain, rc);
+        }
+        config = plain;
+    }`,
+    ],
     ...[
       "static fromSp3(product, satellite, orientation) {",
       "static fromBroadcast(ephemeris, satellite, orientation) {",
@@ -2675,11 +2951,36 @@ const __cloneOrientationHandle = Iers2010EarthOrientationProvider.prototype.__cl
 const __cloneRtklibSppOptionsHandle = RtklibSppOptions.prototype.__cloneHandle;
 const __cloneNormalizedQrOptionsHandle = NormalizedQrOptions.prototype.__cloneHandle;
 const __cloneOrbitParameterEstimatorHandle = OrbitParameterEstimator.prototype.__cloneHandle;
+const __cloneHasMt1ContextHandle = HasMt1Context.prototype.__cloneHandle;
+const __cloneOrientedStateSampleHandle = OrientedPreciseEphemerisStateSample.prototype.__cloneHandle;
+const __cloneEphemerisSourceHandle = EphemerisSource.prototype.__cloneHandle;
+const __cloneGnssAttitudeLawHandle = GnssAttitudeLaw.prototype.__cloneHandle;
+const __cloneOrbitAttitudeTrajectoryHandle = OrbitAttitudeTrajectory.prototype.__cloneHandle;
+const __cloneReceiverGridHandle = ReceiverGrid.prototype.__cloneHandle;
+const __cloneGeometryQualityThresholdsHandle = GeometryQualityThresholds.prototype.__cloneHandle;
+const __cloneBroadcastEphemerisHandle = BroadcastEphemeris.prototype.__cloneHandle;
+const __clonePppRangeCorrectionsHandle = PppRangeCorrections.prototype.__cloneHandle;
+const __cloneSp3Handle = Sp3.prototype.__cloneHandle;
+const __rinexSppFromBroadcast = RinexSppSource.__fromBroadcast;
+const __rinexSppFromSp3 = RinexSppSource.__fromSp3;
+const __sidereonInternalCall = Symbol("sidereonInternalCall");
 delete PropagationContext.prototype.__cloneHandle;
 delete Iers2010EarthOrientationProvider.prototype.__cloneHandle;
 delete RtklibSppOptions.prototype.__cloneHandle;
 delete NormalizedQrOptions.prototype.__cloneHandle;
 delete OrbitParameterEstimator.prototype.__cloneHandle;
+delete HasMt1Context.prototype.__cloneHandle;
+delete OrientedPreciseEphemerisStateSample.prototype.__cloneHandle;
+delete EphemerisSource.prototype.__cloneHandle;
+delete GnssAttitudeLaw.prototype.__cloneHandle;
+delete OrbitAttitudeTrajectory.prototype.__cloneHandle;
+delete ReceiverGrid.prototype.__cloneHandle;
+delete GeometryQualityThresholds.prototype.__cloneHandle;
+delete BroadcastEphemeris.prototype.__cloneHandle;
+delete PppRangeCorrections.prototype.__cloneHandle;
+delete Sp3.prototype.__cloneHandle;
+delete RinexSppSource.__fromBroadcast;
+delete RinexSppSource.__fromSp3;
 
 function __clonePropagationContext(context) {
     if (context == null) return undefined;
@@ -2710,7 +3011,410 @@ function __cloneOrbitParameterEstimator(estimator) {
     _assertClass(estimator, OrbitParameterEstimator);
     return __cloneOrbitParameterEstimatorHandle.call(estimator);
 }
+
+function __cloneHasMt1Context(context) {
+    if (context == null) return undefined;
+    _assertClass(context, HasMt1Context);
+    return __cloneHasMt1ContextHandle.call(context);
+}
+
+function __cloneGeometryQualityThresholds(thresholds) {
+    if (thresholds == null) return undefined;
+    _assertClass(thresholds, GeometryQualityThresholds);
+    return __cloneGeometryQualityThresholdsHandle.call(thresholds);
+}
+
+function __cloneBroadcastEphemeris(broadcast) {
+    if (broadcast == null) return undefined;
+    _assertClass(broadcast, BroadcastEphemeris);
+    return __cloneBroadcastEphemerisHandle.call(broadcast);
+}
+
+function __clonePppRangeCorrections(corrections) {
+    if (corrections == null) return undefined;
+    _assertClass(corrections, PppRangeCorrections);
+    return __clonePppRangeCorrectionsHandle.call(corrections);
+}
+
+function __extractPppRangeCorrections(config, explicitCorrections, label) {
+    let fromConfig;
+    let plain = config;
+    if (config != null && typeof config === "object" && Object.prototype.hasOwnProperty.call(config, "rangeCorrections")) {
+        fromConfig = config.rangeCorrections;
+        plain = Object.assign({}, config);
+        delete plain.rangeCorrections;
+    }
+    if (fromConfig != null && explicitCorrections != null) {
+        throw new TypeError("pass rangeCorrections either on " + label + ".rangeCorrections or as an explicit argument, not both");
+    }
+    const chosen = explicitCorrections != null ? explicitCorrections : fromConfig;
+    return {
+        plain,
+        corrections: chosen != null ? __clonePppRangeCorrections(chosen) : undefined,
+    };
+}
+
+function __toOwnedRinexSppSource(source) {
+    if (source instanceof BroadcastEphemeris) {
+        return __rinexSppFromBroadcast(source);
+    }
+    if (source instanceof Sp3) {
+        return __rinexSppFromSp3(source);
+    }
+    return undefined;
+}
+
+function __cloneOrientedStateSamples(samples) {
+    if (!Array.isArray(samples)) {
+        throw new TypeError("samples must be an array of OrientedPreciseEphemerisStateSample handles");
+    }
+    for (const sample of samples) {
+        if (!(sample instanceof OrientedPreciseEphemerisStateSample) || !sample.__wbg_ptr) {
+            throw new TypeError("samples must contain live OrientedPreciseEphemerisStateSample handles");
+        }
+    }
+    return Array.from(samples, sample => __cloneOrientedStateSampleHandle.call(sample));
+}
+
+function __cloneSp3Array(products) {
+    if (!Array.isArray(products)) {
+        throw new TypeError("products must be an array of Sp3 handles");
+    }
+    const cloned = [];
+    try {
+        for (let i = 0; i < products.length; i++) {
+            const product = products[i];
+            if (!(product instanceof Sp3) || !product.__wbg_ptr) {
+                throw new TypeError("products[" + i + "] must be a live Sp3 handle");
+            }
+            cloned.push(__cloneSp3Handle.call(product));
+        }
+    } catch (error) {
+        for (const handle of cloned) handle.free();
+        throw error;
+    }
+    return cloned;
+}
+
+function __toOwnedEphemerisSource(source) {
+    if (source instanceof EphemerisSource) {
+        return __cloneEphemerisSourceHandle.call(source);
+    }
+    const concrete = [
+        Sp3,
+        BroadcastEphemeris,
+        PreciseEphemerisInterpolant,
+        PreciseInterpolantArtifact,
+        PreciseEphemerisSampleSource,
+        SsrCorrectedEphemeris,
+        SbasCorrectedEphemeris,
+        Sp3Selection,
+        RinexSppSource,
+    ].find(type => source instanceof type);
+    if (concrete !== undefined) {
+        return concrete.prototype.asEphemerisSource.call(source);
+    }
+    return undefined;
+}
+
+function __packConstellationSeasonsInputs(lawsInput, trajectoriesInput) {
+    if (!Array.isArray(lawsInput)) {
+        throw new TypeError("laws must be an array of GnssAttitudeLaw handles or null/undefined");
+    }
+    const n = lawsInput.length;
+    const isFn = typeof trajectoriesInput === "function";
+    if (!isFn && !Array.isArray(trajectoriesInput)) {
+        throw new TypeError("trajectories must be an array of OrbitAttitudeTrajectory handles or a factory function");
+    }
+    if (!isFn && trajectoriesInput.length !== n) {
+        throw new TypeError("laws length (" + n + ") must match trajectories length (" + trajectoriesInput.length + ")");
+    }
+    const lawIndices = new Int32Array(n);
+    const laws = [];
+    const trajectories = [];
+    try {
+        for (let i = 0; i < n; i++) {
+            const law = lawsInput[i];
+            if (law == null) {
+                lawIndices[i] = -1;
+            } else {
+                if (!(law instanceof GnssAttitudeLaw) || !law.__wbg_ptr) {
+                    throw new TypeError("laws[" + i + "] must be a live GnssAttitudeLaw handle or null/undefined");
+                }
+                lawIndices[i] = laws.length;
+                laws.push(__cloneGnssAttitudeLawHandle.call(law));
+            }
+            const traj = isFn ? trajectoriesInput(i) : trajectoriesInput[i];
+            if (!(traj instanceof OrbitAttitudeTrajectory) || !traj.__wbg_ptr) {
+                throw new TypeError("trajectories[" + i + "] must be a live OrbitAttitudeTrajectory handle");
+            }
+            trajectories.push(__cloneOrbitAttitudeTrajectoryHandle.call(traj));
+        }
+    } catch (error) {
+        for (const h of laws) h.free();
+        for (const h of trajectories) h.free();
+        throw error;
+    }
+    return { lawIndices, laws, trajectories };
+}
+
+function __normalizePredictionQualityOptions(options, explicitGrid) {
+    let fromOptions;
+    if (options != null && typeof options === "object") {
+        fromOptions = options.grid;
+    }
+    if (fromOptions != null && explicitGrid != null) {
+        throw new TypeError("pass grid either on options.grid or as an explicit argument, not both");
+    }
+    const chosenGrid = explicitGrid != null ? explicitGrid : fromOptions;
+    let grid;
+    if (chosenGrid != null) {
+        _assertClass(chosenGrid, ReceiverGrid);
+        grid = __cloneReceiverGridHandle.call(chosenGrid);
+    }
+    try {
+        if (options == null) {
+            return { plainOptions: undefined, grid };
+        }
+        if (typeof options !== "object") {
+            return { plainOptions: options, grid };
+        }
+        const plain = Object.assign({}, options);
+        delete plain.grid;
+        if (plain.sisreWeights instanceof SisreWeightSelection) {
+            const fixed = plain.sisreWeights.fixedWeights;
+            if (fixed === undefined) {
+                plain.sisreWeights = "montenbruck2018";
+            } else {
+                try {
+                    plain.sisreWeights = {
+                        radial: fixed.radial(),
+                        transverseNormalSquared: fixed.transverseNormalSquared(),
+                    };
+                } finally {
+                    fixed.free();
+                }
+            }
+        } else if (plain.sisreWeights instanceof SisreWeights) {
+            plain.sisreWeights = {
+                radial: plain.sisreWeights.radial(),
+                transverseNormalSquared: plain.sisreWeights.transverseNormalSquared(),
+            };
+        }
+        return { plainOptions: plain, grid };
+    } catch (error) {
+        if (grid?.__wbg_ptr) {
+            grid.free();
+        }
+        throw error;
+    }
+}
 `;
+  for (const [signature, call, operation] of [
+    [
+      "function sppInputsFromRinexObs(source, obs, options) {",
+      "sppInputsFromRinexObs(handle, obs, options)",
+      "sppInputsFromRinexObs source adapter",
+    ],
+    [
+      "function sppInputsFromRtcmMsm(source, messages, map_epoch, options) {",
+      "sppInputsFromRtcmMsm(handle, messages, map_epoch, options)",
+      "sppInputsFromRtcmMsm source adapter",
+    ],
+    [
+      "function solveSppFromRinexObs(source, obs, rinex_options, solve_options) {",
+      "solveSppFromRinexObs(handle, obs, rinex_options, solve_options)",
+      "solveSppFromRinexObs source adapter",
+    ],
+  ]) {
+    patched = replaceExactly(
+      patched,
+      signature,
+      `${signature}
+    if (!(source instanceof RinexSppSource)) {
+        const handle = __toOwnedRinexSppSource(source);
+        if (handle !== undefined) {
+            try {
+                return ${call};
+            } finally {
+                handle.free();
+            }
+        }
+    }`,
+      `${path}: ${operation}`,
+    );
+  }
+  for (const [signature, replacement] of [
+    [
+      "function solvePppAutoInitFloat(source, epochs, options, config, range_corrections) {",
+      `function solvePppAutoInitFloat(source, epochs, options, config, range_corrections) {
+    if (arguments[5] !== __sidereonInternalCall) {
+        const owned = source instanceof EphemerisSource ? null : __toOwnedEphemerisSource(source);
+        let clonedRc;
+        try {
+            const extracted = __extractPppRangeCorrections(config, range_corrections, "config");
+            clonedRc = extracted.corrections;
+            return solvePppAutoInitFloat(owned ?? source, epochs, options, extracted.plain, clonedRc, __sidereonInternalCall);
+        } finally {
+            owned?.free();
+            if (clonedRc?.__wbg_ptr) clonedRc.free();
+        }
+    }`,
+    ],
+    [
+      "function solvePppAutoInitFloatWithStrategy(source, epochs, options, config, strategy, range_corrections) {",
+      `function solvePppAutoInitFloatWithStrategy(source, epochs, options, config, strategy, range_corrections) {
+    if (arguments[6] !== __sidereonInternalCall) {
+        const owned = source instanceof EphemerisSource ? null : __toOwnedEphemerisSource(source);
+        let clonedRc;
+        try {
+            const extracted = __extractPppRangeCorrections(config, range_corrections, "config");
+            clonedRc = extracted.corrections;
+            return solvePppAutoInitFloatWithStrategy(owned ?? source, epochs, options, extracted.plain, strategy, clonedRc, __sidereonInternalCall);
+        } finally {
+            owned?.free();
+            if (clonedRc?.__wbg_ptr) clonedRc.free();
+        }
+    }`,
+    ],
+    [
+      "function solvePppAutoInitFixed(source, epochs, options, float_config, fixed_config, float_corrections, fixed_corrections) {",
+      `function solvePppAutoInitFixed(source, epochs, options, float_config, fixed_config, float_corrections, fixed_corrections) {
+    if (arguments[7] !== __sidereonInternalCall) {
+        const owned = source instanceof EphemerisSource ? null : __toOwnedEphemerisSource(source);
+        let clonedFloatRc;
+        let clonedFixedRc;
+        try {
+            const extractedFloat = __extractPppRangeCorrections(float_config, float_corrections, "floatConfig");
+            clonedFloatRc = extractedFloat.corrections;
+            const extractedFixed = __extractPppRangeCorrections(fixed_config, fixed_corrections, "fixedConfig");
+            clonedFixedRc = extractedFixed.corrections;
+            return solvePppAutoInitFixed(owned ?? source, epochs, options, extractedFloat.plain, extractedFixed.plain, clonedFloatRc, clonedFixedRc, __sidereonInternalCall);
+        } finally {
+            owned?.free();
+            if (clonedFloatRc?.__wbg_ptr) clonedFloatRc.free();
+            if (clonedFixedRc?.__wbg_ptr) clonedFixedRc.free();
+        }
+    }`,
+    ],
+    [
+      "function solvePppAutoInitFixedWithStrategy(source, epochs, options, float_config, fixed_config, strategy, float_corrections, fixed_corrections) {",
+      `function solvePppAutoInitFixedWithStrategy(source, epochs, options, float_config, fixed_config, strategy, float_corrections, fixed_corrections) {
+    if (arguments[8] !== __sidereonInternalCall) {
+        const owned = source instanceof EphemerisSource ? null : __toOwnedEphemerisSource(source);
+        let clonedFloatRc;
+        let clonedFixedRc;
+        try {
+            const extractedFloat = __extractPppRangeCorrections(float_config, float_corrections, "floatConfig");
+            clonedFloatRc = extractedFloat.corrections;
+            const extractedFixed = __extractPppRangeCorrections(fixed_config, fixed_corrections, "fixedConfig");
+            clonedFixedRc = extractedFixed.corrections;
+            return solvePppAutoInitFixedWithStrategy(owned ?? source, epochs, options, extractedFloat.plain, extractedFixed.plain, strategy, clonedFloatRc, clonedFixedRc, __sidereonInternalCall);
+        } finally {
+            owned?.free();
+            if (clonedFloatRc?.__wbg_ptr) clonedFloatRc.free();
+            if (clonedFixedRc?.__wbg_ptr) clonedFixedRc.free();
+        }
+    }`,
+    ],
+  ]) {
+    patched = replaceExactly(patched, signature, replacement, `${path}: ${signature}`);
+  }
+  for (const [signature, fnName, operation] of [
+    [
+      "function assessPrediction(predicted, truth, satellites, span, options, grid) {",
+      "assessPrediction",
+      "assessPrediction ephemeris source adapter",
+    ],
+    [
+      "function predictionContinuity(earlier, later, satellites, span, options, grid) {",
+      "predictionContinuity",
+      "predictionContinuity ephemeris source adapter",
+    ],
+  ]) {
+    const p1 = fnName === "assessPrediction" ? "predicted" : "earlier";
+    const p2 = fnName === "assessPrediction" ? "truth" : "later";
+    patched = replaceExactly(
+      patched,
+      signature,
+      `${signature}
+    if (arguments[6] !== __sidereonInternalCall) {
+        const owned1 = ${p1} instanceof EphemerisSource ? null : __toOwnedEphemerisSource(${p1});
+        let owned2 = null;
+        let normalized;
+        try {
+            owned2 = ${p2} instanceof EphemerisSource ? null : __toOwnedEphemerisSource(${p2});
+            normalized = __normalizePredictionQualityOptions(options, grid);
+            return ${fnName}(owned1 ?? ${p1}, owned2 ?? ${p2}, satellites, span, normalized.plainOptions, normalized.grid, __sidereonInternalCall);
+        } finally {
+            owned1?.free();
+            owned2?.free();
+            if (normalized?.grid?.__wbg_ptr) {
+                normalized.grid.free();
+            }
+        }
+    }`,
+      `${path}: ${operation}`,
+    );
+  }
+  for (const [signature, fnName, operation] of [
+    [
+      "function sp3OrbitEvents(products, options) {",
+      "sp3OrbitEvents",
+      "sp3OrbitEvents non-consuming Sp3[] adapter",
+    ],
+    [
+      "function sp3ClockEvents(products, options) {",
+      "sp3ClockEvents",
+      "sp3ClockEvents non-consuming Sp3[] adapter",
+    ],
+  ]) {
+    patched = replaceExactly(
+      patched,
+      signature,
+      `${signature}
+    if (arguments[2] !== __sidereonInternalCall) {
+        const cloned = __cloneSp3Array(products);
+        try {
+            return ${fnName}(cloned, options, __sidereonInternalCall);
+        } finally {
+            for (const handle of cloned) {
+                if (handle.__wbg_ptr) handle.free();
+            }
+        }
+    }`,
+      `${path}: ${operation}`,
+    );
+  }
+  for (const [signature, call, operation] of [
+    [
+      "function fitBroadcastEphemeris(source, satellite, toe, options) {",
+      "fitBroadcastEphemeris(handle, satellite, toe, options)",
+      "broadcast fit ephemeris source",
+    ],
+    [
+      "function broadcastRecordFitAccuracy(source, record, options) {",
+      "broadcastRecordFitAccuracy(handle, record, options)",
+      "broadcast fit accuracy ephemeris source",
+    ],
+  ]) {
+    patched = replaceExactly(
+      patched,
+      signature,
+      `${signature}
+    if (!(source instanceof EphemerisSource)) {
+        const handle = __toOwnedEphemerisSource(source);
+        if (handle !== undefined) {
+            try {
+                return ${call};
+            } finally {
+                handle.free();
+            }
+        }
+    }`,
+      `${path}: ${operation}`,
+    );
+  }
   for (const [signature, call, operation] of [
     [
       "function scoreOrbit(source, reference, satellites, options) {",

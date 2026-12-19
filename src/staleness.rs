@@ -426,8 +426,8 @@ pub fn select_ionex_over_range_js(
 /// A staleness-selected SP3 product plus its [`StalenessMetadata`].
 #[wasm_bindgen]
 pub struct Sp3Selection {
-    inner: CoreSp3,
-    metadata: StalenessMetadata,
+    pub(crate) inner: CoreSp3,
+    pub(crate) metadata: StalenessMetadata,
 }
 
 #[wasm_bindgen]
@@ -451,6 +451,36 @@ impl Sp3Selection {
     #[wasm_bindgen(getter, js_name = queryTimeScale)]
     pub fn query_time_scale(&self) -> Option<crate::frames::TimeScale> {
         sidereon_core::positioning::EphemerisSource::query_time_scale(&self.inner).map(Into::into)
+    }
+
+    /// Position in ECEF metres and optional clock offset in seconds at `tJ2000S`
+    /// for the record selected at `selectionJ2000S`, returning `null` when no
+    /// position is available.
+    #[wasm_bindgen(
+        js_name = positionOptionalClockSelectedAtJ2000S,
+        unchecked_return_type = "Ut1Validated<SelectedPositionOptionalClock> | null"
+    )]
+    pub fn position_optional_clock_selected_at_j2000_s(
+        &self,
+        satellite: &str,
+        t_j2000_s: f64,
+        selection_j2000_s: f64,
+    ) -> Result<JsValue, JsValue> {
+        let sat = satellite
+            .parse::<GnssSatelliteId>()
+            .map_err(|e| type_error(&format!("invalid satellite token {satellite:?}: {e}")))?;
+        crate::sp3::position_optional_clock_selected_at_j2000_s(
+            &self.inner,
+            sat,
+            t_j2000_s,
+            selection_j2000_s,
+        )
+    }
+
+    /// View this selected SP3 product as a polymorphic [`EphemerisSource`] handle.
+    #[wasm_bindgen(js_name = asEphemerisSource)]
+    pub fn as_ephemeris_source(&self) -> crate::ephemeris_source::EphemerisSource {
+        crate::ephemeris_source::EphemerisSource::from_sp3(self.inner.clone())
     }
 
     /// Interpolate `satellite` at `queryJ2000S` on the selected product, returning

@@ -63,9 +63,9 @@ fn to_js<T: Serialize>(value: &T) -> Result<JsValue, JsValue> {
         .map_err(|e| engine_error(format!("failed to serialize result: {e}")))
 }
 
-#[derive(Serialize, Deserialize)]
+#[derive(Clone, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "camelCase")]
-enum InstantRepresentationJs {
+pub(crate) enum InstantRepresentationJs {
     JulianDate {
         #[serde(rename = "jdWhole")]
         jd_whole: f64,
@@ -76,14 +76,14 @@ enum InstantRepresentationJs {
     },
 }
 
-#[derive(Serialize, Deserialize)]
+#[derive(Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-struct InstantJs {
+pub(crate) struct InstantJs {
     scale: String,
     representation: InstantRepresentationJs,
 }
 
-fn instant_to_js(epoch: &Instant) -> InstantJs {
+pub(crate) fn instant_to_js(epoch: &Instant) -> InstantJs {
     let representation = match epoch.repr {
         InstantRepr::JulianDate(split) => InstantRepresentationJs::JulianDate {
             jd_whole: split.jd_whole,
@@ -122,7 +122,7 @@ fn time_model_error_to_js(error: TimeModelError) -> JsValue {
     error_with_detail("Error", &message, &detail)
 }
 
-fn instant_from_js(value: InstantJs) -> Result<Instant, JsValue> {
+pub(crate) fn instant_from_js(value: InstantJs) -> Result<Instant, JsValue> {
     let scale = match value.scale.as_str() {
         "UTC" => TimeScale::Utc,
         "TAI" => TimeScale::Tai,
@@ -155,7 +155,7 @@ fn instant_from_js(value: InstantJs) -> Result<Instant, JsValue> {
 /// separate from the `J2000_JD` anchor so the fraction never absorbs the
 /// ~2.45e6 magnitude of the absolute Julian date (the shared idiom with the
 /// broadcast comparator).
-fn j2000_to_split(t_j2000_s: f64) -> Result<JulianDateSplit, JsValue> {
+pub(crate) fn j2000_to_split(t_j2000_s: f64) -> Result<JulianDateSplit, JsValue> {
     if !t_j2000_s.is_finite() {
         return Err(range_error("sample epoch must be a finite number"));
     }
@@ -457,6 +457,36 @@ impl PreciseEphemerisSampleSource {
         EphemerisSource::query_time_scale(&interpolant).map(Into::into)
     }
 
+    /// Position in ECEF metres and optional clock offset in seconds at `tJ2000S`
+    /// for the record selected at `selectionJ2000S`, returning `null` when no
+    /// position is available.
+    #[wasm_bindgen(
+        js_name = positionOptionalClockSelectedAtJ2000S,
+        unchecked_return_type = "Ut1Validated<SelectedPositionOptionalClock> | null"
+    )]
+    pub fn position_optional_clock_selected_at_j2000_s(
+        &self,
+        satellite: &str,
+        t_j2000_s: f64,
+        selection_j2000_s: f64,
+    ) -> Result<JsValue, JsValue> {
+        let satellite = parse_sat(satellite)?;
+        let interpolant =
+            CorePreciseEphemerisInterpolant::from_precise_ephemeris_samples(&self.inner);
+        crate::sp3::position_optional_clock_selected_at_j2000_s(
+            &interpolant,
+            satellite,
+            t_j2000_s,
+            selection_j2000_s,
+        )
+    }
+
+    /// View this sample source as a polymorphic [`EphemerisSource`] handle.
+    #[wasm_bindgen(js_name = asEphemerisSource)]
+    pub fn as_ephemeris_source(&self) -> crate::ephemeris_source::EphemerisSource {
+        crate::ephemeris_source::EphemerisSource::from_precise_samples(self.inner.clone())
+    }
+
     /// Satellite ECEF velocity in m/s at a split transmission epoch for the record selected at reception.
     #[wasm_bindgen(js_name = velocitySelectedAtExactQuery)]
     pub fn velocity_selected_at_exact_query(
@@ -641,7 +671,7 @@ pub fn precise_ephemeris_samples_from_cubic_clock_samples_with_accuracy(
 /// source time scale.
 #[wasm_bindgen]
 pub struct PreciseEphemerisInterpolant {
-    inner: CorePreciseEphemerisInterpolant,
+    pub(crate) inner: CorePreciseEphemerisInterpolant,
 }
 
 #[wasm_bindgen]
@@ -840,6 +870,34 @@ impl PreciseEphemerisInterpolant {
     #[wasm_bindgen(getter, js_name = queryTimeScale)]
     pub fn query_time_scale(&self) -> Option<JsTimeScale> {
         EphemerisSource::query_time_scale(&self.inner).map(Into::into)
+    }
+
+    /// Position in ECEF metres and optional clock offset in seconds at `tJ2000S`
+    /// for the record selected at `selectionJ2000S`, returning `null` when no
+    /// position is available.
+    #[wasm_bindgen(
+        js_name = positionOptionalClockSelectedAtJ2000S,
+        unchecked_return_type = "Ut1Validated<SelectedPositionOptionalClock> | null"
+    )]
+    pub fn position_optional_clock_selected_at_j2000_s(
+        &self,
+        satellite: &str,
+        t_j2000_s: f64,
+        selection_j2000_s: f64,
+    ) -> Result<JsValue, JsValue> {
+        let satellite = parse_sat(satellite)?;
+        crate::sp3::position_optional_clock_selected_at_j2000_s(
+            &self.inner,
+            satellite,
+            t_j2000_s,
+            selection_j2000_s,
+        )
+    }
+
+    /// View this interpolant as a polymorphic [`EphemerisSource`] handle.
+    #[wasm_bindgen(js_name = asEphemerisSource)]
+    pub fn as_ephemeris_source(&self) -> crate::ephemeris_source::EphemerisSource {
+        crate::ephemeris_source::EphemerisSource::from_precise_interpolant(self.inner.clone())
     }
 
     /// Satellite ECEF velocity in m/s at a split transmission epoch for the record selected at reception.

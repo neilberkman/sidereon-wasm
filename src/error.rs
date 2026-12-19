@@ -176,6 +176,79 @@ pub fn index_arg(value: f64, field: &str) -> Result<usize, JsValue> {
     Ok(value as usize)
 }
 
+/// Read an unsigned 8-bit integer from a JavaScript `number` without wrapping
+/// or truncation.
+pub fn u8_arg(value: f64, field: &str) -> Result<u8, JsValue> {
+    if !value.is_finite() {
+        return Err(range_error(&format!("{field} must be a finite number")));
+    }
+    if value.fract() != 0.0 {
+        return Err(range_error(&format!("{field} must be an integer")));
+    }
+    if !(0.0..=f64::from(u8::MAX)).contains(&value) {
+        return Err(range_error(&format!(
+            "{field} must lie within [0, {}]",
+            u8::MAX
+        )));
+    }
+    Ok(value as u8)
+}
+
+/// Read an unsigned 16-bit integer from a JavaScript `number` without wrapping
+/// or truncation.
+pub fn u16_arg(value: f64, field: &str) -> Result<u16, JsValue> {
+    if !value.is_finite() {
+        return Err(range_error(&format!("{field} must be a finite number")));
+    }
+    if value.fract() != 0.0 {
+        return Err(range_error(&format!("{field} must be an integer")));
+    }
+    if !(0.0..=f64::from(u16::MAX)).contains(&value) {
+        return Err(range_error(&format!(
+            "{field} must lie within [0, {}]",
+            u16::MAX
+        )));
+    }
+    Ok(value as u16)
+}
+
+/// Read an unsigned 32-bit integer from a JavaScript `number` without wrapping
+/// or truncation.
+pub fn u32_arg(value: f64, field: &str) -> Result<u32, JsValue> {
+    if !value.is_finite() {
+        return Err(range_error(&format!("{field} must be a finite number")));
+    }
+    if value.fract() != 0.0 {
+        return Err(range_error(&format!("{field} must be an integer")));
+    }
+    if !(0.0..=f64::from(u32::MAX)).contains(&value) {
+        return Err(range_error(&format!(
+            "{field} must lie within [0, {}]",
+            u32::MAX
+        )));
+    }
+    Ok(value as u32)
+}
+
+/// Read a signed 32-bit integer from a JavaScript `number` without wrapping
+/// or truncation.
+pub fn i32_arg(value: f64, field: &str) -> Result<i32, JsValue> {
+    if !value.is_finite() {
+        return Err(range_error(&format!("{field} must be a finite number")));
+    }
+    if value.fract() != 0.0 {
+        return Err(range_error(&format!("{field} must be an integer")));
+    }
+    if !(f64::from(i32::MIN)..=f64::from(i32::MAX)).contains(&value) {
+        return Err(range_error(&format!(
+            "{field} must lie within [{}, {}]",
+            i32::MIN,
+            i32::MAX
+        )));
+    }
+    Ok(value as i32)
+}
+
 /// Refuse an unknown own property on a supplied input object.
 ///
 /// `serde_wasm_bindgen` 0.6.5 deserializes a struct by asking the object for

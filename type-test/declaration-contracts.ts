@@ -3593,7 +3593,7 @@ type _FdeDoesNotInheritCoarseSearch = Assert<
   Equal<"coarseSearchSeeds" extends keyof NodeBindings.FdeRequest ? true : false, false>
 >;
 
-type ExpectedRtkUpdateOptions = {
+type ExpectedRtkUpdateOptions<Antenna> = {
   holdSigmaM?: number;
   positionTolM?: number;
   ambiguityTolM?: number;
@@ -3602,14 +3602,21 @@ type ExpectedRtkUpdateOptions = {
   dynamicsModel?: "constantPosition" | "velocityPropagated";
   floatOnlySystems?: string[];
   reportResiduals?: boolean;
+  receiverAntennaCorrections?: Antenna | null;
   arArmingSigmaM?: number | null;
   ratioThreshold?: number;
 };
 type _NodeCombinedUpdateOptions = Assert<
-  Equal<NonNullable<NodeBindings.RtkWideLaneCombinedConfig["updateOpts"]>, ExpectedRtkUpdateOptions>
+  Equal<
+    NonNullable<NodeBindings.RtkWideLaneCombinedConfig["updateOpts"]>,
+    ExpectedRtkUpdateOptions<NodeBindings.RtkReceiverAntennaCorrections>
+  >
 >;
 type _WebCombinedUpdateOptions = Assert<
-  Equal<NonNullable<WebBindings.RtkWideLaneCombinedConfig["updateOpts"]>, ExpectedRtkUpdateOptions>
+  Equal<
+    NonNullable<WebBindings.RtkWideLaneCombinedConfig["updateOpts"]>,
+    ExpectedRtkUpdateOptions<WebBindings.RtkReceiverAntennaCorrections>
+  >
 >;
 
 type _CombinedIntegerRatio = Assert<
@@ -4548,3 +4555,467 @@ function release450Contracts(
   };
 }
 void release450Contracts;
+
+function release460Contracts(
+  sp3: NodeBindings.Sp3,
+  artifact: NodeBindings.PreciseInterpolantArtifact,
+  samples: NodeBindings.PreciseEphemerisSampleSource,
+  interpolant: NodeBindings.PreciseEphemerisInterpolant,
+  nav: NodeBindings.BroadcastEphemeris,
+  ssr: NodeBindings.SsrCorrectedEphemeris,
+  sbas: NodeBindings.SbasCorrectedEphemeris,
+  selection: NodeBindings.Sp3Selection,
+  ssrStore: NodeBindings.SsrCorrectionStore,
+  obs: NodeBindings.RinexObs,
+  law: NodeBindings.GnssAttitudeLaw,
+  trajectory: NodeBindings.OrbitAttitudeTrajectory,
+  attitudeSample: NodeBindings.AttitudeSample,
+  orientedSamples: NodeBindings.OrientedPreciseEphemerisStateSample[],
+  pppEpochs: NodeBindings.PppEpoch[],
+  pppRc: NodeBindings.PppRangeCorrections,
+  dualEpochs: NodeBindings.RtkDualFrequencyArcEpoch[],
+  webSp3: WebBindings.Sp3,
+  webNav: WebBindings.BroadcastEphemeris,
+  webObs: WebBindings.RinexObs,
+) {
+  // Optional-clock reads across all ephemeris sources
+  const optReads: Array<NodeBindings.Ut1Validated<NodeBindings.SelectedPositionOptionalClock> | null> =
+    [
+      sp3.positionOptionalClockSelectedAtJ2000S("G01", 0, 0),
+      artifact.positionOptionalClockSelectedAtJ2000S("G01", 0, 0),
+      samples.positionOptionalClockSelectedAtJ2000S("G01", 0, 0),
+      interpolant.positionOptionalClockSelectedAtJ2000S("G01", 0, 0),
+      selection.positionOptionalClockSelectedAtJ2000S("G01", 0, 0),
+      nav.positionOptionalClockSelectedAtJ2000S("G01", 0, 0),
+      ssr.positionOptionalClockSelectedAtJ2000S("G01", 0, 0),
+      sbas.positionOptionalClockSelectedAtJ2000S("G01", 0, 0),
+    ];
+
+  // Tolerances
+  const tols: number[] = [
+    NodeBindings.PIVOT_EPSILON(),
+    NodeBindings.FREQUENCY_MATCH_EPS_HZ(),
+    NodeBindings.FREQUENCY_DENOMINATOR_EPS_HZ(),
+    NodeBindings.WHOLE_SECOND_EPS_S(),
+    NodeBindings.ECCENTRICITY_ZERO_EPS(),
+    NodeBindings.VECTOR_NORM_ZERO_EPS(),
+    NodeBindings.YAW_SINGULARITY_EPS_RAD(),
+    NodeBindings.GLONASS_TIME_EPS_S(),
+    NodeBindings.DOPPLER_GRID_EDGE_EPS_HZ(),
+    NodeBindings.SBAS_IGP_COORD_EPS_DEG(),
+    NodeBindings.PPP_FREQUENCY_REL_EPS(),
+    NodeBindings.PPP_FREQUENCY_ABS_EPS_HZ(),
+    NodeBindings.LAMBDA_REDUCTION_EPS(),
+    NodeBindings.REDUCED_ORBIT_SOLVER_TOL(),
+    NodeBindings.REDUCED_ORBIT_KEPLER_STEP_EPS_RAD(),
+  ];
+
+  // Frame additions
+  const posArr = new Float64Array([6378137, 0, 0]);
+  const up: Float64Array = NodeBindings.geocentricUp(posArr);
+  const east: Float64Array = NodeBindings.geocentricEast(up);
+  const neu: NodeBindings.GeocentricNeuBasis = NodeBindings.geocentricNeuBasis(posArr);
+  using itrfPos = new NodeBindings.ItrfPositionM(6378137, 0, 0);
+  using itrfVel = new NodeBindings.ItrfVelocityMS(0, 0, 0);
+  const geo: NodeBindings.Wgs84Geodetic = NodeBindings.itrfToGeodetic(itrfPos);
+  using roundTripPos: NodeBindings.ItrfPositionM = NodeBindings.geodeticToItrf(geo);
+
+  // Integrity additions
+  const cov2 = new Float64Array([4, 1, 1, 2]);
+  const gainA = new Float64Array([1, 0]);
+  const gainB = new Float64Array([0, 1]);
+  const sigmas = new Float64Array([2, 3]);
+  using ell95: NodeBindings.ErrorEllipse2 = NodeBindings.errorEllipse2x2(cov2, 0.95);
+  using ell1: NodeBindings.ErrorEllipse2 = NodeBindings.errorEllipse2x2Unit(cov2);
+  const sig: number = NodeBindings.metricSigma(gainA, sigmas);
+  const crs: number = NodeBindings.metricCross(gainA, gainB, sigmas);
+  const ei: number | undefined = NodeBindings.erfcInv(0.5);
+  const nq: number = NodeBindings.normalQ(1.96);
+  const nqi: number | undefined = NodeBindings.normalQInv(0.025);
+
+  // HAS module
+  const hasSentinels: number[] = [
+    NodeBindings.HAS_ORBIT_RADIAL_INVALID(),
+    NodeBindings.HAS_ORBIT_ALONG_CROSS_INVALID(),
+    NodeBindings.HAS_CLOCK_INVALID(),
+    NodeBindings.HAS_CLOCK_DO_NOT_USE(),
+    NodeBindings.HAS_CODE_BIAS_INVALID(),
+    NodeBindings.HAS_PHASE_BIAS_INVALID(),
+  ];
+  using gst = new NodeBindings.GnssWeekTow(NodeBindings.TimeScale.Gst, 2300, 1200);
+  const mult: number = NodeBindings.dcmMultiplier(1);
+  const validS: number | undefined = NodeBindings.hasValidityIntervalS(5);
+  const refS: number = NodeBindings.hasMt1ReferenceJ2000S(gst, 0);
+  using decodedHas: NodeBindings.HasMt1DecodeResult = NodeBindings.decodeHasMt1WithContext(
+    new Uint8Array(0),
+    null,
+  );
+  const encodedHas: Uint8Array = NodeBindings.encodeHasMt1WithContext(
+    decodedHas.message,
+    decodedHas.context,
+  );
+  const conv: NodeBindings.HasPhaseBiasConversion = NodeBindings.hasPhaseBiasConversion({
+    sat: "E01",
+    signalId: 0,
+    biasCycles: 1.0,
+    discontinuityIndicator: 0,
+  });
+  const hasIngestReport: NodeBindings.HasIngestionReport = ssrStore.ingestHasMt1WithReport(
+    decodedHas.message,
+    gst,
+  );
+
+  // Orbit determination additions
+  const odOpts: NodeBindings.OrbitFitOptions = {
+    forceModel: "earthPhaseA",
+    geometryThresholds: { condCutoff: 1e6, gdopCutoff: 8 },
+  };
+  const odVal: NodeBindings.Ut1Validated<NodeBindings.OrbitFitReport> =
+    NodeBindings.fitSp3PreciseOrbitWithValidity(sp3, "G01", odOpts, "permissive");
+  const odEcefVal: NodeBindings.Ut1Validated<NodeBindings.OrbitFitReport> =
+    NodeBindings.fitSp3EcefPreciseOrbitWithValidity(sp3, "G01", odOpts, "permissive");
+  const odState: NodeBindings.OrbitFitReport = NodeBindings.fitPreciseEphemerisStateSampleOrbit(
+    orientedSamples,
+    "G01",
+    odOpts,
+  );
+  const odAll: NodeBindings.OrbitFitReport = NodeBindings.fitAllSp3PreciseOrbits(sp3, odOpts);
+
+  // sat_metadata & constellation
+  using svn = NodeBindings.Svn.parse("G049");
+  using ep = NodeBindings.MetadataEpoch.fromCalendar(2024, 1, 1, 0);
+  const techCode: string = NodeBindings.techniqueCode(NodeBindings.Technique.Gnss);
+  using meta: NodeBindings.SatelliteMetadata = NodeBindings.parseSatMetadata("");
+  const datedCatalog: NodeBindings.DatedCatalog = NodeBindings.fromSatMetadataAt("G", meta, ep);
+  const plainRecords: NodeBindings.ConstellationRecord[] = NodeBindings.datedRecords(
+    datedCatalog.records,
+  );
+  const overlaid: NodeBindings.DatedRecord[] = NodeBindings.mergeSatMetadataAt(
+    plainRecords,
+    meta,
+    ep,
+  );
+
+  // broadcast_fit
+  const cnavConsts: [number, number] = [
+    NodeBindings.GPS_CNAV_A_REF_M(),
+    NodeBindings.GPS_CNAV_OMEGA_DOT_REF_SEMICIRCLES_S(),
+  ];
+  const bfOpts: NodeBindings.BroadcastFitOptions = NodeBindings.broadcastFitOptionsForMessage(
+    NodeBindings.BroadcastFitMessage.GpsLnav,
+  );
+  using toe = new NodeBindings.GnssWeekTow(NodeBindings.TimeScale.Gpst, 2111, 0);
+  using bf: NodeBindings.BroadcastFit = NodeBindings.fitBroadcastEphemeris(
+    interpolant,
+    "G01",
+    toe,
+    bfOpts,
+  );
+  const bfAcc: NodeBindings.BroadcastFitAccuracy = NodeBindings.broadcastRecordFitAccuracy(
+    sp3,
+    bf.float.record,
+    bfOpts,
+  );
+  using bfQuant: NodeBindings.BroadcastRecordJs = NodeBindings.quantizeBroadcastRecord(
+    bf.float.record,
+  );
+
+  // eclipse_season
+  const betaLim: number = NodeBindings.yawRateBetaLimitRad(1e-4, 1e-3);
+  const turnLimits: NodeBindings.GnssTurnLimits = NodeBindings.gnssTurnLimits(law);
+  const sGeom: NodeBindings.SeasonGeometry = NodeBindings.seasonGeometry(attitudeSample);
+  const eSeasons: NodeBindings.EclipseSeason[] = NodeBindings.eclipseSeasons(trajectory, 0, 86400);
+  const tSeasons: NodeBindings.GnssTurnSeasons = NodeBindings.gnssTurnSeasons(
+    law,
+    trajectory,
+    0,
+    86400,
+  );
+  const cSeasonsArr: NodeBindings.SatelliteSeasonsResult[] =
+    NodeBindings.constellationSeasonsSerial([law, null], [trajectory, trajectory], 0, 86400);
+  const cSeasonsFn: NodeBindings.SatelliteSeasonsResult[] = NodeBindings.constellationSeasonsSerial(
+    [law],
+    () => trajectory,
+    0,
+    86400,
+  );
+
+  // prediction_quality
+  const pqConsts: number[] = [
+    NodeBindings.MAX_SPAN_EPOCHS(),
+    NodeBindings.DEFAULT_GRID_LATITUDE_BANDS(),
+    NodeBindings.DEFAULT_GRID_LONGITUDES(),
+    NodeBindings.MAX_GRID_RECEIVERS(),
+  ];
+  const srcStr: string = NodeBindings.comparedSourceToString(NodeBindings.ComparedSource.Predicted);
+  using span = new NodeBindings.PredictionSpan(0, 3600, 900);
+  using grid = NodeBindings.ReceiverGrid.equalArea(6, 12);
+  using sisreW = new NodeBindings.SisreWeights(0.99, 0.02);
+  using sisreSel = NodeBindings.SisreWeightSelection.fixed(sisreW);
+  using pqReport: NodeBindings.PredictionQualityReport = NodeBindings.assessPrediction(
+    sp3,
+    nav,
+    ["G01"],
+    span,
+    { grid, sisreWeights: sisreW },
+  );
+  const epSeries: NodeBindings.PredictionEpochSeries | undefined = pqReport.epochSeries("G01");
+  using contReport: NodeBindings.PredictionContinuityReport = NodeBindings.predictionContinuity(
+    sp3,
+    interpolant,
+    ["G01"],
+    span,
+    { grid, sisreWeights: sisreSel },
+  );
+
+  // satellite_events
+  using seClockSample = new NodeBindings.ClockSample(0, 1e-4);
+  using seOrbitRep: NodeBindings.SatelliteEventReport = NodeBindings.sp3OrbitEvents([sp3], {
+    satellites: { kind: "system", system: NodeBindings.GnssSystem.Gps },
+    productDisagreementBoundM: 10.0,
+    holdOutToleranceM: 1.0,
+    gapFit: {
+      sideS: 21600,
+      minSideSamples: 9,
+      maxGapS: 172800,
+      boundM: 500,
+      validity: "permissive",
+    },
+  });
+  using seClockRep: NodeBindings.SatelliteEventReport = NodeBindings.sp3ClockEvents([sp3], {
+    satellites: ["G03"],
+    thresholdSigmas: 5.0,
+    minStepS: 1e-12,
+    minDifferences: 10,
+    gapFactor: 1.5,
+  });
+  using seSeriesTl: NodeBindings.SatelliteTimeline = NodeBindings.clockSeriesJumps("G03", [
+    seClockSample,
+    { epochJ2000S: 30, clockS: 1e-4 },
+  ]);
+  using seSeriesPacked: NodeBindings.SatelliteTimeline = NodeBindings.clockSeriesJumps("G03", {
+    epochsJ2000S: new Float64Array([0, 30]),
+    clocksS: new Float64Array([1e-4, 1e-4]),
+  });
+  using seBrdcRep: NodeBindings.SatelliteEventReport = NodeBindings.broadcastEvents(nav, {
+    satellites: "all",
+    orbitStepBoundM: 300,
+    clockStepBoundS: 1e-6,
+    maxExtrapolationS: 3600,
+  });
+  using seWebBrdcRep: WebBindings.SatelliteEventReport = WebBindings.broadcastEvents(webNav);
+  using seCombined: NodeBindings.SatelliteEventReport = seOrbitRep.combine(seBrdcRep);
+  const seScale: NodeBindings.TimeScale = seCombined.timeScale;
+  const seSats: string[] = seCombined.satellites;
+  const seAllEvents: NodeBindings.SatelliteEvent[] = seCombined.events();
+  const seOrbitArcs: NodeBindings.EventFreeArc[] = seCombined.eventFreeArcs(
+    NodeBindings.FitTarget.Orbit,
+  );
+  const seTl: NodeBindings.SatelliteTimeline | undefined = seCombined.timeline("G03");
+  const seUntested: NodeBindings.UntestedInterval[] = seSeriesTl.untested;
+  const seCleanHist: number | undefined = seSeriesTl.cleanHistoryAfterS(0);
+  const seManeuvers: NodeBindings.SatelliteEvent[] = seSeriesTl.eventsOf(
+    NodeBindings.SatelliteEventKind.Maneuver,
+  );
+  const seEv0: NodeBindings.SatelliteEvent = seAllEvents[0];
+  const seEvEnd: number | undefined = seEv0.endJ2000S;
+  const seEvEvidence: NodeBindings.EventEvidence[] = seEv0.evidence;
+  const seEvSize: NodeBindings.EventSize | null = seEv0.size;
+  using seSeed: NodeBindings.PostEventSeed = NodeBindings.postEventBroadcastSeed(nav, seEv0);
+  const seSeedPos: Float64Array = seSeed.positionEcefM;
+  const seSeedVel: Float64Array = seSeed.velocityEcefMS;
+  const seSeedIssue: NodeBindings.BroadcastIssue | null = seSeed.issueOfData;
+  const seSeedAcc: number | undefined = seSeed.svAccuracyM;
+  const seSeedHist: number = seSeed.historySAt(0);
+  const seUntestedReason: NodeBindings.UntestedReason = NodeBindings.UntestedReason.RunEnd;
+
+  // Closed gaps: geometry_quality_labels, broadcast_fde, rinex_obs_spp_convenience,
+  // ppp_auto_init_float/fixed, rtk_arc_sequential/static, wide_lane_rtk
+  using gqThresh = new NodeBindings.GeometryQualityThresholds(100, 5);
+  using gqHandleRes: NodeBindings.GeometryQuality = NodeBindings.classifyGeometryQuality(
+    4,
+    4,
+    2,
+    50,
+    2,
+    false,
+    gqThresh,
+  );
+  using gqObjRes: NodeBindings.GeometryQuality = NodeBindings.classifyGeometryQuality(
+    4,
+    4,
+    2,
+    50,
+    2,
+    false,
+    { condCutoff: 100, gdopCutoff: 5 },
+  );
+
+  const fdeReq: NodeBindings.FdeRequest = {
+    observations: [{ satelliteId: "G01", pseudorangeM: 2e7 }],
+    tRxJ2000S: 0,
+    tRxSecondOfDayS: 0,
+    dayOfYear: 1,
+    sbasIono: { iodi: 1, igps: [{ latDeg: 50, lonDeg: 10, verticalDelayM: 2.0 }] },
+    minPlausibleRadiusM: 6.3e6,
+    maxPlausibleRadiusM: 6.5e6,
+    maxConvergedResidualRmsM: 500,
+    validation: { maxPdop: 10, maxGdop: 12 },
+  };
+  const fdeRes: NodeBindings.FdeSolution = nav.fde(fdeReq);
+
+  using rinexSrc = NodeBindings.RinexSppSource.withBroadcastContext(sp3, nav);
+  using webRinexSrc = new WebBindings.RinexSppSource(webSp3, webNav);
+  const rinexSp3Inputs: NodeBindings.AssembledSppEpochInputs[] = NodeBindings.sppInputsFromRinexObs(
+    sp3,
+    obs,
+  );
+  const rinexSrcBatch: NodeBindings.RinexSppSolutionBatch = NodeBindings.solveSppFromRinexObs(
+    rinexSrc,
+    obs,
+  );
+  const webRinexBatch: WebBindings.RinexSppSolutionBatch = WebBindings.solveSppFromRinexObs(
+    webRinexSrc,
+    webObs,
+  );
+
+  const pppFloatRes: NodeBindings.PppFloatSolution = NodeBindings.solvePppAutoInitFloat(
+    interpolant,
+    pppEpochs,
+    undefined,
+    { rangeCorrections: pppRc },
+  );
+  const pppFixedRes: NodeBindings.PppFixedSolution = NodeBindings.solvePppAutoInitFixedWithStrategy(
+    artifact,
+    pppEpochs,
+    undefined,
+    { rangeCorrections: pppRc },
+    { ambiguity: { wavelengthsM: {}, offsetsM: {} }, rangeCorrections: pppRc },
+    "canonical",
+  );
+
+  const rtkAntenna: NodeBindings.RtkReceiverAntennaCorrections = {
+    base: { pcoNeuM: [0, 0, 0.1], noaziPcvM: [[0, 0]] },
+    rover: {
+      pcoNeuM: [0, 0, 0.1],
+      noaziPcvM: [{ zenithDeg: 0, valueM: 0 }],
+      aziPcvM: [{ azimuthDeg: 0, zenithDeg: 0, valueM: 0 }],
+    },
+  };
+  const wlSeqRes: NodeBindings.RtkWideLaneFixedSequentialArcResult =
+    NodeBindings.solveWideLaneFixedRtkArc(dualEpochs, {
+      wideLane: {
+        baseM: [0, 0, 0],
+        options: { minEpochs: 2, toleranceCycles: 0.5, skipShortFragments: false },
+      },
+      ionosphereFree: { baseM: [0, 0, 0] },
+      solve: {
+        mode: "sequential",
+        config: {
+          baseM: [0, 0, 0],
+          model: { codeSigmaM: 0.5, phaseSigmaM: 0.005 },
+          baselinePriorSigmaM: 100,
+          ambiguityPriorSigmaM: 1000,
+          updateOpts: { receiverAntennaCorrections: rtkAntenna },
+        },
+      },
+    });
+  const wlStaticRes: NodeBindings.RtkWideLaneCombinedResult = NodeBindings.solveWideLaneFixedRtkArc(
+    dualEpochs,
+    {
+      wideLane: {
+        baseM: [0, 0, 0],
+        options: { minEpochs: 2, toleranceCycles: 0.5, skipShortFragments: false },
+      },
+      ionosphereFree: { baseM: [0, 0, 0] },
+      solve: {
+        mode: "static",
+        config: {
+          arc: {
+            baseM: [0, 0, 0],
+            model: { codeSigmaM: 0.5, phaseSigmaM: 0.005 },
+            baselinePriorSigmaM: 100,
+            ambiguityPriorSigmaM: 1000,
+            updateOpts: { receiverAntennaCorrections: rtkAntenna },
+          },
+        },
+      },
+    },
+  );
+  const seqMethod: "wideLaneNarrowLaneSequential" = wlSeqRes.metadata.integerMethod;
+  const staticMethod: "wideLaneNarrowLaneLambda" = wlStaticRes.metadata.integerMethod;
+
+  return {
+    optReads,
+    tols,
+    east,
+    neu,
+    itrfVel,
+    roundTripPos,
+    ell95,
+    ell1,
+    sig,
+    crs,
+    ei,
+    nq,
+    nqi,
+    hasSentinels,
+    mult,
+    validS,
+    refS,
+    encodedHas,
+    conv,
+    hasIngestReport,
+    odVal,
+    odEcefVal,
+    odState,
+    odAll,
+    svn,
+    techCode,
+    overlaid,
+    cnavConsts,
+    bfAcc,
+    bfQuant,
+    betaLim,
+    turnLimits,
+    sGeom,
+    eSeasons,
+    tSeasons,
+    cSeasonsArr,
+    cSeasonsFn,
+    pqConsts,
+    srcStr,
+    epSeries,
+    contReport,
+    seClockRep,
+    seSeriesPacked,
+    seWebBrdcRep,
+    seScale,
+    seSats,
+    seOrbitArcs,
+    seTl,
+    seUntested,
+    seCleanHist,
+    seManeuvers,
+    seEvEnd,
+    seEvEvidence,
+    seEvSize,
+    seSeedPos,
+    seSeedVel,
+    seSeedIssue,
+    seSeedAcc,
+    seSeedHist,
+    seUntestedReason,
+    gqHandleRes,
+    gqObjRes,
+    fdeRes,
+    rinexSp3Inputs,
+    rinexSrcBatch,
+    webRinexBatch,
+    pppFloatRes,
+    pppFixedRes,
+    seqMethod,
+    staticMethod,
+  };
+}
+void release460Contracts;

@@ -23,7 +23,7 @@ use sidereon_core::quality::{
 use sidereon_core::GnssSatelliteId;
 
 use crate::error::{range_error, type_error};
-use crate::spp::KlobucharInput;
+use crate::spp::{KlobucharInput, SbasIonoGridInput};
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -76,6 +76,8 @@ struct FdeRequest {
     #[serde(default, deserialize_with = "crate::spp::nequick_input")]
     galileo_nequick: Option<GalileoNequickCoeffs>,
     #[serde(default)]
+    sbas_iono: Option<SbasIonoGridInput>,
+    #[serde(default)]
     met: SurfaceMetInput,
     #[serde(default)]
     glonass_channels: Vec<(u8, i8)>,
@@ -100,8 +102,31 @@ struct FdeRequest {
     /// Optional single-clock GDOP ceiling applied to each candidate.
     #[serde(default)]
     max_gdop: Option<f64>,
+    /// Minimum plausible geocentric radius in metres (defaults to 6_344_752.0).
+    #[serde(default)]
+    min_plausible_radius_m: Option<f64>,
+    /// Maximum plausible geocentric radius in metres (defaults to 8_378_137.0).
+    #[serde(default)]
+    max_plausible_radius_m: Option<f64>,
+    /// Maximum plausible post-fit residual RMS in metres (defaults to 1.0e4).
+    #[serde(default)]
+    max_converged_residual_rms_m: Option<f64>,
+    /// Optional nested `SolutionValidationOptions` object; top-level fields
+    /// take precedence when both are supplied.
+    #[serde(default)]
+    validation: Option<ValidationOptionsInput>,
     #[serde(default)]
     robust: Option<RobustInput>,
+}
+
+#[derive(Deserialize, Default)]
+#[serde(rename_all = "camelCase", default)]
+struct ValidationOptionsInput {
+    max_pdop: Option<f64>,
+    max_gdop: Option<f64>,
+    min_plausible_radius_m: Option<f64>,
+    max_plausible_radius_m: Option<f64>,
+    max_converged_residual_rms_m: Option<f64>,
 }
 
 #[derive(Deserialize, Default)]
@@ -276,7 +301,7 @@ pub fn fde(eph: &dyn EphemerisSource, request: JsValue) -> Result<FdeSolution, J
         klobuchar: req.klobuchar.into(),
         beidou_klobuchar: req.beidou_klobuchar.map(Into::into),
         galileo_nequick: req.galileo_nequick,
-        sbas_iono: None,
+        sbas_iono: req.sbas_iono.map(Into::into),
         glonass_channels: req.glonass_channels.iter().copied().collect(),
         met: SurfaceMet {
             pressure_hpa: req.met.pressure_hpa,
@@ -298,8 +323,21 @@ pub fn fde(eph: &dyn EphemerisSource, request: JsValue) -> Result<FdeSolution, J
         .max_exclusion_rms_m
         .unwrap_or(defaults.max_exclusion_rms_m);
     let mut validation = SolutionValidationOptions::default();
-    validation.max_pdop = req.max_pdop;
-    validation.max_gdop = req.max_gdop;
+    let nested = req.validation.unwrap_or_default();
+    validation.max_pdop = req.max_pdop.or(nested.max_pdop);
+    validation.max_gdop = req.max_gdop.or(nested.max_gdop);
+    if let Some(v) = req.min_plausible_radius_m.or(nested.min_plausible_radius_m) {
+        validation.min_plausible_radius_m = v;
+    }
+    if let Some(v) = req.max_plausible_radius_m.or(nested.max_plausible_radius_m) {
+        validation.max_plausible_radius_m = v;
+    }
+    if let Some(v) = req
+        .max_converged_residual_rms_m
+        .or(nested.max_converged_residual_rms_m)
+    {
+        validation.max_converged_residual_rms_m = v;
+    }
     let options = FdeSppOptions::new(fde, validation);
 
     let result = if let Some(robust) = &req.robust {

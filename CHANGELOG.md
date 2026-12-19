@@ -1,5 +1,32 @@
 # Changelog
 
+## [Unreleased]
+
+### Added
+
+- Optional-clock ephemeris reads following core `EphemerisSource::try_position_optional_clock_selected_at_j2000_s`: `positionOptionalClockSelectedAtJ2000S` on `Sp3`, `PreciseInterpolantArtifact`, `PreciseEphemerisSampleSource`, `PreciseEphemerisInterpolant`, `Sp3Selection`, `BroadcastEphemeris`, `SsrCorrectedEphemeris`, `SbasCorrectedEphemeris`, `RinexSppSource`, and `EphemerisSource`, plus `SbasCorrectedEphemeris` and `EphemerisSource` polymorphic source handles.
+- Facade additions across `tolerances`, `frame`, `integrity`, `has`, and `orbit_determination`:
+  - All 15 `tolerances` constants (`PIVOT_EPSILON`, `FREQUENCY_MATCH_EPS_HZ`, `FREQUENCY_DENOMINATOR_EPS_HZ`, `WHOLE_SECOND_EPS_S`, `ECCENTRICITY_ZERO_EPS`, `VECTOR_NORM_ZERO_EPS`, `YAW_SINGULARITY_EPS_RAD`, `GLONASS_TIME_EPS_S`, `DOPPLER_GRID_EDGE_EPS_HZ`, `SBAS_IGP_COORD_EPS_DEG`, `PPP_FREQUENCY_REL_EPS`, `PPP_FREQUENCY_ABS_EPS_HZ`, `LAMBDA_REDUCTION_EPS`, `REDUCED_ORBIT_SOLVER_TOL`, `REDUCED_ORBIT_KEPLER_STEP_EPS_RAD`).
+  - Geocentric frame basis helpers and typed ITRF values: `geocentricUp`, `geocentricEast`, `geocentricNeuBasis`, `ItrfPositionM`, `ItrfVelocityMS`, `geodeticToItrf`, and `itrfToGeodetic`.
+  - Integrity distribution and 2×2 error-ellipse helpers: `errorEllipse2x2`, `errorEllipse2x2Unit`, `metricSigma`, `metricCross`, `erfcInv`, `normalQ`, `normalQInv`, and typed `IntegrityError` details.
+  - Galileo HAS MT1 codec and SSR ingestion: sentinels (`HAS_ORBIT_RADIAL_INVALID`, `HAS_ORBIT_ALONG_CROSS_INVALID`, `HAS_CLOCK_INVALID`, `HAS_CLOCK_DO_NOT_USE`, `HAS_CODE_BIAS_INVALID`, `HAS_PHASE_BIAS_INVALID`), `dcmMultiplier`, `hasValidityIntervalS`, `hasMt1ReferenceJ2000S`, `HasMt1Context`, `decodeHasMt1`, `decodeHasMt1WithContext`, `encodeHasMt1`, `encodeHasMt1WithContext`, `hasPhaseBiasConversion`, and `SsrCorrectionStore.ingestHasMt1` / `ingestHasMt1WithReport`.
+  - State-only `orbit_determination` surface completion: `OrientedPreciseEphemerisStateSample`, `OrbitFitOptions.geometryThresholds`, and the 19 remaining state-only `fit*` variants (single/multi/all SP3, ECEF SP3, sample, and oriented state-sample fits, including `WithInitialState`, `WithValidity`, and `WithInitialStateWithValidity`).
+- Satellite metadata (`sat_metadata`) and constellation epoch enrichment: `Svn`, `MetadataEpoch`, `Validity`, `Technique`, `techniqueCode`, `SatelliteMetadata`, `parseSatMetadata`, typed `SatMetadataError`, and constellation helpers `fromSatMetadataAt`, `mergeSatMetadataAt`, `datedRecords`, `DatedCatalog`, `DatedRecord`, and `SatMetadataSource`.
+- Broadcast ephemeris fitting (`broadcast_fit`): `GPS_CNAV_A_REF_M`, `GPS_CNAV_OMEGA_DOT_REF_SEMICIRCLES_S`, `BroadcastFitMessage`, `broadcastFitOptionsForMessage`, `BroadcastFit`, `BroadcastFitSolution`, `fitBroadcastEphemeris`, `broadcastRecordFitAccuracy`, `quantizeBroadcastRecord`, and typed `BroadcastFitError` / `BroadcastQuantizeError`.
+- Eclipse and GNSS yaw-turn season planning (`eclipse_season`, serial): `yawRateBetaLimitRad`, `gnssTurnLimits`, `seasonGeometry`, `eclipseSeasons`, `gnssTurnSeasons`, `constellationSeasonsSerial`, `ShadowPass`, `SeasonSpan`, `EclipseSeason`, `SeasonGeometry`, `GnssTurnLimits`, `GnssTurnSeasons`, and typed `SeasonError`.
+- Prediction quality and continuity assessment (`prediction_quality`): `MAX_SPAN_EPOCHS`, `DEFAULT_GRID_LATITUDE_BANDS`, `DEFAULT_GRID_LONGITUDES`, `MAX_GRID_RECEIVERS`, `ComparedSource`, `comparedSourceToString`, `PredictionSpan`, `ReceiverGrid`, `PredictionQualityReport`, `PredictionEpochSeries`, `PredictionContinuityReport`, `assessPrediction`, `predictionContinuity`, and typed `PredictionQualityError`.
+- Satellite maneuver and clock-jump detection (`satellite_events`): `SatelliteEventKind`, `UntestedReason`, `FitTarget`, `ClockSample`, `SatelliteEvent`, `SatelliteTimeline`, `SatelliteEventReport`, `PostEventSeed`, `sp3OrbitEvents`, `sp3ClockEvents`, `clockSeriesJumps`, `broadcastEvents`, `postEventBroadcastSeed`, and typed `SatelliteEventError`.
+- Geometry-quality classifier and thresholds: `GeometryQualityThresholds`, `GeometryQuality.equals`, and `classifyGeometryQuality`.
+- Delegating RINEX SPP assembly source `RinexSppSource` (`new`, `withBroadcastContext`, `hasBroadcastContext`, `queryTimeScale`, `rinexSppReceiveTimeScale`, `positionOptionalClockSelectedAtJ2000S`, `asEphemerisSource`); `sppInputsFromRinexObs`, `sppInputsFromRtcmMsm`, and `solveSppFromRinexObs` now accept `Sp3` and `RinexSppSource` in addition to `BroadcastEphemeris`.
+- `SbasIonoGridInput` (`sbasIono`) on `SppRequest` and `FdeRequest`, plus full `SolutionValidationOptions` controls (`minPlausibleRadiusM`, `maxPlausibleRadiusM`, `maxConvergedResidualRmsM`, and nested `validation`) on `FdeRequest`.
+- Polymorphic ephemeris sources (`EphemerisSourceInput`) and `PppRangeCorrections` support (via `config.rangeCorrections` or trailing handle argument) on `solvePppAutoInitFloat`, `solvePppAutoInitFloatWithStrategy`, `solvePppAutoInitFixed`, and `solvePppAutoInitFixedWithStrategy`.
+- Receiver antenna PCO/PCV calibration (`receiverAntennaCorrections`) on `RtkUpdateOptions` for both `solveRtkArc` and `solveStaticRtkArc`.
+- Structured `RtkWideLaneFixedArcConfig` support on `solveWideLaneFixedRtkArc`, exposing caller-chosen `WideLaneOptions`, `cycleSlip` policies, and both `Sequential` and `Static` solve modes while retaining backward compatibility with the legacy flat static configuration.
+
+### Changed
+
+- Engine dependencies updated to `sidereon` / `sidereon-core` / `trust-region-least-squares` revision `96d5c34b`.
+
 ## [4.5.1] - 2026-12-18
 
 ### Changed
