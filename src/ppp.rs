@@ -32,6 +32,7 @@ use sidereon_core::ssr::{
 };
 use sidereon_core::GnssSatelliteId;
 
+use crate::ephemeris_source::{EphemerisSource as JsEphemerisSource, EphemerisSourceInner};
 use crate::error::{engine_error, type_error};
 use crate::label::{lower_camel_variant, Label};
 use crate::marshal::mat3_flat;
@@ -567,21 +568,59 @@ pub fn default_ppp_auto_init_strategy() -> String {
 // --- solve entry points -----------------------------------------------------
 
 /// Solve a static multi-epoch float PPP arc from raw epochs, auto-initializing
-/// the float state from the SPP seed.
+macro_rules! with_dual_ephemeris_source {
+    ($source:expr, |$s:ident| $body:expr) => {
+        match &$source.inner {
+            EphemerisSourceInner::Sp3($s) => {
+                let $s = $s.as_ref();
+                $body
+            }
+            EphemerisSourceInner::Broadcast($s) => {
+                let $s = $s.as_ref();
+                $body
+            }
+            EphemerisSourceInner::PreciseInterpolant($s) => {
+                let $s = $s.as_ref();
+                $body
+            }
+            EphemerisSourceInner::PreciseSamples {
+                interpolant: $s, ..
+            } => {
+                let $s = $s.as_ref();
+                $body
+            }
+            EphemerisSourceInner::PreciseArtifact($s) => {
+                let $s = $s.as_ref();
+                $body
+            }
+            EphemerisSourceInner::Ssr($s) => {
+                let $s = $s.as_ref();
+                $body
+            }
+            EphemerisSourceInner::Sbas($s) => {
+                let $s = $s.as_ref();
+                $body
+            }
+        }
+    };
+}
+
+/// Solve a static multi-epoch float PPP arc from raw epochs: SPP auto-init
+/// seed, then float PPP solve.
 ///
-/// Unlike [`solvePppFloat`], the caller does not supply an initial state: the
-/// driver seeds it (per-epoch SPP code solve, mean position, phase-minus-code
-/// ambiguities) before the float solve. `epochs` and `config` are the same plain
-/// objects [`solvePppFloat`] takes; `options` is an optional `PppAutoInitOptions`
-/// object (pass `undefined` for the SPP-seeded defaults). Delegates to
-/// `sidereon_core::precise_positioning::auto_init::solve_ppp_auto_init_float`.
-/// Throws a `TypeError` for malformed input and an `Error` if the solve fails.
+/// Accepts any exposed ephemeris source (`Sp3`, `BroadcastEphemeris`,
+/// `PreciseEphemerisInterpolant`, `PreciseInterpolantArtifact`,
+/// `PreciseEphemerisSampleSource`, `SsrCorrectedEphemeris`,
+/// `SbasCorrectedEphemeris`, `Sp3Selection`, or `EphemerisSource`). Supply
+/// optional `PppRangeCorrections` either on `config.rangeCorrections` or as the
+/// trailing argument.
 #[wasm_bindgen(js_name = solvePppAutoInitFloat)]
 pub fn solve_ppp_auto_init_float_js(
-    sp3: &Sp3,
+    source: &JsEphemerisSource,
     epochs: JsValue,
     options: JsValue,
     config: JsValue,
+    range_corrections: Option<PppRangeCorrections>,
 ) -> Result<PppFloatSolution, JsValue> {
     let epochs: Vec<EpochInput> = serde_wasm_bindgen::from_value(epochs)
         .map_err(|e| type_error(&format!("invalid PPP epochs: {e}")))?;
@@ -589,12 +628,14 @@ pub fn solve_ppp_auto_init_float_js(
         .map_err(|e| type_error(&format!("invalid PPP float config: {e}")))?;
 
     let epochs = epochs_to_core(&epochs)?;
-    let inner = solve_ppp_auto_init_float(
-        &sp3.inner,
-        &epochs,
-        auto_init_options(options)?,
-        cfg.to_core()?,
-    )
+    let opts = auto_init_options(options)?;
+    let corrections = range_corrections
+        .map(|c| c.inner)
+        .unwrap_or_else(RangeCorrections::disabled);
+    let float_cfg = cfg.to_core_with_corrections(corrections)?;
+    let inner = with_dual_ephemeris_source!(source, |s| {
+        solve_ppp_auto_init_float(s, &epochs, opts, float_cfg)
+    })
     .map_err(engine_error)?;
 
     Ok(PppFloatSolution { inner })
@@ -603,28 +644,31 @@ pub fn solve_ppp_auto_init_float_js(
 /// Solve auto-initialized float PPP with an explicit engine strategy.
 ///
 /// `strategy` is `"reference"` (the default path used by
-/// [`solvePppAutoInitFloat`]) or `"canonical"`. The selected operation is
-/// delegated to the core strategy driver.
+/// [`solvePppAutoInitFloat`]) or `"canonical"`. Accepts any exposed ephemeris
+/// source and optional `PppRangeCorrections` on `config.rangeCorrections`.
 #[wasm_bindgen(js_name = solvePppAutoInitFloatWithStrategy)]
 pub fn solve_ppp_auto_init_float_with_strategy_js(
-    sp3: &Sp3,
+    source: &JsEphemerisSource,
     epochs: JsValue,
     options: JsValue,
     config: JsValue,
     #[wasm_bindgen(unchecked_param_type = "PppAutoInitStrategy")] strategy: String,
+    range_corrections: Option<PppRangeCorrections>,
 ) -> Result<PppFloatSolution, JsValue> {
     let epochs: Vec<EpochInput> = serde_wasm_bindgen::from_value(epochs)
         .map_err(|e| type_error(&format!("invalid PPP epochs: {e}")))?;
     let cfg: FloatConfigInput = serde_wasm_bindgen::from_value(config)
         .map_err(|e| type_error(&format!("invalid PPP float config: {e}")))?;
     let epochs = epochs_to_core(&epochs)?;
-    let inner = solve_ppp_auto_init_float_with_strategy(
-        &sp3.inner,
-        &epochs,
-        auto_init_options(options)?,
-        cfg.to_core()?,
-        auto_init_strategy(&strategy)?,
-    )
+    let opts = auto_init_options(options)?;
+    let corrections = range_corrections
+        .map(|c| c.inner)
+        .unwrap_or_else(RangeCorrections::disabled);
+    let float_cfg = cfg.to_core_with_corrections(corrections)?;
+    let strategy = auto_init_strategy(&strategy)?;
+    let inner = with_dual_ephemeris_source!(source, |s| {
+        solve_ppp_auto_init_float_with_strategy(s, &epochs, opts, float_cfg, strategy)
+    })
     .map_err(engine_error)?;
     Ok(PppFloatSolution { inner })
 }
@@ -632,18 +676,17 @@ pub fn solve_ppp_auto_init_float_with_strategy_js(
 /// Solve a static integer-fixed PPP arc from raw epochs: SPP auto-init seed, the
 /// float solve, then the LAMBDA integer fix and ambiguity-conditioned re-solve.
 ///
-/// `epochs`, `floatConfig`, and `fixedConfig` are the same plain objects the
-/// float and fixed solves take; `options` is an optional `PppAutoInitOptions`
-/// object. Delegates to
-/// `sidereon_core::precise_positioning::auto_init::solve_ppp_auto_init_fixed`.
-/// Throws a `TypeError` for malformed input and an `Error` if the solve fails.
+/// Accepts any exposed ephemeris source and optional `PppRangeCorrections` on
+/// `floatConfig.rangeCorrections` and `fixedConfig.rangeCorrections`.
 #[wasm_bindgen(js_name = solvePppAutoInitFixed)]
 pub fn solve_ppp_auto_init_fixed_js(
-    sp3: &Sp3,
+    source: &JsEphemerisSource,
     epochs: JsValue,
     options: JsValue,
     float_config: JsValue,
     fixed_config: JsValue,
+    float_corrections: Option<PppRangeCorrections>,
+    fixed_corrections: Option<PppRangeCorrections>,
 ) -> Result<PppFixedSolution, JsValue> {
     let epochs: Vec<EpochInput> = serde_wasm_bindgen::from_value(epochs)
         .map_err(|e| type_error(&format!("invalid PPP epochs: {e}")))?;
@@ -653,27 +696,40 @@ pub fn solve_ppp_auto_init_fixed_js(
         .map_err(|e| type_error(&format!("invalid PPP fixed config: {e}")))?;
 
     let epochs = epochs_to_core(&epochs)?;
-    let inner = solve_ppp_auto_init_fixed(
-        &sp3.inner,
-        &epochs,
-        auto_init_options(options)?,
-        float_cfg.to_core()?,
-        fixed_cfg.to_core()?,
-    )
+    let opts = auto_init_options(options)?;
+    let float_core = float_cfg.to_core_with_corrections(
+        float_corrections
+            .map(|c| c.inner)
+            .unwrap_or_else(RangeCorrections::disabled),
+    )?;
+    let fixed_core = fixed_cfg.to_core_with_corrections(
+        fixed_corrections
+            .map(|c| c.inner)
+            .unwrap_or_else(RangeCorrections::disabled),
+    )?;
+    let inner = with_dual_ephemeris_source!(source, |s| {
+        solve_ppp_auto_init_fixed(s, &epochs, opts, float_core, fixed_core)
+    })
     .map_err(engine_error)?;
 
     Ok(PppFixedSolution { inner })
 }
 
 /// Solve auto-initialized integer-fixed PPP with an explicit engine strategy.
+///
+/// Accepts any exposed ephemeris source and optional `PppRangeCorrections` on
+/// `floatConfig.rangeCorrections` and `fixedConfig.rangeCorrections`.
+#[allow(clippy::too_many_arguments)]
 #[wasm_bindgen(js_name = solvePppAutoInitFixedWithStrategy)]
 pub fn solve_ppp_auto_init_fixed_with_strategy_js(
-    sp3: &Sp3,
+    source: &JsEphemerisSource,
     epochs: JsValue,
     options: JsValue,
     float_config: JsValue,
     fixed_config: JsValue,
     #[wasm_bindgen(unchecked_param_type = "PppAutoInitStrategy")] strategy: String,
+    float_corrections: Option<PppRangeCorrections>,
+    fixed_corrections: Option<PppRangeCorrections>,
 ) -> Result<PppFixedSolution, JsValue> {
     let epochs: Vec<EpochInput> = serde_wasm_bindgen::from_value(epochs)
         .map_err(|e| type_error(&format!("invalid PPP epochs: {e}")))?;
@@ -682,14 +738,21 @@ pub fn solve_ppp_auto_init_fixed_with_strategy_js(
     let fixed_cfg: FixedConfigInput = serde_wasm_bindgen::from_value(fixed_config)
         .map_err(|e| type_error(&format!("invalid PPP fixed config: {e}")))?;
     let epochs = epochs_to_core(&epochs)?;
-    let inner = solve_ppp_auto_init_fixed_with_strategy(
-        &sp3.inner,
-        &epochs,
-        auto_init_options(options)?,
-        float_cfg.to_core()?,
-        fixed_cfg.to_core()?,
-        auto_init_strategy(&strategy)?,
-    )
+    let opts = auto_init_options(options)?;
+    let float_core = float_cfg.to_core_with_corrections(
+        float_corrections
+            .map(|c| c.inner)
+            .unwrap_or_else(RangeCorrections::disabled),
+    )?;
+    let fixed_core = fixed_cfg.to_core_with_corrections(
+        fixed_corrections
+            .map(|c| c.inner)
+            .unwrap_or_else(RangeCorrections::disabled),
+    )?;
+    let strategy = auto_init_strategy(&strategy)?;
+    let inner = with_dual_ephemeris_source!(source, |s| {
+        solve_ppp_auto_init_fixed_with_strategy(s, &epochs, opts, float_core, fixed_core, strategy)
+    })
     .map_err(engine_error)?;
     Ok(PppFixedSolution { inner })
 }

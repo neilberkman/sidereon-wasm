@@ -553,6 +553,13 @@ impl PppRangeCorrections {
     pub fn equals(&self, other: &PppRangeCorrections) -> bool {
         self.inner == other.inner
     }
+
+    #[wasm_bindgen(js_name = __cloneHandle, skip_typescript)]
+    pub fn clone_handle(&self) -> Self {
+        Self {
+            inner: self.inner.clone(),
+        }
+    }
     pub fn lookup(&self) -> PppCorrectionLookup {
         PppCorrectionLookup {
             inner: self.inner.ppp.clone(),

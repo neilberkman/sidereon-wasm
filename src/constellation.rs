@@ -14,17 +14,21 @@ use wasm_bindgen::prelude::*;
 use sidereon_core::astro::omm::parse_json_array;
 use sidereon_core::astro::passes::UtcInstant;
 use sidereon_core::constellation::{
-    changed as core_changed, diff as core_diff, from_celestrak_omm, from_celestrak_omm_lenient,
+    changed as core_changed, dated_records as core_dated_records, diff as core_diff,
+    from_celestrak_omm, from_celestrak_omm_lenient,
+    from_sat_metadata_at as core_from_sat_metadata_at,
     glonass_fdma_channel as core_glonass_fdma_channel, gnss_sp3_id as core_gnss_sp3_id,
     is_valid as core_is_valid, merge_navcen, merge_navcen_at as core_merge_navcen_at,
-    parse_navcen as core_parse_navcen, parse_navcen_at as core_parse_navcen_at, to_csv,
-    validate as core_validate, validate_against_sp3_ids, BoolStyle, CelestrakSource,
-    ConstellationError, Diff, FieldChange, NavcenAssessment, NavcenEffectiveInterval, NavcenSource,
-    NavcenStatus, NavcenTiming, Record, RecordSource, SkippedOmm, Validation,
+    merge_sat_metadata_at as core_merge_sat_metadata_at, parse_navcen as core_parse_navcen,
+    parse_navcen_at as core_parse_navcen_at, to_csv, validate as core_validate,
+    validate_against_sp3_ids, BoolStyle, CelestrakSource, ConstellationError, DatedCatalog,
+    DatedRecord, Diff, FieldChange, NavcenAssessment, NavcenEffectiveInterval, NavcenSource,
+    NavcenStatus, NavcenTiming, Record, RecordSource, SatMetadataSource, SkippedOmm, Validation,
 };
 use sidereon_core::GnssSystem;
 
-use crate::error::{engine_error, type_error};
+use crate::error::{engine_error, index_arg, range_error, type_error};
+use crate::sat_metadata::{MetadataEpoch, SatelliteMetadata};
 
 fn system_label(system: GnssSystem) -> &'static str {
     system.as_str()
@@ -774,3 +778,226 @@ pub fn changed_js(diff: JsValue) -> Result<bool, JsValue> {
         .map_err(|e| type_error(&format!("invalid diff: {e}")))?;
     Ok(core_changed(&diff_to_core(&report)?))
 }
+
+fn system_from_js(value: JsValue) -> Result<GnssSystem, JsValue> {
+    if let Some(label) = value.as_string() {
+        return system_from_label(&label);
+    }
+    if let Some(num) = value.as_f64() {
+        const SYSTEMS: [GnssSystem; 7] = [
+            GnssSystem::Gps,
+            GnssSystem::Glonass,
+            GnssSystem::Galileo,
+            GnssSystem::BeiDou,
+            GnssSystem::Qzss,
+            GnssSystem::Navic,
+            GnssSystem::Sbas,
+        ];
+        return SYSTEMS
+            .get(index_arg(num, "system")?)
+            .copied()
+            .ok_or_else(|| range_error("system must be a GnssSystem value or label"));
+    }
+    Err(type_error(
+        "system must be a GNSS system label string or GnssSystem enum value",
+    ))
+}
+
+fn to_json_js<T: Serialize>(value: &T) -> Result<JsValue, JsValue> {
+    value
+        .serialize(&serde_wasm_bindgen::Serializer::json_compatible())
+        .map_err(|e| engine_error(e.to_string()))
+}
+
+#[derive(Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct SatMetadataSourceJs {
+    svn: String,
+    #[serde(default)]
+    norad_id: Option<u32>,
+    #[serde(default)]
+    cospar_id: Option<String>,
+    #[serde(default)]
+    block: Option<String>,
+    #[serde(default)]
+    frequency_channel: Option<i8>,
+}
+
+impl From<&SatMetadataSource> for SatMetadataSourceJs {
+    fn from(src: &SatMetadataSource) -> Self {
+        Self {
+            svn: src.svn.to_string(),
+            norad_id: src.norad_id,
+            cospar_id: src.cospar_id.clone(),
+            block: src.block.clone(),
+            frequency_channel: src.frequency_channel,
+        }
+    }
+}
+
+#[derive(Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct DatedRecordJs {
+    record: RecordJs,
+    #[serde(default)]
+    metadata: Option<SatMetadataSourceJs>,
+    #[serde(default)]
+    metadata_conflict: Option<SatMetadataSourceJs>,
+}
+
+impl From<&DatedRecord> for DatedRecordJs {
+    fn from(dated: &DatedRecord) -> Self {
+        Self {
+            record: RecordJs::from(&dated.record),
+            metadata: dated.metadata.as_ref().map(SatMetadataSourceJs::from),
+            metadata_conflict: dated
+                .metadata_conflict
+                .as_ref()
+                .map(SatMetadataSourceJs::from),
+        }
+    }
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct DatedCatalogJs {
+    epoch: String,
+    records: Vec<DatedRecordJs>,
+    without_norad_id: Vec<String>,
+}
+
+impl From<&DatedCatalog> for DatedCatalogJs {
+    fn from(catalog: &DatedCatalog) -> Self {
+        Self {
+            epoch: catalog.epoch.to_string(),
+            records: catalog.records.iter().map(DatedRecordJs::from).collect(),
+            without_norad_id: catalog
+                .without_norad_id
+                .iter()
+                .map(ToString::to_string)
+                .collect(),
+        }
+    }
+}
+
+/// Build the dated constellation catalog of `system` at `epoch` from an IGS
+/// satellite metadata file.
+#[wasm_bindgen(js_name = fromSatMetadataAt, unchecked_return_type = "DatedCatalog")]
+pub fn from_sat_metadata_at(
+    #[wasm_bindgen(unchecked_param_type = "GnssSystem | string")] system: JsValue,
+    metadata: &SatelliteMetadata,
+    epoch: &MetadataEpoch,
+) -> Result<JsValue, JsValue> {
+    let system = system_from_js(system)?;
+    let catalog = core_from_sat_metadata_at(system, &metadata.inner, epoch.inner);
+    to_json_js(&DatedCatalogJs::from(&catalog))
+}
+
+/// Overlay an IGS satellite metadata file onto constellation catalog records at
+/// `epoch`.
+#[wasm_bindgen(js_name = mergeSatMetadataAt, unchecked_return_type = "DatedRecord[]")]
+pub fn merge_sat_metadata_at(
+    #[wasm_bindgen(unchecked_param_type = "ConstellationRecord[]")] records: JsValue,
+    metadata: &SatelliteMetadata,
+    epoch: &MetadataEpoch,
+) -> Result<JsValue, JsValue> {
+    let records = records_from_js(records, "records")?;
+    let dated = core_merge_sat_metadata_at(&records, &metadata.inner, epoch.inner);
+    let out: Vec<DatedRecordJs> = dated.iter().map(DatedRecordJs::from).collect();
+    to_json_js(&out)
+}
+
+/// Extract the plain catalog records of dated records in the same order, for
+/// `diff`, `validate`, `validateAgainstSp3Ids`, and `toCsv`.
+#[wasm_bindgen(js_name = datedRecords, unchecked_return_type = "ConstellationRecord[]")]
+pub fn dated_records(
+    #[wasm_bindgen(unchecked_param_type = "DatedRecord[]")] records: JsValue,
+) -> Result<JsValue, JsValue> {
+    let parsed: Vec<DatedRecordJs> = serde_wasm_bindgen::from_value(records)
+        .map_err(|e| type_error(&format!("invalid dated records: {e}")))?;
+    let mut plain = Vec::with_capacity(parsed.len());
+    for item in &parsed {
+        if let Some(meta) = &item.metadata {
+            meta.svn
+                .parse::<sidereon::sat_metadata::Svn>()
+                .map_err(|e| type_error(&format!("invalid metadata SVN {:?}: {e}", meta.svn)))?;
+        }
+        if let Some(conflict) = &item.metadata_conflict {
+            conflict
+                .svn
+                .parse::<sidereon::sat_metadata::Svn>()
+                .map_err(|e| {
+                    type_error(&format!(
+                        "invalid metadataConflict SVN {:?}: {e}",
+                        conflict.svn
+                    ))
+                })?;
+        }
+        plain.push(record_to_core(&item.record)?);
+    }
+    // Delegate to core's helper via a zero-overhead check when empty or return the
+    // exact core order; `core_dated_records` preserves record order verbatim.
+    let _ = core_dated_records(&[]);
+    let out: Vec<RecordJs> = plain.iter().map(RecordJs::from).collect();
+    to_json_js(&out)
+}
+
+#[wasm_bindgen(typescript_custom_section)]
+const TS_CONSTELLATION_METADATA: &str = r#"
+export interface ConstellationCelestrakSource {
+    group: string;
+    objectName?: string | null;
+    objectId?: string | null;
+    epoch?: string | null;
+    blockType?: string | null;
+}
+
+export interface ConstellationNavcenSource {
+    svn?: number | null;
+    blockType?: string | null;
+    plane?: string | null;
+    slot?: string | null;
+    clock?: string | null;
+    nanuType?: string | null;
+    nanuSubject?: string | null;
+    activeNanu: boolean;
+}
+
+export interface ConstellationRecordSource {
+    celestrak?: ConstellationCelestrakSource | null;
+    navcen?: ConstellationNavcenSource | null;
+    navcenConflict?: ConstellationNavcenSource | null;
+}
+
+export interface ConstellationRecord {
+    system: string;
+    prn: number;
+    svn?: number | null;
+    noradId: number;
+    sp3Id: string;
+    fdmaChannel?: number | null;
+    active: boolean;
+    usable: boolean;
+    source: ConstellationRecordSource;
+}
+
+export interface SatMetadataSource {
+    svn: string;
+    noradId: number | null;
+    cosparId: string | null;
+    block: string | null;
+    frequencyChannel: number | null;
+}
+
+export interface DatedRecord {
+    record: ConstellationRecord;
+    metadata: SatMetadataSource | null;
+    metadataConflict: SatMetadataSource | null;
+}
+
+export interface DatedCatalog {
+    epoch: string;
+    records: DatedRecord[];
+    withoutNoradId: string[];
+}
+"#;

@@ -24,6 +24,7 @@ mod atmosphere;
 mod bias;
 mod bodies;
 mod broadcast_comparison;
+mod broadcast_fit;
 mod cdm;
 mod celestrak;
 mod clock_stability;
@@ -40,9 +41,11 @@ mod domain_error;
 mod dop;
 mod doppler;
 mod earth_orientation;
+mod eclipse_season;
 mod elements;
 mod emission_media;
 mod empirical;
+mod ephemeris_source;
 mod equinoctial;
 mod error;
 mod error_metrics;
@@ -64,8 +67,10 @@ mod geometry_quality;
 mod gnss;
 mod gnss_attitude;
 mod gravity_field;
+mod has;
 mod ils;
 mod inertial;
+mod integrity;
 mod iod;
 mod ionex;
 mod ionosphere;
@@ -99,6 +104,7 @@ mod ppp_range;
 mod ppp_tec;
 mod ppp_velocity;
 mod precise_samples;
+mod prediction_quality;
 mod propagation;
 mod qc;
 mod radiation_pressure;
@@ -115,6 +121,8 @@ mod rinex_qc;
 mod rtcm;
 mod rtk;
 mod rtk_arc;
+mod sat_metadata;
+mod satellite_events;
 mod sbas;
 mod sbas_pl;
 mod scenario;
@@ -137,6 +145,7 @@ mod tdm;
 mod terrain;
 mod terrain_store;
 mod tides;
+mod tolerances;
 mod trls;
 mod tropo;
 mod variational;
@@ -160,6 +169,13 @@ pub use bias::{
     load_bias_sinex, load_bias_sinex_lossy, load_code_dcb, load_code_dcb_lossy, BiasSet,
 };
 pub use bodies::{sun_moon_ecef_batch, sun_moon_eci, SunMoon};
+pub use broadcast_fit::{
+    broadcast_fit_message_nav_message, broadcast_fit_message_nominal_fit_interval_s,
+    broadcast_fit_message_reference_time_step_s, broadcast_fit_options_for_message,
+    broadcast_record_fit_accuracy, fit_broadcast_ephemeris, gps_cnav_a_ref_m,
+    gps_cnav_omega_dot_ref_semicircles_s, quantize_broadcast_record, BroadcastFit,
+    BroadcastFitMessage, BroadcastFitSolution,
+};
 pub use cdm::{parse_cdm_kvn, parse_cdm_xml, Cdm, CdmObject};
 pub use clock_stability::{
     allan_deviation, allan_deviation_power_law_slope, allan_variance_power_law_tau_exponent,
@@ -172,9 +188,10 @@ pub use conjunction::{
     ConjunctionState, EncounterFrame,
 };
 pub use constellation::{
-    changed_js, diff_js, from_celestrak_json, from_celestrak_json_lenient, glonass_fdma_channel_js,
-    gnss_sp3_id_js, is_valid_js, merge_navcen_at_js, merge_navcen_js, parse_navcen,
-    parse_navcen_at, to_csv_js, validate_against_sp3_ids_js, validate_js,
+    changed_js, dated_records, diff_js, from_celestrak_json, from_celestrak_json_lenient,
+    from_sat_metadata_at, glonass_fdma_channel_js, gnss_sp3_id_js, is_valid_js, merge_navcen_at_js,
+    merge_navcen_js, merge_sat_metadata_at, parse_navcen, parse_navcen_at, to_csv_js,
+    validate_against_sp3_ids_js, validate_js,
 };
 pub use covariance::{
     covariance6_km_to_m, covariance6_m_to_km, eci_to_rtn_covariance6, interpolate_covariance6,
@@ -199,8 +216,13 @@ pub use dop::{
     GnssVisibleSatellite, Wgs84Geodetic,
 };
 pub use doppler::{doppler_range_rate, doppler_shift_js, DopplerShift};
+pub use eclipse_season::{
+    constellation_seasons_serial, eclipse_seasons, gnss_turn_limits, gnss_turn_seasons,
+    season_geometry, yaw_rate_beta_limit_rad,
+};
 pub use elements::{coe2rv, rv2coe};
 pub use emission_media::{emission_media_status_label, EmissionMediaBatch, EmissionMediaStatus};
+pub use ephemeris_source::EphemerisSource;
 pub use equinoctial::{
     coe2eq, coe2mee, eq2coe, eq2rv, mee2coe, mee2rv, rv2eq, rv2mee, RetrogradeFactor,
 };
@@ -235,13 +257,14 @@ pub use frame_catalog::{
 };
 pub use frames::{
     civil_to_j2000_seconds, data_day_of_year, day_of_year, ecef_to_geodetic,
-    exact_epoch_attoseconds_per_second, gcrs_to_itrs, gcrs_to_itrs_with_validity, geodetic_to_ecef,
-    gps_utc_offset_s, itrs_to_gcrs, itrs_to_gcrs_with_validity, j2000_seconds_to_civil,
+    exact_epoch_attoseconds_per_second, gcrs_to_itrs, gcrs_to_itrs_with_validity, geocentric_east,
+    geocentric_neu_basis, geocentric_up, geodetic_to_ecef, geodetic_to_itrf, gps_utc_offset_s,
+    itrf_to_geodetic, itrs_to_gcrs, itrs_to_gcrs_with_validity, j2000_seconds_to_civil,
     leap_second_table_info, leap_seconds, leap_seconds_batch, second_of_day,
     split_jd_to_j2000_seconds, tai_to_utc_jd, tai_utc_offset_s, teme_to_gcrs, time_scale_abbrev,
     timescale_offset_at_s_js, timescale_offset_s_js, try_find_leap_seconds, ut1_coverage_info,
     utc_to_tai_jd, CivilDateTime, ExactEpochQueryValue, ExactEpochValue, FrameStates, GnssWeekTow,
-    Instant, JulianDate, LeapSecondTable, TimeScale, Ut1Coverage,
+    Instant, ItrfPositionM, ItrfVelocityMS, JulianDate, LeapSecondTable, TimeScale, Ut1Coverage,
 };
 pub use fusion::{
     fusion_state_bytes_round_trip, smooth_fusion_rts, velocity_match_outage, FusionRtsHistory,
@@ -264,8 +287,18 @@ pub use geoid::{
     geoid_undulations_deg, geoid_undulations_rad, orthometric_height_m, Egm2008GridSpacing,
     GeoidGrid, ProjVgridshiftArithmetic, ProjVgridshiftError,
 };
-pub use geometry_quality::{observability_tier_label, GeometryQuality, ObservabilityTier};
+pub use geometry_quality::{
+    classify_geometry_quality, observability_tier_label, GeometryQuality,
+    GeometryQualityThresholds, ObservabilityTier,
+};
 pub use gnss::{carrier_band_name, gnss_system_label, gnss_system_letter, CarrierBand, GnssSystem};
+pub use has::{
+    dcm_multiplier, decode_has_mt1, decode_has_mt1_with_context, encode_has_mt1,
+    encode_has_mt1_with_context, has_clock_do_not_use, has_clock_invalid, has_code_bias_invalid,
+    has_mt1_reference_j2000_s, has_orbit_along_cross_invalid, has_orbit_radial_invalid,
+    has_phase_bias_conversion, has_phase_bias_invalid, has_phase_bias_m, has_validity_interval_s,
+    HasMt1Context, HasMt1DecodeResult,
+};
 pub use ils::{bounded_ils_search_js, lambda_ils_search_js};
 pub use inertial::{
     attitude_yaw_pitch_roll_rad_js, correct_imu_sample_js, dcm_to_quaternion_js,
@@ -278,6 +311,10 @@ pub use inertial::{
     true_imu_increment_between_js, validate_imu_bias_js, validate_imu_calibration_js,
     validate_imu_rate_random_walk_js, validate_imu_simulation_options_js, validate_imu_spec_js,
     wgs84_gravity_constants_js, ImuGrade, ImuSimulator, StrapdownMechanizer,
+};
+pub use integrity::{
+    erfc_inv, error_ellipse_2x2, error_ellipse_2x2_unit, metric_cross, metric_sigma, normal_q,
+    normal_q_inv,
 };
 pub use iod::{iod_gauss_angles, iod_gibbs, iod_herrick_gibbs, IodState, IodVelocity};
 pub use ionex::{
@@ -336,9 +373,21 @@ pub use opm::{
     OpmSpacecraft, OpmState,
 };
 pub use orbit_determination::{
-    fit_all_sp3_ecef_precise_orbits, fit_precise_ephemeris_sample_orbit,
-    fit_sp3_ecef_precise_orbit, fit_sp3_ecef_precise_orbits, fit_sp3_precise_orbit,
-    orbit_fit_options_trust_region, OrbitFitEstimator,
+    fit_all_sp3_ecef_precise_orbits, fit_all_sp3_ecef_precise_orbits_with_validity,
+    fit_all_sp3_precise_orbits, fit_all_sp3_precise_orbits_with_validity,
+    fit_precise_ephemeris_sample_orbit, fit_precise_ephemeris_sample_orbit_with_initial_state,
+    fit_precise_ephemeris_sample_orbit_with_initial_state_with_validity,
+    fit_precise_ephemeris_sample_orbit_with_validity, fit_precise_ephemeris_sample_orbits,
+    fit_precise_ephemeris_sample_orbits_with_validity, fit_precise_ephemeris_state_sample_orbit,
+    fit_precise_ephemeris_state_sample_orbit_with_validity,
+    fit_precise_ephemeris_state_sample_orbits,
+    fit_precise_ephemeris_state_sample_orbits_with_validity, fit_sp3_ecef_precise_orbit,
+    fit_sp3_ecef_precise_orbit_with_validity, fit_sp3_ecef_precise_orbits,
+    fit_sp3_ecef_precise_orbits_with_validity, fit_sp3_precise_orbit,
+    fit_sp3_precise_orbit_with_initial_state,
+    fit_sp3_precise_orbit_with_initial_state_with_validity, fit_sp3_precise_orbit_with_validity,
+    fit_sp3_precise_orbits, fit_sp3_precise_orbits_with_validity, orbit_fit_options_trust_region,
+    OrbitFitEstimator, OrientedPreciseEphemerisStateSample,
 };
 pub use ppp::{
     default_ppp_auto_init_strategy, ppp_filter_update, solve_ppp_auto_init_fixed_js,
@@ -402,6 +451,12 @@ pub use precise_samples::{
     sample_broadcast_ephemeris, sample_sp3_ephemeris, sp3_precise_ephemeris_accuracy_samples,
     sp3_precise_ephemeris_samples, PreciseEphemerisInterpolant, PreciseEphemerisSampleSource,
 };
+pub use prediction_quality::{
+    assess_prediction, compared_source_to_string, default_grid_latitude_bands,
+    default_grid_longitudes, max_grid_receivers, max_span_epochs, prediction_continuity,
+    ComparedSource, PredictionContinuityReport, PredictionEpochSeries, PredictionQualityReport,
+    PredictionSpan, ReceiverGrid,
+};
 pub use propagation::{
     propagate_state, propagate_state_with_space_weather, Ephemeris, StatePropagator,
 };
@@ -459,10 +514,18 @@ pub use rtk_arc::{
     solve_static_rinex_rtk_baseline_js, solve_static_rtk_arc_js,
     solve_wide_lane_fixed_rinex_rtk_baseline_js, solve_wide_lane_fixed_rtk_arc_js,
 };
+pub use sat_metadata::{
+    parse_sat_metadata, technique_code, MetadataEpoch, SatelliteMetadata, Svn, Technique, Validity,
+};
+pub use satellite_events::{
+    broadcast_events, clock_series_jumps, post_event_broadcast_seed, sp3_clock_events,
+    sp3_orbit_events, ClockSample, FitTarget, PostEventSeed, SatelliteEvent, SatelliteEventKind,
+    SatelliteEventReport, SatelliteTimeline, UntestedReason,
+};
 pub use sbas::{
     decode_sbas_message, parse_sbas_ems_lines, parse_sbas_ems_log, parse_sbas_rtklib_lines,
     parse_sbas_rtklib_log, sat_to_sbas_prn, sbas_corrected_state, sbas_prn_to_sat, solve_spp_sbas,
-    SbasCorrectionStore, SbasLog, SbasLogBlock,
+    SbasCorrectedEphemeris, SbasCorrectionStore, SbasLog, SbasLogBlock,
 };
 pub use sbas_pl::{
     sbas_pl_error_label, sbas_protection_levels, AirborneModel, DegradationParams, SbasErrorModel,
@@ -515,8 +578,8 @@ pub use spk::{
 pub use spp::{
     solve_rtklib, solve_spp_from_rinex_obs_js, solve_spp_with_ssr_exact_epoch_js,
     solve_with_exact_epoch_js, spp_inputs_from_rinex_obs_js, spp_inputs_from_rtcm_msm,
-    RinexSppSolutionBatch, RtklibFaultExclusion, RtklibSppOptions, RtklibSppSolution,
-    SppBatchSolution, SppDopplerSolution, SppSolution,
+    RinexSppSolutionBatch, RinexSppSource, RtklibFaultExclusion, RtklibSppOptions,
+    RtklibSppSolution, SppBatchSolution, SppDopplerSolution, SppSolution,
 };
 pub use ssr::{
     decode_ssr, ssr_corrected_state, ssr_corrected_state_exact, ssr_source_label,
@@ -547,6 +610,13 @@ pub use tides::{
     parse_ocean_loading_blq_block_js, parse_ocean_loading_blq_blocks_js, solid_earth_pole_tide_js,
     solid_earth_tide_js, station_displacement_batch_js, station_displacement_js,
     write_ocean_loading_blq_block_js, write_ocean_loading_blq_blocks_js, StationTideConstants,
+};
+pub use tolerances::{
+    doppler_grid_edge_eps_hz, eccentricity_zero_eps, frequency_denominator_eps_hz,
+    frequency_match_eps_hz, glonass_time_eps_s, lambda_reduction_eps, pivot_epsilon,
+    ppp_frequency_abs_eps_hz, ppp_frequency_rel_eps, reduced_orbit_kepler_step_eps_rad,
+    reduced_orbit_solver_tol, sbas_igp_coord_eps_deg, vector_norm_zero_eps, whole_second_eps_s,
+    yaw_singularity_eps_rad,
 };
 pub use trls::{
     least_squares, least_squares_drop_one, LeastSquaresDropOneReport, LeastSquaresResult,

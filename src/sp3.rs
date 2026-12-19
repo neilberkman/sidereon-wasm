@@ -98,6 +98,35 @@ struct SelectedPositionClockJs {
     group_delay_s: Option<f64>,
 }
 
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct SelectedPositionOptionalClockJs {
+    position_ecef_m: [f64; 3],
+    clock_s: Option<f64>,
+}
+
+pub(crate) fn position_optional_clock_selected_at_j2000_s(
+    source: &dyn EphemerisSource,
+    satellite: GnssSatelliteId,
+    t_j2000_s: f64,
+    selection_j2000_s: f64,
+) -> Result<JsValue, JsValue> {
+    let checked = source
+        .try_position_optional_clock_selected_at_j2000_s(satellite, t_j2000_s, selection_j2000_s)
+        .map_err(|error| crate::positioning_error::core_source_error(&error))?;
+    let Some(checked) = checked else {
+        return Ok(JsValue::NULL);
+    };
+    let (position_ecef_m, clock_s) = checked.value;
+    let value = SelectedPositionOptionalClockJs {
+        position_ecef_m,
+        clock_s,
+    }
+    .serialize(&serde_wasm_bindgen::Serializer::json_compatible())
+    .map_err(engine_error)?;
+    crate::error::validated_object(&value, checked.degraded)
+}
+
 pub(crate) fn selected_position_clock_at_queries(
     source: &impl EphemerisSource,
     satellite: GnssSatelliteId,
@@ -1568,6 +1597,79 @@ impl Sp3 {
         EphemerisSource::query_time_scale(&self.inner).map(Into::into)
     }
 
+    /// Position in ECEF metres and optional clock offset in seconds at `tJ2000S`
+    /// for the record selected at `selectionJ2000S`, returning `null` when no
+    /// position is available.
+    #[wasm_bindgen(
+        js_name = positionOptionalClockSelectedAtJ2000S,
+        unchecked_return_type = "Ut1Validated<SelectedPositionOptionalClock> | null"
+    )]
+    pub fn position_optional_clock_selected_at_j2000_s(
+        &self,
+        satellite: &str,
+        t_j2000_s: f64,
+        selection_j2000_s: f64,
+    ) -> Result<JsValue, JsValue> {
+        let satellite = parse_sat(satellite)?;
+        position_optional_clock_selected_at_j2000_s(
+            &self.inner,
+            satellite,
+            t_j2000_s,
+            selection_j2000_s,
+        )
+    }
+
+    /// Borrow this SP3 product as a polymorphic [`EphemerisSource`] handle.
+    #[wasm_bindgen(js_name = asEphemerisSource)]
+    pub fn as_ephemeris_source(&self) -> crate::ephemeris_source::EphemerisSource {
+        crate::ephemeris_source::EphemerisSource::from_sp3(self.inner.clone())
+    }
+
+    #[wasm_bindgen(js_name = __cloneHandle, skip_typescript)]
+    pub fn clone_handle(&self) -> Self {
+        Self {
+            inner: self.inner.clone(),
+        }
+    }
+
+    /// Extract ECEF position and velocity state samples from SP3 `P` and `V` records.
+    #[wasm_bindgen(
+        js_name = preciseEphemerisStateSamples,
+        unchecked_return_type = "Sp3PreciseEphemerisStateSample[]"
+    )]
+    pub fn precise_ephemeris_state_samples(&self) -> Result<JsValue, JsValue> {
+        #[derive(Serialize)]
+        #[serde(rename_all = "camelCase")]
+        struct StateSampleJs {
+            sat: String,
+            epoch: f64,
+            instant: crate::precise_samples::InstantJs,
+            position_ecef_m: [f64; 3],
+            velocity_ecef_m_s: [f64; 3],
+            clock_s: Option<f64>,
+            clock_rate_s_s: Option<f64>,
+            clock_event: bool,
+        }
+
+        let out: Vec<StateSampleJs> = self
+            .inner
+            .precise_ephemeris_state_samples()
+            .into_iter()
+            .map(|sample| StateSampleJs {
+                sat: sample.sat.to_string(),
+                epoch: instant_to_j2000_seconds(&sample.epoch),
+                instant: crate::precise_samples::instant_to_js(&sample.epoch),
+                position_ecef_m: sample.position_ecef_m,
+                velocity_ecef_m_s: sample.velocity_ecef_m_s,
+                clock_s: sample.clock_s,
+                clock_rate_s_s: sample.clock_rate_s_s,
+                clock_event: sample.clock_event,
+            })
+            .collect();
+        out.serialize(&serde_wasm_bindgen::Serializer::json_compatible())
+            .map_err(engine_error)
+    }
+
     /// Time scale of the receive epochs RINEX SPP assembly supplies to the solver.
     #[wasm_bindgen(getter, js_name = rinexSppReceiveTimeScale)]
     pub fn rinex_spp_receive_time_scale(&self) -> Option<crate::frames::TimeScale> {
@@ -2729,6 +2831,28 @@ impl PreciseInterpolantArtifact {
         EphemerisSource::query_time_scale(&self.inner).map(Into::into)
     }
 
+    /// Position in ECEF metres and optional clock offset in seconds at `tJ2000S`
+    /// for the record selected at `selectionJ2000S`, returning `null` when no
+    /// position is available.
+    #[wasm_bindgen(
+        js_name = positionOptionalClockSelectedAtJ2000S,
+        unchecked_return_type = "Ut1Validated<SelectedPositionOptionalClock> | null"
+    )]
+    pub fn position_optional_clock_selected_at_j2000_s(
+        &self,
+        satellite: &str,
+        t_j2000_s: f64,
+        selection_j2000_s: f64,
+    ) -> Result<JsValue, JsValue> {
+        let satellite = parse_sat(satellite)?;
+        position_optional_clock_selected_at_j2000_s(
+            &self.inner,
+            satellite,
+            t_j2000_s,
+            selection_j2000_s,
+        )
+    }
+
     /// Satellite ECEF velocity in m/s at a split transmission epoch for the record selected at reception.
     #[wasm_bindgen(js_name = velocitySelectedAtExactQuery)]
     pub fn velocity_selected_at_exact_query(
@@ -2739,6 +2863,17 @@ impl PreciseInterpolantArtifact {
     ) -> Result<Vec<f64>, JsValue> {
         let satellite = parse_sat(satellite)?;
         velocity_selected_at_query(&self.inner, satellite, state_epoch, selection_j2000_s)
+    }
+
+    /// Copy this artifact into a polymorphic [`EphemerisSource`] handle.
+    #[wasm_bindgen(js_name = asEphemerisSource)]
+    pub fn as_ephemeris_source(&self) -> Result<crate::ephemeris_source::EphemerisSource, JsValue> {
+        let cloned = CorePreciseInterpolantArtifact::from_vec_attested(
+            self.inner.as_bytes().to_vec(),
+            self.inner.checksum64(),
+        )
+        .map_err(precise_artifact_error)?;
+        Ok(crate::ephemeris_source::EphemerisSource::from_precise_artifact(cloned))
     }
 }
 
@@ -3322,6 +3457,17 @@ export type ClockRelativity =
 
 export interface Ut1Validated<T> { value: T; ut1Degraded: "beforeCoverage" | "afterCoverage" | null; }
 export interface SelectedPositionClock { positionEcefM: [number, number, number]; clockS: number; groupDelayS: number | null; }
+export interface SelectedPositionOptionalClock { positionEcefM: [number, number, number]; clockS: number | null; }
+export interface Sp3PreciseEphemerisStateSample {
+  sat: string;
+  epoch?: number;
+  instant?: Sp3SampleInstant;
+  positionEcefM: [number, number, number];
+  velocityEcefMS: [number, number, number];
+  clockS?: number | null;
+  clockRateSS?: number | null;
+  clockEvent?: boolean;
+}
 
 export type Sp3AccuracyValue =
   | { kind: "known"; value: number }

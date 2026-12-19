@@ -126,7 +126,7 @@ impl Iers2010EopSample {
 /// Orientation and rotation rates between GCRF and ITRF.
 #[wasm_bindgen]
 #[derive(Clone, PartialEq)]
-pub struct EarthOrientation(CoreEarthOrientation);
+pub struct EarthOrientation(pub(crate) CoreEarthOrientation);
 
 #[wasm_bindgen]
 impl EarthOrientation {

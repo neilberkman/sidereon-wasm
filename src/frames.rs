@@ -840,6 +840,12 @@ pub struct GnssWeekTow {
     inner: CoreGnssWeekTow,
 }
 
+impl GnssWeekTow {
+    pub(crate) fn from_core(inner: CoreGnssWeekTow) -> Self {
+        Self { inner }
+    }
+}
+
 #[wasm_bindgen]
 impl GnssWeekTow {
     /// Create a week/TOW. Throws a `RangeError` on an invalid value.
@@ -886,6 +892,12 @@ impl GnssWeekTow {
         self.inner
             .unrolled_week(rollovers)
             .map_err(crate::tropo::time_model_error)
+    }
+}
+
+impl GnssWeekTow {
+    pub(crate) fn core(self) -> CoreGnssWeekTow {
+        self.inner
     }
 }
 
@@ -1512,3 +1524,164 @@ pub fn tai_to_utc_jd(tai1: f64, tai2: f64) -> Result<Vec<f64>, JsValue> {
     check_jd_coverage(utc, FIRST_UTC_JD, LAST_UTC_JD, "tai_jd")?;
     Ok(utc.into())
 }
+
+// ── sidereon::frame value types and geocentric local basis ──────────────────
+
+/// Geocentric local vertical at a receiver ECEF position: normalized position
+/// vector, degenerating to `[0, 0, 1]` at the origin.
+#[wasm_bindgen(js_name = geocentricUp)]
+pub fn geocentric_up(position_ecef_m: &[f64]) -> Result<Vec<f64>, JsValue> {
+    let pos = crate::marshal::vec3("positionEcefM", position_ecef_m)?;
+    Ok(sidereon::frame::geocentric_up(pos).to_vec())
+}
+
+/// Geocentric local east unit vector for a given local `up`: `normalize(Z x up)`,
+/// degenerating to `[1, 0, 0]` when `up` is parallel to `Z`.
+#[wasm_bindgen(js_name = geocentricEast)]
+pub fn geocentric_east(up: &[f64]) -> Result<Vec<f64>, JsValue> {
+    let up = crate::marshal::vec3("up", up)?;
+    Ok(sidereon::frame::geocentric_east(up).to_vec())
+}
+
+/// Geocentric local North-East-Up basis `(north, east, up)` at a receiver ECEF
+/// position in metres.
+#[wasm_bindgen(js_name = geocentricNeuBasis, unchecked_return_type = "GeocentricNeuBasis")]
+pub fn geocentric_neu_basis(position_ecef_m: &[f64]) -> Result<JsValue, JsValue> {
+    #[derive(serde::Serialize)]
+    struct NeuBasisJs {
+        north: [f64; 3],
+        east: [f64; 3],
+        up: [f64; 3],
+    }
+
+    let pos = crate::marshal::vec3("positionEcefM", position_ecef_m)?;
+    let (north, east, up) = sidereon::frame::geocentric_neu_basis(pos);
+    NeuBasisJs { north, east, up }
+        .serialize(&serde_wasm_bindgen::Serializer::json_compatible())
+        .map_err(|e| engine_error(e.to_string()))
+}
+
+/// Position in the ITRF / IGS-realization ECEF frame, in metres.
+#[wasm_bindgen]
+#[derive(Clone, Copy, PartialEq)]
+pub struct ItrfPositionM {
+    inner: sidereon::frame::ItrfPositionM,
+}
+
+#[wasm_bindgen]
+impl ItrfPositionM {
+    /// Construct an ITRF ECEF position from finite metre components.
+    #[wasm_bindgen(constructor)]
+    pub fn new(x_m: f64, y_m: f64, z_m: f64) -> Result<ItrfPositionM, JsValue> {
+        let inner = sidereon::frame::ItrfPositionM::new(x_m, y_m, z_m)
+            .map_err(|e| range_error(&e.to_string()))?;
+        Ok(Self { inner })
+    }
+
+    /// ECEF X coordinate in metres.
+    #[wasm_bindgen(getter, js_name = xM)]
+    pub fn x_m(&self) -> f64 {
+        self.inner.x_m
+    }
+
+    /// ECEF Y coordinate in metres.
+    #[wasm_bindgen(getter, js_name = yM)]
+    pub fn y_m(&self) -> f64 {
+        self.inner.y_m
+    }
+
+    /// ECEF Z coordinate in metres.
+    #[wasm_bindgen(getter, js_name = zM)]
+    pub fn z_m(&self) -> f64 {
+        self.inner.z_m
+    }
+
+    /// Components as a length-3 `Float64Array` `[xM, yM, zM]`.
+    #[wasm_bindgen(js_name = asArray)]
+    pub fn as_array(&self) -> Vec<f64> {
+        self.inner.as_array().to_vec()
+    }
+
+    /// Formatted string representation matching core `Display`.
+    #[wasm_bindgen(js_name = toString)]
+    pub fn to_string_js(&self) -> String {
+        self.inner.to_string()
+    }
+
+    /// Value comparison against another `ItrfPositionM`.
+    pub fn equals(&self, other: &ItrfPositionM) -> bool {
+        self.inner == other.inner
+    }
+}
+
+/// Velocity in the ITRF / IGS-realization ECEF frame, in metres per second.
+#[wasm_bindgen]
+#[derive(Clone, Copy, PartialEq)]
+pub struct ItrfVelocityMS {
+    inner: sidereon::frame::ItrfVelocityMS,
+}
+
+#[wasm_bindgen]
+impl ItrfVelocityMS {
+    /// Construct an ITRF ECEF velocity from finite metre-per-second components.
+    #[wasm_bindgen(constructor)]
+    pub fn new(vx_m_s: f64, vy_m_s: f64, vz_m_s: f64) -> Result<ItrfVelocityMS, JsValue> {
+        let inner = sidereon::frame::ItrfVelocityMS::new(vx_m_s, vy_m_s, vz_m_s)
+            .map_err(|e| range_error(&e.to_string()))?;
+        Ok(Self { inner })
+    }
+
+    /// ECEF X velocity in metres per second.
+    #[wasm_bindgen(getter, js_name = vxMS)]
+    pub fn vx_m_s(&self) -> f64 {
+        self.inner.vx_m_s
+    }
+
+    /// ECEF Y velocity in metres per second.
+    #[wasm_bindgen(getter, js_name = vyMS)]
+    pub fn vy_m_s(&self) -> f64 {
+        self.inner.vy_m_s
+    }
+
+    /// ECEF Z velocity in metres per second.
+    #[wasm_bindgen(getter, js_name = vzMS)]
+    pub fn vz_m_s(&self) -> f64 {
+        self.inner.vz_m_s
+    }
+
+    /// Components as a length-3 `Float64Array` `[vxMS, vyMS, vzMS]`.
+    #[wasm_bindgen(js_name = asArray)]
+    pub fn as_array(&self) -> Vec<f64> {
+        self.inner.as_array().to_vec()
+    }
+
+    /// Value comparison against another `ItrfVelocityMS`.
+    pub fn equals(&self, other: &ItrfVelocityMS) -> bool {
+        self.inner == other.inner
+    }
+}
+
+/// Convert a [`Wgs84Geodetic`] position (radians, metres) to [`ItrfPositionM`]
+/// (metres), matching `sidereon::frame::geodetic_to_itrf` bit for bit.
+#[wasm_bindgen(js_name = geodeticToItrf)]
+pub fn geodetic_to_itrf(geodetic: &crate::dop::Wgs84Geodetic) -> Result<ItrfPositionM, JsValue> {
+    let inner = sidereon::frame::geodetic_to_itrf(geodetic.to_core()?).map_err(frame_error)?;
+    Ok(ItrfPositionM { inner })
+}
+
+/// Convert an [`ItrfPositionM`] position (metres) to [`Wgs84Geodetic`]
+/// (radians, metres), matching `sidereon::frame::itrf_to_geodetic` bit for bit.
+#[wasm_bindgen(js_name = itrfToGeodetic)]
+pub fn itrf_to_geodetic(position: &ItrfPositionM) -> Result<crate::dop::Wgs84Geodetic, JsValue> {
+    let geodetic = sidereon::frame::itrf_to_geodetic(position.inner).map_err(frame_error)?;
+    Ok(crate::dop::Wgs84Geodetic::from_core(geodetic))
+}
+
+#[wasm_bindgen(typescript_custom_section)]
+const TS_FRAME_BASIS: &str = r#"
+export interface GeocentricNeuBasis {
+    north: [number, number, number];
+    east: [number, number, number];
+    up: [number, number, number];
+}
+"#;

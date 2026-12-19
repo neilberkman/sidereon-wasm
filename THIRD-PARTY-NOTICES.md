@@ -77,7 +77,7 @@ official IERS notice is reproduced in
 `licenses/IERS-Conventions-Software-License.txt`.
 
 The exact public non-test tide sources in `sidereon-core` 4.5.1
-at commit 7694336d9e25022fcb10df1485304e1762f84f54 are included under
+at commit 96d5c34beb8461e28cccf9d02dec0541f78f8030 are included under
 `third_party_source/sidereon-core-4.5.1/tides/`.
 These copies provide the source for every tide routine in the compiled
 WebAssembly artifact. They are not represented as original IERS

@@ -117,6 +117,14 @@ impl Wgs84Geodetic {
         CoreWgs84::new(self.lat_rad, self.lon_rad, self.height_m)
             .map_err(|e| range_error(&e.to_string()))
     }
+
+    pub(crate) fn from_core(value: CoreWgs84) -> Self {
+        Self {
+            lat_rad: value.lat_rad,
+            lon_rad: value.lon_rad,
+            height_m: value.height_m,
+        }
+    }
 }
 
 /// GNSS dilution-of-precision scalars.

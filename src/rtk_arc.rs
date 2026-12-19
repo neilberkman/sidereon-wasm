@@ -32,15 +32,17 @@ use sidereon_core::rtk_filter::{
     prepare_ionosphere_free_rtk_arc, solve_rtk_arc, solve_static_rtk_arc,
     solve_wide_lane_fixed_rtk_arc, DynamicsModel, FilterState, FixedBaselineSolution,
     FloatBaselineSolution, FloatResidual, FloatSolveStatus, IntegerSearchMeta, IntegerStatus,
-    MeasModel, ResidualComponentKind, ResidualValidationMeta, ResidualValidationOutlier,
-    RtkArcConfig, RtkArcEpoch, RtkArcEpochSolution, RtkArcError, RtkArcObservation,
-    RtkArcPreprocessing, RtkArcSolution, RtkDualCycleSlipConfig, RtkDualFrequencyArcEpoch,
-    RtkDualFrequencyObservation, RtkDualFrequencySatelliteObservation, RtkHoldReleaseReason,
-    RtkInputErrorKind, RtkIonosphereFreeArcConfig, RtkIonosphereFreeArcSolution, RtkRinexArc,
-    RtkRinexArcOptions, RtkRinexDualArcOptions, RtkRinexDualFrequencyArc, RtkRinexDualSignalPair,
-    RtkRinexReceiver, RtkRinexSignalPair, RtkRinexUnresolvedCarrier, RtkStaticArcConfig,
-    RtkStaticArcSolution, RtkWideLaneArcConfig, RtkWideLaneArcSolution, RtkWideLaneFixedArcConfig,
+    MeasModel, ReceiverAntennaCalibration, ReceiverAntennaCorrections, ResidualComponentKind,
+    ResidualValidationMeta, ResidualValidationOutlier, RtkArcConfig, RtkArcEpoch,
+    RtkArcEpochSolution, RtkArcError, RtkArcObservation, RtkArcPreprocessing, RtkArcSolution,
+    RtkDualCycleSlipConfig, RtkDualFrequencyArcEpoch, RtkDualFrequencyObservation,
+    RtkDualFrequencySatelliteObservation, RtkHoldReleaseReason, RtkInputErrorKind,
+    RtkIonosphereFreeArcConfig, RtkIonosphereFreeArcSolution, RtkRinexArc, RtkRinexArcOptions,
+    RtkRinexDualArcOptions, RtkRinexDualFrequencyArc, RtkRinexDualSignalPair, RtkRinexReceiver,
+    RtkRinexSignalPair, RtkRinexUnresolvedCarrier, RtkStaticArcConfig, RtkStaticArcSolution,
+    RtkWideLaneArcConfig, RtkWideLaneArcSolution, RtkWideLaneFixedArcConfig,
     RtkWideLaneFixedArcIntegerMethod, RtkWideLaneFixedArcMetadata, RtkWideLaneFixedArcSolution,
+    RtkWideLaneFixedArcSolveConfig, RtkWideLaneFixedSequentialArcSolution,
     RtkWideLaneFixedStaticArcSolution, SearchOpts, StochasticModel, UpdateError, UpdateOpts,
     ValidatedFixedBaselineSolution, ValidatedFixedSolveOpts, WideLaneOptions,
 };
@@ -591,6 +593,102 @@ impl ReferenceSelectionInput {
     }
 }
 
+#[derive(Deserialize)]
+#[serde(untagged)]
+enum NoAziPcvSampleInput {
+    Tuple([f64; 2]),
+    Object {
+        #[serde(rename = "zenithDeg")]
+        zenith_deg: f64,
+        #[serde(rename = "valueM")]
+        value_m: f64,
+    },
+}
+
+impl NoAziPcvSampleInput {
+    fn to_tuple(&self) -> (f64, f64) {
+        match *self {
+            Self::Tuple([z, v]) => (z, v),
+            Self::Object {
+                zenith_deg,
+                value_m,
+            } => (zenith_deg, value_m),
+        }
+    }
+}
+
+#[derive(Deserialize)]
+#[serde(untagged)]
+enum AziPcvSampleInput {
+    Tuple([f64; 3]),
+    Object {
+        #[serde(rename = "azimuthDeg")]
+        azimuth_deg: f64,
+        #[serde(rename = "zenithDeg")]
+        zenith_deg: f64,
+        #[serde(rename = "valueM")]
+        value_m: f64,
+    },
+}
+
+impl AziPcvSampleInput {
+    fn to_tuple(&self) -> (f64, f64, f64) {
+        match *self {
+            Self::Tuple([a, z, v]) => (a, z, v),
+            Self::Object {
+                azimuth_deg,
+                zenith_deg,
+                value_m,
+            } => (azimuth_deg, zenith_deg, value_m),
+        }
+    }
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct ReceiverAntennaCalibrationInput {
+    #[serde(deserialize_with = "crate::exact::vec3")]
+    pco_neu_m: [f64; 3],
+    #[serde(default)]
+    noazi_pcv_m: Vec<NoAziPcvSampleInput>,
+    #[serde(default)]
+    azi_pcv_m: Vec<AziPcvSampleInput>,
+}
+
+impl ReceiverAntennaCalibrationInput {
+    fn to_core(&self) -> ReceiverAntennaCalibration {
+        ReceiverAntennaCalibration {
+            pco_neu_m: self.pco_neu_m,
+            noazi_pcv_m: self
+                .noazi_pcv_m
+                .iter()
+                .map(NoAziPcvSampleInput::to_tuple)
+                .collect(),
+            azi_pcv_m: self
+                .azi_pcv_m
+                .iter()
+                .map(AziPcvSampleInput::to_tuple)
+                .collect(),
+        }
+    }
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct ReceiverAntennaCorrectionsInput {
+    base: ReceiverAntennaCalibrationInput,
+    rover: ReceiverAntennaCalibrationInput,
+}
+
+impl ReceiverAntennaCorrectionsInput {
+    fn to_core(&self) -> ReceiverAntennaCorrections {
+        ReceiverAntennaCorrections {
+            base: self.base.to_core(),
+            rover: self.rover.to_core(),
+        }
+    }
+}
+
 /// Per-epoch sequential-update controls.
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase", default)]
@@ -603,6 +701,8 @@ struct UpdateOptsInput {
     dynamics_model: String,
     float_only_systems: Vec<String>,
     report_residuals: bool,
+    #[serde(default)]
+    receiver_antenna_corrections: Option<ReceiverAntennaCorrectionsInput>,
     ar_arming_sigma_m: Option<f64>,
     ratio_threshold: f64,
 }
@@ -618,6 +718,7 @@ impl Default for UpdateOptsInput {
             dynamics_model: "constantPosition".to_string(),
             float_only_systems: Vec::new(),
             report_residuals: false,
+            receiver_antenna_corrections: None,
             ar_arming_sigma_m: None,
             ratio_threshold: defaults::RATIO_THRESHOLD,
         }
@@ -644,7 +745,10 @@ impl UpdateOptsInput {
             dynamics_model,
             float_only_systems: self.float_only_systems.clone(),
             report_residuals: self.report_residuals,
-            receiver_antenna_corrections: None,
+            receiver_antenna_corrections: self
+                .receiver_antenna_corrections
+                .as_ref()
+                .map(ReceiverAntennaCorrectionsInput::to_core),
             ar_arming_sigma_m: self.ar_arming_sigma_m,
             search: SearchOpts {
                 ratio_threshold: self.ratio_threshold,
@@ -2040,6 +2144,7 @@ impl From<&RtkWideLaneFixedArcMetadata> for WideLaneFixedArcMetadataObject {
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 struct WideLaneFixedStaticArcSolutionObject {
+    mode: &'static str,
     wide_lane: WideLaneArcSolutionObject,
     ionosphere_free: IonosphereFreeArcSolutionObject,
     solution: StaticArcSolutionObject,
@@ -2055,6 +2160,7 @@ struct WideLaneFixedStaticArcSolutionObject {
 impl From<&RtkWideLaneFixedStaticArcSolution> for WideLaneFixedStaticArcSolutionObject {
     fn from(s: &RtkWideLaneFixedStaticArcSolution) -> Self {
         Self {
+            mode: "static",
             wide_lane: WideLaneArcSolutionObject::from(&s.wide_lane),
             ionosphere_free: IonosphereFreeArcSolutionObject::from(&s.ionosphere_free),
             solution: StaticArcSolutionObject::from(&s.solution),
@@ -2074,6 +2180,34 @@ impl From<&RtkWideLaneFixedStaticArcSolution> for WideLaneFixedStaticArcSolution
                 .fixed_solution
                 .search
                 .integer_ratio,
+            wide_lane_fixed: s.metadata.wide_lane_fixed,
+            wide_lane_ambiguities_cycles: s.metadata.wide_lane_ambiguities_cycles.clone(),
+        }
+    }
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct WideLaneFixedSequentialArcSolutionObject {
+    mode: &'static str,
+    wide_lane: WideLaneArcSolutionObject,
+    ionosphere_free: IonosphereFreeArcSolutionObject,
+    solution: ArcSolutionObject,
+    metadata: WideLaneFixedArcMetadataObject,
+    final_baseline_m: [f64; 3],
+    wide_lane_fixed: bool,
+    wide_lane_ambiguities_cycles: BTreeMap<String, i64>,
+}
+
+impl From<&RtkWideLaneFixedSequentialArcSolution> for WideLaneFixedSequentialArcSolutionObject {
+    fn from(s: &RtkWideLaneFixedSequentialArcSolution) -> Self {
+        Self {
+            mode: "sequential",
+            wide_lane: WideLaneArcSolutionObject::from(&s.wide_lane),
+            ionosphere_free: IonosphereFreeArcSolutionObject::from(&s.ionosphere_free),
+            solution: ArcSolutionObject::from(&s.solution),
+            metadata: WideLaneFixedArcMetadataObject::from(&s.metadata),
+            final_baseline_m: s.solution.final_state.baseline_m,
             wide_lane_fixed: s.metadata.wide_lane_fixed,
             wide_lane_ambiguities_cycles: s.metadata.wide_lane_ambiguities_cycles.clone(),
         }
@@ -2308,29 +2442,85 @@ pub fn solve_wide_lane_fixed_rinex_rtk_baseline_js(
     }
 }
 
-/// Solve a static wide-lane / ionosphere-free baseline from dual-frequency arc epochs.
-/// Configuration follows `solveWideLaneFixedRinexRtkBaseline` without its RINEX options.
+#[derive(Deserialize)]
+#[serde(tag = "mode", rename_all = "camelCase")]
+enum WideLaneFixedSolveConfigInput {
+    Static { config: StaticArcConfigInput },
+    Sequential { config: ArcConfigInput },
+}
+
+impl WideLaneFixedSolveConfigInput {
+    fn to_core(&self) -> Result<RtkWideLaneFixedArcSolveConfig, JsValue> {
+        match self {
+            Self::Static { config } => {
+                Ok(RtkWideLaneFixedArcSolveConfig::Static(config.to_core()?))
+            }
+            Self::Sequential { config } => Ok(RtkWideLaneFixedArcSolveConfig::Sequential(
+                config.to_core()?,
+            )),
+        }
+    }
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct WideLaneFixedStructuredConfigInput {
+    wide_lane: WideLaneArcConfigInput,
+    ionosphere_free: IonosphereFreeArcConfigInput,
+    solve: WideLaneFixedSolveConfigInput,
+}
+
+impl WideLaneFixedStructuredConfigInput {
+    fn to_core(&self) -> Result<RtkWideLaneFixedArcConfig, JsValue> {
+        Ok(RtkWideLaneFixedArcConfig::new(
+            self.wide_lane.to_core()?,
+            self.ionosphere_free.to_core()?,
+            self.solve.to_core()?,
+        ))
+    }
+}
+
+#[derive(Deserialize)]
+#[serde(untagged)]
+enum WideLaneFixedArcRequestInput {
+    Structured(Box<WideLaneFixedStructuredConfigInput>),
+    Flat(Box<RinexWideLaneFixedBaselineConfigInput>),
+}
+
+impl WideLaneFixedArcRequestInput {
+    fn to_core(&self) -> Result<RtkWideLaneFixedArcConfig, JsValue> {
+        match self {
+            Self::Structured(cfg) => cfg.to_core(),
+            Self::Flat(cfg) => cfg.combined_core(),
+        }
+    }
+}
+
+/// Solve a static or sequential wide-lane / ionosphere-free baseline from
+/// dual-frequency arc epochs.
+///
+/// Accepts either the full structured `RtkWideLaneFixedArcConfig`
+/// (`{ wideLane, ionosphereFree, solve: { mode: "static", config } | { mode: "sequential", config } }`)
+/// or the legacy flat static configuration object.
 #[wasm_bindgen(js_name = solveWideLaneFixedRtkArc)]
 pub fn solve_wide_lane_fixed_rtk_arc_js(
     epochs: JsValue,
     config: JsValue,
 ) -> Result<JsValue, JsValue> {
     let epochs = parse_dual_frequency_arc_epochs(epochs)?;
-    let cfg: RinexWideLaneFixedBaselineConfigInput = serde_wasm_bindgen::from_value(config)
+    let cfg: WideLaneFixedArcRequestInput = serde_wasm_bindgen::from_value(config)
         .map_err(|e| type_error(&format!("invalid wide-lane fixed RTK config: {e}")))?;
     let core_epochs: Vec<_> = epochs
         .iter()
         .map(DualFrequencyArcEpochInput::to_core)
         .collect();
-    match solve_wide_lane_fixed_rtk_arc(&core_epochs, &cfg.combined_core()?)
-        .map_err(engine_error)?
-    {
+    match solve_wide_lane_fixed_rtk_arc(&core_epochs, &cfg.to_core()?).map_err(engine_error)? {
         RtkWideLaneFixedArcSolution::Static(solution) => {
             serialize_to_js(&WideLaneFixedStaticArcSolutionObject::from(&solution))
         }
-        RtkWideLaneFixedArcSolution::Sequential(_) => Err(type_error(
-            "wide-lane static configuration returned a sequential solution",
-        )),
+        RtkWideLaneFixedArcSolution::Sequential(solution) => {
+            serialize_to_js(&WideLaneFixedSequentialArcSolutionObject::from(&solution))
+        }
     }
 }
 
