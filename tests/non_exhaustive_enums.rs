@@ -1,10 +1,12 @@
 #![deny(unreachable_patterns)]
 
 use sidereon_wasm::{
-    AlmanacFormat, AlmanacHealth, BroadcastFitMessage, ComparedSource, ErpLodConvention,
-    ErpOutOfRangePolicy, ErpUt1Convention, ErpZonalTidePolicy, FitTarget, GeoidInterpolation,
+    AlmanacFormat, AlmanacHealth, BroadcastFitMessage, C04Series, CelestialPoleConvention,
+    ComparedSource, EarthOrientationProduct, EopFlag, ErpLodConvention, ErpOutOfRangePolicy,
+    ErpUt1Convention, ErpZonalTidePolicy, FinalsValueSource, FitTarget, GeoidInterpolation,
     GeoidLengthUnit, GridRegistration, GridRowOrder, HorizonCoveragePolicy, HorizonVerdict,
-    PlateMotionModel, SatelliteEventKind, Technique, TectonicPlate, UntestedReason,
+    LeapSecondFileFormat, MissingFieldPolicy, PlateMotionModel, SatelliteEventKind, Technique,
+    TectonicPlate, UntestedReason,
 };
 
 #[test]
@@ -227,4 +229,65 @@ fn v47_almanac_and_erp_enums_require_wildcard_arm() {
         _ => unreachable!(),
     };
     assert_eq!(eoor(ErpOutOfRangePolicy::ExtrapolateRtklib), 1);
+}
+
+#[test]
+fn v47_eop_and_data_enums_require_wildcard_arm() {
+    let ef = |v: EopFlag| match v {
+        EopFlag::Final => 0,
+        EopFlag::Predicted => 1,
+        _ => unreachable!(),
+    };
+    assert_eq!(ef(EopFlag::Predicted), 1);
+
+    let fvs = |v: FinalsValueSource| match v {
+        FinalsValueSource::BulletinB => 0,
+        FinalsValueSource::BulletinAFinal => 1,
+        FinalsValueSource::BulletinAPredicted => 2,
+        _ => unreachable!(),
+    };
+    assert_eq!(fvs(FinalsValueSource::BulletinAPredicted), 2);
+
+    let cpc = |v: CelestialPoleConvention| match v {
+        CelestialPoleConvention::Iau2000A => 0,
+        CelestialPoleConvention::Iau1980 => 1,
+        _ => unreachable!(),
+    };
+    assert_eq!(cpc(CelestialPoleConvention::Iau1980), 1);
+
+    let mfp = |v: MissingFieldPolicy| match v {
+        MissingFieldPolicy::SkipRow => 0,
+        MissingFieldPolicy::Zero => 1,
+        _ => unreachable!(),
+    };
+    assert_eq!(mfp(MissingFieldPolicy::Zero), 1);
+
+    let c04 = |v: C04Series| match v {
+        C04Series::Eop20C04 => 0,
+        C04Series::Eop14C04 => 1,
+        _ => unreachable!(),
+    };
+    assert_eq!(c04(C04Series::Eop14C04), 1);
+
+    let lsf = |v: LeapSecondFileFormat| match v {
+        LeapSecondFileFormat::LeapSecondsList => 0,
+        LeapSecondFileFormat::IersLeapSecondDat => 1,
+        LeapSecondFileFormat::UsnoTaiUtcDat => 2,
+        _ => unreachable!(),
+    };
+    assert_eq!(lsf(LeapSecondFileFormat::UsnoTaiUtcDat), 2);
+
+    let eop_prod = |v: EarthOrientationProduct| match v {
+        EarthOrientationProduct::Finals2000AAll => 0,
+        EarthOrientationProduct::Finals2000ADaily => 1,
+        EarthOrientationProduct::FinalsAll => 2,
+        EarthOrientationProduct::Eop20C04 => 3,
+        EarthOrientationProduct::Eop14C04 => 4,
+        EarthOrientationProduct::IersLeapSecondsList => 5,
+        EarthOrientationProduct::IanaLeapSecondsList => 6,
+        EarthOrientationProduct::IersLeapSecondDat => 7,
+        EarthOrientationProduct::UsnoTaiUtcDat => 8,
+        _ => unreachable!(),
+    };
+    assert_eq!(eop_prod(EarthOrientationProduct::UsnoTaiUtcDat), 8);
 }

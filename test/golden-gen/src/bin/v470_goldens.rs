@@ -4,8 +4,24 @@ use std::f64::consts::PI;
 use std::path::Path;
 
 use serde_json::{json, Value};
+use sidereon_core::astro::frames::iau2006::Iau2006Rotation;
+use sidereon_core::astro::frames::transforms::{
+    gcrs_to_itrs_compute, greenwich_apparent_sidereal_time_radians,
+    greenwich_mean_sidereal_time_radians, itrs_to_gcrs_compute, teme_to_gcrs_compute, TemeStateKm,
+};
+use sidereon_core::astro::frames::EarthOrientationProvider;
 use sidereon_core::astro::time::civil::j2000_seconds;
+use sidereon_core::astro::time::eop::{
+    parse_eop_14_c04, parse_eop_20_c04, parse_finals2000a, parse_finals_iau1980,
+    parse_iers_leap_second_dat, parse_leap_seconds_list, parse_tai_utc_dat, C04ConversionOptions,
+    FinalsConversionOptions, MissingFieldPolicy,
+};
 use sidereon_core::astro::time::model::{Instant, TimeScale};
+use sidereon_core::astro::time::{TimeScales, TimeTables, ValidityMode};
+use sidereon_core::data::{
+    earth_orientation_archive_url, earth_orientation_cache_relpath, earth_orientation_filename,
+    EarthOrientationProduct,
+};
 use sidereon_core::atmosphere::{
     ionex_slant_delay_results, Ionex, IonexSlantPolicy, IonexSlantRequest,
 };
@@ -811,6 +827,190 @@ fn igs_erp_section(fixtures: &Path) -> Value {
     })
 }
 
+fn eop_and_data_section(fixtures: &Path) -> Value {
+    let dir = fixtures.join("eop");
+    let finals_all =
+        parse_finals2000a(&std::fs::read(dir.join("finals2000A_all_excerpt.txt")).unwrap())
+            .unwrap();
+    let finals_daily =
+        parse_finals2000a(&std::fs::read(dir.join("finals2000A_daily_excerpt.txt")).unwrap())
+            .unwrap();
+    let finals_1980 =
+        parse_finals_iau1980(&std::fs::read(dir.join("finals_iau1980_excerpt.txt")).unwrap())
+            .unwrap();
+    let c04_20 =
+        parse_eop_20_c04(&std::fs::read(dir.join("eopc04_20_excerpt.txt")).unwrap()).unwrap();
+    let c04_14_2000 =
+        parse_eop_14_c04(&std::fs::read(dir.join("eopc04_14_iau2000_excerpt.txt")).unwrap())
+            .unwrap();
+    let c04_14_1980 =
+        parse_eop_14_c04(&std::fs::read(dir.join("eopc04_14_iau1980_excerpt.txt")).unwrap())
+            .unwrap();
+    let leaps_iers =
+        parse_leap_seconds_list(&std::fs::read(dir.join("iers_leap-seconds.list")).unwrap())
+            .unwrap();
+    let leaps_expired =
+        parse_leap_seconds_list(&std::fs::read(dir.join("nist_leap-seconds_expired.list")).unwrap())
+            .unwrap();
+    let leaps_dat =
+        parse_iers_leap_second_dat(&std::fs::read(dir.join("Leap_Second.dat")).unwrap()).unwrap();
+    let leaps_tai_utc =
+        parse_tai_utc_dat(&std::fs::read(dir.join("tai-utc.dat")).unwrap()).unwrap();
+
+    let finals_opts = FinalsConversionOptions::default();
+    let leap_entries = leaps_iers.to_leap_second_entries();
+    let ut1_entries = finals_all.to_ut1_entries(&finals_opts);
+    let tables = TimeTables::new(&leap_entries, &ut1_entries).unwrap();
+
+    // Evaluate TimeScales + sidereal + frame transforms on 2026-12-16 12:00:00 UTC using loaded tables
+    let ts_utc = TimeScales::from_utc_with_tables(2026, 12, 16, 12, 0, 0.0, tables).unwrap();
+    let ts_gpst =
+        TimeScales::from_scale_with_tables(TimeScale::Gpst, 2026, 12, 16, 12, 0, 18.0, tables)
+            .unwrap();
+    let gmst = greenwich_mean_sidereal_time_radians(&ts_utc).unwrap();
+    let gast = greenwich_apparent_sidereal_time_radians(&ts_utc).unwrap();
+    let gcrs_pos = [6878.137, 1234.5, -2345.678];
+    let itrs_pos = gcrs_to_itrs_compute(gcrs_pos[0], gcrs_pos[1], gcrs_pos[2], &ts_utc, true).unwrap();
+    let gcrs_back = itrs_to_gcrs_compute(itrs_pos.0, itrs_pos.1, itrs_pos.2, &ts_utc).unwrap();
+    let teme_vel = [-1.2, 7.1, 2.3];
+    let (teme_p, teme_v) = teme_to_gcrs_compute(
+        &TemeStateKm {
+            position_km: gcrs_pos,
+            velocity_km_s: teme_vel,
+        },
+        &ts_utc,
+        true,
+    )
+    .unwrap();
+
+    // Permissive outside-coverage check using loaded tables
+    let ts_perm = TimeScales::from_utc_validated_with_tables(
+        2010,
+        1,
+        1,
+        0,
+        0,
+        0.0,
+        ValidityMode::Permissive,
+        tables,
+    )
+    .unwrap();
+
+    // Providers and Iau2006Rotation across leap second (2016-12-31 18:00 UTC, MJD 57753.75)
+    let (before_ls, after_ls) = finals_all
+        .bracket_iers2010_samples(57753, &finals_opts)
+        .unwrap();
+    let utc_ls = [2_400_000.5, 57753.75];
+    let (interp_dut1, interp_pm) =
+        Iau2006Rotation::interpolate_eop_utc_with_leap_seconds(utc_ls, before_ls, after_ls, &leap_entries)
+            .unwrap();
+    let rot_ls =
+        Iau2006Rotation::from_utc_with_leap_seconds(utc_ls, before_ls, after_ls, &leap_entries)
+            .unwrap();
+
+    let finals_iers_prov = finals_all
+        .to_iers2010_provider_with_leap_seconds(
+            leap_entries.clone(),
+            &FinalsConversionOptions::default()
+                .with_include_predictions(true)
+                .with_missing_lod(MissingFieldPolicy::Zero)
+                .with_missing_celestial_pole(MissingFieldPolicy::Zero),
+        )
+        .unwrap();
+    let tdb_2017 = j2000_seconds(2017, 1, 2, 6, 0, 0.0);
+    let orient_iers = finals_iers_prov.orientation_at_tdb_seconds(tdb_2017).unwrap();
+
+    let c04_opts = C04ConversionOptions::default();
+    let c04_prov = c04_20
+        .to_iers2010_provider_with_leap_seconds(leap_entries.clone(), &c04_opts)
+        .unwrap();
+    let orient_c04 = c04_prov.orientation_at_tdb_seconds(tdb_2017).unwrap();
+
+    let pm_prov = finals_all
+        .to_polar_motion_provider(leap_entries.clone(), &finals_opts)
+        .unwrap();
+    let pm_2017 = pm_prov.polar_motion_at_tdb_seconds(tdb_2017).unwrap();
+    let orient_pm = pm_prov.orientation_at_tdb_seconds(tdb_2017).unwrap();
+
+    let tai_1965 = leaps_tai_utc.tai_minus_utc_at_mjd(38761.5).unwrap();
+
+    let products = [
+        EarthOrientationProduct::Finals2000AAll,
+        EarthOrientationProduct::Finals2000ADaily,
+        EarthOrientationProduct::FinalsAll,
+        EarthOrientationProduct::Eop20C04,
+        EarthOrientationProduct::Eop14C04,
+        EarthOrientationProduct::IersLeapSecondsList,
+        EarthOrientationProduct::IanaLeapSecondsList,
+        EarthOrientationProduct::IersLeapSecondDat,
+        EarthOrientationProduct::UsnoTaiUtcDat,
+    ];
+    let catalog: Vec<Value> = products
+        .iter()
+        .map(|&p| {
+            json!({
+                "code": p.code(),
+                "filename": earth_orientation_filename(p),
+                "url": earth_orientation_archive_url(p),
+                "cacheRelpath": earth_orientation_cache_relpath(p),
+            })
+        })
+        .collect();
+
+    json!({
+        "finalsAllRows": finals_all.rows.len(),
+        "finalsDailyRows": finals_daily.rows.len(),
+        "finals1980Rows": finals_1980.rows.len(),
+        "finalsAllFirstPredMjd": finals_all.first_predicted_mjd(),
+        "finalsAllLastBulBMjd": finals_all.last_bulletin_b_mjd(),
+        "c0420Rows": c04_20.rows.len(),
+        "c0414Iau2000Rows": c04_14_2000.rows.len(),
+        "c0414Iau1980Rows": c04_14_1980.rows.len(),
+        "leapsIersCount": leaps_iers.entries.len(),
+        "leapsIersExpiresMjd": leaps_iers.expires_mjd,
+        "leapsIersSha1": leaps_iers.sha1_digest,
+        "leapsExpiredMjd": leaps_expired.expires_mjd,
+        "leapsDatCount": leaps_dat.entries.len(),
+        "leapsTaiUtcCount": leaps_tai_utc.entries.len(),
+        "tai1965Hex": f64_hex(tai_1965),
+        "tsUtc2026Hex": [
+            f64_hex(ts_utc.jd_whole),
+            f64_hex(ts_utc.tt_fraction),
+            f64_hex(ts_utc.ut1_fraction),
+            f64_hex(ts_utc.tdb_fraction),
+        ],
+        "tsGpst2026Ut1Hex": f64_hex(ts_gpst.ut1_fraction),
+        "tsPerm2010Ut1Hex": f64_hex(ts_perm.value.ut1_fraction),
+        "gmst2026Hex": f64_hex(gmst),
+        "gast2026Hex": f64_hex(gast),
+        "itrs2026Hex": hex_slice(&[itrs_pos.0, itrs_pos.1, itrs_pos.2]),
+        "gcrsBack2026Hex": hex_slice(&[gcrs_back.0, gcrs_back.1, gcrs_back.2]),
+        "temePos2026Hex": hex_slice(&[teme_p.0, teme_p.1, teme_p.2]),
+        "temeVel2026Hex": hex_slice(&[teme_v.0, teme_v.1, teme_v.2]),
+        "interpLsHex": [f64_hex(interp_dut1), f64_hex(interp_pm.xp_rad), f64_hex(interp_pm.yp_rad)],
+        "rotLsGcrsToCirsHex": hex_slice(&[
+            rot_ls.gcrs_to_cirs_matrix()[0][0], rot_ls.gcrs_to_cirs_matrix()[0][1], rot_ls.gcrs_to_cirs_matrix()[0][2],
+            rot_ls.gcrs_to_cirs_matrix()[1][0], rot_ls.gcrs_to_cirs_matrix()[1][1], rot_ls.gcrs_to_cirs_matrix()[1][2],
+            rot_ls.gcrs_to_cirs_matrix()[2][0], rot_ls.gcrs_to_cirs_matrix()[2][1], rot_ls.gcrs_to_cirs_matrix()[2][2],
+        ]),
+        "rotLsCirsToItrsHex": hex_slice(&[
+            rot_ls.cirs_to_itrs_matrix()[0][0], rot_ls.cirs_to_itrs_matrix()[0][1], rot_ls.cirs_to_itrs_matrix()[0][2],
+            rot_ls.cirs_to_itrs_matrix()[1][0], rot_ls.cirs_to_itrs_matrix()[1][1], rot_ls.cirs_to_itrs_matrix()[1][2],
+            rot_ls.cirs_to_itrs_matrix()[2][0], rot_ls.cirs_to_itrs_matrix()[2][1], rot_ls.cirs_to_itrs_matrix()[2][2],
+        ]),
+        "tdb2017": tdb_2017,
+        "orientIersQuatHex": hex_slice(&orient_iers.iers2010_quaternion().unwrap()),
+        "orientC04QuatHex": hex_slice(&orient_c04.iers2010_quaternion().unwrap()),
+        "pm2017Hex": [f64_hex(pm_2017.xp_rad), f64_hex(pm_2017.yp_rad)],
+        "orientPmGcrfToItrfHex": hex_slice(&[
+            orient_pm.gcrf_to_itrf_matrix()[0][0], orient_pm.gcrf_to_itrf_matrix()[0][1], orient_pm.gcrf_to_itrf_matrix()[0][2],
+            orient_pm.gcrf_to_itrf_matrix()[1][0], orient_pm.gcrf_to_itrf_matrix()[1][1], orient_pm.gcrf_to_itrf_matrix()[1][2],
+            orient_pm.gcrf_to_itrf_matrix()[2][0], orient_pm.gcrf_to_itrf_matrix()[2][1], orient_pm.gcrf_to_itrf_matrix()[2][2],
+        ]),
+        "dataCatalog": catalog,
+    })
+}
+
 fn main() {
     let fixtures = Path::new(env!("CARGO_MANIFEST_DIR")).join("../fixtures");
     let doc = json!({
@@ -822,6 +1022,7 @@ fn main() {
         "nmea": nmea_section(&fixtures),
         "gnssAlmanac": gnss_almanac_section(&fixtures),
         "igsErp": igs_erp_section(&fixtures),
+        "eopData": eop_and_data_section(&fixtures),
     });
     println!("{}", serde_json::to_string_pretty(&doc).unwrap());
 }

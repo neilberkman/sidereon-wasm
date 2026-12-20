@@ -805,5 +805,169 @@
     "codIersFirstUt1Hex": "3f6b724c4db66c38",
     "codPolarMotionCount": 7,
     "codPolarMotionFirstXpHex": "3e9386d659d2dcc6"
+  },
+  "eopData": {
+    "finalsAllRows": 24,
+    "finalsDailyRows": 9,
+    "finals1980Rows": 16,
+    "finalsAllFirstPredMjd": 61392,
+    "finalsAllLastBulBMjd": 61345,
+    "c0420Rows": 21,
+    "c0414Iau2000Rows": 10,
+    "c0414Iau1980Rows": 4,
+    "leapsIersCount": 28,
+    "leapsIersExpiresMjd": 61584,
+    "leapsIersSha1": [
+      2847592773,
+      2227379312,
+      1971585706,
+      3011247444,
+      1495499626
+    ],
+    "leapsExpiredMjd": 59028,
+    "leapsDatCount": 28,
+    "leapsTaiUtcCount": 41,
+    "tai1965Hex": "400c53836a832b99",
+    "tsUtc2026Hex": [
+      "4142c76780000000",
+      "3f4a3d19a5a3a300",
+      "beb48adde817e400",
+      "3f4a3d0ce6e3e21c"
+    ],
+    "tsGpst2026Ut1Hex": "beb48adde817e400",
+    "tsPerm2010Ut1Hex": "3fe00002fc4ab032",
+    "gmst2026Hex": "401282b3ac19455c",
+    "gast2026Hex": "401282befa46c75d",
+    "itrs2026Hex": [
+      "c09cf643800a28f5",
+      "40ba580958f1f3a9",
+      "c0a22efd01142f08"
+    ],
+    "gcrsBack2026Hex": [
+      "40bade23126e978a",
+      "40934a0000000071",
+      "c0a2535b22d0e54d"
+    ],
+    "temePos2026Hex": [
+      "40badf3e0c02a19c",
+      "4092a3cfc3c6a885",
+      "c0a277ba3fd22886"
+    ],
+    "temeVel2026Hex": [
+      "bff26aed43de9495",
+      "401c6dbc634d3a59",
+      "40026c435db460ce"
+    ],
+    "interpLsHex": [
+      "bfda24523f67f4dc",
+      "3e9a3ec87d69a7aa",
+      "3eb56571cbe4c1e4"
+    ],
+    "rotLsGcrsToCirsHex": [
+      "3feffffd2ede65d6",
+      "3e2a871967000000",
+      "bf5ada97c2f93bd8",
+      "3e73e0179d1c0000",
+      "3fefffffff67d2ac",
+      "3f08ac0707ebe1ec",
+      "3f5ada97c283c175",
+      "bf08ac0907640001",
+      "3feffffd2e46388e"
+    ],
+    "rotLsCirsToItrsHex": [
+      "3fef7a0ee8bc04ca",
+      "3fc70d4503a328e3",
+      "3e9a3ec87d69a6ee",
+      "bfc70d4503a2d12a",
+      "3fef7a0ee8bbee74",
+      "beb56571cbe4b9b6",
+      "bea49d5b7b145c17",
+      "3eb3dd62d3febb80",
+      "3fefffffffffe0b2"
+    ],
+    "tdb2017": 536608800.0,
+    "orientIersQuatHex": [
+      "3fb9cb37c3395507",
+      "bf4aa804fa5ee111",
+      "3f1be80b6383aec4",
+      "bfefd64eff452227"
+    ],
+    "orientC04QuatHex": [
+      "3fb9cb37c3eb2add",
+      "bf4aa805de268e71",
+      "3f1be80e0ca75939",
+      "bfefd64eff42d555"
+    ],
+    "pm2017Hex": [
+      "3e9a1fb5f6779bf0",
+      "3eb572e23fb8771c"
+    ],
+    "orientPmGcrfToItrfHex": [
+      "bfef59a8ac3297de",
+      "bfc9a99e27e4f806",
+      "3f5a2b53489a69f6",
+      "3fc9a99b400244ab",
+      "bfef59ab66977100",
+      "bf38a02109f1d8bc",
+      "3f5adf476c9c2bcb",
+      "bf091c929fa5710e",
+      "3feffffd2d44fa98"
+    ],
+    "dataCatalog": [
+      {
+        "code": "finals2000a_all",
+        "filename": "finals2000A.all",
+        "url": "https://datacenter.iers.org/data/9/finals2000A.all",
+        "cacheRelpath": "eop/finals2000A.all"
+      },
+      {
+        "code": "finals2000a_daily",
+        "filename": "finals2000A.daily",
+        "url": "https://maia.usno.navy.mil/ser7/finals2000A.daily",
+        "cacheRelpath": "eop/finals2000A.daily"
+      },
+      {
+        "code": "finals_all",
+        "filename": "finals.all",
+        "url": "https://datacenter.iers.org/data/7/finals.all",
+        "cacheRelpath": "eop/finals.all"
+      },
+      {
+        "code": "eop_20_c04",
+        "filename": "eopc04.1962-now",
+        "url": "https://hpiers.obspm.fr/iers/eop/eopc04/eopc04.1962-now",
+        "cacheRelpath": "eop/eopc04.1962-now"
+      },
+      {
+        "code": "eop_14_c04",
+        "filename": "224_EOP_C04_14.62-NOW.IAU2000A224.txt",
+        "url": "https://datacenter.iers.org/data/latestVersion/224_EOP_C04_14.62-NOW.IAU2000A224.txt",
+        "cacheRelpath": "eop/224_EOP_C04_14.62-NOW.IAU2000A224.txt"
+      },
+      {
+        "code": "iers_leap_seconds_list",
+        "filename": "leap-seconds.list",
+        "url": "https://hpiers.obspm.fr/iers/bul/bulc/ntp/leap-seconds.list",
+        "cacheRelpath": "eop/iers/leap-seconds.list"
+      },
+      {
+        "code": "iana_leap_seconds_list",
+        "filename": "leap-seconds.list",
+        "url": "https://data.iana.org/time-zones/data/leap-seconds.list",
+        "cacheRelpath": "eop/iana/leap-seconds.list"
+      },
+      {
+        "code": "iers_leap_second_dat",
+        "filename": "Leap_Second.dat",
+        "url": "https://hpiers.obspm.fr/iers/bul/bulc/Leap_Second.dat",
+        "cacheRelpath": "eop/Leap_Second.dat"
+      },
+      {
+        "code": "usno_tai_utc_dat",
+        "filename": "tai-utc.dat",
+        "url": "https://maia.usno.navy.mil/ser7/tai-utc.dat",
+        "cacheRelpath": "eop/tai-utc.dat"
+      }
+    ]
   }
 }

@@ -20,9 +20,11 @@ use sidereon_core::astro::frames::nutation::{
 };
 use sidereon_core::astro::frames::precession::compute_skyfield_precession_matrix;
 use sidereon_core::astro::frames::transforms::{
-    gcrs_to_itrs_compute, geodetic_to_itrs, greenwich_apparent_sidereal_time_radians,
-    greenwich_mean_sidereal_time_radians, itrs_to_gcrs_compute, itrs_to_geodetic_compute,
-    teme_to_gcrs_compute, with_ut1_validity, FrameTransformError, TemeStateKm,
+    gcrs_to_itrs_compute, gcrs_to_itrs_matrix as core_gcrs_to_itrs_matrix, geodetic_to_itrs,
+    greenwich_apparent_sidereal_time_radians, greenwich_mean_sidereal_time_radians,
+    itrs_to_gcrs_compute, itrs_to_gcrs_matrix as core_itrs_to_gcrs_matrix,
+    itrs_to_geodetic_compute, teme_to_gcrs_compute, with_ut1_validity, FrameTransformError,
+    TemeStateKm,
 };
 use sidereon_core::astro::time::civil::{
     civil_from_j2000_seconds, day_of_year as core_day_of_year, j2000_seconds,
@@ -36,15 +38,16 @@ use sidereon_core::astro::time::scales::{
 use sidereon_core::astro::time::{
     timescale_offset_at_s, timescale_offset_s, ExactEpoch as CoreExactEpoch,
     ExactEpochQuery as CoreExactEpochQuery, GnssWeekTow as CoreGnssWeekTow, TimeOffsetError,
-    TimeScale as CoreTimeScale, TimeScales,
+    TimeScale as CoreTimeScale, TimeScales as CoreTimeScales,
 };
 use sidereon_core::data::{day_of_year as core_data_day_of_year, ProductDate};
 
 use crate::domain_error::{frame_error, nutation_error, precession_error};
+use crate::eop::TimeTables;
 use crate::error::{
     engine_error, error_with_detail, range_error, type_error, ut1_validity, validated_object,
 };
-use crate::marshal::{flat3, mat3_flat, rows3, same_len, utc_time_scales};
+use crate::marshal::{flat3, mat3_flat, rows3, same_len, utc_instant, utc_time_scales};
 
 const SECONDS_PER_DAY: f64 = 86_400.0;
 const MICROSECONDS_PER_SECOND: f64 = 1_000_000.0;
@@ -620,8 +623,392 @@ pub struct Instant {
 }
 
 impl Instant {
-    pub(crate) fn time_scales(&self) -> Result<TimeScales, JsValue> {
+    pub(crate) fn time_scales(&self) -> Result<CoreTimeScales, JsValue> {
         utc_time_scales("unixMicros", self.unix_micros)
+    }
+}
+
+const UNIX_TO_J2000_SECONDS: i64 = 946_728_000;
+
+fn utc_time_scales_with_tables(
+    name: &str,
+    unix_us: i64,
+    tables: &TimeTables,
+    mode: sidereon_core::astro::time::ValidityMode,
+) -> Result<CoreTimeScales, JsValue> {
+    let _ = utc_instant(name, unix_us)?;
+    let total_secs = unix_us.div_euclid(1_000_000);
+    let micros = unix_us.rem_euclid(1_000_000);
+    let (year, month, day, hour, minute, whole_second) =
+        civil_from_j2000_seconds(total_secs - UNIX_TO_J2000_SECONDS);
+    let second = whole_second as f64 + micros as f64 / MICROSECONDS_PER_SECOND;
+    CoreTimeScales::from_utc_validated_with_tables(
+        year as i32,
+        month as i32,
+        day as i32,
+        hour as i32,
+        minute as i32,
+        second,
+        mode,
+        tables.as_core(),
+    )
+    .map(|validated| validated.value)
+    .map_err(coverage_error)
+}
+
+/// Resolved time scales (TT, UT1, TDB) computed from embedded or caller-loaded
+/// [`TimeTables`], with direct sidereal-time and frame-transform evaluators.
+#[wasm_bindgen]
+#[derive(Clone, Copy, PartialEq)]
+pub struct TimeScales {
+    inner: CoreTimeScales,
+}
+
+#[wasm_bindgen]
+impl TimeScales {
+    /// Resolve time scales from a UTC calendar instant using the embedded tables.
+    #[wasm_bindgen(js_name = fromUtc)]
+    pub fn from_utc(
+        year: i32,
+        month: i32,
+        day: i32,
+        hour: Option<i32>,
+        minute: Option<i32>,
+        second: Option<f64>,
+    ) -> Result<TimeScales, JsValue> {
+        let inner = CoreTimeScales::from_utc(
+            year,
+            month,
+            day,
+            hour.unwrap_or(0),
+            minute.unwrap_or(0),
+            second.unwrap_or(0.0),
+        )
+        .map_err(coverage_error)?;
+        Ok(Self { inner })
+    }
+
+    /// Resolve time scales from a UTC calendar instant using caller-loaded
+    /// [`TimeTables`] under `ut1` (`"strict"` by default, or `"permissive"`).
+    #[allow(clippy::too_many_arguments)]
+    #[wasm_bindgen(js_name = fromUtcWithTables)]
+    pub fn from_utc_with_tables(
+        year: i32,
+        month: i32,
+        day: i32,
+        hour: i32,
+        minute: i32,
+        second: f64,
+        tables: &TimeTables,
+        #[wasm_bindgen(unchecked_optional_param_type = "Ut1Validity | null")] ut1: Option<String>,
+    ) -> Result<TimeScales, JsValue> {
+        let mode = ut1_validity(ut1)?;
+        let validated = CoreTimeScales::from_utc_validated_with_tables(
+            year,
+            month,
+            day,
+            hour,
+            minute,
+            second,
+            mode,
+            tables.as_core(),
+        )
+        .map_err(coverage_error)?;
+        Ok(Self {
+            inner: validated.value,
+        })
+    }
+
+    /// Resolve time scales from a calendar instant labelled in `scale` using
+    /// the embedded tables.
+    #[wasm_bindgen(js_name = fromScale)]
+    pub fn from_scale(
+        scale: TimeScale,
+        year: i32,
+        month: i32,
+        day: i32,
+        hour: Option<i32>,
+        minute: Option<i32>,
+        second: Option<f64>,
+    ) -> Result<TimeScales, JsValue> {
+        let inner = CoreTimeScales::from_scale(
+            scale.into(),
+            year,
+            month,
+            day,
+            hour.unwrap_or(0),
+            minute.unwrap_or(0),
+            second.unwrap_or(0.0),
+        )
+        .map_err(coverage_error)?;
+        Ok(Self { inner })
+    }
+
+    /// Resolve time scales from a calendar instant labelled in `scale` using
+    /// caller-loaded [`TimeTables`] under `ut1` (`"strict"` by default, or
+    /// `"permissive"`).
+    #[allow(clippy::too_many_arguments)]
+    #[wasm_bindgen(js_name = fromScaleWithTables)]
+    pub fn from_scale_with_tables(
+        scale: TimeScale,
+        year: i32,
+        month: i32,
+        day: i32,
+        hour: i32,
+        minute: i32,
+        second: f64,
+        tables: &TimeTables,
+        #[wasm_bindgen(unchecked_optional_param_type = "Ut1Validity | null")] ut1: Option<String>,
+    ) -> Result<TimeScales, JsValue> {
+        let mode = ut1_validity(ut1)?;
+        let validated = CoreTimeScales::from_scale_validated_with_tables(
+            scale.into(),
+            year,
+            month,
+            day,
+            hour,
+            minute,
+            second,
+            mode,
+            tables.as_core(),
+        )
+        .map_err(coverage_error)?;
+        Ok(Self {
+            inner: validated.value,
+        })
+    }
+
+    /// Compare two resolved time-scale snapshots for equality.
+    pub fn equals(&self, other: &TimeScales) -> bool {
+        self.inner == other.inner
+    }
+
+    /// Shared integer Julian-day boundary.
+    #[wasm_bindgen(getter, js_name = jdWhole)]
+    pub fn jd_whole(&self) -> f64 {
+        self.inner.jd_whole
+    }
+
+    /// Full Terrestrial Time (TT) Julian date.
+    #[wasm_bindgen(getter, js_name = ttJd)]
+    pub fn tt_jd(&self) -> f64 {
+        self.inner.jd_tt
+    }
+
+    /// Full UT1 Julian date.
+    #[wasm_bindgen(getter, js_name = ut1Jd)]
+    pub fn ut1_jd(&self) -> f64 {
+        self.inner.jd_ut1
+    }
+
+    /// Full Barycentric Dynamical Time (TDB) Julian date.
+    #[wasm_bindgen(getter, js_name = tdbJd)]
+    pub fn tdb_jd(&self) -> f64 {
+        self.inner.jd_tdb
+    }
+
+    /// TT day fraction relative to `jdWhole`.
+    #[wasm_bindgen(getter, js_name = ttFraction)]
+    pub fn tt_fraction(&self) -> f64 {
+        self.inner.tt_fraction
+    }
+
+    /// UT1 day fraction relative to `jdWhole`.
+    #[wasm_bindgen(getter, js_name = ut1Fraction)]
+    pub fn ut1_fraction(&self) -> f64 {
+        self.inner.ut1_fraction
+    }
+
+    /// TDB day fraction relative to `jdWhole`.
+    #[wasm_bindgen(getter, js_name = tdbFraction)]
+    pub fn tdb_fraction(&self) -> f64 {
+        self.inner.tdb_fraction
+    }
+
+    /// Two-part TT Julian date.
+    #[wasm_bindgen(getter, js_name = ttJdSplit)]
+    pub fn tt_jd_split(&self) -> JulianDate {
+        JulianDate {
+            whole: self.inner.jd_whole,
+            fraction: self.inner.tt_fraction,
+        }
+    }
+
+    /// Two-part UT1 Julian date.
+    #[wasm_bindgen(getter, js_name = ut1JdSplit)]
+    pub fn ut1_jd_split(&self) -> JulianDate {
+        JulianDate {
+            whole: self.inner.jd_whole,
+            fraction: self.inner.ut1_fraction,
+        }
+    }
+
+    /// Two-part TDB Julian date.
+    #[wasm_bindgen(getter, js_name = tdbJdSplit)]
+    pub fn tdb_jd_split(&self) -> JulianDate {
+        JulianDate {
+            whole: self.inner.jd_whole,
+            fraction: self.inner.tdb_fraction,
+        }
+    }
+
+    /// Delta-T (TT minus UT1) in seconds.
+    #[wasm_bindgen(getter, js_name = deltaTSeconds)]
+    pub fn delta_t_seconds(&self) -> f64 {
+        (self.inner.tt_fraction - self.inner.ut1_fraction) * SECONDS_PER_DAY
+    }
+
+    /// UT1 departure (`"beforeCoverage"`, `"afterCoverage"`, or `undefined`).
+    #[wasm_bindgen(getter, js_name = ut1Degraded, unchecked_return_type = "Ut1DegradeReason | undefined")]
+    pub fn ut1_degraded(&self) -> Option<String> {
+        self.inner
+            .ut1_degraded
+            .map(|reason| crate::spp::degrade_reason_label(reason).to_owned())
+    }
+
+    /// IAU mean obliquity of the ecliptic, radians.
+    #[wasm_bindgen(getter, js_name = meanObliquityRadians)]
+    pub fn mean_obliquity_radians(&self) -> Result<f64, JsValue> {
+        skyfield_mean_obliquity_radians(self.inner.jd_tdb).map_err(nutation_error)
+    }
+
+    /// Greenwich Mean Sidereal Time, radians in `[0, 2pi)`.
+    #[wasm_bindgen(js_name = gmstRadians)]
+    pub fn gmst_radians(&self) -> Result<f64, JsValue> {
+        greenwich_mean_sidereal_time_radians(&self.inner).map_err(frame_error)
+    }
+
+    /// Greenwich Apparent Sidereal Time, radians in `[0, 2pi)`.
+    #[wasm_bindgen(js_name = gastRadians)]
+    pub fn gast_radians(&self) -> Result<f64, JsValue> {
+        greenwich_apparent_sidereal_time_radians(&self.inner).map_err(frame_error)
+    }
+
+    /// GMST under a UT1 validity policy, returning `{ value, ut1Degraded }`.
+    #[wasm_bindgen(js_name = gmstRadiansWithValidity, unchecked_return_type = "Ut1Validated<number>")]
+    pub fn gmst_radians_with_validity(&self, ut1: Option<String>) -> Result<JsValue, JsValue> {
+        let validated = with_ut1_validity(
+            &self.inner,
+            ut1_validity(ut1)?,
+            greenwich_mean_sidereal_time_radians,
+        )
+        .map_err(frame_error)?;
+        validated_object(&JsValue::from_f64(validated.value), validated.degraded)
+    }
+
+    /// GAST under a UT1 validity policy, returning `{ value, ut1Degraded }`.
+    #[wasm_bindgen(js_name = gastRadiansWithValidity, unchecked_return_type = "Ut1Validated<number>")]
+    pub fn gast_radians_with_validity(&self, ut1: Option<String>) -> Result<JsValue, JsValue> {
+        let validated = with_ut1_validity(
+            &self.inner,
+            ut1_validity(ut1)?,
+            greenwich_apparent_sidereal_time_radians,
+        )
+        .map_err(frame_error)?;
+        validated_object(&JsValue::from_f64(validated.value), validated.degraded)
+    }
+
+    /// IAU 2000A nutation angles `[dpsi, deps]` in radians.
+    #[wasm_bindgen(js_name = nutationAngles)]
+    pub fn nutation_angles(&self) -> Result<Vec<f64>, JsValue> {
+        let (dpsi, deps) = skyfield_iau2000a_radians(self.inner.jd_tt).map_err(nutation_error)?;
+        Ok(vec![dpsi, deps])
+    }
+
+    /// IAU 2006 precession rotation matrix, flat row-major length 9.
+    #[wasm_bindgen(js_name = precessionMatrix)]
+    pub fn precession_matrix(&self) -> Result<Vec<f64>, JsValue> {
+        let m = compute_skyfield_precession_matrix(self.inner.jd_tdb).map_err(precession_error)?;
+        Ok(mat3_flat(&m))
+    }
+
+    /// IAU 2000A nutation rotation matrix, flat row-major length 9.
+    #[wasm_bindgen(js_name = nutationMatrix)]
+    pub fn nutation_matrix(&self) -> Result<Vec<f64>, JsValue> {
+        let (dpsi, deps) = skyfield_iau2000a_radians(self.inner.jd_tt).map_err(nutation_error)?;
+        let mean_ob = skyfield_mean_obliquity_radians(self.inner.jd_tdb).map_err(nutation_error)?;
+        let m = build_skyfield_nutation_matrix(mean_ob, mean_ob + deps, dpsi)
+            .map_err(nutation_error)?;
+        Ok(mat3_flat(&m))
+    }
+
+    /// GCRS-to-ITRS rotation matrix, flat row-major length 9.
+    #[wasm_bindgen(js_name = gcrsToItrsMatrix)]
+    pub fn gcrs_to_itrs_matrix(&self) -> Result<Vec<f64>, JsValue> {
+        core_gcrs_to_itrs_matrix(&self.inner)
+            .map(|m| mat3_flat(&m))
+            .map_err(frame_error)
+    }
+
+    /// ITRS-to-GCRS rotation matrix, flat row-major length 9.
+    #[wasm_bindgen(js_name = itrsToGcrsMatrix)]
+    pub fn itrs_to_gcrs_matrix(&self) -> Result<Vec<f64>, JsValue> {
+        core_itrs_to_gcrs_matrix(&self.inner)
+            .map(|m| mat3_flat(&m))
+            .map_err(frame_error)
+    }
+
+    /// GCRS to mean-of-date rotation matrix, flat row-major length 9.
+    #[wasm_bindgen(js_name = gcrsToMeanOfDateMatrix)]
+    pub fn gcrs_to_mean_of_date_matrix(&self) -> Result<Vec<f64>, JsValue> {
+        sidereon_core::astro::frames::transforms::gcrs_to_mean_of_date_matrix(&self.inner)
+            .map(|m| mat3_flat(&m))
+            .map_err(frame_error)
+    }
+
+    /// Mean-of-date to GCRS rotation matrix, flat row-major length 9.
+    #[wasm_bindgen(js_name = meanOfDateToGcrsMatrix)]
+    pub fn mean_of_date_to_gcrs_matrix(&self) -> Result<Vec<f64>, JsValue> {
+        sidereon_core::astro::frames::transforms::mean_of_date_to_gcrs_matrix(&self.inner)
+            .map(|m| mat3_flat(&m))
+            .map_err(frame_error)
+    }
+
+    /// Transform a single GCRS position `[xKm, yKm, zKm]` to ITRS at these time scales.
+    #[wasm_bindgen(js_name = gcrsToItrs)]
+    pub fn gcrs_to_itrs(
+        &self,
+        position_km: &[f64],
+        skyfield_compat: Option<bool>,
+    ) -> Result<Vec<f64>, JsValue> {
+        let p = crate::marshal::vec3("positionKm", position_km)?;
+        let (x, y, z) =
+            gcrs_to_itrs_compute(p[0], p[1], p[2], &self.inner, skyfield_compat.unwrap_or(true))
+                .map_err(frame_error)?;
+        Ok(vec![x, y, z])
+    }
+
+    /// Transform a single ITRS position `[xKm, yKm, zKm]` to GCRS at these time scales.
+    #[wasm_bindgen(js_name = itrsToGcrs)]
+    pub fn itrs_to_gcrs(&self, position_km: &[f64]) -> Result<Vec<f64>, JsValue> {
+        let p = crate::marshal::vec3("positionKm", position_km)?;
+        let (x, y, z) = itrs_to_gcrs_compute(p[0], p[1], p[2], &self.inner).map_err(frame_error)?;
+        Ok(vec![x, y, z])
+    }
+
+    /// Transform a single TEME position and velocity to GCRS at these time scales.
+    #[wasm_bindgen(js_name = temeToGcrs)]
+    pub fn teme_to_gcrs(
+        &self,
+        position_km: &[f64],
+        velocity_km_s: &[f64],
+        skyfield_compat: Option<bool>,
+    ) -> Result<FrameStates, JsValue> {
+        let pos = crate::marshal::vec3("positionKm", position_km)?;
+        let vel = crate::marshal::vec3("velocityKmS", velocity_km_s)?;
+        let (p, v) = teme_to_gcrs_compute(
+            &TemeStateKm {
+                position_km: pos,
+                velocity_km_s: vel,
+            },
+            &self.inner,
+            skyfield_compat.unwrap_or(true),
+        )
+        .map_err(frame_error)?;
+        Ok(FrameStates {
+            positions: vec![p.0, p.1, p.2],
+            velocities: vec![v.0, v.1, v.2],
+        })
     }
 }
 
@@ -830,6 +1217,19 @@ impl Instant {
         let m = build_skyfield_nutation_matrix(mean_ob, mean_ob + deps, dpsi)
             .map_err(nutation_error)?;
         Ok(mat3_flat(&m))
+    }
+
+    /// Resolve [`TimeScales`] at this instant using caller-loaded [`TimeTables`]
+    /// under `ut1` (`"strict"` by default, or `"permissive"`).
+    #[wasm_bindgen(js_name = timeScalesWithTables)]
+    pub fn time_scales_with_tables(
+        &self,
+        tables: &TimeTables,
+        #[wasm_bindgen(unchecked_optional_param_type = "Ut1Validity | null")] ut1: Option<String>,
+    ) -> Result<TimeScales, JsValue> {
+        let mode = ut1_validity(ut1)?;
+        let inner = utc_time_scales_with_tables("unixMicros", self.unix_micros, tables, mode)?;
+        Ok(TimeScales { inner })
     }
 }
 
@@ -1071,7 +1471,7 @@ impl FrameStates {
     }
 }
 
-fn scales_from_epochs(epochs_unix_us: &[i64]) -> Result<Vec<TimeScales>, JsValue> {
+fn scales_from_epochs(epochs_unix_us: &[i64]) -> Result<Vec<CoreTimeScales>, JsValue> {
     if epochs_unix_us.is_empty() {
         return Err(type_error("epochsUnixUs must not be empty"));
     }
@@ -1079,6 +1479,23 @@ fn scales_from_epochs(epochs_unix_us: &[i64]) -> Result<Vec<TimeScales>, JsValue
         .iter()
         .enumerate()
         .map(|(index, &us)| utc_time_scales(&format!("epochsUnixUs[{index}]"), us))
+        .collect()
+}
+
+fn scales_from_epochs_with_tables(
+    epochs_unix_us: &[i64],
+    tables: &TimeTables,
+    mode: sidereon_core::astro::time::ValidityMode,
+) -> Result<Vec<CoreTimeScales>, JsValue> {
+    if epochs_unix_us.is_empty() {
+        return Err(type_error("epochsUnixUs must not be empty"));
+    }
+    epochs_unix_us
+        .iter()
+        .enumerate()
+        .map(|(index, &us)| {
+            utc_time_scales_with_tables(&format!("epochsUnixUs[{index}]"), us, tables, mode)
+        })
         .collect()
 }
 
@@ -1149,9 +1566,9 @@ pub fn gcrs_to_itrs(
 /// Run `compute` at each epoch's time scales under `mode`, keeping the first
 /// UT1 departure accepted.
 fn per_epoch_with_validity<T>(
-    scales: &[TimeScales],
+    scales: &[CoreTimeScales],
     mode: sidereon_core::astro::time::ValidityMode,
-    mut compute: impl FnMut(usize, &TimeScales) -> Result<T, FrameTransformError>,
+    mut compute: impl FnMut(usize, &CoreTimeScales) -> Result<T, FrameTransformError>,
 ) -> Result<(Vec<T>, Option<sidereon_core::astro::time::DegradeReason>), JsValue> {
     let mut out = Vec::with_capacity(scales.len());
     let mut degraded = None;
@@ -1224,6 +1641,90 @@ pub fn itrs_to_gcrs(position_km: &[f64], epochs_unix_us: &[i64]) -> Result<Vec<f
         })
         .collect::<Result<Vec<_>, JsValue>>()?;
     Ok(flat3(&out))
+}
+
+/// [`temeToGcrs`] evaluated against caller-loaded [`TimeTables`] under `ut1`
+/// (`"strict"` by default, or `"permissive"`).
+#[wasm_bindgen(js_name = temeToGcrsWithTables)]
+pub fn teme_to_gcrs_with_tables(
+    position_km: &[f64],
+    velocity_km_s: &[f64],
+    epochs_unix_us: &[i64],
+    tables: &TimeTables,
+    skyfield_compat: Option<bool>,
+    #[wasm_bindgen(unchecked_optional_param_type = "Ut1Validity | null")] ut1: Option<String>,
+) -> Result<FrameStates, JsValue> {
+    let compat = skyfield_compat.unwrap_or(true);
+    let mode = ut1_validity(ut1)?;
+    let positions = rows3("positionKm", position_km, false)?;
+    let velocities = rows3("velocityKmS", velocity_km_s, false)?;
+    let scales = scales_from_epochs_with_tables(epochs_unix_us, tables, mode)?;
+    same_len("positionKm rows", positions.len(), "epochs", scales.len())?;
+    same_len("velocityKmS rows", velocities.len(), "epochs", scales.len())?;
+
+    let mut out_pos = Vec::with_capacity(scales.len());
+    let mut out_vel = Vec::with_capacity(scales.len());
+    for ((pos, vel), ts) in positions.iter().zip(velocities.iter()).zip(scales.iter()) {
+        let (p, v) = teme_to_gcrs_compute(
+            &TemeStateKm {
+                position_km: *pos,
+                velocity_km_s: *vel,
+            },
+            ts,
+            compat,
+        )
+        .map_err(frame_error)?;
+        out_pos.push([p.0, p.1, p.2]);
+        out_vel.push([v.0, v.1, v.2]);
+    }
+    Ok(FrameStates {
+        positions: flat3(&out_pos),
+        velocities: flat3(&out_vel),
+    })
+}
+
+/// [`gcrsToItrs`] evaluated against caller-loaded [`TimeTables`] under `ut1`
+/// (`"strict"` by default, or `"permissive"`). Returns `{ value, ut1Degraded }`.
+#[wasm_bindgen(js_name = gcrsToItrsWithTables, unchecked_return_type = "Ut1Validated<Float64Array>")]
+pub fn gcrs_to_itrs_with_tables(
+    position_km: &[f64],
+    epochs_unix_us: &[i64],
+    tables: &TimeTables,
+    skyfield_compat: Option<bool>,
+    #[wasm_bindgen(unchecked_optional_param_type = "Ut1Validity | null")] ut1: Option<String>,
+) -> Result<JsValue, JsValue> {
+    let compat = skyfield_compat.unwrap_or(true);
+    let mode = ut1_validity(ut1)?;
+    let positions = rows3("positionKm", position_km, false)?;
+    let scales = scales_from_epochs_with_tables(epochs_unix_us, tables, mode)?;
+    same_len("positionKm rows", positions.len(), "epochs", scales.len())?;
+    let (out, degraded) = per_epoch_with_validity(&scales, mode, |index, ts| {
+        let p = positions[index];
+        gcrs_to_itrs_compute(p[0], p[1], p[2], ts, compat).map(|(x, y, z)| [x, y, z])
+    })?;
+    let value = js_sys::Float64Array::from(flat3(&out).as_slice());
+    validated_object(&value.into(), degraded)
+}
+
+/// [`itrsToGcrs`] evaluated against caller-loaded [`TimeTables`] under `ut1`
+/// (`"strict"` by default, or `"permissive"`). Returns `{ value, ut1Degraded }`.
+#[wasm_bindgen(js_name = itrsToGcrsWithTables, unchecked_return_type = "Ut1Validated<Float64Array>")]
+pub fn itrs_to_gcrs_with_tables(
+    position_km: &[f64],
+    epochs_unix_us: &[i64],
+    tables: &TimeTables,
+    #[wasm_bindgen(unchecked_optional_param_type = "Ut1Validity | null")] ut1: Option<String>,
+) -> Result<JsValue, JsValue> {
+    let mode = ut1_validity(ut1)?;
+    let positions = rows3("positionKm", position_km, false)?;
+    let scales = scales_from_epochs_with_tables(epochs_unix_us, tables, mode)?;
+    same_len("positionKm rows", positions.len(), "epochs", scales.len())?;
+    let (out, degraded) = per_epoch_with_validity(&scales, mode, |index, ts| {
+        let p = positions[index];
+        itrs_to_gcrs_compute(p[0], p[1], p[2], ts).map(|(x, y, z)| [x, y, z])
+    })?;
+    let value = js_sys::Float64Array::from(flat3(&out).as_slice());
+    validated_object(&value.into(), degraded)
 }
 
 /// Convert a batch of geodetic coordinates to ITRS (ECEF).
@@ -1453,7 +1954,7 @@ pub fn tt_from_tdb_j2000_seconds(tdb_j2000_s: f64) -> f64 {
     sidereon_core::astro::time::tt_from_tdb_j2000_seconds(tdb_j2000_s)
 }
 
-fn coverage_error(error: sidereon_core::astro::time::CoverageError) -> JsValue {
+pub(crate) fn coverage_error(error: sidereon_core::astro::time::CoverageError) -> JsValue {
     use crate::label::upper_snake_variant;
     use sidereon_core::astro::time::CoverageError;
     let detail = match error {

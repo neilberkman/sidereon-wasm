@@ -2,20 +2,40 @@
 
 use std::sync::Arc;
 
+use serde::Serialize;
 use sidereon_core::astro::frames::iau2006::Iau2006Rotation as CoreIau2006Rotation;
 use sidereon_core::astro::frames::{
     EarthOrientation as CoreEarthOrientation, EarthOrientationProvider,
     Iers2010EarthOrientationProvider as CoreProvider, Iers2010EopSample as CoreEopSample,
     PolarMotionSample as CorePolarMotionSample,
+    PolarMotionSeriesEarthOrientationProvider as CorePolarMotionProvider,
 };
 use sidereon_core::astro::propagator::PropagationContext as CoreContext;
 use wasm_bindgen::prelude::*;
 
 use crate::de::DeEphemeris;
 use crate::domain_error::frame_error;
-use crate::error::{range_error, type_error, ut1_validity};
+use crate::eop::{parse_leap_second_entries_js, parse_ut1_entries_js, TimeTables};
+use crate::error::{range_error, to_plain_js, type_error, ut1_validity};
 use crate::marshal::{mat3_flat, vec3};
 use crate::spp::degrade_reason_label;
+
+#[wasm_bindgen(typescript_custom_section)]
+const TS_EARTH_ORIENTATION: &str = r#"
+export interface InterpolatedEopUtc {
+  ut1MinusUtcS: number;
+  xpRad: number;
+  ypRad: number;
+}
+"#;
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct InterpolatedEopUtcJs {
+    ut1_minus_utc_s: f64,
+    xp_rad: f64,
+    yp_rad: f64,
+}
 
 fn vec2(name: &str, values: &[f64]) -> Result<[f64; 2], JsValue> {
     values
@@ -229,6 +249,83 @@ impl Iau2006Rotation {
             .map_err(frame_error)
     }
 
+    /// Evaluate orientation from a two-part UTC Julian date, bracketing IERS
+    /// samples, and a caller-supplied leap-second table (`LeapSecondFile` or
+    /// `LeapSecondEntry[]`).
+    #[wasm_bindgen(js_name = fromUtcWithLeapSeconds)]
+    pub fn from_utc_with_leap_seconds(
+        utc: &[f64],
+        before: &Iers2010EopSample,
+        after: &Iers2010EopSample,
+        #[wasm_bindgen(unchecked_param_type = "LeapSecondFile | LeapSecondEntry[]")]
+        leap_seconds: JsValue,
+    ) -> Result<Self, JsValue> {
+        let leap_seconds = parse_leap_second_entries_js(leap_seconds)?;
+        CoreIau2006Rotation::from_utc_with_leap_seconds(
+            vec2("utc", utc)?,
+            before.0,
+            after.0,
+            &leap_seconds,
+        )
+        .map(Self)
+        .map_err(frame_error)
+    }
+
+    /// Interpolate `(ut1MinusUtcS, xpRad, ypRad)` between two daily EOP rows at
+    /// a two-part UTC quasi-Julian date using the built-in leap-second table.
+    #[wasm_bindgen(js_name = interpolateEopUtc, unchecked_return_type = "InterpolatedEopUtc")]
+    pub fn interpolate_eop_utc(
+        utc: &[f64],
+        before: &Iers2010EopSample,
+        after: &Iers2010EopSample,
+    ) -> Result<JsValue, JsValue> {
+        let (dut1, pm) = CoreIau2006Rotation::interpolate_eop_utc(
+            vec2("utc", utc)?,
+            before.0,
+            after.0,
+        )
+        .map_err(frame_error)?;
+        to_plain_js(
+            &InterpolatedEopUtcJs {
+                ut1_minus_utc_s: dut1,
+                xp_rad: pm.xp_rad,
+                yp_rad: pm.yp_rad,
+            },
+            "InterpolatedEopUtc",
+        )
+    }
+
+    /// Interpolate `(ut1MinusUtcS, xpRad, ypRad)` between two daily EOP rows at
+    /// a two-part UTC quasi-Julian date using a caller-supplied leap-second table.
+    #[wasm_bindgen(
+        js_name = interpolateEopUtcWithLeapSeconds,
+        unchecked_return_type = "InterpolatedEopUtc"
+    )]
+    pub fn interpolate_eop_utc_with_leap_seconds(
+        utc: &[f64],
+        before: &Iers2010EopSample,
+        after: &Iers2010EopSample,
+        #[wasm_bindgen(unchecked_param_type = "LeapSecondFile | LeapSecondEntry[]")]
+        leap_seconds: JsValue,
+    ) -> Result<JsValue, JsValue> {
+        let leap_seconds = parse_leap_second_entries_js(leap_seconds)?;
+        let (dut1, pm) = CoreIau2006Rotation::interpolate_eop_utc_with_leap_seconds(
+            vec2("utc", utc)?,
+            before.0,
+            after.0,
+            &leap_seconds,
+        )
+        .map_err(frame_error)?;
+        to_plain_js(
+            &InterpolatedEopUtcJs {
+                ut1_minus_utc_s: dut1,
+                xp_rad: pm.xp_rad,
+                yp_rad: pm.yp_rad,
+            },
+            "InterpolatedEopUtc",
+        )
+    }
+
     /// GCRS-to-CIRS rotation matrix, flat row-major.
     #[wasm_bindgen(js_name = gcrsToCirsMatrix)]
     pub fn gcrs_to_cirs_matrix(&self) -> Vec<f64> {
@@ -350,6 +447,25 @@ impl Iers2010EarthOrientationProvider {
             .map_err(frame_error)
     }
 
+    /// Build a strict provider from daily EOP samples together with a
+    /// caller-supplied leap-second table (`LeapSecondFile` or `LeapSecondEntry[]`).
+    /// The sample handles are consumed.
+    #[wasm_bindgen(js_name = newWithLeapSeconds)]
+    pub fn new_with_leap_seconds(
+        samples: Vec<Iers2010EopSample>,
+        #[wasm_bindgen(unchecked_param_type = "LeapSecondFile | LeapSecondEntry[]")]
+        leap_seconds: JsValue,
+    ) -> Result<Self, JsValue> {
+        let leap_seconds = parse_leap_second_entries_js(leap_seconds)?;
+        CoreProvider::new_with_leap_seconds(
+            samples.into_iter().map(|sample| sample.0).collect(),
+            leap_seconds,
+        )
+        .map(Arc::new)
+        .map(Self)
+        .map_err(frame_error)
+    }
+
     /// Select the policy for epochs outside available samples.
     #[wasm_bindgen(js_name = withValidity)]
     pub fn with_validity(
@@ -387,6 +503,108 @@ impl Iers2010EarthOrientationProvider {
             .orientation_at_tdb_seconds(epoch_tdb_seconds)
             .map(EarthOrientation)
             .map_err(frame_error)
+    }
+}
+
+/// Earth-orientation provider backed by a time-ordered polar-motion series and
+/// optional caller-supplied [`TimeTables`].
+#[wasm_bindgen]
+#[derive(Clone, PartialEq)]
+pub struct PolarMotionSeriesEarthOrientationProvider(pub(crate) Arc<CorePolarMotionProvider>);
+
+impl PolarMotionSeriesEarthOrientationProvider {
+    pub(crate) fn from_core(provider: CorePolarMotionProvider) -> Self {
+        Self(Arc::new(provider))
+    }
+}
+
+#[wasm_bindgen]
+impl PolarMotionSeriesEarthOrientationProvider {
+    /// Build a strict provider from at least two strictly increasing
+    /// [`PolarMotionSample`] handles. The sample handles are consumed.
+    #[wasm_bindgen(constructor)]
+    pub fn new(samples: Vec<PolarMotionSample>) -> Result<Self, JsValue> {
+        CorePolarMotionProvider::new(samples.into_iter().map(|sample| sample.0).collect())
+            .map(Arc::new)
+            .map(Self)
+            .map_err(frame_error)
+    }
+
+    /// Attach validated [`TimeTables`] so Earth rotation uses caller-loaded
+    /// leap-second and UT1-UTC tables instead of the built-in UT1 table.
+    #[wasm_bindgen(js_name = withTimeTables)]
+    pub fn with_time_tables(&self, tables: &TimeTables) -> Result<Self, JsValue> {
+        self.0
+            .as_ref()
+            .clone()
+            .with_time_tables(
+                tables.leap_seconds_slice().to_vec(),
+                tables.ut1_entries_slice().to_vec(),
+            )
+            .map(Arc::new)
+            .map(Self)
+            .map_err(frame_error)
+    }
+
+    /// Attach raw leap-second (`LeapSecondFile` or `LeapSecondEntry[]`) and
+    /// `Ut1Entry[]` tables.
+    #[wasm_bindgen(js_name = withTimeTableEntries)]
+    pub fn with_time_table_entries(
+        &self,
+        #[wasm_bindgen(unchecked_param_type = "LeapSecondFile | LeapSecondEntry[]")]
+        leap_seconds: JsValue,
+        #[wasm_bindgen(unchecked_param_type = "Ut1Entry[]")] ut1_entries: JsValue,
+    ) -> Result<Self, JsValue> {
+        let leap_seconds = parse_leap_second_entries_js(leap_seconds)?;
+        let ut1_entries = parse_ut1_entries_js(ut1_entries)?;
+        self.0
+            .as_ref()
+            .clone()
+            .with_time_tables(leap_seconds, ut1_entries)
+            .map(Arc::new)
+            .map(Self)
+            .map_err(frame_error)
+    }
+
+    /// Select the UT1 validity policy (`"strict"` or `"permissive"`).
+    #[wasm_bindgen(js_name = withValidity)]
+    pub fn with_validity(
+        &self,
+        #[wasm_bindgen(unchecked_param_type = "Ut1Validity")] validity: String,
+    ) -> Result<Self, JsValue> {
+        Ok(Self(Arc::new(
+            self.0
+                .as_ref()
+                .clone()
+                .with_validity(ut1_validity(Some(validity))?),
+        )))
+    }
+
+    /// Interpolate polar motion `[xpRad, ypRad]` at a TDB epoch (seconds since J2000).
+    #[wasm_bindgen(js_name = polarMotionAtTdbSeconds)]
+    pub fn polar_motion_at_tdb_seconds(&self, epoch_tdb_seconds: f64) -> Result<Vec<f64>, JsValue> {
+        let pm = self
+            .0
+            .polar_motion_at_tdb_seconds(epoch_tdb_seconds)
+            .map_err(frame_error)?;
+        Ok(vec![pm.xp_rad, pm.yp_rad])
+    }
+
+    /// Evaluate Earth orientation at a TDB epoch (seconds since J2000).
+    #[wasm_bindgen(js_name = orientationAtTdbSeconds)]
+    pub fn orientation_at_tdb_seconds(
+        &self,
+        epoch_tdb_seconds: f64,
+    ) -> Result<EarthOrientation, JsValue> {
+        self.0
+            .orientation_at_tdb_seconds(epoch_tdb_seconds)
+            .map(EarthOrientation)
+            .map_err(frame_error)
+    }
+
+    /// Compare two polar-motion providers for equality.
+    pub fn equals(&self, other: &PolarMotionSeriesEarthOrientationProvider) -> bool {
+        self.0 == other.0
     }
 }
 
@@ -431,6 +649,22 @@ impl PropagationContext {
     pub fn with_body_fixed_frame_provider(
         &self,
         provider: &Iers2010EarthOrientationProvider,
+    ) -> Self {
+        Self {
+            inner: self
+                .inner
+                .clone()
+                .with_body_fixed_frame_provider(provider.0.clone()),
+            de: self.de.clone(),
+        }
+    }
+
+    /// Use a [`PolarMotionSeriesEarthOrientationProvider`] for the terrestrial
+    /// frame during propagation.
+    #[wasm_bindgen(js_name = withPolarMotionSeriesProvider)]
+    pub fn with_polar_motion_series_provider(
+        &self,
+        provider: &PolarMotionSeriesEarthOrientationProvider,
     ) -> Self {
         Self {
             inner: self
