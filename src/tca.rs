@@ -13,17 +13,21 @@
 
 use serde::{Deserialize, Serialize};
 use wasm_bindgen::prelude::*;
+use wasm_bindgen::JsCast;
 
 use sidereon_core::astro::conjunction::PcMethod;
-use sidereon_core::astro::sgp4::JulianDate;
+use sidereon_core::astro::sgp4::{ElementSet, JulianDate, OpsMode, Satellite};
 use sidereon_core::astro::tca::{
     find_tca_candidates_from_tles, find_tca_conjunctions_from_tles,
-    screen_tca_candidates_from_tle_catalog_serial, screen_tca_conjunctions_from_tle_catalog_serial,
-    TcaCandidate, TcaConjunction, TcaFinderOptions, TcaPcOptions, TcaScreeningConjunctionHit,
-    TcaScreeningHit, TcaTle, TcaWindow,
+    screen_tca_candidates_from_tle_catalog_serial, screen_tca_catalog_serial,
+    screen_tca_conjunctions_from_tle_catalog_serial, TcaCandidate, TcaCatalogEntry, TcaCatalogHit,
+    TcaCatalogSatelliteError, TcaCatalogScreeningOptions, TcaCatalogStageCounts, TcaConjunction,
+    TcaFinderOptions, TcaPcOptions, TcaScreeningConjunctionHit, TcaScreeningHit, TcaTle, TcaWindow,
+    DEFAULT_CATALOG_GRID_MEMORY_BYTES,
 };
 
-use crate::error::{engine_error, type_error};
+use crate::error::{engine_error, index_arg, range_error, reject_unknown_keys, to_plain_js, type_error};
+use crate::sgp4_error::{sgp4_cause, sgp4_error};
 
 #[wasm_bindgen(typescript_custom_section)]
 const TS_TCA: &str = r#"
@@ -60,6 +64,50 @@ export interface TcaScreeningHit { secondaryIndex: number; candidate: TcaCandida
 export interface TcaScreeningConjunctionHit {
   secondaryIndex: number;
   conjunction: TcaConjunction;
+}
+export type TcaCatalogEntryInput =
+  | NamedTle
+  | Tle
+  | Sgp4Satellite
+  | { name: string; line1: string; line2: string; opsMode?: OpsMode | null }
+  | { name: string; elements: ElementSet; opsMode?: OpsMode | null }
+  | { name: string; tle: Tle; opsMode?: OpsMode | null }
+  | { name: string; satellite: Sgp4Satellite; opsMode?: OpsMode | null };
+export type TcaWindowInput =
+  | { startUnixUs: bigint; endUnixUs: bigint }
+  | { startJd: [number, number] | Float64Array; endJd: [number, number] | Float64Array }
+  | { startJd: [number, number] | Float64Array; durationSeconds: number };
+export interface TcaCatalogScreeningOptions {
+  finder?: TcaFinderOptions | null;
+  maxGridMemoryBytes?: number | null;
+}
+export interface TcaCatalogHit {
+  primaryIndex: number;
+  primaryName: string;
+  secondaryIndex: number;
+  secondaryName: string;
+  candidate: TcaCandidate;
+}
+export interface TcaCatalogSatelliteError {
+  index: number;
+  name: string;
+  message: string;
+  cause: Sgp4ErrorCause;
+}
+export interface TcaCatalogStageCounts {
+  pairsTotal: number;
+  discardedRadial: number;
+  discardedOrbitGeometry: number;
+  discardedTimeWindow: number;
+  discardedGrid: number;
+  searchedPairs: number;
+  unboundedSatellites: number;
+  timeTiles: number;
+}
+export interface TcaCatalogScreeningReport {
+  hits: TcaCatalogHit[];
+  errors: TcaCatalogSatelliteError[];
+  stats: TcaCatalogStageCounts;
 }
 "#;
 
@@ -446,4 +494,415 @@ pub fn screen_tca_conjunctions(
     let objects: Vec<ScreeningConjunctionObject> =
         hits.iter().map(ScreeningConjunctionObject::from).collect();
     to_js(&objects)
+}
+
+/// Default memory budget in bytes for the shared per-satellite grid in
+/// [`screenTcaCatalog`] (64 MiB).
+#[wasm_bindgen(js_name = defaultCatalogGridMemoryBytes)]
+pub fn default_catalog_grid_memory_bytes() -> usize {
+    DEFAULT_CATALOG_GRID_MEMORY_BYTES
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct ElementSetInput {
+    epoch: [f64; 2],
+    bstar: f64,
+    #[serde(default)]
+    mean_motion_dot: Option<f64>,
+    #[serde(default)]
+    mean_motion_double_dot: Option<f64>,
+    eccentricity: f64,
+    argument_of_perigee_deg: f64,
+    inclination_deg: f64,
+    mean_anomaly_deg: f64,
+    mean_motion_rev_per_day: f64,
+    right_ascension_deg: f64,
+    #[serde(default)]
+    catalog_number: Option<u32>,
+    #[serde(default)]
+    omm_epoch_days: Option<f64>,
+}
+
+impl ElementSetInput {
+    fn into_core(self) -> ElementSet {
+        ElementSet {
+            epoch: JulianDate(self.epoch[0], self.epoch[1]),
+            bstar: self.bstar,
+            mean_motion_dot: self.mean_motion_dot,
+            mean_motion_double_dot: self.mean_motion_double_dot,
+            eccentricity: self.eccentricity,
+            argument_of_perigee_deg: self.argument_of_perigee_deg,
+            inclination_deg: self.inclination_deg,
+            mean_anomaly_deg: self.mean_anomaly_deg,
+            mean_motion_rev_per_day: self.mean_motion_rev_per_day,
+            right_ascension_deg: self.right_ascension_deg,
+            catalog_number: self.catalog_number,
+            omm_epoch_days: self.omm_epoch_days,
+        }
+    }
+}
+
+fn parse_ops_mode_opt(value: JsValue) -> Result<Option<OpsMode>, JsValue> {
+    if value.is_undefined() || value.is_null() {
+        return Ok(None);
+    }
+    match value.as_string().as_deref() {
+        Some("improved") => Ok(Some(OpsMode::Improved)),
+        Some("afspc") => Ok(Some(OpsMode::Afspc)),
+        Some(other) => Err(type_error(&format!(
+            "invalid opsMode {other:?}: expected \"improved\" or \"afspc\""
+        ))),
+        None => Err(type_error("opsMode must be \"improved\" or \"afspc\"")),
+    }
+}
+
+fn read_handle_elements_and_mode(
+    handle: &JsValue,
+    label: &str,
+) -> Result<(ElementSet, OpsMode), JsValue> {
+    let ptr = js_sys::Reflect::get(handle, &JsValue::from_str("__wbg_ptr"))?;
+    match ptr.as_f64() {
+        Some(raw) if raw != 0.0 => {}
+        Some(_) => return Err(type_error(&format!("{label} handle has been freed"))),
+        None => {
+            return Err(type_error(&format!(
+                "{label} must be a Tle or Sgp4Satellite handle"
+            )));
+        }
+    }
+    let element_set_val = js_sys::Reflect::get(handle, &JsValue::from_str("elementSet"))?;
+    let elements_val = if !element_set_val.is_undefined() && !element_set_val.is_null() {
+        element_set_val
+    } else {
+        js_sys::Reflect::get(handle, &JsValue::from_str("elements"))?
+    };
+    let elements_in: ElementSetInput = serde_wasm_bindgen::from_value(elements_val)
+        .map_err(|e| type_error(&format!("invalid {label}.elementSet: {e}")))?;
+    let mode_val = js_sys::Reflect::get(handle, &JsValue::from_str("opsmode"))?;
+    let mode = parse_ops_mode_opt(mode_val)?.unwrap_or(OpsMode::Improved);
+    Ok((elements_in.into_core(), mode))
+}
+
+fn parse_catalog_entries(value: JsValue) -> Result<Vec<TcaCatalogEntry>, JsValue> {
+    if !js_sys::Array::is_array(&value) {
+        return Err(type_error("catalog must be an array of TcaCatalogEntryInput"));
+    }
+    let array = value.unchecked_into::<js_sys::Array>();
+    let mut entries = Vec::with_capacity(array.length() as usize);
+    for i in 0..array.length() {
+        let item = array.get(i);
+        if !item.is_object() || item.is_null() {
+            return Err(type_error(&format!(
+                "catalog[{i}] must be a TcaCatalogEntryInput object or handle"
+            )));
+        }
+        if let Ok(ptr) = js_sys::Reflect::get(&item, &JsValue::from_str("__wbg_ptr")) {
+            if let Some(raw) = ptr.as_f64() {
+                if raw == 0.0 {
+                    return Err(type_error(&format!("catalog[{i}] handle has been freed")));
+                }
+                let tle_prop = js_sys::Reflect::get(&item, &JsValue::from_str("tle"))?;
+                if !tle_prop.is_undefined() && !tle_prop.is_null() {
+                    let name = js_sys::Reflect::get(&item, &JsValue::from_str("name"))?
+                        .as_string()
+                        .unwrap_or_default();
+                    let (elements, mode) =
+                        read_handle_elements_and_mode(&tle_prop, &format!("catalog[{i}].tle"))?;
+                    // NamedTle.tle getter returns a fresh cloned Tle handle; free it cleanly.
+                    if let Ok(free_fn) = js_sys::Reflect::get(&tle_prop, &JsValue::from_str("free"))
+                    {
+                        if let Some(f) = free_fn.dyn_ref::<js_sys::Function>() {
+                            let _ = f.call0(&tle_prop);
+                        }
+                    }
+                    entries.push(TcaCatalogEntry::new(name, elements).with_opsmode(mode));
+                    continue;
+                }
+                let (elements, mode) =
+                    read_handle_elements_and_mode(&item, &format!("catalog[{i}]"))?;
+                let name = js_sys::Reflect::get(&item, &JsValue::from_str("catalogNumber"))
+                    .ok()
+                    .and_then(|v| v.as_string())
+                    .or_else(|| elements.catalog_number.map(|n| n.to_string()))
+                    .unwrap_or_default();
+                entries.push(TcaCatalogEntry::new(name, elements).with_opsmode(mode));
+                continue;
+            }
+        }
+        reject_unknown_keys(
+            &item,
+            &format!("catalog[{i}]"),
+            &[
+                "name",
+                "line1",
+                "line2",
+                "elements",
+                "tle",
+                "satellite",
+                "opsMode",
+            ],
+        )?;
+        let name = js_sys::Reflect::get(&item, &JsValue::from_str("name"))?
+            .as_string()
+            .ok_or_else(|| type_error(&format!("catalog[{i}].name must be a string")))?;
+        let ops_override =
+            parse_ops_mode_opt(js_sys::Reflect::get(&item, &JsValue::from_str("opsMode"))?)?;
+        let line1 = js_sys::Reflect::get(&item, &JsValue::from_str("line1"))?;
+        let line2 = js_sys::Reflect::get(&item, &JsValue::from_str("line2"))?;
+        let elements_val = js_sys::Reflect::get(&item, &JsValue::from_str("elements"))?;
+        let tle_val = js_sys::Reflect::get(&item, &JsValue::from_str("tle"))?;
+        let sat_val = js_sys::Reflect::get(&item, &JsValue::from_str("satellite"))?;
+
+        let has_lines = !line1.is_undefined() || !line2.is_undefined();
+        let has_elements = !elements_val.is_undefined() && !elements_val.is_null();
+        let has_tle = !tle_val.is_undefined() && !tle_val.is_null();
+        let has_sat = !sat_val.is_undefined() && !sat_val.is_null();
+        let count = usize::from(has_lines)
+            + usize::from(has_elements)
+            + usize::from(has_tle)
+            + usize::from(has_sat);
+        if count != 1 {
+            return Err(type_error(&format!(
+                "catalog[{i}] must provide exactly one of (line1+line2), elements, tle, or satellite"
+            )));
+        }
+
+        if has_lines {
+            let l1 = line1
+                .as_string()
+                .ok_or_else(|| type_error(&format!("catalog[{i}].line1 must be a string")))?;
+            let l2 = line2
+                .as_string()
+                .ok_or_else(|| type_error(&format!("catalog[{i}].line2 must be a string")))?;
+            let mode = ops_override.unwrap_or(OpsMode::Improved);
+            let sat = Satellite::from_tle_with_opsmode(&l1, &l2, mode).map_err(sgp4_error)?;
+            entries.push(TcaCatalogEntry::new(name, sat.elements().clone()).with_opsmode(mode));
+        } else if has_elements {
+            let parsed: ElementSetInput = serde_wasm_bindgen::from_value(elements_val)
+                .map_err(|e| type_error(&format!("invalid catalog[{i}].elements: {e}")))?;
+            let mode = ops_override.unwrap_or(OpsMode::Improved);
+            entries.push(TcaCatalogEntry::new(name, parsed.into_core()).with_opsmode(mode));
+        } else if has_tle {
+            let (elements, mode) =
+                read_handle_elements_and_mode(&tle_val, &format!("catalog[{i}].tle"))?;
+            entries.push(
+                TcaCatalogEntry::new(name, elements).with_opsmode(ops_override.unwrap_or(mode)),
+            );
+        } else {
+            let (elements, mode) =
+                read_handle_elements_and_mode(&sat_val, &format!("catalog[{i}].satellite"))?;
+            entries.push(
+                TcaCatalogEntry::new(name, elements).with_opsmode(ops_override.unwrap_or(mode)),
+            );
+        }
+    }
+    Ok(entries)
+}
+
+fn parse_jd_pair(value: JsValue, name: &str) -> Result<JulianDate, JsValue> {
+    let pair: Vec<f64> = serde_wasm_bindgen::from_value(value)
+        .map_err(|e| type_error(&format!("invalid {name}: {e}")))?;
+    if pair.len() != 2 {
+        return Err(type_error(&format!(
+            "{name} must have length 2 as [jdWhole, jdFraction], got {}",
+            pair.len()
+        )));
+    }
+    Ok(JulianDate(pair[0], pair[1]))
+}
+
+fn parse_i64_bigint(value: JsValue, name: &str) -> Result<i64, JsValue> {
+    if !value.is_bigint() {
+        return Err(type_error(&format!("{name} must be a bigint")));
+    }
+    i64::try_from(value).map_err(|_| range_error(&format!("{name} must fit in signed 64-bit integer")))
+}
+
+fn parse_tca_window(value: JsValue) -> Result<TcaWindow, JsValue> {
+    if !value.is_object() || value.is_null() {
+        return Err(type_error("window must be a TcaWindowInput object"));
+    }
+    reject_unknown_keys(
+        &value,
+        "window",
+        &[
+            "startUnixUs",
+            "endUnixUs",
+            "startJd",
+            "endJd",
+            "durationSeconds",
+        ],
+    )?;
+    let start_us = js_sys::Reflect::get(&value, &JsValue::from_str("startUnixUs"))?;
+    let end_us = js_sys::Reflect::get(&value, &JsValue::from_str("endUnixUs"))?;
+    let start_jd = js_sys::Reflect::get(&value, &JsValue::from_str("startJd"))?;
+    let end_jd = js_sys::Reflect::get(&value, &JsValue::from_str("endJd"))?;
+    let dur = js_sys::Reflect::get(&value, &JsValue::from_str("durationSeconds"))?;
+
+    if !start_us.is_undefined() || !end_us.is_undefined() {
+        if !start_jd.is_undefined() || !end_jd.is_undefined() || !dur.is_undefined() {
+            return Err(type_error(
+                "window cannot mix unix-microsecond and Julian-date fields",
+            ));
+        }
+        let s = parse_i64_bigint(start_us, "window.startUnixUs")?;
+        let e = parse_i64_bigint(end_us, "window.endUnixUs")?;
+        return Ok(TcaWindow::new(
+            julian_date_from_unix_us(s),
+            julian_date_from_unix_us(e),
+        ));
+    }
+    if start_jd.is_undefined() {
+        return Err(type_error(
+            "window must specify { startUnixUs, endUnixUs }, { startJd, endJd }, or { startJd, durationSeconds }",
+        ));
+    }
+    let start = parse_jd_pair(start_jd, "window.startJd")?;
+    if !dur.is_undefined() && !dur.is_null() {
+        if !end_jd.is_undefined() && !end_jd.is_null() {
+            return Err(type_error("window cannot specify both endJd and durationSeconds"));
+        }
+        let duration_s = dur
+            .as_f64()
+            .ok_or_else(|| type_error("window.durationSeconds must be a number"))?;
+        return TcaWindow::from_start_and_duration_seconds(start, duration_s).map_err(engine_error);
+    }
+    let end = parse_jd_pair(end_jd, "window.endJd")?;
+    Ok(TcaWindow::new(start, end))
+}
+
+fn parse_catalog_screening_options(value: JsValue) -> Result<TcaCatalogScreeningOptions, JsValue> {
+    if value.is_undefined() || value.is_null() {
+        return Ok(TcaCatalogScreeningOptions::default());
+    }
+    reject_unknown_keys(
+        &value,
+        "TcaCatalogScreeningOptions",
+        &["finder", "maxGridMemoryBytes"],
+    )?;
+    let mut opts = TcaCatalogScreeningOptions::default();
+    let finder_val = js_sys::Reflect::get(&value, &JsValue::from_str("finder"))?;
+    if !finder_val.is_undefined() && !finder_val.is_null() {
+        reject_unknown_keys(
+            &finder_val,
+            "TcaFinderOptions",
+            &["coarseStepSeconds", "timeToleranceSeconds"],
+        )?;
+        opts = opts.with_finder(parse_finder_options(finder_val)?);
+    }
+    let mem_val = js_sys::Reflect::get(&value, &JsValue::from_str("maxGridMemoryBytes"))?;
+    if !mem_val.is_undefined() && !mem_val.is_null() {
+        let mem = mem_val
+            .as_f64()
+            .ok_or_else(|| type_error("maxGridMemoryBytes must be a number"))?;
+        opts = opts.with_max_grid_memory_bytes(index_arg(mem, "maxGridMemoryBytes")?);
+    }
+    Ok(opts)
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct CatalogHitJs {
+    primary_index: usize,
+    primary_name: String,
+    secondary_index: usize,
+    secondary_name: String,
+    candidate: CandidateObject,
+}
+
+impl From<&TcaCatalogHit> for CatalogHitJs {
+    fn from(h: &TcaCatalogHit) -> Self {
+        Self {
+            primary_index: h.primary_index,
+            primary_name: h.primary_name.clone(),
+            secondary_index: h.secondary_index,
+            secondary_name: h.secondary_name.clone(),
+            candidate: CandidateObject::from(&h.candidate),
+        }
+    }
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct CatalogErrorJs {
+    index: usize,
+    name: String,
+    message: String,
+    cause: serde_json::Value,
+}
+
+impl From<&TcaCatalogSatelliteError> for CatalogErrorJs {
+    fn from(e: &TcaCatalogSatelliteError) -> Self {
+        Self {
+            index: e.index,
+            name: e.name.clone(),
+            message: e.error.to_string(),
+            cause: sgp4_cause(&e.error),
+        }
+    }
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct CatalogStageCountsJs {
+    pairs_total: u64,
+    discarded_radial: u64,
+    discarded_orbit_geometry: u64,
+    discarded_time_window: u64,
+    discarded_grid: u64,
+    searched_pairs: u64,
+    unbounded_satellites: usize,
+    time_tiles: usize,
+}
+
+impl From<TcaCatalogStageCounts> for CatalogStageCountsJs {
+    fn from(s: TcaCatalogStageCounts) -> Self {
+        Self {
+            pairs_total: s.pairs_total,
+            discarded_radial: s.discarded_radial,
+            discarded_orbit_geometry: s.discarded_orbit_geometry,
+            discarded_time_window: s.discarded_time_window,
+            discarded_grid: s.discarded_grid,
+            searched_pairs: s.searched_pairs,
+            unbounded_satellites: s.unbounded_satellites,
+            time_tiles: s.time_tiles,
+        }
+    }
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct CatalogReportJs {
+    hits: Vec<CatalogHitJs>,
+    errors: Vec<CatalogErrorJs>,
+    stats: CatalogStageCountsJs,
+}
+
+/// Serially screen every unordered pair `(i, j)` (`i < j`) in a satellite
+/// catalog for close approaches within `missDistanceThresholdKm` over `window`.
+///
+/// Delegates to `sidereon_core::astro::tca::screen_tca_catalog_serial`.
+#[wasm_bindgen(
+    js_name = screenTcaCatalog,
+    unchecked_return_type = "TcaCatalogScreeningReport"
+)]
+pub fn screen_tca_catalog(
+    #[wasm_bindgen(unchecked_param_type = "TcaCatalogEntryInput[]")] catalog: JsValue,
+    #[wasm_bindgen(unchecked_param_type = "TcaWindowInput")] window: JsValue,
+    miss_distance_threshold_km: f64,
+    #[wasm_bindgen(unchecked_optional_param_type = "TcaCatalogScreeningOptions | null")]
+    options: JsValue,
+) -> Result<JsValue, JsValue> {
+    let entries = parse_catalog_entries(catalog)?;
+    let window = parse_tca_window(window)?;
+    let opts = parse_catalog_screening_options(options)?;
+    let report = screen_tca_catalog_serial(&entries, window, miss_distance_threshold_km, opts)
+        .map_err(engine_error)?;
+    let out = CatalogReportJs {
+        hits: report.hits.iter().map(CatalogHitJs::from).collect(),
+        errors: report.errors.iter().map(CatalogErrorJs::from).collect(),
+        stats: CatalogStageCountsJs::from(report.stats),
+    };
+    to_plain_js(&out, "TcaCatalogScreeningReport")
 }

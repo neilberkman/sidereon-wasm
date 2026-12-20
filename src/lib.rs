@@ -155,9 +155,12 @@ mod tropo;
 mod variational;
 
 pub use almanac::{
-    lunar_solar_eclipses, lunar_solar_eclipses_spk, meridian_transits, meridian_transits_spk,
-    meridian_transits_spk_with_validity, meridian_transits_with_validity, moon_phases,
-    moon_phases_spk, planetary_events, seasons, seasons_spk,
+    almanac_time_scale_label, lunar_solar_eclipses, lunar_solar_eclipses_jd,
+    lunar_solar_eclipses_spk, lunar_solar_eclipses_spk_jd, meridian_transits,
+    meridian_transits_spk, meridian_transits_spk_with_validity, meridian_transits_with_validity,
+    moon_phase_deg_jd, moon_phase_deg_spk_jd, moon_phases, moon_phases_jd, moon_phases_spk,
+    moon_phases_spk_jd, planetary_events, seasons, seasons_jd, seasons_spk, seasons_spk_jd,
+    AlmanacTimeScale,
 };
 pub use anomaly::{
     eccentric_to_mean, eccentric_to_true, mean_to_eccentric, mean_to_true, propagate_kepler,
@@ -634,7 +637,8 @@ pub use static_positioning::{
     solve_static, static_influence_status_label, StaticInfluenceStatus, StaticSolution,
 };
 pub use tca::{
-    find_tca_candidates, find_tca_conjunctions, screen_tca_candidates, screen_tca_conjunctions,
+    default_catalog_grid_memory_bytes, find_tca_candidates, find_tca_conjunctions,
+    screen_tca_candidates, screen_tca_catalog, screen_tca_conjunctions,
 };
 pub use tdm::{
     parse_tdm_kvn, parse_tdm_kvn_with_policy, Tdm, TdmDataRecord, TdmDataSection, TdmField,
@@ -691,9 +695,10 @@ pub use analytic::{
     analytic_theory_to_string, brouwer_lyddane_mean_elements,
     brouwer_lyddane_mean_elements_with_orekit_terms, brouwer_lyddane_osculating_elements,
     brouwer_lyddane_osculating_elements_with_orekit_terms, eckstein_hechler_mean_elements,
-    eckstein_hechler_osculating_elements, AnalyticTheory, BrouwerLyddanePropagator,
-    CircularElements, EcksteinHechlerPropagator, KeplerianElements, MeanConversionOptions,
-    MeanElements, ZonalHarmonics,
+    eckstein_hechler_mean_elements_with_terms, eckstein_hechler_osculating_elements,
+    eckstein_hechler_osculating_elements_with_terms, eckstein_hechler_terms_label, AnalyticTheory,
+    BrouwerLyddanePropagator, CircularElements, EcksteinHechlerPropagator, EcksteinHechlerTerms,
+    KeplerianElements, MeanConversionOptions, MeanElements, ZonalHarmonics,
 };
 
 pub use orbit_state::{CartesianState, CartesianVectors};

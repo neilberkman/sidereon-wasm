@@ -28,7 +28,7 @@ use sidereon_core::astro::passes::{
 use sidereon_core::frame::Wgs84Geodetic;
 use sidereon_core::geometry::visible_at_elevation_mask;
 
-use crate::error::{range_error, type_error, ut1_validity, validated_object};
+use crate::error::{range_error, to_plain_js, type_error, ut1_validity, validated_object};
 use crate::marshal::{instants, utc_instant, utc_instants, vec3_finite};
 use crate::ndm_error::omm_error;
 use crate::omm::Omm;
@@ -40,6 +40,11 @@ use crate::sgp4_error::{
 const UNIX_EPOCH_JD_WHOLE: i64 = 2_440_587;
 const UNIX_EPOCH_JD_FRACTION: f64 = 0.5;
 const MICROSECONDS_PER_DAY: i64 = 86_400_000_000;
+
+#[wasm_bindgen(typescript_custom_section)]
+const TS_OPS_MODE: &str = r#"
+export type OpsMode = "improved" | "afspc";
+"#;
 
 fn unix_us_to_julian_date(epoch_unix_us: i64) -> CoreJulianDate {
     let days = epoch_unix_us.div_euclid(MICROSECONDS_PER_DAY);
@@ -315,6 +320,35 @@ pub struct Sgp4Satellite {
     satellite: Satellite,
 }
 
+fn ops_mode_label(mode: OpsMode) -> &'static str {
+    match mode {
+        OpsMode::Improved => "improved",
+        OpsMode::Afspc => "afspc",
+    }
+}
+
+pub(crate) fn element_set_to_js(
+    value: &sidereon_core::astro::sgp4::ElementSet,
+) -> Result<JsValue, JsValue> {
+    to_plain_js(
+        &serde_json::json!({
+            "epoch": [value.epoch.0, value.epoch.1],
+            "bstar": value.bstar,
+            "meanMotionDot": value.mean_motion_dot,
+            "meanMotionDoubleDot": value.mean_motion_double_dot,
+            "eccentricity": value.eccentricity,
+            "argumentOfPerigeeDeg": value.argument_of_perigee_deg,
+            "inclinationDeg": value.inclination_deg,
+            "meanAnomalyDeg": value.mean_anomaly_deg,
+            "meanMotionRevPerDay": value.mean_motion_rev_per_day,
+            "rightAscensionDeg": value.right_ascension_deg,
+            "catalogNumber": value.catalog_number,
+            "ommEpochDays": value.omm_epoch_days,
+        }),
+        "ElementSet",
+    )
+}
+
 #[wasm_bindgen]
 impl Sgp4Satellite {
     /// Initialize SGP4 from an OMM through the engine's canonical OMM bridge.
@@ -334,6 +368,31 @@ impl Sgp4Satellite {
     /// position (km) and velocity (km/s). Throws an `Error` on SGP4 failure.
     pub fn propagate(&self, epochs_unix_us: &[i64]) -> Result<TlePropagation, JsValue> {
         propagate_satellite(&self.satellite, epochs_unix_us)
+    }
+
+    /// Vallado SGP4 operation mode (`"improved"` or `"afspc"`).
+    #[wasm_bindgen(getter, unchecked_return_type = "OpsMode")]
+    pub fn opsmode(&self) -> String {
+        ops_mode_label(self.satellite.opsmode()).to_owned()
+    }
+
+    /// Source canonical SGP4 element set used to initialize this satellite.
+    #[wasm_bindgen(getter, unchecked_return_type = "ElementSet")]
+    pub fn elements(&self) -> Result<JsValue, JsValue> {
+        element_set_to_js(self.satellite.elements())
+    }
+
+    /// Source canonical SGP4 element set (alias of `elements`, matching `Tle.elementSet`).
+    #[wasm_bindgen(getter, js_name = elementSet, unchecked_return_type = "ElementSet")]
+    pub fn element_set(&self) -> Result<JsValue, JsValue> {
+        element_set_to_js(self.satellite.elements())
+    }
+
+    /// Satellite epoch as a split Julian date `[jdWhole, jdFraction]` (`Float64Array`).
+    #[wasm_bindgen(getter, js_name = epochJd)]
+    pub fn epoch_jd(&self) -> Vec<f64> {
+        let jd = self.satellite.epoch_jd();
+        vec![jd.0, jd.1]
     }
 }
 
@@ -1040,6 +1099,25 @@ impl Tle {
     #[wasm_bindgen(getter, js_name = ephemerisType)]
     pub fn ephemeris_type(&self) -> Option<i32> {
         self.elements.ephemeris_type
+    }
+
+    /// Vallado SGP4 operation mode (`"improved"` or `"afspc"`).
+    #[wasm_bindgen(getter, unchecked_return_type = "OpsMode")]
+    pub fn opsmode(&self) -> String {
+        ops_mode_label(self.satellite.opsmode()).to_owned()
+    }
+
+    /// Source canonical SGP4 element set used to initialize this satellite.
+    #[wasm_bindgen(getter, js_name = elementSet, unchecked_return_type = "ElementSet")]
+    pub fn element_set(&self) -> Result<JsValue, JsValue> {
+        element_set_to_js(self.satellite.elements())
+    }
+
+    /// Satellite epoch as a split Julian date `[jdWhole, jdFraction]` (`Float64Array`).
+    #[wasm_bindgen(getter, js_name = epochJd)]
+    pub fn epoch_jd(&self) -> Vec<f64> {
+        let jd = self.satellite.epoch_jd();
+        vec![jd.0, jd.1]
     }
 }
 

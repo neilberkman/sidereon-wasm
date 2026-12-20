@@ -4,19 +4,34 @@ use std::f64::consts::PI;
 use std::path::Path;
 
 use serde_json::{json, Value};
+use sidereon_core::astro::almanac::{
+    lunar_solar_eclipses_jd, moon_phase_deg_jd, moon_phases_jd, seasons_jd, AlmanacTimeScale,
+    EphemerisSource,
+};
 use sidereon_core::astro::frames::iau2006::Iau2006Rotation;
 use sidereon_core::astro::frames::transforms::{
     gcrs_to_itrs_compute, greenwich_apparent_sidereal_time_radians,
     greenwich_mean_sidereal_time_radians, itrs_to_gcrs_compute, teme_to_gcrs_compute, TemeStateKm,
 };
 use sidereon_core::astro::frames::EarthOrientationProvider;
+use sidereon_core::astro::propagator::analytic::{
+    eckstein_hechler_mean_elements_with_terms, eckstein_hechler_osculating_elements_with_terms,
+    CircularElements, EcksteinHechlerPropagator, EcksteinHechlerTerms, MeanConversionOptions,
+    ZonalHarmonics,
+};
+use sidereon_core::astro::sgp4::{parse_tle_file, OpsMode, Satellite};
+use sidereon_core::astro::spk::Spk;
+use sidereon_core::astro::state::CartesianState;
+use sidereon_core::astro::tca::{
+    screen_tca_catalog_serial, TcaCatalogEntry, TcaCatalogScreeningOptions, TcaWindow,
+};
 use sidereon_core::astro::time::civil::j2000_seconds;
 use sidereon_core::astro::time::eop::{
     parse_eop_14_c04, parse_eop_20_c04, parse_finals2000a, parse_finals_iau1980,
     parse_iers_leap_second_dat, parse_leap_seconds_list, parse_tai_utc_dat, C04ConversionOptions,
     FinalsConversionOptions, MissingFieldPolicy,
 };
-use sidereon_core::astro::time::model::{Instant, TimeScale};
+use sidereon_core::astro::time::model::{Instant, JulianDateSplit, TimeScale};
 use sidereon_core::astro::time::{TimeScales, TimeTables, ValidityMode};
 use sidereon_core::data::{
     earth_orientation_archive_url, earth_orientation_cache_relpath, earth_orientation_filename,
@@ -1011,6 +1026,239 @@ fn eop_and_data_section(fixtures: &Path) -> Value {
     })
 }
 
+fn astro_section(fixtures: &Path) -> Value {
+    // 8. Almanac split-JD (analytic BCE / negative JD + SPK 2025)
+    let bce_start = JulianDateSplit::new(-10_000.0, 0.0).unwrap();
+    let bce_end = JulianDateSplit::new(-9_630.0, 0.0).unwrap();
+    let bce_seasons = seasons_jd(
+        EphemerisSource::Analytic,
+        AlmanacTimeScale::Tt,
+        bce_start,
+        bce_end,
+        21_600.0,
+        1.0,
+    )
+    .unwrap();
+    let bce_phases = moon_phases_jd(
+        EphemerisSource::Analytic,
+        AlmanacTimeScale::Tdb,
+        JulianDateSplit::new(-10_000.0, 0.0).unwrap(),
+        JulianDateSplit::new(-9_965.0, 0.0).unwrap(),
+        21_600.0,
+        1.0,
+    )
+    .unwrap();
+    let bce_phase_deg = moon_phase_deg_jd(
+        EphemerisSource::Analytic,
+        AlmanacTimeScale::Tt,
+        JulianDateSplit::new(-10_000.0, 0.25).unwrap(),
+    )
+    .unwrap();
+    let bce_eclipses = lunar_solar_eclipses_jd(
+        EphemerisSource::Analytic,
+        AlmanacTimeScale::Tt,
+        JulianDateSplit::new(-9_960.0, 0.0).unwrap(),
+        JulianDateSplit::new(-9_925.0, 0.0).unwrap(),
+        21_600.0,
+        1.0,
+    )
+    .unwrap();
+
+    let spk_bytes = std::fs::read(fixtures.join("almanac/almanac_de421.spk")).unwrap();
+    let spk = Spk::from_bytes(&spk_bytes).unwrap();
+    let spk_start = JulianDateSplit::new(2_460_676.5, 0.0).unwrap(); // 2025-01-01
+    let spk_end = JulianDateSplit::new(2_461_041.5, 0.0).unwrap(); // 2026-01-01
+    let spk_seasons = seasons_jd(
+        EphemerisSource::Spk(&spk),
+        AlmanacTimeScale::Tdb,
+        spk_start,
+        spk_end,
+        21_600.0,
+        1.0,
+    )
+    .unwrap();
+    let spk_phases = moon_phases_jd(
+        EphemerisSource::Spk(&spk),
+        AlmanacTimeScale::Tt,
+        spk_start,
+        JulianDateSplit::new(2_460_707.5, 0.0).unwrap(),
+        21_600.0,
+        1.0,
+    )
+    .unwrap();
+    let spk_phase_deg = moon_phase_deg_jd(
+        EphemerisSource::Spk(&spk),
+        AlmanacTimeScale::Tdb,
+        JulianDateSplit::new(2_460_680.5, 0.5).unwrap(),
+    )
+    .unwrap();
+    let spk_eclipses = lunar_solar_eclipses_jd(
+        EphemerisSource::Spk(&spk),
+        AlmanacTimeScale::Tt,
+        JulianDateSplit::new(2_460_740.5, 0.0).unwrap(),
+        JulianDateSplit::new(2_460_775.5, 0.0).unwrap(),
+        21_600.0,
+        1.0,
+    )
+    .unwrap();
+
+    // 9. TCA catalog screening (stations.tle + ISS/CHASER + invalid element entry)
+    let stations_text = std::fs::read_to_string(fixtures.join("tca/stations.tle")).unwrap();
+    let parsed_stations = parse_tle_file(&stations_text);
+    let station_entries: Vec<TcaCatalogEntry> = parsed_stations
+        .satellites
+        .iter()
+        .map(TcaCatalogEntry::from_named_satellite)
+        .collect();
+    let station_window = TcaWindow::from_start_and_duration_seconds(
+        parsed_stations.satellites[0].satellite.epoch_jd(),
+        14_400.0,
+    )
+    .unwrap();
+    let stations_report = screen_tca_catalog_serial(
+        &station_entries,
+        station_window,
+        500.0,
+        TcaCatalogScreeningOptions::default(),
+    )
+    .unwrap();
+
+    let iss_l1 = "1 25544U 98067A   18184.80969102  .00001614  00000-0  31745-4 0  9993";
+    let iss_l2 = "2 25544  51.6414 295.8524 0003435 262.6267 204.2868 15.54005638121106";
+    let chaser_l2 = "2 25544  51.6414 295.8524 0003435 262.6267 202.7868 15.64005638121100";
+    let sat_a = Satellite::from_tle_with_opsmode(iss_l1, iss_l2, OpsMode::Improved).unwrap();
+    let sat_b = Satellite::from_tle_with_opsmode(iss_l1, chaser_l2, OpsMode::Improved).unwrap();
+    let mut bad_el = sat_a.elements().clone();
+    bad_el.eccentricity = 1.05;
+    let pair_entries = [
+        TcaCatalogEntry::new("ISS", sat_a.elements().clone()),
+        TcaCatalogEntry::new("CHASER", sat_b.elements().clone()),
+        TcaCatalogEntry::new("BAD_ECC", bad_el),
+    ];
+    let pair_window =
+        TcaWindow::from_start_and_duration_seconds(sat_a.epoch_jd(), 12_000.0).unwrap();
+    let pair_report = screen_tca_catalog_serial(
+        &pair_entries,
+        pair_window,
+        30.0,
+        TcaCatalogScreeningOptions::default(),
+    )
+    .unwrap();
+
+    // 12. Eckstein-Hechler terms (Orekit vs Published)
+    let gravity = ZonalHarmonics::earth();
+    let initial = CartesianState {
+        epoch_tdb_seconds: 0.0,
+        position_km: [6_878.137, 120.0, -45.0].into(),
+        velocity_km_s: [-0.08, 4.75, 5.95].into(),
+    };
+    let conv_opts = MeanConversionOptions::new(1e-11, 100);
+    let mean_orekit = eckstein_hechler_mean_elements_with_terms(
+        &initial,
+        &gravity,
+        conv_opts,
+        EcksteinHechlerTerms::Orekit,
+    )
+    .unwrap();
+    let mean_published = eckstein_hechler_mean_elements_with_terms(
+        &initial,
+        &gravity,
+        conv_opts,
+        EcksteinHechlerTerms::Published,
+    )
+    .unwrap();
+    let osc_published = eckstein_hechler_osculating_elements_with_terms(
+        &mean_published.elements,
+        &gravity,
+        EcksteinHechlerTerms::Published,
+    )
+    .unwrap();
+    let prop_orekit = EcksteinHechlerPropagator::new_with_terms(
+        &initial,
+        &gravity,
+        conv_opts,
+        EcksteinHechlerTerms::Orekit,
+    )
+    .unwrap();
+    let prop_published = EcksteinHechlerPropagator::new_with_terms(
+        &initial,
+        &gravity,
+        conv_opts,
+        EcksteinHechlerTerms::Published,
+    )
+    .unwrap();
+    let state_orekit = prop_orekit.propagate(5_400.0).unwrap();
+    let state_published = prop_published.propagate(5_400.0).unwrap();
+
+    let circ = CircularElements {
+        a_km: 7_100.0,
+        ex: 0.0012,
+        ey: -0.0008,
+        i_rad: 0.9,
+        raan_rad: 1.1,
+        mean_latitude_argument_rad: 0.4,
+    };
+    let from_mean_pub = EcksteinHechlerPropagator::from_mean_elements_with_terms(
+        0.0,
+        circ,
+        &gravity,
+        EcksteinHechlerTerms::Published,
+    )
+    .unwrap();
+    let from_mean_state = from_mean_pub.propagate(3_600.0).unwrap();
+
+    json!({
+        "almanacJd": {
+            "bceSeasonsCount": bce_seasons.len(),
+            "bceSeason0Hex": [f64_hex(bce_seasons[0].time.jd_whole), f64_hex(bce_seasons[0].time.fraction)],
+            "bcePhasesCount": bce_phases.len(),
+            "bcePhase0Hex": [f64_hex(bce_phases[0].time.jd_whole), f64_hex(bce_phases[0].time.fraction)],
+            "bcePhaseDegHex": f64_hex(bce_phase_deg),
+            "bceEclipsesCount": bce_eclipses.len(),
+            "bceEclipse0Hex": [
+                f64_hex(bce_eclipses[0].time_maximum.jd_whole),
+                f64_hex(bce_eclipses[0].time_maximum.fraction),
+                f64_hex(bce_eclipses[0].magnitude),
+            ],
+            "spkSeasonsCount": spk_seasons.len(),
+            "spkSeason0Hex": [f64_hex(spk_seasons[0].time.jd_whole), f64_hex(spk_seasons[0].time.fraction)],
+            "spkPhasesCount": spk_phases.len(),
+            "spkPhase0Hex": [f64_hex(spk_phases[0].time.jd_whole), f64_hex(spk_phases[0].time.fraction)],
+            "spkPhaseDegHex": f64_hex(spk_phase_deg),
+            "spkEclipsesCount": spk_eclipses.len(),
+            "spkEclipse0Hex": [
+                f64_hex(spk_eclipses[0].time_maximum.jd_whole),
+                f64_hex(spk_eclipses[0].time_maximum.fraction),
+                f64_hex(spk_eclipses[0].magnitude),
+            ],
+        },
+        "tcaCatalog": {
+            "stationsCount": station_entries.len(),
+            "stationsHitsCount": stations_report.hits.len(),
+            "stationsPairsTotal": stations_report.stats.pairs_total,
+            "stationsSearchedPairs": stations_report.stats.searched_pairs,
+            "stationsFirstHitMissHex": stations_report.hits.first().map(|h| f64_hex(h.candidate.miss_distance_km)),
+            "pairHitsCount": pair_report.hits.len(),
+            "pairErrorsCount": pair_report.errors.len(),
+            "pairHitMissHex": f64_hex(pair_report.hits[0].candidate.miss_distance_km),
+            "pairHitJdHex": [
+                f64_hex(pair_report.hits[0].candidate.tca_time.0),
+                f64_hex(pair_report.hits[0].candidate.tca_time.1),
+            ],
+            "satAEpochJdHex": [f64_hex(sat_a.epoch_jd().0), f64_hex(sat_a.epoch_jd().1)],
+        },
+        "ecksteinHechlerTerms": {
+            "meanOrekitAHex": f64_hex(mean_orekit.elements.a_km),
+            "meanPublishedAHex": f64_hex(mean_published.elements.a_km),
+            "oscPublishedExHex": f64_hex(osc_published.ex),
+            "stateOrekitPosHex": hex_slice(state_orekit.position_km.as_slice()),
+            "statePublishedPosHex": hex_slice(state_published.position_km.as_slice()),
+            "statePublishedVelHex": hex_slice(state_published.velocity_km_s.as_slice()),
+            "fromMeanPubPosHex": hex_slice(from_mean_state.position_km.as_slice()),
+        },
+    })
+}
+
 fn main() {
     let fixtures = Path::new(env!("CARGO_MANIFEST_DIR")).join("../fixtures");
     let doc = json!({
@@ -1023,6 +1271,7 @@ fn main() {
         "gnssAlmanac": gnss_almanac_section(&fixtures),
         "igsErp": igs_erp_section(&fixtures),
         "eopData": eop_and_data_section(&fixtures),
+        "astro": astro_section(&fixtures),
     });
     println!("{}", serde_json::to_string_pretty(&doc).unwrap());
 }
