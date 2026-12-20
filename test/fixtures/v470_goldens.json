@@ -969,5 +969,86 @@
         "cacheRelpath": "eop/tai-utc.dat"
       }
     ]
+  },
+  "astro": {
+    "almanacJd": {
+      "bceSeasonsCount": 4,
+      "bceSeason0Hex": [
+        "c0c3628000000000",
+        "3fe16dc800000000"
+      ],
+      "bcePhasesCount": 5,
+      "bcePhase0Hex": [
+        "c0c3858000000000",
+        "3fab9180077417aa"
+      ],
+      "bcePhaseDegHex": "4038ada3dfce0d64",
+      "bceEclipsesCount": 2,
+      "bceEclipse0Hex": [
+        "c0c36b8000000000",
+        "3fd69efc1a4cb8a2",
+        "3ff0553c59d52ce4"
+      ],
+      "spkSeasonsCount": 4,
+      "spkSeason0Hex": [
+        "4142c62900000000",
+        "3fec0f00f21acdf5"
+      ],
+      "spkPhasesCount": 4,
+      "spkPhase0Hex": [
+        "4142c60500000000",
+        "3fdfe2f4f1800000"
+      ],
+      "spkPhaseDegHex": "40519facc09ad4f8",
+      "spkEclipsesCount": 2,
+      "spkEclipse0Hex": [
+        "4142c62600000000",
+        "3fe954d913c00000",
+        "3ff2df104a54c0db"
+      ]
+    },
+    "tcaCatalog": {
+      "stationsCount": 31,
+      "stationsHitsCount": 23,
+      "stationsPairsTotal": 465,
+      "stationsSearchedPairs": 44,
+      "stationsFirstHitMissHex": "4070a9b112fc97ba",
+      "pairHitsCount": 1,
+      "pairErrorsCount": 1,
+      "pairHitMissHex": "403cf12909857d4f",
+      "pairHitJdHex": [
+        "4142c15f80000000",
+        "3fd67ca0fb2d2e2f"
+      ],
+      "satAEpochJdHex": [
+        "4142c15f40000000",
+        "3fe9e8fd245879ea"
+      ]
+    },
+    "ecksteinHechlerTerms": {
+      "meanOrekitAHex": "40badcfc2d693e98",
+      "meanPublishedAHex": "40badcfc2d93f1d3",
+      "oscPublishedExHex": "3f4155928950035d",
+      "stateOrekitPosHex": [
+        "40b9ba05b5a5c94c",
+        "c0929836e96636de",
+        "c099801d03253222"
+      ],
+      "statePublishedPosHex": [
+        "40b9ba058c9d3aa1",
+        "c0929838c2986214",
+        "c099801f5080afc8"
+      ],
+      "statePublishedVelHex": [
+        "400191155e9de77f",
+        "401242f1916a13fc",
+        "4016ad2dfc34246a"
+      ],
+      "fromMeanPubPosHex": [
+        "409c99f07f64d0ed",
+        "c0b2f8699cb72f49",
+        "c0b2ea27d531aee4"
+      ]
+    }
   }
 }

@@ -19,6 +19,46 @@ pub enum AnalyticTheory {
     BrouwerLyddane,
 }
 
+/// Coefficient set used in Eckstein-Hechler analytic propagation.
+#[wasm_bindgen]
+#[non_exhaustive]
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum EcksteinHechlerTerms {
+    /// Orekit 13.1.10 coefficient set (the default).
+    Orekit = 0,
+    /// Published Eckstein-Hechler (1970) first-order `ly1` and `z` coefficients.
+    Published = 1,
+}
+
+impl From<EcksteinHechlerTerms> for analytic::EcksteinHechlerTerms {
+    fn from(terms: EcksteinHechlerTerms) -> Self {
+        match terms {
+            EcksteinHechlerTerms::Orekit => Self::Orekit,
+            EcksteinHechlerTerms::Published => Self::Published,
+        }
+    }
+}
+
+impl From<analytic::EcksteinHechlerTerms> for EcksteinHechlerTerms {
+    fn from(terms: analytic::EcksteinHechlerTerms) -> Self {
+        match terms {
+            analytic::EcksteinHechlerTerms::Orekit => Self::Orekit,
+            analytic::EcksteinHechlerTerms::Published => Self::Published,
+            _ => Self::Orekit,
+        }
+    }
+}
+
+/// Stable camelCase string label for an [`EcksteinHechlerTerms`] value.
+#[wasm_bindgen(js_name = ecksteinHechlerTermsLabel)]
+pub fn eckstein_hechler_terms_label(terms: EcksteinHechlerTerms) -> String {
+    match terms {
+        EcksteinHechlerTerms::Orekit => "orekit",
+        EcksteinHechlerTerms::Published => "published",
+    }
+    .to_owned()
+}
+
 impl From<analytic::AnalyticTheory> for AnalyticTheory {
     fn from(value: analytic::AnalyticTheory) -> Self {
         match value {
@@ -465,6 +505,24 @@ impl EcksteinHechlerPropagator {
             .map_err(analytic_error)
     }
 
+    /// Build from an osculating Cartesian state using the chosen [`EcksteinHechlerTerms`].
+    #[wasm_bindgen(js_name = newWithTerms)]
+    pub fn new_with_terms(
+        initial: &CartesianState,
+        gravity: &ZonalHarmonics,
+        options: &MeanConversionOptions,
+        terms: EcksteinHechlerTerms,
+    ) -> JsResult<Self> {
+        analytic::EcksteinHechlerPropagator::new_with_terms(
+            &initial.0,
+            &gravity.0,
+            options.0,
+            terms.into(),
+        )
+        .map(Self)
+        .map_err(analytic_error)
+    }
+
     /// Build from mean orbital elements at a TDB epoch.
     #[wasm_bindgen(js_name = fromMeanElements)]
     pub fn from_mean_elements(
@@ -479,6 +537,30 @@ impl EcksteinHechlerPropagator {
         )
         .map(Self)
         .map_err(analytic_error)
+    }
+
+    /// Build from mean orbital elements at a TDB epoch using the chosen [`EcksteinHechlerTerms`].
+    #[wasm_bindgen(js_name = fromMeanElementsWithTerms)]
+    pub fn from_mean_elements_with_terms(
+        epoch_tdb_seconds: f64,
+        mean: &CircularElements,
+        gravity: &ZonalHarmonics,
+        terms: EcksteinHechlerTerms,
+    ) -> JsResult<Self> {
+        analytic::EcksteinHechlerPropagator::from_mean_elements_with_terms(
+            epoch_tdb_seconds,
+            mean.0,
+            &gravity.0,
+            terms.into(),
+        )
+        .map(Self)
+        .map_err(analytic_error)
+    }
+
+    /// Coefficient set active on this propagator (`Orekit` or `Published`).
+    #[wasm_bindgen(getter)]
+    pub fn terms(&self) -> EcksteinHechlerTerms {
+        self.0.terms().into()
     }
 
     /// Epoch of the mean orbital elements in TDB seconds from J2000.
@@ -536,6 +618,25 @@ pub fn eckstein_hechler_mean_elements(
         .map_err(analytic_error)
 }
 
+/// Convert osculating Cartesian state to Eckstein-Hechler mean elements using
+/// the chosen [`EcksteinHechlerTerms`].
+#[wasm_bindgen(js_name = ecksteinHechlerMeanElementsWithTerms)]
+pub fn eckstein_hechler_mean_elements_with_terms(
+    osculating: &CartesianState,
+    gravity: &ZonalHarmonics,
+    options: &MeanConversionOptions,
+    terms: EcksteinHechlerTerms,
+) -> JsResult<MeanElements> {
+    analytic::eckstein_hechler_mean_elements_with_terms(
+        &osculating.0,
+        &gravity.0,
+        options.0,
+        terms.into(),
+    )
+    .map(|result| MeanElements(MeanElementsValue::Circular(result)))
+    .map_err(analytic_error)
+}
+
 /// Convert Eckstein-Hechler mean elements to osculating elements.
 #[wasm_bindgen(js_name = ecksteinHechlerOsculatingElements)]
 pub fn eckstein_hechler_osculating_elements(
@@ -543,6 +644,19 @@ pub fn eckstein_hechler_osculating_elements(
     gravity: &ZonalHarmonics,
 ) -> JsResult<CircularElements> {
     analytic::eckstein_hechler_osculating_elements(&mean.0, &gravity.0)
+        .map(CircularElements)
+        .map_err(analytic_error)
+}
+
+/// Convert Eckstein-Hechler mean elements to osculating elements using the
+/// chosen [`EcksteinHechlerTerms`].
+#[wasm_bindgen(js_name = ecksteinHechlerOsculatingElementsWithTerms)]
+pub fn eckstein_hechler_osculating_elements_with_terms(
+    mean: &CircularElements,
+    gravity: &ZonalHarmonics,
+    terms: EcksteinHechlerTerms,
+) -> JsResult<CircularElements> {
+    analytic::eckstein_hechler_osculating_elements_with_terms(&mean.0, &gravity.0, terms.into())
         .map(CircularElements)
         .map_err(analytic_error)
 }

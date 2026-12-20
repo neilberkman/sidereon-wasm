@@ -1,12 +1,12 @@
 #![deny(unreachable_patterns)]
 
 use sidereon_wasm::{
-    AlmanacFormat, AlmanacHealth, BroadcastFitMessage, C04Series, CelestialPoleConvention,
-    ComparedSource, EarthOrientationProduct, EopFlag, ErpLodConvention, ErpOutOfRangePolicy,
-    ErpUt1Convention, ErpZonalTidePolicy, FinalsValueSource, FitTarget, GeoidInterpolation,
-    GeoidLengthUnit, GridRegistration, GridRowOrder, HorizonCoveragePolicy, HorizonVerdict,
-    LeapSecondFileFormat, MissingFieldPolicy, PlateMotionModel, SatelliteEventKind, Technique,
-    TectonicPlate, UntestedReason,
+    AlmanacFormat, AlmanacHealth, AlmanacTimeScale, BroadcastFitMessage, C04Series,
+    CelestialPoleConvention, ComparedSource, EarthOrientationProduct, EcksteinHechlerTerms,
+    EopFlag, ErpLodConvention, ErpOutOfRangePolicy, ErpUt1Convention, ErpZonalTidePolicy,
+    FinalsValueSource, FitTarget, GeoidInterpolation, GeoidLengthUnit, GridRegistration,
+    GridRowOrder, HorizonCoveragePolicy, HorizonVerdict, LeapSecondFileFormat, MissingFieldPolicy,
+    PlateMotionModel, SatelliteEventKind, Technique, TectonicPlate, UntestedReason,
 };
 
 #[test]
@@ -290,4 +290,21 @@ fn v47_eop_and_data_enums_require_wildcard_arm() {
         _ => unreachable!(),
     };
     assert_eq!(eop_prod(EarthOrientationProduct::UsnoTaiUtcDat), 8);
+}
+
+#[test]
+fn v47_astro_enums_require_wildcard_arm() {
+    let ats = |v: AlmanacTimeScale| match v {
+        AlmanacTimeScale::Tt => 0,
+        AlmanacTimeScale::Tdb => 1,
+        _ => unreachable!(),
+    };
+    assert_eq!(ats(AlmanacTimeScale::Tdb), 1);
+
+    let eht = |v: EcksteinHechlerTerms| match v {
+        EcksteinHechlerTerms::Orekit => 0,
+        EcksteinHechlerTerms::Published => 1,
+        _ => unreachable!(),
+    };
+    assert_eq!(eht(EcksteinHechlerTerms::Published), 1);
 }
