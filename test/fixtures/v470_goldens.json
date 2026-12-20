@@ -1050,5 +1050,122 @@
         "c0b2ea27d531aee4"
       ]
     }
+  },
+  "navIlsLsq": {
+    "rinexNav": {
+      "bdsSat": "C05",
+      "b1iDelayHex": "3f9eb2e121143821",
+      "b1iB2iIfDelayHex": "4010e231aa31ef25",
+      "b1iB2iIfCodeHex": "4174fb16930834d2",
+      "storeIfCodeHex": "4174fb16930834d2",
+      "esbcSbasCount": 0,
+      "kmsStoCount": 3,
+      "kmsEopCount": 0
+    },
+    "spp": {
+      "placedPosHex": [
+        "41512a87ffd99399",
+        "411e847ffe52f314",
+        "41512a87ffb61754"
+      ],
+      "placedClockHex": "bdabb6b38f9de504",
+      "dopRtkVelHex": [
+        "4027ff897593f583",
+        "c01c0106d5cbcacc",
+        "400806b9d325e3fe"
+      ],
+      "dopRangeVelHex": [
+        "4028004c7ce25056",
+        "c01bffcdf631feb7",
+        "40080013bd5d6fcc"
+      ],
+      "dopRangeDriftHex": "3e1134bada4410e4"
+    },
+    "sbas": {
+      "t0IgpHex": "41c342a9e2000000",
+      "delayHex": "4007729c73e80db3",
+      "varRtkHex": "3eccb2011cdaf556",
+      "varDo229Hex": "3fe4456779d255cb",
+      "sppRtkPosHex": [
+        "41512a875ee3f229",
+        "411e847e66cfec5a",
+        "41512a876967d24f"
+      ],
+      "sppDo229PosHex": [
+        "41512a875f74e66a",
+        "411e847e6afc0d56",
+        "41512a8769ed8725"
+      ],
+      "sppRtkCov00Hex": "403a131cd71ba7c1",
+      "sppDo229Cov00Hex": "403bbf42aa7179ef"
+    },
+    "ils": {
+      "fixed": [
+        2,
+        -2,
+        4
+      ],
+      "ratioHex": "401e8be42bc10629",
+      "bestScoreHex": "3fd394677b635fb6"
+    },
+    "relpos": {
+      "hydrostaticFalseOk": true,
+      "hydrostaticFalsePosHex": [
+        "414f181d4c880755",
+        "412c701a75ddd230",
+        "41525108387a51b2"
+      ]
+    },
+    "lsq": {
+      "bvlsXHex": [
+        "3fd68700944a8df0",
+        "3ff4b40c672d48e6",
+        "3fe2d747ffba3747"
+      ],
+      "bvlsCostHex": "3fa5b260f9b23e1b",
+      "bvlsActive": [
+        0,
+        0,
+        0
+      ],
+      "bvlsWarmXHex": [
+        "3fd68700944a8df0",
+        "3ff4b40c672d48e6",
+        "3fe2d747ffba3747"
+      ],
+      "nnlsXHex": [
+        "3fd68700944a8df6",
+        "3ff4b40c672d48e2",
+        "3fe2d747ffba3746"
+      ],
+      "nnlsNormHex": "3fd2a1c5eb1f3157",
+      "nnlsWarmXHex": [
+        "3fd68700944a8df0",
+        "3ff4b40c672d48e6",
+        "3fe2d747ffba3747"
+      ],
+      "qpXHex": [
+        "3fe4545454545454",
+        "3fdbdbdbdbdbdbdb",
+        "3fdb7b7b7b7b7b7a"
+      ],
+      "qpObjHex": "bff9c4f82b5e91c5",
+      "qpEqMultHex": [
+        "bfa5151515151532"
+      ],
+      "qpIneqMultHex": [
+        "3fcdbdbdbdbdbdbc"
+      ],
+      "trfLmparXHex": [
+        "4004106c5782828a",
+        "bfe65ffc733c9b53",
+        "3fd9188353155985"
+      ],
+      "trfLmparCostHex": "3ecc10d66989c04e",
+      "rdLmparXHex": [
+        "3f50624dd2f1a9fc",
+        "0000000000000000"
+      ]
+    }
   }
 }

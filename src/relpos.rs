@@ -160,6 +160,7 @@ relpos_options! {
     iterations: usize,
     base_ecef_m: [f64; 3],
     solid_earth_tide: bool,
+    hydrostatic_troposphere: bool,
     antenna_offset_enu_m: [[[f64; 3]; 3]; 2],
     antenna_delta_enu_m: [[f64; 3]; 2],
 }
@@ -520,6 +521,7 @@ export interface RelposOptions {
     iterations?: number;
     baseEcefM?: RelposTriple;
     solidEarthTide?: boolean;
+    hydrostaticTroposphere?: boolean;
     antennaOffsetEnuM?: [RelposOffsets, RelposOffsets];
     antennaDeltaEnuM?: [RelposTriple, RelposTriple];
 }

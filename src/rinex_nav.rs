@@ -7,22 +7,165 @@ use wasm_bindgen::prelude::*;
 use sidereon_core::ephemeris::{
     cnav_ura_ned_m as core_cnav_ura_ned_m, cnav_ura_nominal_m as core_cnav_ura_nominal_m,
     is_beidou_geo, satellite_position_ecef, satellite_state, satellite_state_cnav,
-    BroadcastEphemeris as CoreBroadcastStore, BroadcastGroupDelayTerm, BroadcastGroupDelays,
-    BroadcastRecord, ClockPolynomial, CnavParameters, CnavRates, CnavSignal as CoreCnavSignal,
-    GlonassRecord, IonoCorrections, KeplerianElements, KlobucharAlphaBeta, SatelliteState,
+    BeidouSppSignal as CoreBeidouSppSignal, BroadcastEphemeris as CoreBroadcastStore,
+    BroadcastGroupDelayTerm, BroadcastGroupDelays, BroadcastRecord,
+    BroadcastSelectionPolicy as CoreBroadcastSelectionPolicy, ClockPolynomial, CnavParameters,
+    CnavRates, CnavSignal as CoreCnavSignal, GlonassRecord, IonoCorrections, KeplerianElements,
+    KlobucharAlphaBeta, SatelliteState,
 };
 use sidereon_core::positioning::RinexSppAssemblySource;
 use sidereon_core::prelude::EphemerisSource;
 use sidereon_core::rinex::nav::{
     encode_nav, parse_glonass, parse_iono_corrections, parse_leap_seconds, parse_nav,
-    parse_nav_lenient, NavParse as CoreNavParse, SkippedNavBlock as CoreSkippedNavBlock,
+    parse_nav_lenient, parse_sbas, NavItem, NavParse as CoreNavParse, SbasRecord,
+    SkippedNavBlock as CoreSkippedNavBlock,
 };
 use sidereon_core::sbas::IssueAwareBroadcast;
 use sidereon_core::{astro::time::GnssWeekTow, GnssSatelliteId};
 use std::{str::FromStr, sync::Arc};
 
-use crate::error::{engine_error, index_arg, range_error, type_error, utf8_text};
-use crate::frames::{ExactEpochQueryValue, TimeScale};
+use crate::error::{engine_error, index_arg, range_error, to_plain_js, type_error, utf8_text};
+use crate::frames::{ExactEpochQueryValue, RtklibEpoch, TimeScale};
+
+#[wasm_bindgen(typescript_custom_section)]
+const TS_RINEX_NAV_V47: &str = r#"
+export interface SbasPositionClock {
+  positionM: [number, number, number];
+  clockS: number;
+}
+
+export interface RinexNavEpoch {
+  year: number;
+  month: number;
+  day: number;
+  hour: number;
+  minute: number;
+  second: number;
+}
+
+export interface RinexSystemTimeOffset {
+  satellite: string;
+  messageToken: string;
+  referenceEpoch: RinexNavEpoch;
+  offsetCode: string;
+  sbasId: string | null;
+  utcId: string | null;
+  transmissionTimeSow: number;
+  knownTransmissionTimeSow: number | null;
+  a0S: number;
+  a1SS: number | null;
+  a2SS2: number | null;
+}
+
+export interface RinexEarthOrientation {
+  satellite: string;
+  messageToken: string;
+  referenceEpoch: RinexNavEpoch;
+  xp: [number | null, number | null, number | null];
+  yp: [number | null, number | null, number | null];
+  transmissionTimeSow: number;
+  knownTransmissionTimeSow: number | null;
+  dut1: [number | null, number | null, number | null];
+}
+"#;
+
+/// Policy selecting which broadcast record [`BroadcastEphemeris`] uses for a
+/// satellite at a query epoch.
+#[wasm_bindgen]
+#[non_exhaustive]
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum BroadcastSelectionPolicy {
+    /// RTKLIB nearest-reference selection (`seleph` / `selgeph` / `selseph`).
+    RtklibNearestReference = 0,
+    /// Skip unusable records and prefer the latest usable record transmitted by
+    /// the query epoch.
+    LatestUsable = 1,
+}
+
+impl From<BroadcastSelectionPolicy> for CoreBroadcastSelectionPolicy {
+    fn from(policy: BroadcastSelectionPolicy) -> Self {
+        match policy {
+            BroadcastSelectionPolicy::RtklibNearestReference => Self::RtklibNearestReference,
+            BroadcastSelectionPolicy::LatestUsable => Self::LatestUsable,
+        }
+    }
+}
+
+impl From<CoreBroadcastSelectionPolicy> for BroadcastSelectionPolicy {
+    fn from(policy: CoreBroadcastSelectionPolicy) -> Self {
+        match policy {
+            CoreBroadcastSelectionPolicy::RtklibNearestReference => Self::RtklibNearestReference,
+            CoreBroadcastSelectionPolicy::LatestUsable => Self::LatestUsable,
+            _ => Self::RtklibNearestReference,
+        }
+    }
+}
+
+/// Stable camelCase string label for a [`BroadcastSelectionPolicy`] value.
+#[wasm_bindgen(js_name = broadcastSelectionPolicyLabel)]
+pub fn broadcast_selection_policy_label(policy: BroadcastSelectionPolicy) -> String {
+    match policy {
+        BroadcastSelectionPolicy::RtklibNearestReference => "rtklibNearestReference",
+        BroadcastSelectionPolicy::LatestUsable => "latestUsable",
+    }
+    .to_owned()
+}
+
+/// BeiDou carrier signal selector for broadcast group delays and SPP.
+#[wasm_bindgen]
+#[non_exhaustive]
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum BeidouSppSignal {
+    /// B1I (`C2I` / 3.02 `C1I`).
+    B1i = 0,
+    /// B2I (`C7I`).
+    B2i = 1,
+    /// B3I (`C6I`), broadcast clock datum.
+    B3i = 2,
+    /// B1C.
+    B1c = 3,
+}
+
+impl From<BeidouSppSignal> for CoreBeidouSppSignal {
+    fn from(signal: BeidouSppSignal) -> Self {
+        match signal {
+            BeidouSppSignal::B1i => Self::B1i,
+            BeidouSppSignal::B2i => Self::B2i,
+            BeidouSppSignal::B3i => Self::B3i,
+            BeidouSppSignal::B1c => Self::B1c,
+        }
+    }
+}
+
+impl From<CoreBeidouSppSignal> for BeidouSppSignal {
+    fn from(signal: CoreBeidouSppSignal) -> Self {
+        match signal {
+            CoreBeidouSppSignal::B1i => Self::B1i,
+            CoreBeidouSppSignal::B2i => Self::B2i,
+            CoreBeidouSppSignal::B3i => Self::B3i,
+            CoreBeidouSppSignal::B1c => Self::B1c,
+            _ => Self::B1i,
+        }
+    }
+}
+
+/// Stable lower-case label for a [`BeidouSppSignal`] (`"b1i"`, `"b2i"`, `"b3i"`, `"b1c"`).
+#[wasm_bindgen(js_name = beidouSppSignalLabel)]
+pub fn beidou_spp_signal_label(signal: BeidouSppSignal) -> String {
+    match signal {
+        BeidouSppSignal::B1i => "b1i",
+        BeidouSppSignal::B2i => "b2i",
+        BeidouSppSignal::B3i => "b3i",
+        BeidouSppSignal::B1c => "b1c",
+    }
+    .to_owned()
+}
+
+/// Carrier frequency in hertz for a [`BeidouSppSignal`].
+#[wasm_bindgen(js_name = beidouSppSignalFrequencyHz)]
+pub fn beidou_spp_signal_frequency_hz(signal: BeidouSppSignal) -> f64 {
+    CoreBeidouSppSignal::from(signal).frequency_hz()
+}
 
 /// Which supported RINEX NAV message a broadcast record carries.
 #[wasm_bindgen]
@@ -427,6 +570,38 @@ impl BroadcastGroupDelaysJs {
         self.inner
             .cnav_single_frequency_correction_s(core_cnav_signal(signal))
     }
+
+    /// BeiDou code delay relative to B3I, in metres (0 when unstated).
+    #[wasm_bindgen(js_name = beidouCodeDelayM)]
+    pub fn beidou_code_delay_m(&self, signal: BeidouSppSignal) -> f64 {
+        self.inner.beidou_code_delay_m(signal.into())
+    }
+
+    /// Delay (metres) to subtract from an already combined BeiDou
+    /// ionosphere-free code, or `undefined` when carriers are equal.
+    #[wasm_bindgen(js_name = beidouIonosphereFreeDelayM)]
+    pub fn beidou_ionosphere_free_delay_m(
+        &self,
+        first: BeidouSppSignal,
+        second: BeidouSppSignal,
+    ) -> Option<f64> {
+        self.inner
+            .beidou_ionosphere_free_delay_m(first.into(), second.into())
+    }
+
+    /// Bias-corrected ionosphere-free code (metres) from two raw BeiDou
+    /// pseudoranges, or `undefined` when undefined / non-finite.
+    #[wasm_bindgen(js_name = beidouIonosphereFreeCodeM)]
+    pub fn beidou_ionosphere_free_code_m(
+        &self,
+        first: BeidouSppSignal,
+        second: BeidouSppSignal,
+        p1_m: f64,
+        p2_m: f64,
+    ) -> Option<f64> {
+        self.inner
+            .beidou_ionosphere_free_code_m(first.into(), second.into(), p1_m, p2_m)
+    }
 }
 
 #[wasm_bindgen]
@@ -548,11 +723,21 @@ impl BroadcastRecordJs {
         self.inner.beidou_aodc()
     }
 
-    /// Transmission time of message, seconds of week, as stated, or
-    /// `undefined`.
+    /// Transmission time of message, seconds of week, or `undefined` when
+    /// blank or stated as not known (`.9999E+09`).
     #[wasm_bindgen(getter, js_name = transmissionTimeSow)]
     pub fn transmission_time_sow(&self) -> Option<f64> {
         self.inner.transmission_time_sow()
+    }
+
+    /// Raw transmission time of message field as stated in the RINEX record
+    /// (including `.9999E+09` unknown sentinels), or `undefined` when blank.
+    #[wasm_bindgen(getter, js_name = statedTransmissionTimeSow)]
+    pub fn stated_transmission_time_sow(&self) -> Option<f64> {
+        self.inner
+            .cnav
+            .map(|c| c.transmission_time_sow)
+            .or(self.inner.stated.transmission_time_sow)
     }
 
     /// GPS curve-fit interval, seconds, or `undefined` when not broadcast.
@@ -719,6 +904,13 @@ impl GlonassRecordJs {
         self.inner.message_frame_time_s
     }
 
+    /// Message frame time, seconds, or `undefined` when blank or stated as not
+    /// known (`.9999E+09`).
+    #[wasm_bindgen(getter, js_name = knownMessageFrameTimeS)]
+    pub fn known_message_frame_time_s(&self) -> Option<f64> {
+        self.inner.known_message_frame_time_s()
+    }
+
     /// Age of operation information, days, or `undefined`.
     #[wasm_bindgen(getter, js_name = ageDays)]
     pub fn age_days(&self) -> Option<f64> {
@@ -787,6 +979,114 @@ impl GlonassRecordJs {
     #[wasm_bindgen(js_name = clockBiasAtS)]
     pub fn clock_bias_at_s(&self, t_sv_gpst_j2000_s: f64) -> f64 {
         self.inner.clock_bias_s(t_sv_gpst_j2000_s)
+    }
+}
+
+/// One SBAS (geostationary) broadcast record from a RINEX NAV file.
+#[wasm_bindgen]
+#[derive(Clone, PartialEq)]
+pub struct SbasRecordJs {
+    inner: SbasRecord,
+}
+
+impl SbasRecordJs {
+    pub(crate) fn from_core(inner: SbasRecord) -> Self {
+        Self { inner }
+    }
+}
+
+#[wasm_bindgen]
+impl SbasRecordJs {
+    /// Compare two SBAS records for equality.
+    pub fn equals(&self, other: &SbasRecordJs) -> bool {
+        self.inner == other.inner
+    }
+
+    /// RINEX satellite token such as `"S20"`.
+    #[wasm_bindgen(getter)]
+    pub fn satellite(&self) -> String {
+        self.inner.satellite_id.to_string()
+    }
+
+    /// Reference epoch `t0`, GPST seconds past J2000.
+    #[wasm_bindgen(getter, js_name = t0J2000S)]
+    pub fn t0_j2000_s(&self) -> f64 {
+        self.inner.t0_j2000_s()
+    }
+
+    /// Clock bias `aGf0`, seconds.
+    #[wasm_bindgen(getter, js_name = af0S)]
+    pub fn af0_s(&self) -> f64 {
+        self.inner.af0_s
+    }
+
+    /// Relative frequency bias `aGf1`, seconds per second.
+    #[wasm_bindgen(getter, js_name = af1SS)]
+    pub fn af1_s_s(&self) -> f64 {
+        self.inner.af1_s_s
+    }
+
+    /// Transmission time of message as stated, seconds of GPS week, or `undefined`.
+    #[wasm_bindgen(getter, js_name = messageFrameTimeS)]
+    pub fn message_frame_time_s(&self) -> Option<f64> {
+        self.inner.message_frame_time_s
+    }
+
+    /// Transmission time of message in seconds of GPS week, or `undefined` when
+    /// blank or stated as not known (`.9999E+09`).
+    #[wasm_bindgen(getter, js_name = knownMessageFrameTimeS)]
+    pub fn known_message_frame_time_s(&self) -> Option<f64> {
+        self.inner.known_message_frame_time_s()
+    }
+
+    /// ECEF position `[x, y, z]` at `t0`, metres.
+    #[wasm_bindgen(getter, js_name = positionM)]
+    pub fn position_m(&self) -> Vec<f64> {
+        self.inner.pos_m.to_vec()
+    }
+
+    /// ECEF velocity `[vx, vy, vz]` at `t0`, metres per second.
+    #[wasm_bindgen(getter, js_name = velocityMS)]
+    pub fn velocity_m_s(&self) -> Vec<f64> {
+        self.inner.vel_m_s.to_vec()
+    }
+
+    /// ECEF acceleration `[ax, ay, az]`, metres per second squared.
+    #[wasm_bindgen(getter, js_name = accelerationMS2)]
+    pub fn acceleration_m_s2(&self) -> Vec<f64> {
+        self.inner.acc_m_s2.to_vec()
+    }
+
+    /// Satellite health (0 is healthy).
+    #[wasm_bindgen(getter)]
+    pub fn health(&self) -> f64 {
+        self.inner.health
+    }
+
+    /// Accuracy code (URA, metres) as stated, or `undefined`.
+    #[wasm_bindgen(getter, js_name = uraM)]
+    pub fn ura_m(&self) -> Option<f64> {
+        self.inner.ura_m
+    }
+
+    /// Issue of data navigation (IODN) as stated, or `undefined`.
+    #[wasm_bindgen(getter)]
+    pub fn iodn(&self) -> Option<f64> {
+        self.inner.iodn
+    }
+
+    /// Evaluate ECEF position (metres) and clock bias (seconds) at `tJ2000S`
+    /// (GPS time), matching RTKLIB `seph2pos`.
+    #[wasm_bindgen(js_name = positionClockAtJ2000S, unchecked_return_type = "SbasPositionClock")]
+    pub fn position_clock_at_j2000_s(&self, t_j2000_s: f64) -> Result<JsValue, JsValue> {
+        if !t_j2000_s.is_finite() {
+            return Err(range_error("tJ2000S must be finite"));
+        }
+        let (position_m, clock_s) = self.inner.position_clock_at_j2000_s(t_j2000_s);
+        to_plain_js(
+            &serde_json::json!({ "positionM": position_m, "clockS": clock_s }),
+            "SbasPositionClock",
+        )
     }
 }
 
@@ -878,6 +1178,31 @@ impl IonoCorrectionsJs {
 pub struct BroadcastEphemeris {
     pub(crate) inner: Arc<CoreBroadcastStore>,
     leap_seconds: Option<f64>,
+    source_text: Option<String>,
+    selection_policy: CoreBroadcastSelectionPolicy,
+    beidou_spp_signals: (CoreBeidouSppSignal, CoreBeidouSppSignal),
+}
+
+impl BroadcastEphemeris {
+    fn rebuild_or_mutate<R>(
+        &mut self,
+        mutate: impl FnOnce(&mut CoreBroadcastStore) -> Result<R, JsValue>,
+    ) -> Result<R, JsValue> {
+        if let Some(store) = Arc::get_mut(&mut self.inner) {
+            return mutate(store);
+        }
+        let text = self.source_text.as_deref().ok_or_else(|| {
+            engine_error("cannot mutate a shared BroadcastEphemeris without source text")
+        })?;
+        let mut rebuilt = CoreBroadcastStore::from_nav(text).map_err(engine_error)?;
+        rebuilt.set_selection_policy(self.selection_policy);
+        rebuilt
+            .set_beidou_spp_signals(self.beidou_spp_signals.0, self.beidou_spp_signals.1)
+            .map_err(engine_error)?;
+        let out = mutate(&mut rebuilt)?;
+        self.inner = Arc::new(rebuilt);
+        Ok(out)
+    }
 }
 
 /// One supported RINEX NAV block that the core parser could not represent.
@@ -1167,7 +1492,123 @@ impl BroadcastEphemeris {
         Self {
             inner: Arc::clone(&self.inner),
             leap_seconds: self.leap_seconds,
+            source_text: self.source_text.clone(),
+            selection_policy: self.selection_policy,
+            beidou_spp_signals: self.beidou_spp_signals,
         }
+    }
+
+    /// Active record selection policy (`RtklibNearestReference` or `LatestUsable`).
+    #[wasm_bindgen(getter, js_name = selectionPolicy)]
+    pub fn selection_policy(&self) -> BroadcastSelectionPolicy {
+        self.inner.selection_policy().into()
+    }
+
+    /// Set the broadcast record selection policy.
+    #[wasm_bindgen(js_name = setSelectionPolicy)]
+    pub fn set_selection_policy(&mut self, policy: BroadcastSelectionPolicy) -> Result<(), JsValue> {
+        let core_policy: CoreBroadcastSelectionPolicy = policy.into();
+        self.rebuild_or_mutate(|store| {
+            store.set_selection_policy(core_policy);
+            Ok(())
+        })?;
+        self.selection_policy = core_policy;
+        Ok(())
+    }
+
+    /// Configured BeiDou SPP carrier pair `[first, second]` (defaults to `[B1i, B3i]`).
+    #[wasm_bindgen(getter, js_name = beidouSppSignals, unchecked_return_type = "[BeidouSppSignal, BeidouSppSignal]")]
+    pub fn beidou_spp_signals(&self) -> Result<JsValue, JsValue> {
+        let first = BeidouSppSignal::from(self.beidou_spp_signals.0) as u32;
+        let second = BeidouSppSignal::from(self.beidou_spp_signals.1) as u32;
+        to_plain_js(&[first, second], "[BeidouSppSignal, BeidouSppSignal]")
+    }
+
+    /// Select the BeiDou carriers for SPP and differential code pseudoranges.
+    /// Both carriers must be distinct.
+    #[wasm_bindgen(js_name = setBeidouSppSignals)]
+    pub fn set_beidou_spp_signals(
+        &mut self,
+        first: BeidouSppSignal,
+        second: BeidouSppSignal,
+    ) -> Result<(), JsValue> {
+        let first_core: CoreBeidouSppSignal = first.into();
+        let second_core: CoreBeidouSppSignal = second.into();
+        self.rebuild_or_mutate(|store| {
+            store
+                .set_beidou_spp_signals(first_core, second_core)
+                .map_err(engine_error)
+        })?;
+        self.beidou_spp_signals = (first_core, second_core);
+        Ok(())
+    }
+
+    /// Bias-corrected ionosphere-free code (metres) from two raw BeiDou
+    /// pseudoranges at `receiveEpoch`, using the configured carriers and the
+    /// selected navigation record's group delays.
+    #[wasm_bindgen(js_name = beidouIonosphereFreeCodeAt)]
+    pub fn beidou_ionosphere_free_code_at(
+        &self,
+        satellite: &str,
+        receive_epoch: &RtklibEpoch,
+        first_m: f64,
+        second_m: f64,
+    ) -> Result<Option<f64>, JsValue> {
+        let sat = GnssSatelliteId::from_str(satellite)
+            .map_err(|_| type_error(&format!("invalid satellite token: {satellite}")))?;
+        Ok(self
+            .inner
+            .beidou_ionosphere_free_code_at(sat, receive_epoch.0, first_m, second_m))
+    }
+
+    /// SBAS broadcast records held by this store, in file order.
+    #[wasm_bindgen(getter, js_name = sbasRecords)]
+    pub fn sbas_records(&self) -> Vec<SbasRecordJs> {
+        self.inner
+            .sbas_records()
+            .iter()
+            .copied()
+            .map(SbasRecordJs::from_core)
+            .collect()
+    }
+
+    /// Number of SBAS broadcast records held by this store.
+    #[wasm_bindgen(getter, js_name = sbasRecordCount)]
+    pub fn sbas_record_count(&self) -> usize {
+        self.inner.sbas_records().len()
+    }
+
+    /// Solve SPP against this broadcast store using separate raw pseudoranges
+    /// for satellite placement (`SppPlacementOptions`).
+    #[wasm_bindgen(js_name = solveSppWithPlacementPseudoranges)]
+    pub fn solve_spp_with_placement_pseudoranges(
+        &self,
+        request: JsValue,
+        #[wasm_bindgen(unchecked_param_type = "SppPlacementOptions")] placement: JsValue,
+    ) -> Result<crate::spp::SppSolution, JsValue> {
+        crate::spp::solve_with_placement_pseudoranges_for_eph(
+            self.inner.as_ref(),
+            request,
+            placement,
+        )
+    }
+
+    /// Solve SPP and Doppler velocity against this broadcast store with
+    /// explicit [`DopplerVelocityOptions`].
+    #[wasm_bindgen(js_name = solveSppWithDopplerVelocityWithOptions)]
+    pub fn solve_spp_with_doppler_velocity_with_options(
+        &self,
+        request: JsValue,
+        doppler_observations: JsValue,
+        #[wasm_bindgen(unchecked_optional_param_type = "DopplerVelocityOptions | null")]
+        options: JsValue,
+    ) -> Result<crate::spp::SppDopplerSolution, JsValue> {
+        crate::spp::solve_with_doppler_velocity_with_options_for_eph(
+            self.inner.as_ref(),
+            request,
+            doppler_observations,
+            options,
+        )
     }
 
     /// Satellite ECEF velocity in m/s at a split transmission epoch for the record selected at reception.
@@ -1359,6 +1800,9 @@ pub fn parse_rinex_nav(bytes: &[u8]) -> Result<BroadcastEphemeris, JsValue> {
     Ok(BroadcastEphemeris {
         inner,
         leap_seconds,
+        source_text: Some(text),
+        selection_policy: CoreBroadcastSelectionPolicy::default(),
+        beidou_spp_signals: (CoreBeidouSppSignal::B1i, CoreBeidouSppSignal::B3i),
     })
 }
 
@@ -1432,6 +1876,81 @@ impl RinexNavFile {
     pub fn to_rinex_string(&self) -> Result<String, JsValue> {
         sidereon_core::rinex::nav::encode_nav_file(&self.inner).map_err(engine_error)
     }
+
+    /// Decoded RINEX 4 `> STO` system time offset frames in file order, each
+    /// exposing both `transmissionTimeSow` and `knownTransmissionTimeSow`.
+    #[wasm_bindgen(
+        getter,
+        js_name = systemTimeOffsets,
+        unchecked_return_type = "RinexSystemTimeOffset[]"
+    )]
+    pub fn system_time_offsets(&self) -> Result<JsValue, JsValue> {
+        let rows: Vec<serde_json::Value> = self
+            .inner
+            .entries
+            .iter()
+            .filter_map(|entry| match &entry.item {
+                NavItem::SystemTimeOffset(sto) => Some(serde_json::json!({
+                    "satellite": sto.satellite_id.to_string(),
+                    "messageToken": sto.message_token,
+                    "referenceEpoch": {
+                        "year": sto.reference_epoch.year,
+                        "month": sto.reference_epoch.month,
+                        "day": sto.reference_epoch.day,
+                        "hour": sto.reference_epoch.hour,
+                        "minute": sto.reference_epoch.minute,
+                        "second": sto.reference_epoch.second,
+                    },
+                    "offsetCode": sto.offset_code,
+                    "sbasId": sto.sbas_id,
+                    "utcId": sto.utc_id,
+                    "transmissionTimeSow": sto.transmission_time_sow,
+                    "knownTransmissionTimeSow": sto.known_transmission_time_sow(),
+                    "a0S": sto.a0_s,
+                    "a1SS": sto.a1_s_s,
+                    "a2SS2": sto.a2_s_s2,
+                })),
+                _ => None,
+            })
+            .collect();
+        to_plain_js(&rows, "RinexSystemTimeOffset[]")
+    }
+
+    /// Decoded RINEX 4 `> EOP` Earth orientation frames in file order, each
+    /// exposing both `transmissionTimeSow` and `knownTransmissionTimeSow`.
+    #[wasm_bindgen(
+        getter,
+        js_name = earthOrientations,
+        unchecked_return_type = "RinexEarthOrientation[]"
+    )]
+    pub fn earth_orientations(&self) -> Result<JsValue, JsValue> {
+        let rows: Vec<serde_json::Value> = self
+            .inner
+            .entries
+            .iter()
+            .filter_map(|entry| match &entry.item {
+                NavItem::EarthOrientation(eop) => Some(serde_json::json!({
+                    "satellite": eop.satellite_id.to_string(),
+                    "messageToken": eop.message_token,
+                    "referenceEpoch": {
+                        "year": eop.reference_epoch.year,
+                        "month": eop.reference_epoch.month,
+                        "day": eop.reference_epoch.day,
+                        "hour": eop.reference_epoch.hour,
+                        "minute": eop.reference_epoch.minute,
+                        "second": eop.reference_epoch.second,
+                    },
+                    "xp": eop.xp,
+                    "yp": eop.yp,
+                    "transmissionTimeSow": eop.transmission_time_sow,
+                    "knownTransmissionTimeSow": eop.known_transmission_time_sow(),
+                    "dut1": eop.dut1,
+                })),
+                _ => None,
+            })
+            .collect();
+        to_plain_js(&rows, "RinexEarthOrientation[]")
+    }
 }
 
 /// Read a whole RINEX 2, 3 or 4 navigation file, keeping every header record
@@ -1453,6 +1972,17 @@ pub fn parse_rinex_glonass_records(bytes: &[u8]) -> Result<Vec<GlonassRecordJs>,
         .map_err(engine_error)?
         .into_iter()
         .map(GlonassRecordJs::from_core)
+        .collect())
+}
+
+/// Parse all SBAS geostationary broadcast records from RINEX NAV bytes.
+#[wasm_bindgen(js_name = parseRinexSbasRecords)]
+pub fn parse_rinex_sbas_records(bytes: &[u8]) -> Result<Vec<SbasRecordJs>, JsValue> {
+    let text = utf8_text(bytes, "RINEX NAV source")?;
+    Ok(parse_sbas(&text)
+        .map_err(engine_error)?
+        .into_iter()
+        .map(SbasRecordJs::from_core)
         .collect())
 }
 

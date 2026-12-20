@@ -16,19 +16,25 @@ use sidereon_core::positioning::{
     solve_spp_batch_serial,
     solve_spp_from_rinex_obs_exact_with_policy as core_solve_spp_from_rinex_obs_exact_with_policy,
     solve_with_doppler_velocity as core_solve_with_doppler_velocity,
-    spp_inputs_from_rinex_obs as core_spp_inputs_from_rinex_obs, Corrections, DopplerObservation,
-    EphemerisSource, ExactSolveInputs, GalileoNequickCoeffs, KlobucharCoeffs, Observation,
-    PseudorangeCode, QzssClock, ReceiverSolution, RejectionReason, RinexSppAssemblySource,
-    RinexSppEpochSolution, RinexSppOptions as CoreRinexSppOptions,
-    RinexSppSource as CoreRinexSppSource, RobustConfig, SolveInputs, SolvePolicy,
-    SppDopplerSolution as CoreSppDopplerSolution, SurfaceMet, TroposphereModel, DEFAULT_HUBER_K,
+    solve_with_doppler_velocity_with_options as core_solve_with_doppler_velocity_with_options,
+    solve_with_placement_pseudoranges as core_solve_with_placement_pseudoranges,
+    spp_inputs_from_rinex_obs as core_spp_inputs_from_rinex_obs, Corrections,
+    DopplerEarthRotation as CoreDopplerEarthRotation, DopplerObservation,
+    DopplerVelocityOptions as CoreDopplerVelocityOptions, EphemerisSource, ExactSolveInputs,
+    GalileoNequickCoeffs, KlobucharCoeffs, Observation, PseudorangeCode, QzssClock,
+    ReceiverSolution, RejectionReason, RinexSppAssemblySource, RinexSppEpochSolution,
+    RinexSppOptions as CoreRinexSppOptions, RinexSppSource as CoreRinexSppSource, RobustConfig,
+    SolveInputs, SolvePolicy, SppDopplerSolution as CoreSppDopplerSolution,
+    SppPlacementOptions as CoreSppPlacementOptions, SurfaceMet, TroposphereModel, DEFAULT_HUBER_K,
     DEFAULT_ROBUST_MAX_OUTER, DEFAULT_ROBUST_OUTER_TOL_M, DEFAULT_ROBUST_SCALE_FLOOR_M,
 };
 use sidereon_core::quality::SolutionValidationOptions;
 use sidereon_core::rinex::observations::{
     ObsEpochTime as CoreObsEpochTime, SignalPolicy as CoreSignalPolicy,
 };
-use sidereon_core::sbas::{SbasIgp, SbasIonoGrid};
+use sidereon_core::sbas::{
+    SbasIgp, SbasIonoGrid, SbasIonoVarianceModel as CoreSbasIonoVarianceModel,
+};
 use sidereon_core::ssr::{MissingCorrectionAction, SsrCorrectedEphemeris, SsrFallbackPolicy};
 use sidereon_core::{GnssSatelliteId, GnssSystem};
 
@@ -256,6 +262,84 @@ pub(crate) struct SbasIgpInput {
     t0_j2000_s: f64,
 }
 
+#[wasm_bindgen(typescript_custom_section)]
+const TS_SPP_V47: &str = r#"
+export type DopplerEarthRotationLike =
+  | DopplerEarthRotation
+  | "rtklibResdop"
+  | "rangeDerivative";
+
+export interface DopplerVelocityOptions {
+  earthRotation?: DopplerEarthRotationLike | null;
+}
+
+export interface SppPlacementOptions {
+  pseudorangesM: Record<string, number> | Array<[string, number]>;
+  beidouIfBiasCorrected?: boolean | null;
+}
+"#;
+
+/// Earth-rotation (Sagnac) range-rate sign convention for placed Doppler velocity solves.
+#[wasm_bindgen]
+#[non_exhaustive]
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum DopplerEarthRotation {
+    /// RTKLIB demo5 `resdop` convention (the default).
+    RtklibResdop = 0,
+    /// Physically consistent first-order time derivative of the `geodist`
+    /// Earth-rotation range term.
+    RangeDerivative = 1,
+}
+
+impl From<DopplerEarthRotation> for CoreDopplerEarthRotation {
+    fn from(mode: DopplerEarthRotation) -> Self {
+        match mode {
+            DopplerEarthRotation::RtklibResdop => Self::RtklibResdop,
+            DopplerEarthRotation::RangeDerivative => Self::RangeDerivative,
+        }
+    }
+}
+
+/// Stable camelCase string label for a [`DopplerEarthRotation`] value.
+#[wasm_bindgen(js_name = dopplerEarthRotationLabel)]
+pub fn doppler_earth_rotation_label(mode: DopplerEarthRotation) -> String {
+    match mode {
+        DopplerEarthRotation::RtklibResdop => "rtklibResdop",
+        DopplerEarthRotation::RangeDerivative => "rangeDerivative",
+    }
+    .to_owned()
+}
+
+#[derive(Clone, Deserialize)]
+#[serde(untagged)]
+enum SbasVarianceModelInput {
+    Enum(f64),
+    Label(String),
+}
+
+fn parse_sbas_variance_model_input(
+    input: &SbasVarianceModelInput,
+) -> Result<CoreSbasIonoVarianceModel, JsValue> {
+    match input {
+        SbasVarianceModelInput::Enum(num) => match index_arg(*num, "sbasIono.varianceModel")? {
+            0 => Ok(CoreSbasIonoVarianceModel::RtklibAgeScaled),
+            1 => Ok(CoreSbasIonoVarianceModel::Do229),
+            _ => Err(range_error(
+                "sbasIono.varianceModel must be an SbasIonoVarianceModel value",
+            )),
+        },
+        SbasVarianceModelInput::Label(label) => match label.as_str() {
+            "rtklibAgeScaled" | "rtklib_age_scaled" => {
+                Ok(CoreSbasIonoVarianceModel::RtklibAgeScaled)
+            }
+            "do229" | "DO229" => Ok(CoreSbasIonoVarianceModel::Do229),
+            other => Err(type_error(&format!(
+                "invalid sbasIono.varianceModel {other:?}: expected \"rtklibAgeScaled\" or \"do229\""
+            ))),
+        },
+    }
+}
+
 /// SBAS ionospheric grid accepted in `SppRequest.sbasIono` and `FdeRequest.sbasIono`.
 #[derive(Clone, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -263,11 +347,13 @@ pub(crate) struct SbasIonoGridInput {
     #[serde(default)]
     iodi: u8,
     igps: Vec<SbasIgpInput>,
+    #[serde(default)]
+    variance_model: Option<SbasVarianceModelInput>,
 }
 
-impl From<SbasIonoGridInput> for SbasIonoGrid {
-    fn from(grid: SbasIonoGridInput) -> Self {
-        let igps = grid
+impl SbasIonoGridInput {
+    pub(crate) fn into_core(self) -> Result<SbasIonoGrid, JsValue> {
+        let igps = self
             .igps
             .into_iter()
             .map(|p| SbasIgp {
@@ -278,7 +364,11 @@ impl From<SbasIonoGridInput> for SbasIonoGrid {
                 t0_j2000_s: p.t0_j2000_s,
             })
             .collect();
-        SbasIonoGrid::new(igps, grid.iodi)
+        let mut grid = SbasIonoGrid::new(igps, self.iodi);
+        if let Some(model) = self.variance_model {
+            grid = grid.with_variance_model(parse_sbas_variance_model_input(&model)?);
+        }
+        Ok(grid)
     }
 }
 
@@ -507,7 +597,11 @@ fn build_solve_inputs(req: &SppRequest) -> Result<(SolveInputs, bool), JsValue> 
         klobuchar: req.klobuchar.into(),
         beidou_klobuchar: req.beidou_klobuchar.map(Into::into),
         galileo_nequick: req.galileo_nequick,
-        sbas_iono: req.sbas_iono.clone().map(Into::into),
+        sbas_iono: req
+            .sbas_iono
+            .clone()
+            .map(SbasIonoGridInput::into_core)
+            .transpose()?,
         glonass_channels: req.glonass_channels.iter().copied().collect(),
         met: SurfaceMet {
             pressure_hpa: req.met.pressure_hpa,
@@ -734,6 +828,202 @@ pub fn solve_with_doppler_velocity(
         core_solve_with_doppler_velocity(eph, &inputs, &doppler_observations, with_geodetic)
             .map_err(|e| spp_error(&e))?;
     Ok(SppDopplerSolution { inner })
+}
+
+#[derive(Deserialize)]
+#[serde(untagged)]
+enum PlacementMapInput {
+    Pairs(Vec<(String, f64)>),
+    Map(BTreeMap<String, f64>),
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct SppPlacementOptionsInput {
+    pseudoranges_m: PlacementMapInput,
+    #[serde(default)]
+    beidou_if_bias_corrected: Option<bool>,
+}
+
+fn parse_placement_options(
+    value: JsValue,
+) -> Result<(BTreeMap<GnssSatelliteId, f64>, bool), JsValue> {
+    if !value.is_object() || value.is_null() {
+        return Err(type_error("placement must be an SppPlacementOptions object"));
+    }
+    reject_unknown_keys(
+        &value,
+        "SppPlacementOptions",
+        &["pseudorangesM", "beidouIfBiasCorrected"],
+    )?;
+    let parsed: SppPlacementOptionsInput = serde_wasm_bindgen::from_value(value)
+        .map_err(|e| type_error(&format!("invalid SppPlacementOptions: {e}")))?;
+    let mut map = BTreeMap::new();
+    match parsed.pseudoranges_m {
+        PlacementMapInput::Pairs(pairs) => {
+            for (token, code_m) in pairs {
+                let sat = GnssSatelliteId::from_str(&token)
+                    .map_err(|_| type_error(&format!("invalid satellite token: {token}")))?;
+                map.insert(sat, code_m);
+            }
+        }
+        PlacementMapInput::Map(entries) => {
+            for (token, code_m) in entries {
+                let sat = GnssSatelliteId::from_str(&token)
+                    .map_err(|_| type_error(&format!("invalid satellite token: {token}")))?;
+                map.insert(sat, code_m);
+            }
+        }
+    }
+    Ok((map, parsed.beidou_if_bias_corrected.unwrap_or(false)))
+}
+
+fn parse_doppler_velocity_options(value: JsValue) -> Result<CoreDopplerVelocityOptions, JsValue> {
+    if value.is_undefined() || value.is_null() {
+        return Ok(CoreDopplerVelocityOptions::default());
+    }
+    reject_unknown_keys(&value, "DopplerVelocityOptions", &["earthRotation"])?;
+    let er_val = js_sys::Reflect::get(&value, &JsValue::from_str("earthRotation"))?;
+    let mut opts = CoreDopplerVelocityOptions::default();
+    if !er_val.is_undefined() && !er_val.is_null() {
+        let mode = if let Some(num) = er_val.as_f64() {
+            match index_arg(num, "earthRotation")? {
+                0 => CoreDopplerEarthRotation::RtklibResdop,
+                1 => CoreDopplerEarthRotation::RangeDerivative,
+                _ => {
+                    return Err(range_error(
+                        "earthRotation must be a DopplerEarthRotation value",
+                    ))
+                }
+            }
+        } else if let Some(label) = er_val.as_string() {
+            match label.as_str() {
+                "rtklibResdop" | "rtklib_resdop" => CoreDopplerEarthRotation::RtklibResdop,
+                "rangeDerivative" | "range_derivative" => CoreDopplerEarthRotation::RangeDerivative,
+                other => {
+                    return Err(type_error(&format!(
+                        "invalid earthRotation {other:?}: expected \"rtklibResdop\" or \"rangeDerivative\""
+                    )))
+                }
+            }
+        } else {
+            return Err(type_error(
+                "earthRotation must be a DopplerEarthRotation, \"rtklibResdop\", or \"rangeDerivative\"",
+            ));
+        };
+        opts = opts.with_earth_rotation(mode);
+    }
+    Ok(opts)
+}
+
+pub(crate) fn solve_with_placement_pseudoranges_for_eph(
+    eph: &dyn EphemerisSource,
+    request: JsValue,
+    placement: JsValue,
+) -> Result<SppSolution, JsValue> {
+    reject_request_policy_fields(&request, &["maxGdop"])?;
+    let req: SppRequest = serde_wasm_bindgen::from_value(request)
+        .map_err(|e| type_error(&format!("invalid SPP request: {e}")))?;
+    let (inputs, with_geodetic) = build_solve_inputs(&req)?;
+    let (pseudoranges_m, beidou_if_bias_corrected) = parse_placement_options(placement)?;
+    let mut opts = CoreSppPlacementOptions::new(&pseudoranges_m);
+    opts.beidou_if_bias_corrected = beidou_if_bias_corrected;
+    let inner = core_solve_with_placement_pseudoranges(eph, &inputs, opts, with_geodetic)
+        .map_err(|e| spp_error(&e))?;
+    Ok(SppSolution { inner })
+}
+
+pub(crate) fn solve_with_doppler_velocity_with_options_for_eph<E>(
+    eph: &E,
+    request: JsValue,
+    doppler_observations: JsValue,
+    options: JsValue,
+) -> Result<SppDopplerSolution, JsValue>
+where
+    E: EphemerisSource + sidereon_core::observables::ObservableEphemerisSource,
+{
+    reject_request_policy_fields(&request, &["maxGdop"])?;
+    let req: SppRequest = serde_wasm_bindgen::from_value(request)
+        .map_err(|e| type_error(&format!("invalid SPP request: {e}")))?;
+    let (inputs, with_geodetic) = build_solve_inputs(&req)?;
+    let doppler_observations = build_doppler_observations(doppler_observations)?;
+    let options = parse_doppler_velocity_options(options)?;
+    let inner = core_solve_with_doppler_velocity_with_options(
+        eph,
+        &inputs,
+        &doppler_observations,
+        with_geodetic,
+        options,
+    )
+    .map_err(|e| spp_error(&e))?;
+    Ok(SppDopplerSolution { inner })
+}
+
+/// Solve SPP against any [`EphemerisSource`] using separate raw pseudoranges
+/// for satellite placement (`SppPlacementOptions`).
+#[wasm_bindgen(js_name = solveSppWithPlacementPseudoranges)]
+pub fn solve_spp_with_placement_pseudoranges(
+    ephemeris: &JsEphemerisSource,
+    request: JsValue,
+    #[wasm_bindgen(unchecked_param_type = "SppPlacementOptions")] placement: JsValue,
+) -> Result<SppSolution, JsValue> {
+    solve_with_placement_pseudoranges_for_eph(ephemeris.inner.as_ephemeris(), request, placement)
+}
+
+/// Solve SPP and Doppler velocity against any [`EphemerisSource`] with
+/// explicit [`DopplerVelocityOptions`] (e.g. `DopplerEarthRotation.RangeDerivative`).
+#[wasm_bindgen(js_name = solveSppWithDopplerVelocityWithOptions)]
+pub fn solve_spp_with_doppler_velocity_with_options(
+    ephemeris: &JsEphemerisSource,
+    request: JsValue,
+    doppler_observations: JsValue,
+    #[wasm_bindgen(unchecked_optional_param_type = "DopplerVelocityOptions | null")] options: JsValue,
+) -> Result<SppDopplerSolution, JsValue> {
+    use crate::ephemeris_source::EphemerisSourceInner as Inner;
+    match &ephemeris.inner {
+        Inner::Sp3(inner) => solve_with_doppler_velocity_with_options_for_eph(
+            inner.as_ref(),
+            request,
+            doppler_observations,
+            options,
+        ),
+        Inner::Broadcast(inner) => solve_with_doppler_velocity_with_options_for_eph(
+            inner.as_ref(),
+            request,
+            doppler_observations,
+            options,
+        ),
+        Inner::PreciseInterpolant(inner) => solve_with_doppler_velocity_with_options_for_eph(
+            inner.as_ref(),
+            request,
+            doppler_observations,
+            options,
+        ),
+        Inner::PreciseSamples { interpolant, .. } => solve_with_doppler_velocity_with_options_for_eph(
+            interpolant.as_ref(),
+            request,
+            doppler_observations,
+            options,
+        ),
+        Inner::PreciseArtifact(inner) => solve_with_doppler_velocity_with_options_for_eph(
+            inner.as_ref(),
+            request,
+            doppler_observations,
+            options,
+        ),
+        Inner::Ssr(inner) => solve_with_doppler_velocity_with_options_for_eph(
+            inner.as_ref(),
+            request,
+            doppler_observations,
+            options,
+        ),
+        Inner::Sbas(inner) => solve_with_doppler_velocity_with_options_for_eph(
+            inner.as_ref(),
+            request,
+            doppler_observations,
+            options,
+        ),
+    }
 }
 
 /// Shared batch options applied to every epoch of a batch SPP solve. These are

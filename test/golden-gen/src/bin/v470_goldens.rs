@@ -1,7 +1,9 @@
 //! Bit-exact reference goldens for 4.7 engine additions and fixes.
 
+use std::collections::BTreeMap;
 use std::f64::consts::PI;
 use std::path::Path;
+use std::str::FromStr;
 
 use serde_json::{json, Value};
 use sidereon_core::astro::almanac::{
@@ -32,10 +34,33 @@ use sidereon_core::astro::time::eop::{
     FinalsConversionOptions, MissingFieldPolicy,
 };
 use sidereon_core::astro::time::model::{Instant, JulianDateSplit, TimeScale};
-use sidereon_core::astro::time::{TimeScales, TimeTables, ValidityMode};
+use sidereon_core::astro::time::{RtklibEpoch, TimeScales, TimeTables, ValidityMode};
 use sidereon_core::data::{
     earth_orientation_archive_url, earth_orientation_cache_relpath, earth_orientation_filename,
     EarthOrientationProduct,
+};
+use sidereon_core::ephemeris::{
+    BeidouSppSignal, BroadcastEphemeris, BroadcastSelectionPolicy, Sp3,
+};
+use sidereon_core::ils::{lambda_ils_search_with_options, LambdaSearchOptions};
+use sidereon_core::positioning::{
+    solve_with_doppler_velocity_with_options, solve_with_placement_pseudoranges, Corrections,
+    DopplerEarthRotation, DopplerObservation, DopplerVelocityOptions, KlobucharCoeffs, Observation,
+    PseudorangeCode, QzssClock, SolveInputs, SppPlacementOptions, SurfaceMet, TroposphereModel,
+};
+use sidereon_core::rinex::nav::{parse_nav_file, NavItem};
+use sidereon_core::rtk_filter::{
+    RelposEpoch, RelposGlonassAmbiguityMode, RelposMode, RelposObservation, RelposOptions,
+    RelposReceiver, RelposRoverFix, RelposStatus, RtklibRelpos,
+};
+use sidereon_core::sbas::{SbasIgp, SbasIonoGrid, SbasIonoVarianceModel};
+use trust_region_least_squares::data::{BuiltinResidual, DataProblem};
+use trust_region_least_squares::lsq_linear::{lsq_linear_bvls, BvlsOptions, LeastSquaresStart};
+use trust_region_least_squares::model::solve_model_with_options;
+use trust_region_least_squares::nnls::{nnls, nnls_with_options, NnlsOptions};
+use trust_region_least_squares::qp::{solve_dense_qp, QpOptions};
+use trust_region_least_squares::trf::{
+    DiffStep, FiniteDiffScaling, TrfSolveOptions, TrustRegionSubproblem, XScale,
 };
 use sidereon_core::atmosphere::{
     ionex_slant_delay_results, Ionex, IonexSlantPolicy, IonexSlantRequest,
@@ -1259,6 +1284,424 @@ fn astro_section(fixtures: &Path) -> Value {
     })
 }
 
+fn parse_hex_f64(s: &str) -> f64 {
+    let trimmed = s.strip_prefix("0x").unwrap_or(s);
+    f64::from_bits(u64::from_str_radix(trimmed, 16).unwrap())
+}
+
+fn nav_ils_lsq_section(fixtures: &Path) -> Value {
+    // 10a. RINEX NAV selection, BeiDou SPP signals, SBAS records, RINEX 4 STO/EOP
+    let esbc_text =
+        std::fs::read_to_string(fixtures.join("nav/ESBC00DNK_R_20201770000_01D_MN.rnx")).unwrap();
+    let mut store = BroadcastEphemeris::from_nav(&esbc_text).unwrap();
+    let bds_rec = store
+        .records()
+        .iter()
+        .find(|r| r.satellite_id.system == GnssSystem::BeiDou)
+        .unwrap();
+    let bds_sat = bds_rec.satellite_id;
+    let t_bds_ep = RtklibEpoch::from_civil(2020, 6, 25, 0, 30, 0.0).unwrap();
+    let b1i_delay = bds_rec.group_delays.beidou_code_delay_m(BeidouSppSignal::B1i);
+    let b1i_b2i_if_delay = bds_rec
+        .group_delays
+        .beidou_ionosphere_free_delay_m(BeidouSppSignal::B1i, BeidouSppSignal::B2i)
+        .unwrap();
+    let b1i_b2i_if_code = bds_rec
+        .group_delays
+        .beidou_ionosphere_free_code_m(
+            BeidouSppSignal::B1i,
+            BeidouSppSignal::B2i,
+            22_000_000.0,
+            22_000_012.5,
+        )
+        .unwrap();
+    store
+        .set_beidou_spp_signals(BeidouSppSignal::B1i, BeidouSppSignal::B2i)
+        .unwrap();
+    let store_if_code = store
+        .beidou_ionosphere_free_code_at(bds_sat, t_bds_ep, 22_000_000.0, 22_000_012.5)
+        .unwrap();
+    store.set_selection_policy(BroadcastSelectionPolicy::LatestUsable);
+
+    let kms_text =
+        std::fs::read_to_string(fixtures.join("nav/KMS300DNK_R_20221591000_01H_MN.rnx")).unwrap();
+    let kms_file = parse_nav_file(&kms_text).unwrap();
+    let sto_count = kms_file
+        .entries
+        .iter()
+        .filter(|e| matches!(e.item, NavItem::SystemTimeOffset(_)))
+        .count();
+    let eop_count = kms_file
+        .entries
+        .iter()
+        .filter(|e| matches!(e.item, NavItem::EarthOrientation(_)))
+        .count();
+
+    // 10b. SPP placement pseudoranges + Doppler Earth rotation + SBAS variance model
+    let core_doc: Value =
+        serde_json::from_str(&std::fs::read_to_string(fixtures.join("core_goldens.json")).unwrap())
+            .unwrap();
+    let fused = &core_doc["sppDoppler"];
+    let sp3_bytes =
+        std::fs::read(fixtures.join("GRG0MGXFIN_20201760000_01D_15M_ORB.SP3")).unwrap();
+    let sp3 = Sp3::parse(&sp3_bytes).unwrap();
+    let rx_init = [
+        parse_hex_f64(fused["receiverEcefM"][0].as_str().unwrap()),
+        parse_hex_f64(fused["receiverEcefM"][1].as_str().unwrap()),
+        parse_hex_f64(fused["receiverEcefM"][2].as_str().unwrap()),
+        0.0,
+    ];
+    let t_rx = parse_hex_f64(fused["tRxJ2000S"].as_str().unwrap());
+    let obs: Vec<Observation> = fused["observations"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|o| Observation {
+            satellite_id: GnssSatelliteId::from_str(o["satelliteId"].as_str().unwrap()).unwrap(),
+            pseudorange_m: parse_hex_f64(o["pseudorangeM"].as_str().unwrap()),
+        })
+        .collect();
+    let doppler: Vec<DopplerObservation> = fused["doppler"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|d| DopplerObservation {
+            satellite_id: GnssSatelliteId::from_str(d["satelliteId"].as_str().unwrap()).unwrap(),
+            doppler_hz: parse_hex_f64(d["dopplerHz"].as_str().unwrap()),
+            carrier_hz: parse_hex_f64(d["carrierHz"].as_str().unwrap()),
+            sat_clock_drift_s_s: 0.0,
+        })
+        .collect();
+
+    let base_inputs = SolveInputs {
+        observations: obs.clone(),
+        t_rx_j2000_s: t_rx,
+        t_rx_second_of_day_s: 43_200.0,
+        day_of_year: 176.0,
+        initial_guess: rx_init,
+        corrections: Corrections::NONE,
+        klobuchar: KlobucharCoeffs {
+            alpha: [0.0; 4],
+            beta: [0.0; 4],
+        },
+        beidou_klobuchar: None,
+        galileo_nequick: None,
+        sbas_iono: None,
+        glonass_channels: BTreeMap::new(),
+        met: SurfaceMet::default(),
+        troposphere_model: TroposphereModel::Rtklib,
+        robust: None,
+        pseudorange_code: PseudorangeCode::SingleFrequency,
+        qzss_clock: QzssClock::Gps,
+    };
+
+    let mut placement_map = BTreeMap::new();
+    for o in &obs {
+        placement_map.insert(o.satellite_id, o.pseudorange_m + 1_500.0);
+    }
+    let sol_placed = solve_with_placement_pseudoranges(
+        &sp3,
+        &base_inputs,
+        SppPlacementOptions::new(&placement_map),
+        true,
+    )
+    .unwrap();
+
+    let dop_rtk = solve_with_doppler_velocity_with_options(
+        &sp3,
+        &base_inputs,
+        &doppler,
+        true,
+        DopplerVelocityOptions::default().with_earth_rotation(DopplerEarthRotation::RtklibResdop),
+    )
+    .unwrap();
+    let dop_range = solve_with_doppler_velocity_with_options(
+        &sp3,
+        &base_inputs,
+        &doppler,
+        true,
+        DopplerVelocityOptions::default()
+            .with_earth_rotation(DopplerEarthRotation::RangeDerivative),
+    )
+    .unwrap();
+
+    // 10c. SBAS ionospheric variance model with NON-ZERO t0_j2000_s covering receiver (~45N, 6E)!
+    let t0_igp = t_rx - 60.0;
+    let mut igps = Vec::new();
+    for lat in [30.0, 35.0, 40.0, 45.0, 50.0, 55.0] {
+        for lon in [-15.0, -10.0, -5.0, 0.0, 5.0, 10.0, 15.0, 20.0, 25.0] {
+            igps.push(SbasIgp {
+                lat_deg: lat,
+                lon_deg: lon,
+                vertical_delay_m: 1.5 + 0.02 * (lat - 30.0) + 0.01 * (lon + 15.0),
+                give_variance_m2: Some(0.2994),
+                t0_j2000_s: t0_igp,
+            });
+        }
+    }
+    let grid_rtk = SbasIonoGrid::new(igps.clone(), 2);
+    let grid_do229 = SbasIonoGrid::new(igps, 2).with_variance_model(SbasIonoVarianceModel::Do229);
+    let rx_geo = Wgs84Geodetic::new(45.0 * DEG_TO_RAD, 6.0 * DEG_TO_RAD, 50.0).unwrap();
+    let sbas_delay = grid_rtk
+        .slant_delay_m(rx_geo, 40.0 * DEG_TO_RAD, 120.0 * DEG_TO_RAD, 1_575_420_000.0)
+        .unwrap();
+    let sbas_var_rtk = grid_rtk
+        .slant_variance_m2(
+            rx_geo,
+            40.0 * DEG_TO_RAD,
+            120.0 * DEG_TO_RAD,
+            1_575_420_000.0,
+            t_rx,
+        )
+        .unwrap();
+    let sbas_var_do229 = grid_do229
+        .slant_variance_m2(
+            rx_geo,
+            40.0 * DEG_TO_RAD,
+            120.0 * DEG_TO_RAD,
+            1_575_420_000.0,
+            t_rx,
+        )
+        .unwrap();
+
+    let mut spp_sbas_rtk_inputs = base_inputs.clone();
+    spp_sbas_rtk_inputs.corrections.ionosphere = true;
+    spp_sbas_rtk_inputs.sbas_iono = Some(grid_rtk);
+    let spp_sbas_rtk = sidereon::solve_spp(
+        &sp3,
+        &spp_sbas_rtk_inputs,
+        true,
+        sidereon_core::positioning::SolvePolicy::default(),
+    )
+    .unwrap();
+
+    let mut spp_sbas_do229_inputs = base_inputs.clone();
+    spp_sbas_do229_inputs.corrections.ionosphere = true;
+    spp_sbas_do229_inputs.sbas_iono = Some(grid_do229);
+    let spp_sbas_do229 = sidereon::solve_spp(
+        &sp3,
+        &spp_sbas_do229_inputs,
+        true,
+        sidereon_core::positioning::SolvePolicy::default(),
+    )
+    .unwrap();
+
+    // 11. ILS with options
+    let ils_float = [2.35, -1.72, 4.18];
+    let ils_cov = vec![
+        vec![0.45, 0.28, 0.12],
+        vec![0.28, 0.39, 0.16],
+        vec![0.12, 0.16, 0.31],
+    ];
+    let mut lambda_opts = LambdaSearchOptions::default();
+    lambda_opts.iteration_limit = 500;
+    let ils_res = lambda_ils_search_with_options(&ils_float, &ils_cov, 3.0, lambda_opts).unwrap();
+
+    // 11b. Relpos with hydrostatic_troposphere = false (on WTZR/WTZZ epoch 0 + elevated base)
+    let relpos_doc: Value =
+        serde_json::from_slice(&std::fs::read(fixtures.join("relpos.json")).unwrap()).unwrap();
+    let relpos_e0 = &relpos_doc["epochs"][0]["input"];
+    let mut relpos_obs = Vec::new();
+    for row in relpos_e0["observations"].as_array().unwrap() {
+        let sys = GnssSystem::from_letter(row["system"].as_str().unwrap().chars().next().unwrap())
+            .unwrap();
+        let prn = row["prn"].as_u64().unwrap() as u16;
+        let rcv = if row["receiver"].as_str().unwrap() == "rover" {
+            RelposReceiver::Rover
+        } else {
+            RelposReceiver::Base
+        };
+        let t = RtklibEpoch::new(
+            row["time"][0].as_i64().unwrap(),
+            row["time"][1].as_f64().unwrap(),
+        )
+        .unwrap();
+        let mut o = RelposObservation::new(sys, prn, rcv, t);
+        for i in 0..o.codes.len() {
+            o.codes[i] = row["codes"][i].as_u64().unwrap() as u8;
+            o.lli[i] = row["lli"][i].as_u64().unwrap() as u8;
+            o.frequency_hz[i] = row["frequencyHz"][i].as_f64().unwrap();
+            o.carrier_phase_cycles[i] = row["carrierPhaseCycles"][i].as_f64().unwrap();
+            o.pseudorange_m[i] = row["pseudorangeM"][i].as_f64().unwrap();
+        }
+        o.satellite_position_m = [0, 1, 2].map(|i| row["satellitePositionM"][i].as_f64().unwrap());
+        o.satellite_clock_s = row["satelliteClockS"].as_f64().unwrap();
+        o.ephemeris_variance_m2 = row["ephemerisVarianceM2"].as_f64().unwrap();
+        o.satellite_health = row["satelliteHealth"].as_i64().unwrap() as i32;
+        relpos_obs.push(o);
+    }
+    let rf = &relpos_e0["roverFix"];
+    let mut rover_fix = RelposRoverFix::new(
+        rf["solved"].as_bool().unwrap(),
+        RtklibEpoch::new(
+            rf["time"][0].as_i64().unwrap(),
+            rf["time"][1].as_f64().unwrap(),
+        )
+        .unwrap(),
+        [0, 1, 2].map(|i| rf["ecefM"][i].as_f64().unwrap()),
+    );
+    rover_fix.status =
+        RelposStatus::from_rtklib_code(rf["status"].as_u64().unwrap() as u8).unwrap();
+    rover_fix.satellites = rf["satellites"].as_u64().unwrap() as u8;
+    rover_fix.ratio = rf["ratio"].as_f64().unwrap() as f32;
+    rover_fix.azimuth_elevation_rad = rf["azimuthElevationRad"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|p| [p[0].as_f64().unwrap(), p[1].as_f64().unwrap()])
+        .collect();
+
+    let mut relpos_opts = RelposOptions::default();
+    relpos_opts.dynamics = false;
+    relpos_opts.glonass_ambiguity_mode = RelposGlonassAmbiguityMode::Off;
+    relpos_opts.frequencies = 1;
+    relpos_opts.systems = vec![GnssSystem::Gps];
+    relpos_opts.mode = RelposMode::Static;
+    relpos_opts.base_ecef_m = [4075580.3566, 931854.0647, 4801568.3343];
+    relpos_opts.elevation_mask_rad = 10.0 * DEG_TO_RAD;
+    relpos_opts.hydrostatic_troposphere = false;
+    let mut filter_off = RtklibRelpos::new(relpos_opts).unwrap();
+    let relpos_epoch = RelposEpoch::new(relpos_obs, rover_fix);
+    let relpos_off_ok = filter_off.update(&relpos_epoch).unwrap();
+    let relpos_off_pos = filter_off.position_ecef_m();
+
+    // 13a. Linear least squares (BVLS, NNLS, Dense QP)
+    let a = [
+        1.0, 2.0, -1.0, //
+        3.0, -1.0, 2.0, //
+        -2.0, 1.0, 4.0, //
+        1.0, 1.0, 1.0, //
+        0.5, -2.0, 1.5,
+    ];
+    let b = [2.5, 1.0, 3.0, 2.0, -1.5];
+    let lb = [0.0, -0.5, 0.0];
+    let ub = [1.0, 2.0, 1.5];
+    let bvls = lsq_linear_bvls(&a, &b, 5, 3, &lb, &ub, &BvlsOptions::default()).unwrap();
+    let mut bvls_warm_opts = BvlsOptions::default();
+    bvls_warm_opts.start = Some(LeastSquaresStart::Parameters(bvls.x.clone()));
+    let bvls_warm = lsq_linear_bvls(&a, &b, 5, 3, &lb, &ub, &bvls_warm_opts).unwrap();
+    let nnls_res = nnls(&a, &b, 5, 3, None).unwrap();
+    let mut nnls_warm_opts = NnlsOptions::default();
+    nnls_warm_opts.max_iter = Some(20);
+    nnls_warm_opts.start = Some(LeastSquaresStart::ActiveMask(nnls_res.active_mask.clone()));
+    let nnls_warm = nnls_with_options(&a, &b, 5, 3, &nnls_warm_opts).unwrap();
+
+    let h = [
+        4.0, 1.0, 0.5, //
+        1.0, 3.0, -0.5, //
+        0.5, -0.5, 2.0,
+    ];
+    let c = [-3.0, -2.0, -1.0];
+    let eq_a = [1.0, 1.0, 1.0];
+    let eq_b = [1.5];
+    let ineq_a = [1.0, -1.0, 0.0];
+    let ineq_b = [0.2];
+    let qp_lb = [0.0, 0.0, 0.0];
+    let qp_ub = [1.2, 1.2, 1.2];
+    let qp = solve_dense_qp(
+        &h,
+        &c,
+        Some((&eq_a, &eq_b)),
+        Some((&ineq_a, &ineq_b)),
+        &qp_lb,
+        &qp_ub,
+        &QpOptions::default(),
+    )
+    .unwrap();
+
+    // 13b. TRF extended options (MinpackLmpar + DiffStep + FiniteDiffScaling)
+    let exp_t: Vec<f64> = vec![0.0, 0.5, 1.0, 1.5, 2.0, 2.5, 3.0];
+    let exp_y: Vec<f64> = vec![2.9, 2.16, 1.64, 1.27, 1.01, 0.83, 0.7];
+    let exp_res = BuiltinResidual::Exponential {
+        t: exp_t,
+        y: exp_y,
+    };
+    let x0 = vec![1.5, -0.3, 0.1];
+    let mut prob = DataProblem::new(exp_res.clone(), x0.clone());
+    prob.x_scale = XScale::Values(vec![2.0, 0.5, 0.25]);
+    let trf_lmpar = solve_model_with_options(
+        &exp_res,
+        &x0,
+        &TrfSolveOptions::from_trf(prob.options())
+            .with_subproblem(TrustRegionSubproblem::MinpackLmpar)
+            .with_diff_step(DiffStep::Scalar(1e-6))
+            .with_diff_step_scaling(FiniteDiffScaling::FromXScale),
+    )
+    .unwrap();
+
+    // Rank-deficient linear problem where MinpackLmpar differs from SciPy
+    let rd_res = BuiltinResidual::Linear {
+        a: vec![1.0, 0.0, 0.0, 0.0],
+        b: vec![1e-3, 0.0],
+        m: 2,
+        n: 2,
+    };
+    let rd_x0 = vec![0.0, 0.0];
+    let rd_prob = DataProblem::new(rd_res.clone(), rd_x0.clone());
+    let rd_lmpar = solve_model_with_options(
+        &rd_res,
+        &rd_x0,
+        &TrfSolveOptions::from_trf(rd_prob.options())
+            .with_subproblem(TrustRegionSubproblem::MinpackLmpar),
+    )
+    .unwrap();
+
+    json!({
+        "rinexNav": {
+            "bdsSat": bds_sat.to_string(),
+            "b1iDelayHex": f64_hex(b1i_delay),
+            "b1iB2iIfDelayHex": f64_hex(b1i_b2i_if_delay),
+            "b1iB2iIfCodeHex": f64_hex(b1i_b2i_if_code),
+            "storeIfCodeHex": f64_hex(store_if_code),
+            "esbcSbasCount": store.sbas_records().len(),
+            "kmsStoCount": sto_count,
+            "kmsEopCount": eop_count,
+        },
+        "spp": {
+            "placedPosHex": hex_slice(&sol_placed.position.as_array()),
+            "placedClockHex": f64_hex(sol_placed.rx_clock_s),
+            "dopRtkVelHex": hex_slice(&dop_rtk.velocity.as_ref().unwrap().velocity_m_s),
+            "dopRangeVelHex": hex_slice(&dop_range.velocity.as_ref().unwrap().velocity_m_s),
+            "dopRangeDriftHex": f64_hex(dop_range.velocity.as_ref().unwrap().clock_drift_s_s),
+        },
+        "sbas": {
+            "t0IgpHex": f64_hex(t0_igp),
+            "delayHex": f64_hex(sbas_delay),
+            "varRtkHex": f64_hex(sbas_var_rtk),
+            "varDo229Hex": f64_hex(sbas_var_do229),
+            "sppRtkPosHex": hex_slice(&spp_sbas_rtk.position.as_array()),
+            "sppDo229PosHex": hex_slice(&spp_sbas_do229.position.as_array()),
+            "sppRtkCov00Hex": f64_hex(spp_sbas_rtk.position_covariance.ecef_m2[0][0]),
+            "sppDo229Cov00Hex": f64_hex(spp_sbas_do229.position_covariance.ecef_m2[0][0]),
+        },
+        "ils": {
+            "fixed": ils_res.fixed,
+            "ratioHex": f64_hex(ils_res.ratio),
+            "bestScoreHex": f64_hex(ils_res.best_score),
+        },
+        "relpos": {
+            "hydrostaticFalseOk": relpos_off_ok,
+            "hydrostaticFalsePosHex": hex_slice(&relpos_off_pos),
+        },
+        "lsq": {
+            "bvlsXHex": hex_slice(&bvls.x),
+            "bvlsCostHex": f64_hex(bvls.cost),
+            "bvlsActive": bvls.active_mask,
+            "bvlsWarmXHex": hex_slice(&bvls_warm.x),
+            "nnlsXHex": hex_slice(&nnls_res.x),
+            "nnlsNormHex": f64_hex(nnls_res.residual_norm),
+            "nnlsWarmXHex": hex_slice(&nnls_warm.x),
+            "qpXHex": hex_slice(&qp.x),
+            "qpObjHex": f64_hex(qp.objective),
+            "qpEqMultHex": hex_slice(&qp.equality_multipliers),
+            "qpIneqMultHex": hex_slice(&qp.inequality_multipliers),
+            "trfLmparXHex": hex_slice(&trf_lmpar.x),
+            "trfLmparCostHex": f64_hex(trf_lmpar.cost),
+            "rdLmparXHex": hex_slice(&rd_lmpar.x),
+        },
+    })
+}
+
 fn main() {
     let fixtures = Path::new(env!("CARGO_MANIFEST_DIR")).join("../fixtures");
     let doc = json!({
@@ -1272,6 +1715,7 @@ fn main() {
         "igsErp": igs_erp_section(&fixtures),
         "eopData": eop_and_data_section(&fixtures),
         "astro": astro_section(&fixtures),
+        "navIlsLsq": nav_ils_lsq_section(&fixtures),
     });
     println!("{}", serde_json::to_string_pretty(&doc).unwrap());
 }
