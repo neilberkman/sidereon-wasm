@@ -4,7 +4,7 @@ use serde_json::json;
 use sidereon_core::astro::propagator::analytic::{self, AnalyticPropagationError as CoreError};
 use wasm_bindgen::prelude::*;
 
-use crate::error::typed_error;
+use crate::error::{enum_arg, typed_error};
 use crate::marshal::vec3;
 use crate::orbit_state::{CartesianState, CartesianVectors};
 
@@ -49,14 +49,31 @@ impl From<analytic::EcksteinHechlerTerms> for EcksteinHechlerTerms {
     }
 }
 
+const ECKSTEIN_HECHLER_TERMS: &[analytic::EcksteinHechlerTerms] = &[
+    analytic::EcksteinHechlerTerms::Orekit,
+    analytic::EcksteinHechlerTerms::Published,
+];
+
+fn parse_eckstein_hechler_terms(terms: f64) -> JsResult<analytic::EcksteinHechlerTerms> {
+    enum_arg(
+        terms,
+        "terms",
+        "EcksteinHechlerTerms",
+        ECKSTEIN_HECHLER_TERMS,
+    )
+}
+
 /// Stable camelCase string label for an [`EcksteinHechlerTerms`] value.
 #[wasm_bindgen(js_name = ecksteinHechlerTermsLabel)]
-pub fn eckstein_hechler_terms_label(terms: EcksteinHechlerTerms) -> String {
-    match terms {
-        EcksteinHechlerTerms::Orekit => "orekit",
-        EcksteinHechlerTerms::Published => "published",
+pub fn eckstein_hechler_terms_label(
+    #[wasm_bindgen(unchecked_param_type = "EcksteinHechlerTerms")] terms: f64,
+) -> JsResult<String> {
+    Ok(match parse_eckstein_hechler_terms(terms)? {
+        analytic::EcksteinHechlerTerms::Orekit => "orekit",
+        analytic::EcksteinHechlerTerms::Published => "published",
+        _ => "orekit",
     }
-    .to_owned()
+    .to_owned())
 }
 
 impl From<analytic::AnalyticTheory> for AnalyticTheory {
@@ -511,13 +528,11 @@ impl EcksteinHechlerPropagator {
         initial: &CartesianState,
         gravity: &ZonalHarmonics,
         options: &MeanConversionOptions,
-        terms: EcksteinHechlerTerms,
+        #[wasm_bindgen(unchecked_param_type = "EcksteinHechlerTerms")] terms: f64,
     ) -> JsResult<Self> {
+        let terms = parse_eckstein_hechler_terms(terms)?;
         analytic::EcksteinHechlerPropagator::new_with_terms(
-            &initial.0,
-            &gravity.0,
-            options.0,
-            terms.into(),
+            &initial.0, &gravity.0, options.0, terms,
         )
         .map(Self)
         .map_err(analytic_error)
@@ -545,13 +560,14 @@ impl EcksteinHechlerPropagator {
         epoch_tdb_seconds: f64,
         mean: &CircularElements,
         gravity: &ZonalHarmonics,
-        terms: EcksteinHechlerTerms,
+        #[wasm_bindgen(unchecked_param_type = "EcksteinHechlerTerms")] terms: f64,
     ) -> JsResult<Self> {
+        let terms = parse_eckstein_hechler_terms(terms)?;
         analytic::EcksteinHechlerPropagator::from_mean_elements_with_terms(
             epoch_tdb_seconds,
             mean.0,
             &gravity.0,
-            terms.into(),
+            terms,
         )
         .map(Self)
         .map_err(analytic_error)
@@ -625,16 +641,12 @@ pub fn eckstein_hechler_mean_elements_with_terms(
     osculating: &CartesianState,
     gravity: &ZonalHarmonics,
     options: &MeanConversionOptions,
-    terms: EcksteinHechlerTerms,
+    #[wasm_bindgen(unchecked_param_type = "EcksteinHechlerTerms")] terms: f64,
 ) -> JsResult<MeanElements> {
-    analytic::eckstein_hechler_mean_elements_with_terms(
-        &osculating.0,
-        &gravity.0,
-        options.0,
-        terms.into(),
-    )
-    .map(|result| MeanElements(MeanElementsValue::Circular(result)))
-    .map_err(analytic_error)
+    let terms = parse_eckstein_hechler_terms(terms)?;
+    analytic::eckstein_hechler_mean_elements_with_terms(&osculating.0, &gravity.0, options.0, terms)
+        .map(|result| MeanElements(MeanElementsValue::Circular(result)))
+        .map_err(analytic_error)
 }
 
 /// Convert Eckstein-Hechler mean elements to osculating elements.
@@ -654,9 +666,10 @@ pub fn eckstein_hechler_osculating_elements(
 pub fn eckstein_hechler_osculating_elements_with_terms(
     mean: &CircularElements,
     gravity: &ZonalHarmonics,
-    terms: EcksteinHechlerTerms,
+    #[wasm_bindgen(unchecked_param_type = "EcksteinHechlerTerms")] terms: f64,
 ) -> JsResult<CircularElements> {
-    analytic::eckstein_hechler_osculating_elements_with_terms(&mean.0, &gravity.0, terms.into())
+    let terms = parse_eckstein_hechler_terms(terms)?;
+    analytic::eckstein_hechler_osculating_elements_with_terms(&mean.0, &gravity.0, terms)
         .map(CircularElements)
         .map_err(analytic_error)
 }

@@ -15,21 +15,24 @@ use serde::{Deserialize, Serialize};
 use wasm_bindgen::prelude::*;
 use wasm_bindgen::JsCast;
 
+use sidereon::tle::{parse_with_policy as parse_tle_with_policy, TlePolicy};
 use sidereon_core::astro::conjunction::PcMethod;
-use sidereon_core::astro::sgp4::{ElementSet, JulianDate, OpsMode, Satellite};
+use sidereon_core::astro::sgp4::{ElementSet, JulianDate, OpsMode};
 use sidereon_core::astro::tca::{
     find_tca_candidates_from_tles, find_tca_conjunctions_from_tles,
     screen_tca_candidates_from_tle_catalog_serial, screen_tca_catalog_serial,
     screen_tca_conjunctions_from_tle_catalog_serial, TcaCandidate, TcaCatalogEntry, TcaCatalogHit,
     TcaCatalogSatelliteError, TcaCatalogScreeningOptions, TcaCatalogStageCounts, TcaConjunction,
-    TcaFinderOptions, TcaPcOptions, TcaScreeningConjunctionHit, TcaScreeningHit, TcaTle, TcaWindow,
-    DEFAULT_CATALOG_GRID_MEMORY_BYTES,
+    TcaError, TcaFinderOptions, TcaObject, TcaPcOptions, TcaScreeningConjunctionHit,
+    TcaScreeningHit, TcaTle, TcaWindow, DEFAULT_CATALOG_GRID_MEMORY_BYTES,
 };
 
 use crate::error::{
     engine_error, index_arg, range_error, reject_unknown_keys, to_plain_js, type_error,
+    typed_error, u32_arg,
 };
-use crate::sgp4_error::{sgp4_cause, sgp4_error};
+use crate::marshal::{carry_split_jd, unix_us_to_sgp4_jd};
+use crate::sgp4_error::{sgp4_cause, tle_error};
 
 #[wasm_bindgen(typescript_custom_section)]
 const TS_TCA: &str = r#"
@@ -113,17 +116,50 @@ export interface TcaCatalogScreeningReport {
 }
 "#;
 
-/// Unix epoch as a Julian date (JD of 1970-01-01T00:00:00Z).
-const UNIX_EPOCH_JD: f64 = 2_440_587.5;
-const MICROSECONDS_PER_DAY: f64 = 86_400_000_000.0;
-
-/// Convert a unix-microsecond UTC stamp to the SGP4 split UTC Julian date,
-/// `whole = floor(jd)` and `fraction` in `[0, 1)` (the Skyfield convention the
-/// SGP4 epoch uses), so the finder's tsince matches the TLE epoch arithmetic.
 fn julian_date_from_unix_us(unix_us: i64) -> JulianDate {
-    let jd_total = unix_us as f64 / MICROSECONDS_PER_DAY + UNIX_EPOCH_JD;
-    let whole = jd_total.floor();
-    JulianDate(whole, jd_total - whole)
+    unix_us_to_sgp4_jd(unix_us)
+}
+
+fn tca_object_label(object: TcaObject) -> &'static str {
+    match object {
+        TcaObject::Primary => "primary",
+        TcaObject::Secondary => "secondary",
+    }
+}
+
+fn tca_error(error: TcaError) -> JsValue {
+    let message = error.to_string();
+    let detail = match &error {
+        TcaError::InvalidInput { field, reason } => serde_json::json!({
+            "kind": "invalidInput",
+            "field": field,
+            "reason": reason,
+        }),
+        TcaError::Init { object, source } => serde_json::json!({
+            "kind": "init",
+            "object": tca_object_label(*object),
+            "cause": sgp4_cause(source),
+        }),
+        TcaError::Propagate { object, source } => serde_json::json!({
+            "kind": "propagate",
+            "object": tca_object_label(*object),
+            "cause": sgp4_cause(source),
+        }),
+        TcaError::CovariancePropagation { object, reason } => serde_json::json!({
+            "kind": "covariancePropagation",
+            "object": tca_object_label(*object),
+            "reason": reason,
+        }),
+        TcaError::EventFinder(err) => serde_json::json!({
+            "kind": "eventFinder",
+            "message": err.to_string(),
+        }),
+        TcaError::Conjunction(err) => serde_json::json!({
+            "kind": "conjunction",
+            "message": err.to_string(),
+        }),
+    };
+    typed_error("TcaError", &message, detail)
 }
 
 // --- options ----------------------------------------------------------------
@@ -505,8 +541,23 @@ pub fn default_catalog_grid_memory_bytes() -> usize {
     DEFAULT_CATALOG_GRID_MEMORY_BYTES
 }
 
+const ELEMENT_SET_KEYS: &[&str] = &[
+    "epoch",
+    "bstar",
+    "meanMotionDot",
+    "meanMotionDoubleDot",
+    "eccentricity",
+    "argumentOfPerigeeDeg",
+    "inclinationDeg",
+    "meanAnomalyDeg",
+    "meanMotionRevPerDay",
+    "rightAscensionDeg",
+    "catalogNumber",
+    "ommEpochDays",
+];
+
 #[derive(Deserialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[serde(rename_all = "camelCase")]
 struct ElementSetInput {
     epoch: [f64; 2],
     bstar: f64,
@@ -521,14 +572,18 @@ struct ElementSetInput {
     mean_motion_rev_per_day: f64,
     right_ascension_deg: f64,
     #[serde(default)]
-    catalog_number: Option<u32>,
+    catalog_number: Option<f64>,
     #[serde(default)]
     omm_epoch_days: Option<f64>,
 }
 
 impl ElementSetInput {
-    fn into_core(self) -> ElementSet {
-        ElementSet {
+    fn into_core(self) -> Result<ElementSet, JsValue> {
+        let catalog_number = self
+            .catalog_number
+            .map(|v| u32_arg(v, "elements.catalogNumber"))
+            .transpose()?;
+        Ok(ElementSet {
             epoch: JulianDate(self.epoch[0], self.epoch[1]),
             bstar: self.bstar,
             mean_motion_dot: self.mean_motion_dot,
@@ -539,9 +594,9 @@ impl ElementSetInput {
             mean_anomaly_deg: self.mean_anomaly_deg,
             mean_motion_rev_per_day: self.mean_motion_rev_per_day,
             right_ascension_deg: self.right_ascension_deg,
-            catalog_number: self.catalog_number,
+            catalog_number,
             omm_epoch_days: self.omm_epoch_days,
-        }
+        })
     }
 }
 
@@ -583,7 +638,7 @@ fn read_handle_elements_and_mode(
         .map_err(|e| type_error(&format!("invalid {label}.elementSet: {e}")))?;
     let mode_val = js_sys::Reflect::get(handle, &JsValue::from_str("opsmode"))?;
     let mode = parse_ops_mode_opt(mode_val)?.unwrap_or(OpsMode::Improved);
-    Ok((elements_in.into_core(), mode))
+    Ok((elements_in.into_core()?, mode))
 }
 
 fn parse_catalog_entries(value: JsValue) -> Result<Vec<TcaCatalogEntry>, JsValue> {
@@ -634,34 +689,13 @@ fn parse_catalog_entries(value: JsValue) -> Result<Vec<TcaCatalogEntry>, JsValue
                 continue;
             }
         }
-        reject_unknown_keys(
-            &item,
-            &format!("catalog[{i}]"),
-            &[
-                "name",
-                "line1",
-                "line2",
-                "elements",
-                "tle",
-                "satellite",
-                "opsMode",
-            ],
-        )?;
-        let name = js_sys::Reflect::get(&item, &JsValue::from_str("name"))?
-            .as_string()
-            .ok_or_else(|| type_error(&format!("catalog[{i}].name must be a string")))?;
-        let ops_override =
-            parse_ops_mode_opt(js_sys::Reflect::get(&item, &JsValue::from_str("opsMode"))?)?;
-        let line1 = js_sys::Reflect::get(&item, &JsValue::from_str("line1"))?;
-        let line2 = js_sys::Reflect::get(&item, &JsValue::from_str("line2"))?;
-        let elements_val = js_sys::Reflect::get(&item, &JsValue::from_str("elements"))?;
-        let tle_val = js_sys::Reflect::get(&item, &JsValue::from_str("tle"))?;
-        let sat_val = js_sys::Reflect::get(&item, &JsValue::from_str("satellite"))?;
-
-        let has_lines = !line1.is_undefined() || !line2.is_undefined();
-        let has_elements = !elements_val.is_undefined() && !elements_val.is_null();
-        let has_tle = !tle_val.is_undefined() && !tle_val.is_null();
-        let has_sat = !sat_val.is_undefined() && !sat_val.is_null();
+        let has_line1 = js_sys::Reflect::has(&item, &JsValue::from_str("line1")).unwrap_or(false);
+        let has_line2 = js_sys::Reflect::has(&item, &JsValue::from_str("line2")).unwrap_or(false);
+        let has_lines = has_line1 || has_line2;
+        let has_elements =
+            js_sys::Reflect::has(&item, &JsValue::from_str("elements")).unwrap_or(false);
+        let has_tle = js_sys::Reflect::has(&item, &JsValue::from_str("tle")).unwrap_or(false);
+        let has_sat = js_sys::Reflect::has(&item, &JsValue::from_str("satellite")).unwrap_or(false);
         let count = usize::from(has_lines)
             + usize::from(has_elements)
             + usize::from(has_tle)
@@ -673,6 +707,36 @@ fn parse_catalog_entries(value: JsValue) -> Result<Vec<TcaCatalogEntry>, JsValue
         }
 
         if has_lines {
+            reject_unknown_keys(
+                &item,
+                &format!("catalog[{i}]"),
+                &["name", "line1", "line2", "opsMode"],
+            )?;
+        } else if has_elements {
+            reject_unknown_keys(
+                &item,
+                &format!("catalog[{i}]"),
+                &["name", "elements", "opsMode"],
+            )?;
+        } else if has_tle {
+            reject_unknown_keys(&item, &format!("catalog[{i}]"), &["name", "tle", "opsMode"])?;
+        } else {
+            reject_unknown_keys(
+                &item,
+                &format!("catalog[{i}]"),
+                &["name", "satellite", "opsMode"],
+            )?;
+        }
+
+        let name = js_sys::Reflect::get(&item, &JsValue::from_str("name"))?
+            .as_string()
+            .ok_or_else(|| type_error(&format!("catalog[{i}].name must be a string")))?;
+        let ops_override =
+            parse_ops_mode_opt(js_sys::Reflect::get(&item, &JsValue::from_str("opsMode"))?)?;
+
+        if has_lines {
+            let line1 = js_sys::Reflect::get(&item, &JsValue::from_str("line1"))?;
+            let line2 = js_sys::Reflect::get(&item, &JsValue::from_str("line2"))?;
             let l1 = line1
                 .as_string()
                 .ok_or_else(|| type_error(&format!("catalog[{i}].line1 must be a string")))?;
@@ -680,20 +744,43 @@ fn parse_catalog_entries(value: JsValue) -> Result<Vec<TcaCatalogEntry>, JsValue
                 .as_string()
                 .ok_or_else(|| type_error(&format!("catalog[{i}].line2 must be a string")))?;
             let mode = ops_override.unwrap_or(OpsMode::Improved);
-            let sat = Satellite::from_tle_with_opsmode(&l1, &l2, mode).map_err(sgp4_error)?;
-            entries.push(TcaCatalogEntry::new(name, sat.elements().clone()).with_opsmode(mode));
+            let parsed = parse_tle_with_policy(l1.trim(), l2.trim(), TlePolicy::Strict)
+                .map_err(tle_error)?;
+            let elements = match parsed.elements.to_element_set() {
+                Ok(elements) => elements,
+                Err(sidereon_core::astro::tle::TleError::InvalidField {
+                    field: "mean_motion",
+                    ..
+                }) => {
+                    let mut probe = parsed.elements.clone();
+                    probe.mean_motion = 1.0;
+                    let mut elements = probe.to_element_set().map_err(tle_error)?;
+                    elements.mean_motion_rev_per_day = parsed.elements.mean_motion;
+                    elements
+                }
+                Err(err) => return Err(tle_error(err)),
+            };
+            entries.push(TcaCatalogEntry::new(name, elements).with_opsmode(mode));
         } else if has_elements {
+            let elements_val = js_sys::Reflect::get(&item, &JsValue::from_str("elements"))?;
+            reject_unknown_keys(
+                &elements_val,
+                &format!("catalog[{i}].elements"),
+                ELEMENT_SET_KEYS,
+            )?;
             let parsed: ElementSetInput = serde_wasm_bindgen::from_value(elements_val)
                 .map_err(|e| type_error(&format!("invalid catalog[{i}].elements: {e}")))?;
             let mode = ops_override.unwrap_or(OpsMode::Improved);
-            entries.push(TcaCatalogEntry::new(name, parsed.into_core()).with_opsmode(mode));
+            entries.push(TcaCatalogEntry::new(name, parsed.into_core()?).with_opsmode(mode));
         } else if has_tle {
+            let tle_val = js_sys::Reflect::get(&item, &JsValue::from_str("tle"))?;
             let (elements, mode) =
                 read_handle_elements_and_mode(&tle_val, &format!("catalog[{i}].tle"))?;
             entries.push(
                 TcaCatalogEntry::new(name, elements).with_opsmode(ops_override.unwrap_or(mode)),
             );
         } else {
+            let sat_val = js_sys::Reflect::get(&item, &JsValue::from_str("satellite"))?;
             let (elements, mode) =
                 read_handle_elements_and_mode(&sat_val, &format!("catalog[{i}].satellite"))?;
             entries.push(
@@ -713,7 +800,8 @@ fn parse_jd_pair(value: JsValue, name: &str) -> Result<JulianDate, JsValue> {
             pair.len()
         )));
     }
-    Ok(JulianDate(pair[0], pair[1]))
+    let split = carry_split_jd(pair[0], pair[1]);
+    Ok(JulianDate(split.jd_whole, split.fraction))
 }
 
 fn parse_i64_bigint(value: JsValue, name: &str) -> Result<i64, JsValue> {
@@ -728,6 +816,43 @@ fn parse_tca_window(value: JsValue) -> Result<TcaWindow, JsValue> {
     if !value.is_object() || value.is_null() {
         return Err(type_error("window must be a TcaWindowInput object"));
     }
+    let has_start_us =
+        js_sys::Reflect::has(&value, &JsValue::from_str("startUnixUs")).unwrap_or(false);
+    let has_end_us = js_sys::Reflect::has(&value, &JsValue::from_str("endUnixUs")).unwrap_or(false);
+    let has_start_jd = js_sys::Reflect::has(&value, &JsValue::from_str("startJd")).unwrap_or(false);
+    let has_end_jd = js_sys::Reflect::has(&value, &JsValue::from_str("endJd")).unwrap_or(false);
+    let has_dur =
+        js_sys::Reflect::has(&value, &JsValue::from_str("durationSeconds")).unwrap_or(false);
+
+    if has_start_us || has_end_us {
+        reject_unknown_keys(&value, "window", &["startUnixUs", "endUnixUs"])?;
+        let start_us = js_sys::Reflect::get(&value, &JsValue::from_str("startUnixUs"))?;
+        let end_us = js_sys::Reflect::get(&value, &JsValue::from_str("endUnixUs"))?;
+        let s = parse_i64_bigint(start_us, "window.startUnixUs")?;
+        let e = parse_i64_bigint(end_us, "window.endUnixUs")?;
+        return Ok(TcaWindow::new(
+            julian_date_from_unix_us(s),
+            julian_date_from_unix_us(e),
+        ));
+    }
+    if has_dur {
+        reject_unknown_keys(&value, "window", &["startJd", "durationSeconds"])?;
+        let start_jd = js_sys::Reflect::get(&value, &JsValue::from_str("startJd"))?;
+        let dur = js_sys::Reflect::get(&value, &JsValue::from_str("durationSeconds"))?;
+        let start = parse_jd_pair(start_jd, "window.startJd")?;
+        let duration_s = dur
+            .as_f64()
+            .ok_or_else(|| type_error("window.durationSeconds must be a number"))?;
+        return TcaWindow::from_start_and_duration_seconds(start, duration_s).map_err(tca_error);
+    }
+    if has_start_jd || has_end_jd {
+        reject_unknown_keys(&value, "window", &["startJd", "endJd"])?;
+        let start_jd = js_sys::Reflect::get(&value, &JsValue::from_str("startJd"))?;
+        let end_jd = js_sys::Reflect::get(&value, &JsValue::from_str("endJd"))?;
+        let start = parse_jd_pair(start_jd, "window.startJd")?;
+        let end = parse_jd_pair(end_jd, "window.endJd")?;
+        return Ok(TcaWindow::new(start, end));
+    }
     reject_unknown_keys(
         &value,
         "window",
@@ -739,44 +864,9 @@ fn parse_tca_window(value: JsValue) -> Result<TcaWindow, JsValue> {
             "durationSeconds",
         ],
     )?;
-    let start_us = js_sys::Reflect::get(&value, &JsValue::from_str("startUnixUs"))?;
-    let end_us = js_sys::Reflect::get(&value, &JsValue::from_str("endUnixUs"))?;
-    let start_jd = js_sys::Reflect::get(&value, &JsValue::from_str("startJd"))?;
-    let end_jd = js_sys::Reflect::get(&value, &JsValue::from_str("endJd"))?;
-    let dur = js_sys::Reflect::get(&value, &JsValue::from_str("durationSeconds"))?;
-
-    if !start_us.is_undefined() || !end_us.is_undefined() {
-        if !start_jd.is_undefined() || !end_jd.is_undefined() || !dur.is_undefined() {
-            return Err(type_error(
-                "window cannot mix unix-microsecond and Julian-date fields",
-            ));
-        }
-        let s = parse_i64_bigint(start_us, "window.startUnixUs")?;
-        let e = parse_i64_bigint(end_us, "window.endUnixUs")?;
-        return Ok(TcaWindow::new(
-            julian_date_from_unix_us(s),
-            julian_date_from_unix_us(e),
-        ));
-    }
-    if start_jd.is_undefined() {
-        return Err(type_error(
-            "window must specify { startUnixUs, endUnixUs }, { startJd, endJd }, or { startJd, durationSeconds }",
-        ));
-    }
-    let start = parse_jd_pair(start_jd, "window.startJd")?;
-    if !dur.is_undefined() && !dur.is_null() {
-        if !end_jd.is_undefined() && !end_jd.is_null() {
-            return Err(type_error(
-                "window cannot specify both endJd and durationSeconds",
-            ));
-        }
-        let duration_s = dur
-            .as_f64()
-            .ok_or_else(|| type_error("window.durationSeconds must be a number"))?;
-        return TcaWindow::from_start_and_duration_seconds(start, duration_s).map_err(engine_error);
-    }
-    let end = parse_jd_pair(end_jd, "window.endJd")?;
-    Ok(TcaWindow::new(start, end))
+    Err(type_error(
+        "window must specify { startUnixUs, endUnixUs }, { startJd, endJd }, or { startJd, durationSeconds }",
+    ))
 }
 
 fn parse_catalog_screening_options(value: JsValue) -> Result<TcaCatalogScreeningOptions, JsValue> {
@@ -905,7 +995,7 @@ pub fn screen_tca_catalog(
     let window = parse_tca_window(window)?;
     let opts = parse_catalog_screening_options(options)?;
     let report = screen_tca_catalog_serial(&entries, window, miss_distance_threshold_km, opts)
-        .map_err(engine_error)?;
+        .map_err(tca_error)?;
     let out = CatalogReportJs {
         hits: report.hits.iter().map(CatalogHitJs::from).collect(),
         errors: report.errors.iter().map(CatalogErrorJs::from).collect(),

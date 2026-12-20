@@ -12,7 +12,7 @@ use sidereon_core::data::{
 use sidereon_core::exact_cache::{build_commit_record, verify_commit_record};
 use wasm_bindgen::prelude::*;
 
-use crate::error::{engine_error, type_error};
+use crate::error::{engine_error, enum_arg, type_error};
 
 /// Cataloged relationship between an SP3 filename epoch and its first content
 /// epoch.
@@ -844,10 +844,33 @@ fn earth_orientation_product_from_core(
     }
 }
 
+const EARTH_ORIENTATION_PRODUCTS: &[CoreEarthOrientationProduct] = &[
+    CoreEarthOrientationProduct::Finals2000AAll,
+    CoreEarthOrientationProduct::Finals2000ADaily,
+    CoreEarthOrientationProduct::FinalsAll,
+    CoreEarthOrientationProduct::Eop20C04,
+    CoreEarthOrientationProduct::Eop14C04,
+    CoreEarthOrientationProduct::IersLeapSecondsList,
+    CoreEarthOrientationProduct::IanaLeapSecondsList,
+    CoreEarthOrientationProduct::IersLeapSecondDat,
+    CoreEarthOrientationProduct::UsnoTaiUtcDat,
+];
+
+fn parse_earth_orientation_product(product: f64) -> Result<CoreEarthOrientationProduct, JsValue> {
+    enum_arg(
+        product,
+        "product",
+        "EarthOrientationProduct",
+        EARTH_ORIENTATION_PRODUCTS,
+    )
+}
+
 /// Lower-case catalog code for an [`EarthOrientationProduct`].
 #[wasm_bindgen(js_name = earthOrientationProductCode)]
-pub fn earth_orientation_product_code(product: EarthOrientationProduct) -> String {
-    CoreEarthOrientationProduct::from(product).code().to_owned()
+pub fn earth_orientation_product_code(
+    #[wasm_bindgen(unchecked_param_type = "EarthOrientationProduct")] product: f64,
+) -> Result<String, JsValue> {
+    Ok(parse_earth_orientation_product(product)?.code().to_owned())
 }
 
 /// Parse a lower-case catalog code into an [`EarthOrientationProduct`], or `undefined`.
@@ -862,18 +885,29 @@ pub fn earth_orientation_product_from_code(
 
 /// Filename for an [`EarthOrientationProduct`].
 #[wasm_bindgen(js_name = earthOrientationFilename)]
-pub fn earth_orientation_filename(product: EarthOrientationProduct) -> String {
-    core_data::earth_orientation_filename(product.into()).to_owned()
+pub fn earth_orientation_filename(
+    #[wasm_bindgen(unchecked_param_type = "EarthOrientationProduct")] product: f64,
+) -> Result<String, JsValue> {
+    Ok(core_data::earth_orientation_filename(parse_earth_orientation_product(product)?).to_owned())
 }
 
 /// Official HTTPS URL for an [`EarthOrientationProduct`].
 #[wasm_bindgen(js_name = earthOrientationArchiveUrl)]
-pub fn earth_orientation_archive_url(product: EarthOrientationProduct) -> String {
-    core_data::earth_orientation_archive_url(product.into()).to_owned()
+pub fn earth_orientation_archive_url(
+    #[wasm_bindgen(unchecked_param_type = "EarthOrientationProduct")] product: f64,
+) -> Result<String, JsValue> {
+    Ok(
+        core_data::earth_orientation_archive_url(parse_earth_orientation_product(product)?)
+            .to_owned(),
+    )
 }
 
 /// Relative cache path for an [`EarthOrientationProduct`].
 #[wasm_bindgen(js_name = earthOrientationCacheRelpath)]
-pub fn earth_orientation_cache_relpath(product: EarthOrientationProduct) -> String {
-    core_data::earth_orientation_cache_relpath(product.into())
+pub fn earth_orientation_cache_relpath(
+    #[wasm_bindgen(unchecked_param_type = "EarthOrientationProduct")] product: f64,
+) -> Result<String, JsValue> {
+    Ok(core_data::earth_orientation_cache_relpath(
+        parse_earth_orientation_product(product)?,
+    ))
 }

@@ -45,7 +45,8 @@ use sidereon_core::data::{day_of_year as core_data_day_of_year, ProductDate};
 use crate::domain_error::{frame_error, nutation_error, precession_error};
 use crate::eop::TimeTables;
 use crate::error::{
-    engine_error, error_with_detail, range_error, type_error, ut1_validity, validated_object,
+    engine_error, enum_arg, error_with_detail, i32_arg, opt_i32_arg, range_error, type_error,
+    ut1_validity, validated_object,
 };
 use crate::marshal::{flat3, mat3_flat, rows3, same_len, utc_instant, utc_time_scales};
 
@@ -664,24 +665,42 @@ pub struct TimeScales {
     inner: CoreTimeScales,
 }
 
+const CORE_TIME_SCALES: &[CoreTimeScale] = &[
+    CoreTimeScale::Utc,
+    CoreTimeScale::Tai,
+    CoreTimeScale::Tt,
+    CoreTimeScale::Tdb,
+    CoreTimeScale::Gpst,
+    CoreTimeScale::Gst,
+    CoreTimeScale::Bdt,
+    CoreTimeScale::Glonasst,
+    CoreTimeScale::Qzsst,
+    CoreTimeScale::Tcg,
+    CoreTimeScale::Tcb,
+];
+
+fn parse_time_scale_arg(scale: f64) -> Result<CoreTimeScale, JsValue> {
+    enum_arg(scale, "scale", "TimeScale", CORE_TIME_SCALES)
+}
+
 #[wasm_bindgen]
 impl TimeScales {
     /// Resolve time scales from a UTC calendar instant using the embedded tables.
     #[wasm_bindgen(js_name = fromUtc)]
     pub fn from_utc(
-        year: i32,
-        month: i32,
-        day: i32,
-        hour: Option<i32>,
-        minute: Option<i32>,
+        year: f64,
+        month: f64,
+        day: f64,
+        hour: Option<f64>,
+        minute: Option<f64>,
         second: Option<f64>,
     ) -> Result<TimeScales, JsValue> {
         let inner = CoreTimeScales::from_utc(
-            year,
-            month,
-            day,
-            hour.unwrap_or(0),
-            minute.unwrap_or(0),
+            i32_arg(year, "year")?,
+            i32_arg(month, "month")?,
+            i32_arg(day, "day")?,
+            opt_i32_arg(hour, "hour")?.unwrap_or(0),
+            opt_i32_arg(minute, "minute")?.unwrap_or(0),
             second.unwrap_or(0.0),
         )
         .map_err(coverage_error)?;
@@ -693,22 +712,22 @@ impl TimeScales {
     #[allow(clippy::too_many_arguments)]
     #[wasm_bindgen(js_name = fromUtcWithTables)]
     pub fn from_utc_with_tables(
-        year: i32,
-        month: i32,
-        day: i32,
-        hour: i32,
-        minute: i32,
+        year: f64,
+        month: f64,
+        day: f64,
+        hour: f64,
+        minute: f64,
         second: f64,
         tables: &TimeTables,
         #[wasm_bindgen(unchecked_optional_param_type = "Ut1Validity | null")] ut1: Option<String>,
     ) -> Result<TimeScales, JsValue> {
         let mode = ut1_validity(ut1)?;
         let validated = CoreTimeScales::from_utc_validated_with_tables(
-            year,
-            month,
-            day,
-            hour,
-            minute,
+            i32_arg(year, "year")?,
+            i32_arg(month, "month")?,
+            i32_arg(day, "day")?,
+            i32_arg(hour, "hour")?,
+            i32_arg(minute, "minute")?,
             second,
             mode,
             tables.as_core(),
@@ -723,21 +742,22 @@ impl TimeScales {
     /// the embedded tables.
     #[wasm_bindgen(js_name = fromScale)]
     pub fn from_scale(
-        scale: TimeScale,
-        year: i32,
-        month: i32,
-        day: i32,
-        hour: Option<i32>,
-        minute: Option<i32>,
+        #[wasm_bindgen(unchecked_param_type = "TimeScale")] scale: f64,
+        year: f64,
+        month: f64,
+        day: f64,
+        hour: Option<f64>,
+        minute: Option<f64>,
         second: Option<f64>,
     ) -> Result<TimeScales, JsValue> {
+        let scale = parse_time_scale_arg(scale)?;
         let inner = CoreTimeScales::from_scale(
-            scale.into(),
-            year,
-            month,
-            day,
-            hour.unwrap_or(0),
-            minute.unwrap_or(0),
+            scale,
+            i32_arg(year, "year")?,
+            i32_arg(month, "month")?,
+            i32_arg(day, "day")?,
+            opt_i32_arg(hour, "hour")?.unwrap_or(0),
+            opt_i32_arg(minute, "minute")?.unwrap_or(0),
             second.unwrap_or(0.0),
         )
         .map_err(coverage_error)?;
@@ -750,24 +770,25 @@ impl TimeScales {
     #[allow(clippy::too_many_arguments)]
     #[wasm_bindgen(js_name = fromScaleWithTables)]
     pub fn from_scale_with_tables(
-        scale: TimeScale,
-        year: i32,
-        month: i32,
-        day: i32,
-        hour: i32,
-        minute: i32,
+        #[wasm_bindgen(unchecked_param_type = "TimeScale")] scale: f64,
+        year: f64,
+        month: f64,
+        day: f64,
+        hour: f64,
+        minute: f64,
         second: f64,
         tables: &TimeTables,
         #[wasm_bindgen(unchecked_optional_param_type = "Ut1Validity | null")] ut1: Option<String>,
     ) -> Result<TimeScales, JsValue> {
+        let scale = parse_time_scale_arg(scale)?;
         let mode = ut1_validity(ut1)?;
         let validated = CoreTimeScales::from_scale_validated_with_tables(
-            scale.into(),
-            year,
-            month,
-            day,
-            hour,
-            minute,
+            scale,
+            i32_arg(year, "year")?,
+            i32_arg(month, "month")?,
+            i32_arg(day, "day")?,
+            i32_arg(hour, "hour")?,
+            i32_arg(minute, "minute")?,
             second,
             mode,
             tables.as_core(),
@@ -1649,8 +1670,8 @@ pub fn itrs_to_gcrs(position_km: &[f64], epochs_unix_us: &[i64]) -> Result<Vec<f
 }
 
 /// [`temeToGcrs`] evaluated against caller-loaded [`TimeTables`] under `ut1`
-/// (`"strict"` by default, or `"permissive"`).
-#[wasm_bindgen(js_name = temeToGcrsWithTables)]
+/// (`"strict"` by default, or `"permissive"`). Returns `{ value, ut1Degraded }`.
+#[wasm_bindgen(js_name = temeToGcrsWithTables, unchecked_return_type = "Ut1Validated<FrameStates>")]
 pub fn teme_to_gcrs_with_tables(
     position_km: &[f64],
     velocity_km_s: &[f64],
@@ -1658,7 +1679,7 @@ pub fn teme_to_gcrs_with_tables(
     tables: &TimeTables,
     skyfield_compat: Option<bool>,
     #[wasm_bindgen(unchecked_optional_param_type = "Ut1Validity | null")] ut1: Option<String>,
-) -> Result<FrameStates, JsValue> {
+) -> Result<JsValue, JsValue> {
     let compat = skyfield_compat.unwrap_or(true);
     let mode = ut1_validity(ut1)?;
     let positions = rows3("positionKm", position_km, false)?;
@@ -1667,25 +1688,28 @@ pub fn teme_to_gcrs_with_tables(
     same_len("positionKm rows", positions.len(), "epochs", scales.len())?;
     same_len("velocityKmS rows", velocities.len(), "epochs", scales.len())?;
 
-    let mut out_pos = Vec::with_capacity(scales.len());
-    let mut out_vel = Vec::with_capacity(scales.len());
-    for ((pos, vel), ts) in positions.iter().zip(velocities.iter()).zip(scales.iter()) {
+    let (out, degraded) = per_epoch_with_validity(&scales, mode, |index, ts| {
         let (p, v) = teme_to_gcrs_compute(
             &TemeStateKm {
-                position_km: *pos,
-                velocity_km_s: *vel,
+                position_km: positions[index],
+                velocity_km_s: velocities[index],
             },
             ts,
             compat,
-        )
-        .map_err(frame_error)?;
-        out_pos.push([p.0, p.1, p.2]);
-        out_vel.push([v.0, v.1, v.2]);
+        )?;
+        Ok(([p.0, p.1, p.2], [v.0, v.1, v.2]))
+    })?;
+    let mut out_pos = Vec::with_capacity(out.len());
+    let mut out_vel = Vec::with_capacity(out.len());
+    for (p, v) in out {
+        out_pos.push(p);
+        out_vel.push(v);
     }
-    Ok(FrameStates {
+    let states = FrameStates {
         positions: flat3(&out_pos),
         velocities: flat3(&out_vel),
-    })
+    };
+    validated_object(&JsValue::from(states), degraded)
 }
 
 /// [`gcrsToItrs`] evaluated against caller-loaded [`TimeTables`] under `ut1`

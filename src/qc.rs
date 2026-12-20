@@ -23,7 +23,7 @@ use sidereon_core::quality::{
 use sidereon_core::GnssSatelliteId;
 
 use crate::error::{range_error, type_error};
-use crate::spp::{KlobucharInput, SbasIonoGridInput};
+use crate::spp::KlobucharInput;
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -75,8 +75,6 @@ struct FdeRequest {
     beidou_klobuchar: Option<KlobucharInput>,
     #[serde(default, deserialize_with = "crate::spp::nequick_input")]
     galileo_nequick: Option<GalileoNequickCoeffs>,
-    #[serde(default)]
-    sbas_iono: Option<SbasIonoGridInput>,
     #[serde(default)]
     met: SurfaceMetInput,
     #[serde(default)]
@@ -267,6 +265,7 @@ pub fn fde(eph: &dyn EphemerisSource, request: JsValue) -> Result<FdeSolution, J
         ));
     }
     crate::spp::reject_request_policy_fields(&request, &["coarseSearchSeeds"])?;
+    let sbas_iono = crate::spp::parse_sbas_iono_from_request(&request)?;
     let req: FdeRequest = serde_wasm_bindgen::from_value(request.clone())
         .map_err(|e| type_error(&format!("invalid FDE request: {e}")))?;
 
@@ -301,10 +300,7 @@ pub fn fde(eph: &dyn EphemerisSource, request: JsValue) -> Result<FdeSolution, J
         klobuchar: req.klobuchar.into(),
         beidou_klobuchar: req.beidou_klobuchar.map(Into::into),
         galileo_nequick: req.galileo_nequick,
-        sbas_iono: req
-            .sbas_iono
-            .map(SbasIonoGridInput::into_core)
-            .transpose()?,
+        sbas_iono,
         glonass_channels: req.glonass_channels.iter().copied().collect(),
         met: SurfaceMet {
             pressure_hpa: req.met.pressure_hpa,

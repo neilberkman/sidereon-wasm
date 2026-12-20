@@ -29,7 +29,7 @@ use sidereon_core::frame::Wgs84Geodetic;
 use sidereon_core::geometry::visible_at_elevation_mask;
 
 use crate::error::{range_error, to_plain_js, type_error, ut1_validity, validated_object};
-use crate::marshal::{instants, utc_instant, utc_instants, vec3_finite};
+use crate::marshal::{instants, unix_us_to_sgp4_jd, utc_instant, utc_instants, vec3_finite};
 use crate::ndm_error::omm_error;
 use crate::omm::Omm;
 use crate::sgp4_error::{
@@ -37,26 +37,10 @@ use crate::sgp4_error::{
     record_issue_cause, sgp4_error, tle_error,
 };
 
-const UNIX_EPOCH_JD_WHOLE: i64 = 2_440_587;
-const UNIX_EPOCH_JD_FRACTION: f64 = 0.5;
-const MICROSECONDS_PER_DAY: i64 = 86_400_000_000;
-
 #[wasm_bindgen(typescript_custom_section)]
 const TS_OPS_MODE: &str = r#"
 export type OpsMode = "improved" | "afspc";
 "#;
-
-fn unix_us_to_julian_date(epoch_unix_us: i64) -> CoreJulianDate {
-    let days = epoch_unix_us.div_euclid(MICROSECONDS_PER_DAY);
-    let rem = epoch_unix_us.rem_euclid(MICROSECONDS_PER_DAY);
-    let mut whole = UNIX_EPOCH_JD_WHOLE + days;
-    let mut fraction = UNIX_EPOCH_JD_FRACTION + rem as f64 / MICROSECONDS_PER_DAY as f64;
-    if fraction >= 1.0 {
-        whole += 1;
-        fraction -= 1.0;
-    }
-    CoreJulianDate(whole as f64, fraction)
-}
 
 /// A geodetic ground station: WGS84 latitude/longitude in degrees, altitude in
 /// metres. Pass to [`Tle.lookAngles`] / [`Tle.findPasses`].
@@ -803,7 +787,7 @@ impl Tle {
         let mut positions = Vec::with_capacity(epochs_unix_us.len() * 3);
         let mut velocities = Vec::with_capacity(epochs_unix_us.len() * 3);
         for &epoch_unix_us in epochs_unix_us {
-            let jd = unix_us_to_julian_date(epoch_unix_us);
+            let jd = unix_us_to_sgp4_jd(epoch_unix_us);
             let prediction = self
                 .satellite
                 .propagate_jd_with_decay_latch(jd, &mut latch.inner)

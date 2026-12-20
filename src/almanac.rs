@@ -17,9 +17,11 @@ use sidereon_core::astro::frames::transforms::GeodeticStationKm;
 use sidereon_core::astro::time::JulianDateSplit;
 
 use crate::astro_error::almanac_error;
-use crate::error::{reject_unknown_keys, to_plain_js, type_error, ut1_validity, validated_object};
+use crate::error::{
+    enum_arg, reject_unknown_keys, to_plain_js, type_error, ut1_validity, validated_object,
+};
 use crate::label::{lower_camel_variant, Label};
-use crate::marshal::utc_instant;
+use crate::marshal::{carry_split_jd, utc_instant};
 use crate::spk::Spk;
 
 #[wasm_bindgen(typescript_custom_section)]
@@ -112,10 +114,19 @@ fn almanac_scale_str(scale: CoreAlmanacTimeScale) -> &'static str {
     }
 }
 
+const ALMANAC_TIME_SCALES: &[CoreAlmanacTimeScale] =
+    &[CoreAlmanacTimeScale::Tt, CoreAlmanacTimeScale::Tdb];
+
+fn parse_almanac_time_scale(scale: f64) -> Result<CoreAlmanacTimeScale, JsValue> {
+    enum_arg(scale, "scale", "AlmanacTimeScale", ALMANAC_TIME_SCALES)
+}
+
 /// Stable string label for an [`AlmanacTimeScale`] value (`"tt"` or `"tdb"`).
 #[wasm_bindgen(js_name = almanacTimeScaleLabel)]
-pub fn almanac_time_scale_label(scale: AlmanacTimeScale) -> String {
-    almanac_scale_str(scale.into()).to_owned()
+pub fn almanac_time_scale_label(
+    #[wasm_bindgen(unchecked_param_type = "AlmanacTimeScale")] scale: f64,
+) -> Result<String, JsValue> {
+    Ok(almanac_scale_str(parse_almanac_time_scale(scale)?).to_owned())
 }
 
 #[derive(Deserialize)]
@@ -701,10 +712,7 @@ fn parse_split_jd(value: JsValue, name: &str) -> Result<JulianDateSplit, JsValue
                 pair.len()
             )));
         }
-        return Ok(JulianDateSplit {
-            jd_whole: pair[0],
-            fraction: pair[1],
-        });
+        return Ok(carry_split_jd(pair[0], pair[1]));
     }
     if !value.is_object() || value.is_null() {
         return Err(type_error(&format!(
@@ -716,16 +724,14 @@ fn parse_split_jd(value: JsValue, name: &str) -> Result<JulianDateSplit, JsValue
             if raw_ptr == 0.0 {
                 return Err(type_error(&format!("{name} handle has been freed")));
             }
+            reject_unknown_keys(&value, name, &[])?;
             let whole = js_sys::Reflect::get(&value, &JsValue::from_str("whole"))?
                 .as_f64()
                 .ok_or_else(|| type_error(&format!("{name} must be a JulianDate handle")))?;
             let fraction = js_sys::Reflect::get(&value, &JsValue::from_str("fraction"))?
                 .as_f64()
                 .ok_or_else(|| type_error(&format!("{name} must be a JulianDate handle")))?;
-            return Ok(JulianDateSplit {
-                jd_whole: whole,
-                fraction,
-            });
+            return Ok(carry_split_jd(whole, fraction));
         }
     }
     reject_unknown_keys(&value, name, &["jdWhole", "fraction"])?;
@@ -735,21 +741,22 @@ fn parse_split_jd(value: JsValue, name: &str) -> Result<JulianDateSplit, JsValue
     let fraction = js_sys::Reflect::get(&value, &JsValue::from_str("fraction"))?
         .as_f64()
         .ok_or_else(|| type_error(&format!("{name}.fraction must be a number")))?;
-    Ok(JulianDateSplit { jd_whole, fraction })
+    Ok(carry_split_jd(jd_whole, fraction))
 }
 
 fn seasons_jd_with_source(
     source: EphemerisSource<'_>,
-    scale: AlmanacTimeScale,
+    scale: f64,
     start: JsValue,
     end: JsValue,
     step_s: f64,
     tolerance_s: f64,
 ) -> Result<JsValue, JsValue> {
+    let scale = parse_almanac_time_scale(scale)?;
     let start = parse_split_jd(start, "start")?;
     let end = parse_split_jd(end, "end")?;
-    let events = core_seasons_jd(source, scale.into(), start, end, step_s, tolerance_s)
-        .map_err(almanac_error)?;
+    let events =
+        core_seasons_jd(source, scale, start, end, step_s, tolerance_s).map_err(almanac_error)?;
     let out: Vec<TimedKindJdJs> = events
         .into_iter()
         .map(|event| TimedKindJdJs {
@@ -765,7 +772,7 @@ fn seasons_jd_with_source(
 /// Find seasonal equinoxes and solstices over a split-Julian-date window in TT or TDB.
 #[wasm_bindgen(js_name = seasonsJd, unchecked_return_type = "SeasonEventJd[]")]
 pub fn seasons_jd(
-    scale: AlmanacTimeScale,
+    #[wasm_bindgen(unchecked_param_type = "AlmanacTimeScale")] scale: f64,
     #[wasm_bindgen(unchecked_param_type = "AlmanacSplitJdInput")] start: JsValue,
     #[wasm_bindgen(unchecked_param_type = "AlmanacSplitJdInput")] end: JsValue,
     step_s: f64,
@@ -785,7 +792,7 @@ pub fn seasons_jd(
 #[wasm_bindgen(js_name = seasonsSpkJd, unchecked_return_type = "SeasonEventJd[]")]
 pub fn seasons_spk_jd(
     spk: &Spk,
-    scale: AlmanacTimeScale,
+    #[wasm_bindgen(unchecked_param_type = "AlmanacTimeScale")] scale: f64,
     #[wasm_bindgen(unchecked_param_type = "AlmanacSplitJdInput")] start: JsValue,
     #[wasm_bindgen(unchecked_param_type = "AlmanacSplitJdInput")] end: JsValue,
     step_s: f64,
@@ -796,15 +803,16 @@ pub fn seasons_spk_jd(
 
 fn moon_phases_jd_with_source(
     source: EphemerisSource<'_>,
-    scale: AlmanacTimeScale,
+    scale: f64,
     start: JsValue,
     end: JsValue,
     step_s: f64,
     tolerance_s: f64,
 ) -> Result<JsValue, JsValue> {
+    let scale = parse_almanac_time_scale(scale)?;
     let start = parse_split_jd(start, "start")?;
     let end = parse_split_jd(end, "end")?;
-    let events = core_moon_phases_jd(source, scale.into(), start, end, step_s, tolerance_s)
+    let events = core_moon_phases_jd(source, scale, start, end, step_s, tolerance_s)
         .map_err(almanac_error)?;
     let out: Vec<TimedKindJdJs> = events
         .into_iter()
@@ -821,7 +829,7 @@ fn moon_phases_jd_with_source(
 /// Find principal lunar phases over a split-Julian-date window in TT or TDB.
 #[wasm_bindgen(js_name = moonPhasesJd, unchecked_return_type = "MoonPhaseEventJd[]")]
 pub fn moon_phases_jd(
-    scale: AlmanacTimeScale,
+    #[wasm_bindgen(unchecked_param_type = "AlmanacTimeScale")] scale: f64,
     #[wasm_bindgen(unchecked_param_type = "AlmanacSplitJdInput")] start: JsValue,
     #[wasm_bindgen(unchecked_param_type = "AlmanacSplitJdInput")] end: JsValue,
     step_s: f64,
@@ -841,7 +849,7 @@ pub fn moon_phases_jd(
 #[wasm_bindgen(js_name = moonPhasesSpkJd, unchecked_return_type = "MoonPhaseEventJd[]")]
 pub fn moon_phases_spk_jd(
     spk: &Spk,
-    scale: AlmanacTimeScale,
+    #[wasm_bindgen(unchecked_param_type = "AlmanacTimeScale")] scale: f64,
     #[wasm_bindgen(unchecked_param_type = "AlmanacSplitJdInput")] start: JsValue,
     #[wasm_bindgen(unchecked_param_type = "AlmanacSplitJdInput")] end: JsValue,
     step_s: f64,
@@ -854,37 +862,39 @@ pub fn moon_phases_spk_jd(
 /// Julian date in TT or TDB.
 #[wasm_bindgen(js_name = moonPhaseDegJd)]
 pub fn moon_phase_deg_jd(
-    scale: AlmanacTimeScale,
+    #[wasm_bindgen(unchecked_param_type = "AlmanacTimeScale")] scale: f64,
     #[wasm_bindgen(unchecked_param_type = "AlmanacSplitJdInput")] at: JsValue,
 ) -> Result<f64, JsValue> {
+    let scale = parse_almanac_time_scale(scale)?;
     let at = parse_split_jd(at, "at")?;
-    core_moon_phase_deg_jd(EphemerisSource::Analytic, scale.into(), at).map_err(almanac_error)
+    core_moon_phase_deg_jd(EphemerisSource::Analytic, scale, at).map_err(almanac_error)
 }
 
 /// SPK-backed variant of [`moonPhaseDegJd`].
 #[wasm_bindgen(js_name = moonPhaseDegSpkJd)]
 pub fn moon_phase_deg_spk_jd(
     spk: &Spk,
-    scale: AlmanacTimeScale,
+    #[wasm_bindgen(unchecked_param_type = "AlmanacTimeScale")] scale: f64,
     #[wasm_bindgen(unchecked_param_type = "AlmanacSplitJdInput")] at: JsValue,
 ) -> Result<f64, JsValue> {
+    let scale = parse_almanac_time_scale(scale)?;
     let at = parse_split_jd(at, "at")?;
-    core_moon_phase_deg_jd(source_spk(spk), scale.into(), at).map_err(almanac_error)
+    core_moon_phase_deg_jd(source_spk(spk), scale, at).map_err(almanac_error)
 }
 
 fn eclipses_jd_with_source(
     source: EphemerisSource<'_>,
-    scale: AlmanacTimeScale,
+    scale: f64,
     start: JsValue,
     end: JsValue,
     step_s: f64,
     tolerance_s: f64,
 ) -> Result<JsValue, JsValue> {
+    let scale = parse_almanac_time_scale(scale)?;
     let start = parse_split_jd(start, "start")?;
     let end = parse_split_jd(end, "end")?;
-    let events =
-        core_lunar_solar_eclipses_jd(source, scale.into(), start, end, step_s, tolerance_s)
-            .map_err(almanac_error)?;
+    let events = core_lunar_solar_eclipses_jd(source, scale, start, end, step_s, tolerance_s)
+        .map_err(almanac_error)?;
     let out: Vec<EclipseEventJdJs> = events
         .into_iter()
         .map(|event| EclipseEventJdJs {
@@ -904,7 +914,7 @@ fn eclipses_jd_with_source(
 /// Find lunar and solar eclipses over a split-Julian-date window in TT or TDB.
 #[wasm_bindgen(js_name = lunarSolarEclipsesJd, unchecked_return_type = "EclipseEventJd[]")]
 pub fn lunar_solar_eclipses_jd(
-    scale: AlmanacTimeScale,
+    #[wasm_bindgen(unchecked_param_type = "AlmanacTimeScale")] scale: f64,
     #[wasm_bindgen(unchecked_param_type = "AlmanacSplitJdInput")] start: JsValue,
     #[wasm_bindgen(unchecked_param_type = "AlmanacSplitJdInput")] end: JsValue,
     step_s: f64,
@@ -924,7 +934,7 @@ pub fn lunar_solar_eclipses_jd(
 #[wasm_bindgen(js_name = lunarSolarEclipsesSpkJd, unchecked_return_type = "EclipseEventJd[]")]
 pub fn lunar_solar_eclipses_spk_jd(
     spk: &Spk,
-    scale: AlmanacTimeScale,
+    #[wasm_bindgen(unchecked_param_type = "AlmanacTimeScale")] scale: f64,
     #[wasm_bindgen(unchecked_param_type = "AlmanacSplitJdInput")] start: JsValue,
     #[wasm_bindgen(unchecked_param_type = "AlmanacSplitJdInput")] end: JsValue,
     step_s: f64,

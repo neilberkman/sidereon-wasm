@@ -11,9 +11,91 @@ use wasm_bindgen::prelude::*;
 
 use sidereon::passes::UtcInstant;
 use sidereon_core::astro::covariance::{Covariance6, Covariance6Error};
-use sidereon_core::astro::time::TimeScales;
+use sidereon_core::astro::sgp4::JulianDate as Sgp4JulianDate;
+use sidereon_core::astro::time::{JulianDateSplit, TimeScales};
 
 use crate::error::{range_error, type_error};
+
+const UNIX_EPOCH_JD_WHOLE: i128 = 2_440_587;
+const UNIX_EPOCH_JD_FRACTION: f64 = 0.5;
+const MICROSECONDS_PER_DAY_I64: i64 = 86_400_000_000;
+
+/// Carry whole days from `fraction` (and any fractional part of `whole`) into
+/// `jd_whole` without recombining into a single `f64`.
+///
+/// Matches the engine's split-Julian-date carry arithmetic: when `fraction`
+/// leaves `[0, 1)` (for example `TimeScales.ttFraction` / `tdbFraction`
+/// exceeding `1.0` during 11:58:51-11:59:22 UTC each day), the whole-day carry
+/// is folded into `jd_whole` and the residual stays in `[0, 1)`. Non-finite or
+/// unrepresentable inputs are returned unchanged so the engine's own validator
+/// produces its typed error.
+pub fn carry_split_jd(whole: f64, fraction: f64) -> JulianDateSplit {
+    if !whole.is_finite() || !fraction.is_finite() {
+        return JulianDateSplit {
+            jd_whole: whole,
+            fraction,
+        };
+    }
+    if whole.fract() == 0.0 && (0.0..1.0).contains(&fraction) {
+        return JulianDateSplit {
+            jd_whole: whole,
+            fraction,
+        };
+    }
+    let whole_int = whole.floor();
+    let whole_frac = whole - whole_int;
+    let rem = whole_frac + fraction;
+    let carry = rem.floor();
+    let mut jd_whole = whole_int + carry;
+    if !jd_whole.is_finite() || (jd_whole - whole_int) != carry || (jd_whole - carry) != whole_int {
+        return JulianDateSplit {
+            jd_whole: whole,
+            fraction,
+        };
+    }
+    let mut frac = rem - carry;
+    if frac >= 1.0 {
+        let next = jd_whole + 1.0;
+        if !next.is_finite() || (next - jd_whole) != 1.0 {
+            return JulianDateSplit {
+                jd_whole: whole,
+                fraction,
+            };
+        }
+        jd_whole = next;
+        frac -= 1.0;
+    } else if frac < 0.0 {
+        let prev = jd_whole - 1.0;
+        if !prev.is_finite() || (jd_whole - prev) != 1.0 {
+            return JulianDateSplit {
+                jd_whole: whole,
+                fraction,
+            };
+        }
+        jd_whole = prev;
+        frac += 1.0;
+    }
+    JulianDateSplit {
+        jd_whole: jd_whole + 0.0,
+        fraction: frac + 0.0,
+    }
+}
+
+/// Convert a Unix-microsecond UTC timestamp into an SGP4 split Julian date
+/// `(whole, fraction)` with `fraction` in `[0, 1)`, carrying whole days in
+/// integer arithmetic so sub-second precision is never lost through a single
+/// `f64` sum.
+pub fn unix_us_to_sgp4_jd(epoch_unix_us: i64) -> Sgp4JulianDate {
+    let days = i128::from(epoch_unix_us.div_euclid(MICROSECONDS_PER_DAY_I64));
+    let rem = epoch_unix_us.rem_euclid(MICROSECONDS_PER_DAY_I64);
+    let mut whole = UNIX_EPOCH_JD_WHOLE + days;
+    let mut fraction = UNIX_EPOCH_JD_FRACTION + rem as f64 / MICROSECONDS_PER_DAY_I64 as f64;
+    if fraction >= 1.0 {
+        whole += 1;
+        fraction -= 1.0;
+    }
+    Sgp4JulianDate(whole as f64, fraction)
+}
 
 /// Build TEME instants from unix-microsecond epochs (a `BigInt64Array`).
 pub fn instants(epochs_unix_us: &[i64]) -> Vec<UtcInstant> {

@@ -24,7 +24,9 @@ use sidereon_core::sbas::IssueAwareBroadcast;
 use sidereon_core::{astro::time::GnssWeekTow, GnssSatelliteId};
 use std::{str::FromStr, sync::Arc};
 
-use crate::error::{engine_error, index_arg, range_error, to_plain_js, type_error, utf8_text};
+use crate::error::{
+    engine_error, enum_arg, index_arg, range_error, to_plain_js, type_error, utf8_text,
+};
 use crate::frames::{ExactEpochQueryValue, RtklibEpoch, TimeScale};
 
 #[wasm_bindgen(typescript_custom_section)]
@@ -101,14 +103,30 @@ impl From<CoreBroadcastSelectionPolicy> for BroadcastSelectionPolicy {
     }
 }
 
+const BROADCAST_SELECTION_POLICIES: &[BroadcastSelectionPolicy] = &[
+    BroadcastSelectionPolicy::RtklibNearestReference,
+    BroadcastSelectionPolicy::LatestUsable,
+];
+
+fn parse_selection_policy(value: f64) -> Result<BroadcastSelectionPolicy, JsValue> {
+    enum_arg(
+        value,
+        "policy",
+        "BroadcastSelectionPolicy",
+        BROADCAST_SELECTION_POLICIES,
+    )
+}
+
 /// Stable camelCase string label for a [`BroadcastSelectionPolicy`] value.
 #[wasm_bindgen(js_name = broadcastSelectionPolicyLabel)]
-pub fn broadcast_selection_policy_label(policy: BroadcastSelectionPolicy) -> String {
-    match policy {
+pub fn broadcast_selection_policy_label(
+    #[wasm_bindgen(unchecked_param_type = "BroadcastSelectionPolicy")] policy: f64,
+) -> Result<String, JsValue> {
+    Ok(match parse_selection_policy(policy)? {
         BroadcastSelectionPolicy::RtklibNearestReference => "rtklibNearestReference",
         BroadcastSelectionPolicy::LatestUsable => "latestUsable",
     }
-    .to_owned()
+    .to_owned())
 }
 
 /// BeiDou carrier signal selector for broadcast group delays and SPP.
@@ -149,22 +167,37 @@ impl From<CoreBeidouSppSignal> for BeidouSppSignal {
     }
 }
 
+const BEIDOU_SPP_SIGNALS: &[BeidouSppSignal] = &[
+    BeidouSppSignal::B1i,
+    BeidouSppSignal::B2i,
+    BeidouSppSignal::B3i,
+    BeidouSppSignal::B1c,
+];
+
+fn parse_beidou_spp_signal(value: f64, field: &str) -> Result<BeidouSppSignal, JsValue> {
+    enum_arg(value, field, "BeidouSppSignal", BEIDOU_SPP_SIGNALS)
+}
+
 /// Stable lower-case label for a [`BeidouSppSignal`] (`"b1i"`, `"b2i"`, `"b3i"`, `"b1c"`).
 #[wasm_bindgen(js_name = beidouSppSignalLabel)]
-pub fn beidou_spp_signal_label(signal: BeidouSppSignal) -> String {
-    match signal {
+pub fn beidou_spp_signal_label(
+    #[wasm_bindgen(unchecked_param_type = "BeidouSppSignal")] signal: f64,
+) -> Result<String, JsValue> {
+    Ok(match parse_beidou_spp_signal(signal, "signal")? {
         BeidouSppSignal::B1i => "b1i",
         BeidouSppSignal::B2i => "b2i",
         BeidouSppSignal::B3i => "b3i",
         BeidouSppSignal::B1c => "b1c",
     }
-    .to_owned()
+    .to_owned())
 }
 
 /// Carrier frequency in hertz for a [`BeidouSppSignal`].
 #[wasm_bindgen(js_name = beidouSppSignalFrequencyHz)]
-pub fn beidou_spp_signal_frequency_hz(signal: BeidouSppSignal) -> f64 {
-    CoreBeidouSppSignal::from(signal).frequency_hz()
+pub fn beidou_spp_signal_frequency_hz(
+    #[wasm_bindgen(unchecked_param_type = "BeidouSppSignal")] signal: f64,
+) -> Result<f64, JsValue> {
+    Ok(CoreBeidouSppSignal::from(parse_beidou_spp_signal(signal, "signal")?).frequency_hz())
 }
 
 /// Which supported RINEX NAV message a broadcast record carries.
@@ -573,8 +606,12 @@ impl BroadcastGroupDelaysJs {
 
     /// BeiDou code delay relative to B3I, in metres (0 when unstated).
     #[wasm_bindgen(js_name = beidouCodeDelayM)]
-    pub fn beidou_code_delay_m(&self, signal: BeidouSppSignal) -> f64 {
-        self.inner.beidou_code_delay_m(signal.into())
+    pub fn beidou_code_delay_m(
+        &self,
+        #[wasm_bindgen(unchecked_param_type = "BeidouSppSignal")] signal: f64,
+    ) -> Result<f64, JsValue> {
+        let signal = parse_beidou_spp_signal(signal, "signal")?;
+        Ok(self.inner.beidou_code_delay_m(signal.into()))
     }
 
     /// Delay (metres) to subtract from an already combined BeiDou
@@ -582,11 +619,14 @@ impl BroadcastGroupDelaysJs {
     #[wasm_bindgen(js_name = beidouIonosphereFreeDelayM)]
     pub fn beidou_ionosphere_free_delay_m(
         &self,
-        first: BeidouSppSignal,
-        second: BeidouSppSignal,
-    ) -> Option<f64> {
-        self.inner
-            .beidou_ionosphere_free_delay_m(first.into(), second.into())
+        #[wasm_bindgen(unchecked_param_type = "BeidouSppSignal")] first: f64,
+        #[wasm_bindgen(unchecked_param_type = "BeidouSppSignal")] second: f64,
+    ) -> Result<Option<f64>, JsValue> {
+        let first = parse_beidou_spp_signal(first, "first")?;
+        let second = parse_beidou_spp_signal(second, "second")?;
+        Ok(self
+            .inner
+            .beidou_ionosphere_free_delay_m(first.into(), second.into()))
     }
 
     /// Bias-corrected ionosphere-free code (metres) from two raw BeiDou
@@ -594,13 +634,16 @@ impl BroadcastGroupDelaysJs {
     #[wasm_bindgen(js_name = beidouIonosphereFreeCodeM)]
     pub fn beidou_ionosphere_free_code_m(
         &self,
-        first: BeidouSppSignal,
-        second: BeidouSppSignal,
+        #[wasm_bindgen(unchecked_param_type = "BeidouSppSignal")] first: f64,
+        #[wasm_bindgen(unchecked_param_type = "BeidouSppSignal")] second: f64,
         p1_m: f64,
         p2_m: f64,
-    ) -> Option<f64> {
-        self.inner
-            .beidou_ionosphere_free_code_m(first.into(), second.into(), p1_m, p2_m)
+    ) -> Result<Option<f64>, JsValue> {
+        let first = parse_beidou_spp_signal(first, "first")?;
+        let second = parse_beidou_spp_signal(second, "second")?;
+        Ok(self
+            .inner
+            .beidou_ionosphere_free_code_m(first.into(), second.into(), p1_m, p2_m))
     }
 }
 
@@ -1508,9 +1551,9 @@ impl BroadcastEphemeris {
     #[wasm_bindgen(js_name = setSelectionPolicy)]
     pub fn set_selection_policy(
         &mut self,
-        policy: BroadcastSelectionPolicy,
+        #[wasm_bindgen(unchecked_param_type = "BroadcastSelectionPolicy")] policy: f64,
     ) -> Result<(), JsValue> {
-        let core_policy: CoreBroadcastSelectionPolicy = policy.into();
+        let core_policy: CoreBroadcastSelectionPolicy = parse_selection_policy(policy)?.into();
         self.rebuild_or_mutate(|store| {
             store.set_selection_policy(core_policy);
             Ok(())
@@ -1532,11 +1575,11 @@ impl BroadcastEphemeris {
     #[wasm_bindgen(js_name = setBeidouSppSignals)]
     pub fn set_beidou_spp_signals(
         &mut self,
-        first: BeidouSppSignal,
-        second: BeidouSppSignal,
+        #[wasm_bindgen(unchecked_param_type = "BeidouSppSignal")] first: f64,
+        #[wasm_bindgen(unchecked_param_type = "BeidouSppSignal")] second: f64,
     ) -> Result<(), JsValue> {
-        let first_core: CoreBeidouSppSignal = first.into();
-        let second_core: CoreBeidouSppSignal = second.into();
+        let first_core: CoreBeidouSppSignal = parse_beidou_spp_signal(first, "first")?.into();
+        let second_core: CoreBeidouSppSignal = parse_beidou_spp_signal(second, "second")?.into();
         self.rebuild_or_mutate(|store| {
             store
                 .set_beidou_spp_signals(first_core, second_core)
@@ -1586,7 +1629,7 @@ impl BroadcastEphemeris {
     #[wasm_bindgen(js_name = solveSppWithPlacementPseudoranges)]
     pub fn solve_spp_with_placement_pseudoranges(
         &self,
-        request: JsValue,
+        #[wasm_bindgen(unchecked_param_type = "SppNoPolicyRequest")] request: JsValue,
         #[wasm_bindgen(unchecked_param_type = "SppPlacementOptions")] placement: JsValue,
     ) -> Result<crate::spp::SppSolution, JsValue> {
         crate::spp::solve_with_placement_pseudoranges_for_eph(
@@ -1601,7 +1644,8 @@ impl BroadcastEphemeris {
     #[wasm_bindgen(js_name = solveSppWithDopplerVelocityWithOptions)]
     pub fn solve_spp_with_doppler_velocity_with_options(
         &self,
-        request: JsValue,
+        #[wasm_bindgen(unchecked_param_type = "SppNoPolicyRequest")] request: JsValue,
+        #[wasm_bindgen(unchecked_param_type = "SppDopplerObservation[]")]
         doppler_observations: JsValue,
         #[wasm_bindgen(unchecked_optional_param_type = "DopplerVelocityOptions | null")]
         options: JsValue,

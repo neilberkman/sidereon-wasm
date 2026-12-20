@@ -25,7 +25,7 @@ use trust_region_least_squares::qp::{
 };
 
 use crate::error::{
-    index_arg, range_error, reject_unknown_keys, to_plain_js, type_error, typed_error,
+    enum_arg, index_arg, range_error, reject_unknown_keys, to_plain_js, type_error, typed_error,
 };
 use crate::label::upper_snake_variant;
 
@@ -111,14 +111,27 @@ impl From<CoreBvlsStatus> for BvlsStatus {
 
 /// Stable camelCase string label for a [`BvlsStatus`] value.
 #[wasm_bindgen(js_name = bvlsStatusLabel)]
-pub fn bvls_status_label(status: BvlsStatus) -> String {
-    match status {
+pub fn bvls_status_label(
+    #[wasm_bindgen(unchecked_param_type = "BvlsStatus")] status: f64,
+) -> Result<String, JsValue> {
+    let status = enum_arg(
+        status,
+        "status",
+        "BvlsStatus",
+        &[
+            BvlsStatus::IterationLimit,
+            BvlsStatus::Optimality,
+            BvlsStatus::CostChange,
+            BvlsStatus::Unconstrained,
+        ],
+    )?;
+    Ok(match status {
         BvlsStatus::IterationLimit => "iterationLimit",
         BvlsStatus::Optimality => "optimality",
         BvlsStatus::CostChange => "costChange",
         BvlsStatus::Unconstrained => "unconstrained",
     }
-    .to_owned()
+    .to_owned())
 }
 
 /// Termination status of a dense strictly-convex quadratic program.
@@ -141,11 +154,14 @@ impl From<CoreQpStatus> for QpStatus {
 
 /// Stable camelCase string label for a [`QpStatus`] value.
 #[wasm_bindgen(js_name = qpStatusLabel)]
-pub fn qp_status_label(status: QpStatus) -> String {
-    match status {
+pub fn qp_status_label(
+    #[wasm_bindgen(unchecked_param_type = "QpStatus")] status: f64,
+) -> Result<String, JsValue> {
+    let status = enum_arg(status, "status", "QpStatus", &[QpStatus::Optimal])?;
+    Ok(match status {
         QpStatus::Optimal => "optimal",
     }
-    .to_owned()
+    .to_owned())
 }
 
 fn lls_error(error: LinearLeastSquaresError) -> JsValue {

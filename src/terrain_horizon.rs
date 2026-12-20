@@ -374,7 +374,13 @@ fn parse_station(value: JsValue) -> Result<CoreHorizonStation, JsValue> {
         .ok_or_else(|| type_error("station.kind must be a string"))?;
     match kind.as_str() {
         "itrf" => {
-            reject_unknown_keys(&value, "itrf station", &["kind", "positionM", "xM", "yM", "zM"])?;
+            let has_position_m =
+                js_sys::Reflect::has(&value, &JsValue::from_str("positionM")).unwrap_or(false);
+            if has_position_m {
+                reject_unknown_keys(&value, "itrf station", &["kind", "positionM"])?;
+            } else {
+                reject_unknown_keys(&value, "itrf station", &["kind", "xM", "yM", "zM"])?;
+            }
             let input: StationObjectInput = serde_wasm_bindgen::from_value(value)
                 .map_err(|e| type_error(&format!("invalid itrf station: {e}")))?;
             let coords = match (input.position_m, input.x_m, input.y_m, input.z_m) {

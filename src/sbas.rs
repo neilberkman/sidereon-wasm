@@ -1,3 +1,6 @@
+use std::cell::{Cell, RefCell};
+use std::collections::HashMap;
+use std::rc::{Rc, Weak};
 use std::sync::Arc;
 
 use serde::Serialize;
@@ -35,8 +38,8 @@ use sidereon_core::GnssSatelliteId;
 
 use crate::dop::Wgs84Geodetic as JsWgs84Geodetic;
 use crate::error::{
-    engine_error, error_with_detail, index_arg, range_error, reject_unknown_keys, to_plain_js,
-    type_error,
+    engine_error, enum_arg, error_with_detail, range_error, reject_unknown_keys, to_plain_js,
+    type_error, u8_arg,
 };
 use crate::frames::ExactEpochQueryValue;
 use crate::label::{lower_camel_variant, Label};
@@ -81,10 +84,26 @@ pub(crate) fn variance_model_str(model: CoreSbasIonoVarianceModel) -> &'static s
     }
 }
 
+const SBAS_IONO_VARIANCE_MODELS: &[CoreSbasIonoVarianceModel] = &[
+    CoreSbasIonoVarianceModel::RtklibAgeScaled,
+    CoreSbasIonoVarianceModel::Do229,
+];
+
+fn parse_variance_model_num(value: f64, field: &str) -> Result<CoreSbasIonoVarianceModel, JsValue> {
+    enum_arg(
+        value,
+        field,
+        "SbasIonoVarianceModel",
+        SBAS_IONO_VARIANCE_MODELS,
+    )
+}
+
 /// Stable camelCase string label for an [`SbasIonoVarianceModel`].
 #[wasm_bindgen(js_name = sbasIonoVarianceModelLabel)]
-pub fn sbas_iono_variance_model_label(model: SbasIonoVarianceModel) -> String {
-    variance_model_str(model.into()).to_owned()
+pub fn sbas_iono_variance_model_label(
+    #[wasm_bindgen(unchecked_param_type = "SbasIonoVarianceModel")] model: f64,
+) -> Result<String, JsValue> {
+    Ok(variance_model_str(parse_variance_model_num(model, "model")?).to_owned())
 }
 
 pub(crate) fn parse_variance_model_js(
@@ -94,13 +113,7 @@ pub(crate) fn parse_variance_model_js(
         return Ok(None);
     }
     if let Some(num) = value.as_f64() {
-        return match index_arg(num, "varianceModel")? {
-            0 => Ok(Some(CoreSbasIonoVarianceModel::RtklibAgeScaled)),
-            1 => Ok(Some(CoreSbasIonoVarianceModel::Do229)),
-            _ => Err(range_error(
-                "varianceModel must be an SbasIonoVarianceModel value",
-            )),
-        };
+        return Ok(Some(parse_variance_model_num(num, "varianceModel")?));
     }
     if let Some(label) = value.as_string() {
         return match label.as_str() {
@@ -1198,7 +1211,7 @@ impl SbasCorrectionStore {
     }
 
     /// Owned [`SbasIonoGrid`] handle for `geo`, preserving band tables, IGP
-    /// timestamps (`t0J2000S`), and variance model, or `undefined`.
+    /// timestamps (`t0J2000S`), unavailable IGPs, and variance model, or `undefined`.
     #[wasm_bindgen(js_name = ionoGridHandle)]
     pub fn iono_grid_handle(&self, geo: &str) -> Result<Option<SbasIonoGrid>, JsValue> {
         let geo = parse_sat(geo)?;
@@ -1206,7 +1219,7 @@ impl SbasCorrectionStore {
             .inner
             .iono_grid(geo)
             .cloned()
-            .map(|inner| SbasIonoGrid { inner }))
+            .map(SbasIonoGrid::from_core))
     }
 
     /// Evaluate SBAS slant ionospheric delay variance (m^2) using `geo`'s grid
@@ -1246,9 +1259,10 @@ impl SbasCorrectionStore {
         azimuth_rad: f64,
         frequency_hz: f64,
         t_j2000_s: f64,
-        model: SbasIonoVarianceModel,
+        #[wasm_bindgen(unchecked_param_type = "SbasIonoVarianceModel")] model: f64,
     ) -> Result<Option<f64>, JsValue> {
         let geo = parse_sat(geo)?;
+        let model = parse_variance_model_num(model, "model")?;
         let rx = Wgs84Geodetic::new(receiver_lat_rad, receiver_lon_rad, receiver_height_m)
             .map_err(|e| range_error(&e.to_string()))?;
         Ok(self.inner.iono_grid(geo).and_then(|g| {
@@ -1258,7 +1272,7 @@ impl SbasCorrectionStore {
                 azimuth_rad,
                 frequency_hz,
                 t_j2000_s,
-                model.into(),
+                model,
             )
         }))
     }
@@ -1726,24 +1740,108 @@ struct SbasIgpCtorInput {
     t0_j2000_s: f64,
 }
 
+thread_local! {
+    static NEXT_SBAS_IONO_GRID_ID: Cell<u64> = const { Cell::new(1) };
+    static SBAS_IONO_GRID_REGISTRY: RefCell<HashMap<u64, Weak<RefCell<CoreSbasIonoGrid>>>> =
+        RefCell::new(HashMap::new());
+}
+
 /// Owned SBAS ionospheric grid with configurable [`SbasIonoVarianceModel`].
 #[wasm_bindgen]
-#[derive(Clone, PartialEq)]
 pub struct SbasIonoGrid {
-    inner: CoreSbasIonoGrid,
+    id: u64,
+    inner: Rc<RefCell<CoreSbasIonoGrid>>,
+}
+
+impl SbasIonoGrid {
+    pub(crate) fn from_core(grid: CoreSbasIonoGrid) -> Self {
+        let id = NEXT_SBAS_IONO_GRID_ID.with(|next| {
+            let current = next.get();
+            next.set(current.wrapping_add(1).max(1));
+            current
+        });
+        let inner = Rc::new(RefCell::new(grid));
+        let weak = Rc::downgrade(&inner);
+        SBAS_IONO_GRID_REGISTRY.with(|reg| {
+            reg.borrow_mut().insert(id, weak);
+        });
+        Self { id, inner }
+    }
+}
+
+impl Clone for SbasIonoGrid {
+    fn clone(&self) -> Self {
+        Self::from_core(self.inner.borrow().clone())
+    }
+}
+
+impl PartialEq for SbasIonoGrid {
+    fn eq(&self, other: &Self) -> bool {
+        *self.inner.borrow() == *other.inner.borrow()
+    }
+}
+
+impl Drop for SbasIonoGrid {
+    fn drop(&mut self) {
+        SBAS_IONO_GRID_REGISTRY.with(|reg| {
+            reg.borrow_mut().remove(&self.id);
+        });
+    }
+}
+
+/// If `value` is a live [`SbasIonoGrid`] handle, clone its full core grid
+/// (preserving band tables, unavailable IGPs, `t0_j2000_s`, and variance model)
+/// without consuming the JS handle. Refuses freed or unrelated wasm handles.
+pub(crate) fn clone_sbas_iono_grid_from_js(
+    value: &JsValue,
+) -> Result<Option<CoreSbasIonoGrid>, JsValue> {
+    if !value.is_object() || value.is_null() {
+        return Ok(None);
+    }
+    let ptr = js_sys::Reflect::get(value, &JsValue::from_str("__wbg_ptr"))?;
+    let Some(raw_ptr) = ptr.as_f64() else {
+        return Ok(None);
+    };
+    if raw_ptr == 0.0 {
+        return Err(type_error("SbasIonoGrid handle has been freed"));
+    }
+    let token_fn = js_sys::Reflect::get(value, &JsValue::from_str("__sbasIonoGridToken"))?;
+    let func = token_fn
+        .dyn_into::<js_sys::Function>()
+        .map_err(|_| type_error("sbasIono wasm handle is not an SbasIonoGrid"))?;
+    let token_val = func.call0(value)?;
+    let Some(token_num) = token_val.as_f64() else {
+        return Err(type_error("sbasIono wasm handle is not an SbasIonoGrid"));
+    };
+    let id = token_num as u64;
+    let found = SBAS_IONO_GRID_REGISTRY.with(|reg| {
+        reg.borrow()
+            .get(&id)
+            .and_then(Weak::upgrade)
+            .map(|rc| rc.borrow().clone())
+    });
+    found
+        .map(Some)
+        .ok_or_else(|| type_error("SbasIonoGrid handle has been freed"))
 }
 
 #[wasm_bindgen]
 impl SbasIonoGrid {
+    #[wasm_bindgen(js_name = __sbasIonoGridToken, skip_typescript)]
+    pub fn __sbas_iono_grid_token(&self) -> f64 {
+        self.id as f64
+    }
+
     /// Construct an SBAS ionospheric grid from IGP entries, IODI, and an
     /// optional [`SbasIonoVarianceModel`].
     #[wasm_bindgen(constructor)]
     pub fn new(
         #[wasm_bindgen(unchecked_param_type = "SbasIgpInput[]")] igps: JsValue,
-        iodi: u8,
+        iodi: f64,
         #[wasm_bindgen(unchecked_optional_param_type = "SbasIonoVarianceModelLike | null")]
         variance_model: JsValue,
     ) -> Result<SbasIonoGrid, JsValue> {
+        let iodi = u8_arg(iodi, "iodi")?;
         if !js_sys::Array::is_array(&igps) {
             return Err(type_error("igps must be an array of SbasIgpInput"));
         }
@@ -1776,59 +1874,72 @@ impl SbasIonoGrid {
         if let Some(model) = parse_variance_model_js(variance_model)? {
             grid = grid.with_variance_model(model);
         }
-        Ok(Self { inner: grid })
+        Ok(Self::from_core(grid))
     }
 
     /// Compare two SBAS ionospheric grids for equality.
     pub fn equals(&self, other: &SbasIonoGrid) -> bool {
-        self.inner == other.inner
+        *self.inner.borrow() == *other.inner.borrow()
     }
 
     /// Active variance model (`RtklibAgeScaled` or `Do229`).
     #[wasm_bindgen(getter, js_name = varianceModel)]
     pub fn variance_model(&self) -> SbasIonoVarianceModel {
-        self.inner.variance_model().into()
+        self.inner.borrow().variance_model().into()
     }
 
     /// Mutate the active variance model used by [`slantVarianceM2`].
     #[wasm_bindgen(js_name = setVarianceModel)]
-    pub fn set_variance_model(&mut self, model: SbasIonoVarianceModel) {
-        self.inner.set_variance_model(model.into());
+    pub fn set_variance_model(
+        &mut self,
+        #[wasm_bindgen(unchecked_param_type = "SbasIonoVarianceModel")] model: f64,
+    ) -> Result<(), JsValue> {
+        let model = parse_variance_model_num(model, "model")?;
+        self.inner.borrow_mut().set_variance_model(model);
+        Ok(())
     }
 
     /// Return a cloned grid configured to use `model`.
     #[wasm_bindgen(js_name = withVarianceModel)]
-    pub fn with_variance_model(&self, model: SbasIonoVarianceModel) -> SbasIonoGrid {
-        Self {
-            inner: self.inner.clone().with_variance_model(model.into()),
-        }
+    pub fn with_variance_model(
+        &self,
+        #[wasm_bindgen(unchecked_param_type = "SbasIonoVarianceModel")] model: f64,
+    ) -> Result<SbasIonoGrid, JsValue> {
+        let model = parse_variance_model_num(model, "model")?;
+        Ok(Self::from_core(
+            self.inner.borrow().clone().with_variance_model(model),
+        ))
     }
 
     /// Issue of data ionosphere (`IODI`).
     #[wasm_bindgen(getter)]
     pub fn iodi(&self) -> u8 {
-        self.inner.iodi
+        self.inner.borrow().iodi
     }
 
     /// Stored ionospheric grid points including `t0J2000S`.
     #[wasm_bindgen(getter, unchecked_return_type = "SbasIgpRecord[]")]
     pub fn igps(&self) -> Result<JsValue, JsValue> {
-        let rows: Vec<IgpJs> = self.inner.igps().iter().map(igp).collect();
+        let guard = self.inner.borrow();
+        let rows: Vec<IgpJs> = guard.igps().iter().map(igp).collect();
         to_plain_js(&rows, "SbasIgp[]")
     }
 
     /// Unavailable grid points marked DO-229 "doNotUse" or "notMonitored".
     #[wasm_bindgen(getter, js_name = unavailableIgps, unchecked_return_type = "SbasUnavailableIgpRecord[]")]
     pub fn unavailable_igps(&self) -> Result<JsValue, JsValue> {
-        to_plain_js(&iono_grid(&self.inner).unavailable_igps, "UnavailableIgp[]")
+        let guard = self.inner.borrow();
+        to_plain_js(&iono_grid(&guard).unavailable_igps, "UnavailableIgp[]")
     }
 
-    /// Convert to a plain object (`{ iodi, varianceModel, igps, unavailableIgps }`)
-    /// directly passable to `SppRequest.sbasIono` while preserving `t0J2000S`
-    /// and `varianceModel`.
+    /// Convert to a plain object (`{ iodi, varianceModel, igps, unavailableIgps }`).
+    /// For store-decoded grids that carry band tables or `unavailableIgps`, pass
+    /// the [`SbasIonoGrid`] handle directly to `SppRequest.sbasIono` or
+    /// `FdeRequest.sbasIono` to preserve all internal grid state.
     #[wasm_bindgen(js_name = toPlain, unchecked_return_type = "SbasIonoGridPlain")]
     pub fn to_plain(&self) -> Result<JsValue, JsValue> {
-        to_plain_js(&iono_grid(&self.inner), "SbasIonoGrid")
+        let guard = self.inner.borrow();
+        to_plain_js(&iono_grid(&guard), "SbasIonoGrid")
     }
 
     /// Slant ionospheric delay (m) at a receiver look direction scaled to `frequencyHz`.
@@ -1843,6 +1954,7 @@ impl SbasIonoGrid {
         let rx = receiver.to_core()?;
         Ok(self
             .inner
+            .borrow()
             .slant_delay_m(rx, elevation_rad, azimuth_rad, frequency_hz))
     }
 
@@ -1857,9 +1969,13 @@ impl SbasIonoGrid {
         t_j2000_s: f64,
     ) -> Result<Option<f64>, JsValue> {
         let rx = receiver.to_core()?;
-        Ok(self
-            .inner
-            .slant_variance_m2(rx, elevation_rad, azimuth_rad, frequency_hz, t_j2000_s))
+        Ok(self.inner.borrow().slant_variance_m2(
+            rx,
+            elevation_rad,
+            azimuth_rad,
+            frequency_hz,
+            t_j2000_s,
+        ))
     }
 
     /// Slant ionospheric delay variance (m^2) at `tJ2000S` under an explicit
@@ -1872,16 +1988,17 @@ impl SbasIonoGrid {
         azimuth_rad: f64,
         frequency_hz: f64,
         t_j2000_s: f64,
-        model: SbasIonoVarianceModel,
+        #[wasm_bindgen(unchecked_param_type = "SbasIonoVarianceModel")] model: f64,
     ) -> Result<Option<f64>, JsValue> {
         let rx = receiver.to_core()?;
-        Ok(self.inner.slant_variance_m2_with_model(
+        let model = parse_variance_model_num(model, "model")?;
+        Ok(self.inner.borrow().slant_variance_m2_with_model(
             rx,
             elevation_rad,
             azimuth_rad,
             frequency_hz,
             t_j2000_s,
-            model.into(),
+            model,
         ))
     }
 
@@ -1895,9 +2012,12 @@ impl SbasIonoGrid {
         frequency_hz: f64,
     ) -> Result<Option<f64>, JsValue> {
         let rx = receiver.to_core()?;
-        Ok(self
-            .inner
-            .slant_variance_do229_m2(rx, elevation_rad, azimuth_rad, frequency_hz))
+        Ok(self.inner.borrow().slant_variance_do229_m2(
+            rx,
+            elevation_rad,
+            azimuth_rad,
+            frequency_hz,
+        ))
     }
 }
 

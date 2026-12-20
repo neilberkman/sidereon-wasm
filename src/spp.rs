@@ -8,6 +8,7 @@ use std::sync::Arc;
 
 use serde::{Deserialize, Serialize};
 use wasm_bindgen::prelude::*;
+use wasm_bindgen::JsCast;
 
 use sidereon_core::astro::math::least_squares::Status as SolveStatus;
 use sidereon_core::astro::time::ExactEpoch;
@@ -32,16 +33,15 @@ use sidereon_core::quality::SolutionValidationOptions;
 use sidereon_core::rinex::observations::{
     ObsEpochTime as CoreObsEpochTime, SignalPolicy as CoreSignalPolicy,
 };
-use sidereon_core::sbas::{
-    SbasIgp, SbasIonoGrid, SbasIonoVarianceModel as CoreSbasIonoVarianceModel,
-};
+use sidereon_core::sbas::{SbasIgp, SbasIonoGrid};
 use sidereon_core::ssr::{MissingCorrectionAction, SsrCorrectedEphemeris, SsrFallbackPolicy};
 use sidereon_core::{GnssSatelliteId, GnssSystem};
 
 use crate::dop::Dop;
 use crate::ephemeris_source::EphemerisSource as JsEphemerisSource;
 use crate::error::{
-    engine_error, index_arg, range_error, reject_unknown_keys, type_error, typed_error,
+    engine_error, enum_arg, index_arg, range_error, reject_unknown_keys, type_error, typed_error,
+    u8_arg,
 };
 use crate::frames::{ExactEpochValue, RtklibEpoch, TimeScale};
 use crate::geometry_quality::GeometryQuality;
@@ -269,6 +269,13 @@ export type DopplerEarthRotationLike =
   | "rtklibResdop"
   | "rangeDerivative";
 
+export interface SppDopplerObservation {
+  satelliteId: string;
+  dopplerHz: number;
+  carrierHz: number;
+  satClockDriftSS?: number;
+}
+
 export interface DopplerVelocityOptions {
   earthRotation?: DopplerEarthRotationLike | null;
 }
@@ -300,76 +307,103 @@ impl From<DopplerEarthRotation> for CoreDopplerEarthRotation {
     }
 }
 
+const DOPPLER_EARTH_ROTATIONS: &[CoreDopplerEarthRotation] = &[
+    CoreDopplerEarthRotation::RtklibResdop,
+    CoreDopplerEarthRotation::RangeDerivative,
+];
+
 /// Stable camelCase string label for a [`DopplerEarthRotation`] value.
 #[wasm_bindgen(js_name = dopplerEarthRotationLabel)]
-pub fn doppler_earth_rotation_label(mode: DopplerEarthRotation) -> String {
-    match mode {
-        DopplerEarthRotation::RtklibResdop => "rtklibResdop",
-        DopplerEarthRotation::RangeDerivative => "rangeDerivative",
+pub fn doppler_earth_rotation_label(
+    #[wasm_bindgen(unchecked_param_type = "DopplerEarthRotation")] mode: f64,
+) -> Result<String, JsValue> {
+    let mode = enum_arg(
+        mode,
+        "mode",
+        "DopplerEarthRotation",
+        DOPPLER_EARTH_ROTATIONS,
+    )?;
+    Ok(match mode {
+        CoreDopplerEarthRotation::RtklibResdop => "rtklibResdop",
+        CoreDopplerEarthRotation::RangeDerivative => "rangeDerivative",
+        _ => "rtklibResdop",
     }
-    .to_owned()
+    .to_owned())
 }
 
-#[derive(Clone, Deserialize)]
-#[serde(untagged)]
-enum SbasVarianceModelInput {
-    Enum(f64),
-    Label(String),
-}
+const SBAS_IONO_PLAIN_KEYS: &[&str] = &["iodi", "igps", "varianceModel", "unavailableIgps"];
+const SBAS_IGP_KEYS: &[&str] = &[
+    "latDeg",
+    "lonDeg",
+    "verticalDelayM",
+    "giveVarianceM2",
+    "t0J2000S",
+];
 
-fn parse_sbas_variance_model_input(
-    input: &SbasVarianceModelInput,
-) -> Result<CoreSbasIonoVarianceModel, JsValue> {
-    match input {
-        SbasVarianceModelInput::Enum(num) => match index_arg(*num, "sbasIono.varianceModel")? {
-            0 => Ok(CoreSbasIonoVarianceModel::RtklibAgeScaled),
-            1 => Ok(CoreSbasIonoVarianceModel::Do229),
-            _ => Err(range_error(
-                "sbasIono.varianceModel must be an SbasIonoVarianceModel value",
-            )),
-        },
-        SbasVarianceModelInput::Label(label) => match label.as_str() {
-            "rtklibAgeScaled" | "rtklib_age_scaled" => {
-                Ok(CoreSbasIonoVarianceModel::RtklibAgeScaled)
-            }
-            "do229" | "DO229" => Ok(CoreSbasIonoVarianceModel::Do229),
-            other => Err(type_error(&format!(
-                "invalid sbasIono.varianceModel {other:?}: expected \"rtklibAgeScaled\" or \"do229\""
-            ))),
-        },
+/// Parse optional `request.sbasIono` from a raw JS request object, accepting
+/// either a live [`crate::sbas::SbasIonoGrid`] handle (preserving internal band
+/// tables and unavailable IGPs without consuming the handle) or a plain
+/// `SbasIonoGridInput` object.
+pub(crate) fn parse_sbas_iono_from_request(
+    request: &JsValue,
+) -> Result<Option<SbasIonoGrid>, JsValue> {
+    if !request.is_object() || request.is_null() || js_sys::Array::is_array(request) {
+        return Ok(None);
     }
-}
-
-/// SBAS ionospheric grid accepted in `SppRequest.sbasIono` and `FdeRequest.sbasIono`.
-#[derive(Clone, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub(crate) struct SbasIonoGridInput {
-    #[serde(default)]
-    iodi: u8,
-    igps: Vec<SbasIgpInput>,
-    #[serde(default)]
-    variance_model: Option<SbasVarianceModelInput>,
-}
-
-impl SbasIonoGridInput {
-    pub(crate) fn into_core(self) -> Result<SbasIonoGrid, JsValue> {
-        let igps = self
-            .igps
-            .into_iter()
-            .map(|p| SbasIgp {
-                lat_deg: p.lat_deg,
-                lon_deg: p.lon_deg,
-                vertical_delay_m: p.vertical_delay_m,
-                give_variance_m2: p.give_variance_m2,
-                t0_j2000_s: p.t0_j2000_s,
-            })
-            .collect();
-        let mut grid = SbasIonoGrid::new(igps, self.iodi);
-        if let Some(model) = self.variance_model {
-            grid = grid.with_variance_model(parse_sbas_variance_model_input(&model)?);
+    let raw = js_sys::Reflect::get(request, &JsValue::from_str("sbasIono"))?;
+    if raw.is_undefined() || raw.is_null() {
+        return Ok(None);
+    }
+    if let Some(grid) = crate::sbas::clone_sbas_iono_grid_from_js(&raw)? {
+        return Ok(Some(grid));
+    }
+    reject_unknown_keys(&raw, "SbasIonoGridInput", SBAS_IONO_PLAIN_KEYS)?;
+    let unavailable = js_sys::Reflect::get(&raw, &JsValue::from_str("unavailableIgps"))?;
+    if !unavailable.is_undefined() && !unavailable.is_null() {
+        if !js_sys::Array::is_array(&unavailable) {
+            return Err(type_error("sbasIono.unavailableIgps must be an array"));
         }
-        Ok(grid)
+        if unavailable.unchecked_ref::<js_sys::Array>().length() > 0 {
+            return Err(type_error(
+                "sbasIono plain object with non-empty unavailableIgps cannot preserve band tables and unavailable IGPs; pass the SbasIonoGrid handle directly",
+            ));
+        }
     }
+    let iodi_val = js_sys::Reflect::get(&raw, &JsValue::from_str("iodi"))?;
+    let iodi = if iodi_val.is_undefined() || iodi_val.is_null() {
+        0
+    } else {
+        let num = iodi_val
+            .as_f64()
+            .ok_or_else(|| type_error("sbasIono.iodi must be a number"))?;
+        u8_arg(num, "sbasIono.iodi")?
+    };
+    let igps_val = js_sys::Reflect::get(&raw, &JsValue::from_str("igps"))?;
+    if !js_sys::Array::is_array(&igps_val) {
+        return Err(type_error("sbasIono.igps must be an array of SbasIgpInput"));
+    }
+    let arr = igps_val.unchecked_into::<js_sys::Array>();
+    let mut igps = Vec::with_capacity(arr.length() as usize);
+    for i in 0..arr.length() {
+        let item = arr.get(i);
+        reject_unknown_keys(&item, &format!("sbasIono.igps[{i}]"), SBAS_IGP_KEYS)?;
+        let p: SbasIgpInput = serde_wasm_bindgen::from_value(item)
+            .map_err(|e| type_error(&format!("invalid sbasIono.igps[{i}]: {e}")))?;
+        igps.push(SbasIgp {
+            lat_deg: p.lat_deg,
+            lon_deg: p.lon_deg,
+            vertical_delay_m: p.vertical_delay_m,
+            give_variance_m2: p.give_variance_m2,
+            t0_j2000_s: p.t0_j2000_s,
+        });
+    }
+    let variance_model_val = js_sys::Reflect::get(&raw, &JsValue::from_str("varianceModel"))?;
+    let variance_model = crate::sbas::parse_variance_model_js(variance_model_val)?;
+    let mut grid = SbasIonoGrid::new(igps, iodi);
+    if let Some(model) = variance_model {
+        grid = grid.with_variance_model(model);
+    }
+    Ok(Some(grid))
 }
 
 /// The full SPP request. `observations`, `tRxJ2000S`, `tRxSecondOfDayS`, and
@@ -391,8 +425,6 @@ struct SppRequest {
     beidou_klobuchar: Option<KlobucharInput>,
     #[serde(default, deserialize_with = "nequick_input")]
     galileo_nequick: Option<GalileoNequickCoeffs>,
-    #[serde(default)]
-    sbas_iono: Option<SbasIonoGridInput>,
     #[serde(default)]
     met: SurfaceMetInput,
     /// GLONASS FDMA channel numbers as `[slot, channel]` pairs, e.g.
@@ -560,7 +592,10 @@ fn default_true() -> bool {
 /// Build the core [`SolveInputs`] and the caller's `withGeodetic` flag from an
 /// already-parsed request. The opt-in `robust` Huber/IRLS config is resolved
 /// here because it is a property of the solve inputs, shared by every path.
-fn build_solve_inputs(req: &SppRequest) -> Result<(SolveInputs, bool), JsValue> {
+fn build_solve_inputs(
+    req: &SppRequest,
+    sbas_iono: Option<SbasIonoGrid>,
+) -> Result<(SolveInputs, bool), JsValue> {
     if req.observations.is_empty() {
         return Err(type_error("observations must contain at least one entry"));
     }
@@ -597,11 +632,7 @@ fn build_solve_inputs(req: &SppRequest) -> Result<(SolveInputs, bool), JsValue> 
         klobuchar: req.klobuchar.into(),
         beidou_klobuchar: req.beidou_klobuchar.map(Into::into),
         galileo_nequick: req.galileo_nequick,
-        sbas_iono: req
-            .sbas_iono
-            .clone()
-            .map(SbasIonoGridInput::into_core)
-            .transpose()?,
+        sbas_iono,
         glonass_channels: req.glonass_channels.iter().copied().collect(),
         met: SurfaceMet {
             pressure_hpa: req.met.pressure_hpa,
@@ -669,14 +700,88 @@ pub(crate) fn reject_request_policy_fields(
     Ok(())
 }
 
-fn broadcast_request(request: JsValue) -> Result<SppRequest, JsValue> {
+const SPP_NO_POLICY_REQUEST_KEYS: &[&str] = &[
+    "observations",
+    "tRxJ2000S",
+    "tRxSecondOfDayS",
+    "dayOfYear",
+    "epoch",
+    "initialGuess",
+    "corrections",
+    "klobuchar",
+    "beidouKlobuchar",
+    "galileoNequick",
+    "sbasIono",
+    "met",
+    "glonassChannels",
+    "withGeodetic",
+    "robust",
+    "pseudorangeCode",
+    "qzssClock",
+    "troposphereModel",
+];
+
+fn reject_unknown_spp_request_keys(request: &JsValue) -> Result<(), JsValue> {
+    reject_unknown_keys(request, "SppRequest", SPP_NO_POLICY_REQUEST_KEYS)?;
+    let obs = js_sys::Reflect::get(request, &JsValue::from_str("observations"))?;
+    if js_sys::Array::is_array(&obs) {
+        let arr = obs.unchecked_ref::<js_sys::Array>();
+        for i in 0..arr.length() {
+            let item = arr.get(i);
+            reject_unknown_keys(
+                &item,
+                &format!("SppRequest.observations[{i}]"),
+                &["satelliteId", "pseudorangeM"],
+            )?;
+        }
+    }
+    for (field, container, keys) in [
+        (
+            "epoch",
+            "SppRequest.epoch",
+            &["year", "month", "day", "hour", "minute", "second"][..],
+        ),
+        (
+            "corrections",
+            "SppRequest.corrections",
+            &["ionosphere", "troposphere"][..],
+        ),
+        ("klobuchar", "SppRequest.klobuchar", &["alpha", "beta"][..]),
+        (
+            "beidouKlobuchar",
+            "SppRequest.beidouKlobuchar",
+            &["alpha", "beta"][..],
+        ),
+        (
+            "met",
+            "SppRequest.met",
+            &["pressureHpa", "temperatureK", "relativeHumidity"][..],
+        ),
+        (
+            "robust",
+            "SppRequest.robust",
+            &["huberK", "scaleFloorM", "maxOuter", "outerTolM"][..],
+        ),
+    ] {
+        let val = js_sys::Reflect::get(request, &JsValue::from_str(field))?;
+        if !val.is_undefined() && !val.is_null() {
+            reject_unknown_keys(&val, container, keys)?;
+        }
+    }
+    Ok(())
+}
+
+fn broadcast_request(request: JsValue) -> Result<(SppRequest, Option<SbasIonoGrid>), JsValue> {
     reject_request_policy_fields(&request, &["maxGdop"])?;
-    serde_wasm_bindgen::from_value(request)
-        .map_err(|e| type_error(&format!("invalid SPP request: {e}")))
+    let sbas_iono = parse_sbas_iono_from_request(&request)?;
+    let req: SppRequest = serde_wasm_bindgen::from_value(request)
+        .map_err(|e| type_error(&format!("invalid SPP request: {e}")))?;
+    Ok((req, sbas_iono))
 }
 
 pub(crate) fn build_inputs(request: JsValue) -> Result<(SolveInputs, bool), JsValue> {
-    build_solve_inputs(&broadcast_request(request)?)
+    let (req, sbas_iono) = broadcast_request(request)?;
+    build_solve_inputs(&req, sbas_iono)
 }
 
 pub(crate) fn solve_broadcast(
@@ -685,8 +790,8 @@ pub(crate) fn solve_broadcast(
 ) -> Result<SppSolution, JsValue> {
     use sidereon_core::positioning::{solve_broadcast, solve_with_exact_epoch};
 
-    let req = broadcast_request(request)?;
-    let (inputs, with_geodetic) = build_solve_inputs(&req)?;
+    let (req, sbas_iono) = broadcast_request(request)?;
+    let (inputs, with_geodetic) = build_solve_inputs(&req, sbas_iono)?;
     let epoch = req
         .epoch
         .and_then(|epoch| epoch.exact())
@@ -711,9 +816,10 @@ pub(crate) fn solve_broadcast(
 /// Marshal one SPP request and solve against `eph` under the request's
 /// [`SolvePolicy`] (coarse-search seeds, PDOP ceiling) and inputs (Huber/IRLS).
 pub fn solve(eph: &CoreSp3, request: JsValue) -> Result<SppSolution, JsValue> {
+    let sbas_iono = parse_sbas_iono_from_request(&request)?;
     let req: SppRequest = serde_wasm_bindgen::from_value(request)
         .map_err(|e| type_error(&format!("invalid SPP request: {e}")))?;
-    let (inputs, with_geodetic) = build_solve_inputs(&req)?;
+    let (inputs, with_geodetic) = build_solve_inputs(&req, sbas_iono)?;
     let policy = build_policy(&req)?;
 
     // Serial reference path: solve_spp, never the rayon batch variant.
@@ -729,9 +835,10 @@ pub fn solve_with_exact_epoch_js(
     request: JsValue,
     receive_epoch: &ExactEpochValue,
 ) -> Result<SppSolution, JsValue> {
+    let sbas_iono = parse_sbas_iono_from_request(&request)?;
     let req: SppRequest = serde_wasm_bindgen::from_value(request)
         .map_err(|e| type_error(&format!("invalid SPP request: {e}")))?;
-    let (inputs, with_geodetic) = build_solve_inputs(&req)?;
+    let (inputs, with_geodetic) = build_solve_inputs(&req, sbas_iono)?;
     let policy = build_policy(&req)?;
     let exact_inputs = ExactSolveInputs {
         inputs,
@@ -760,9 +867,10 @@ pub fn solve_spp_with_ssr_exact_epoch_js(
 ) -> Result<SppSolution, JsValue> {
     let allow_regional_provider =
         crate::ssr::optional_regional_provider(allow_regional_provider, "allowRegionalProvider")?;
+    let sbas_iono = parse_sbas_iono_from_request(&request)?;
     let req: SppRequest = serde_wasm_bindgen::from_value(request)
         .map_err(|error| type_error(&format!("invalid SPP request: {error}")))?;
-    let (inputs, with_geodetic) = build_solve_inputs(&req)?;
+    let (inputs, with_geodetic) = build_solve_inputs(&req, sbas_iono)?;
     let policy = build_policy(&req)?;
     let validity = crate::error::ut1_validity(validity)?;
     let fallback = SsrFallbackPolicy {
@@ -795,7 +903,26 @@ pub fn solve_spp_with_ssr_exact_epoch_js(
     Ok(SppSolution { inner: solution })
 }
 
-fn build_doppler_observations(value: JsValue) -> Result<Vec<DopplerObservation>, JsValue> {
+fn build_doppler_observations(
+    value: JsValue,
+    strict_keys: bool,
+) -> Result<Vec<DopplerObservation>, JsValue> {
+    if strict_keys {
+        if !js_sys::Array::is_array(&value) {
+            return Err(type_error(
+                "invalid Doppler observations: expected an array",
+            ));
+        }
+        let arr = value.unchecked_ref::<js_sys::Array>();
+        for i in 0..arr.length() {
+            let item = arr.get(i);
+            reject_unknown_keys(
+                &item,
+                &format!("dopplerObservations[{i}]"),
+                &["satelliteId", "dopplerHz", "carrierHz", "satClockDriftSS"],
+            )?;
+        }
+    }
     let rows: Vec<DopplerObservationInput> = serde_wasm_bindgen::from_value(value)
         .map_err(|e| type_error(&format!("invalid Doppler observations: {e}")))?;
     rows.into_iter()
@@ -820,10 +947,11 @@ pub fn solve_with_doppler_velocity(
     doppler_observations: JsValue,
 ) -> Result<SppDopplerSolution, JsValue> {
     reject_request_policy_fields(&request, &["maxGdop"])?;
+    let sbas_iono = parse_sbas_iono_from_request(&request)?;
     let req: SppRequest = serde_wasm_bindgen::from_value(request)
         .map_err(|e| type_error(&format!("invalid SPP request: {e}")))?;
-    let (inputs, with_geodetic) = build_solve_inputs(&req)?;
-    let doppler_observations = build_doppler_observations(doppler_observations)?;
+    let (inputs, with_geodetic) = build_solve_inputs(&req, sbas_iono)?;
+    let doppler_observations = build_doppler_observations(doppler_observations, false)?;
     let inner =
         core_solve_with_doppler_velocity(eph, &inputs, &doppler_observations, with_geodetic)
             .map_err(|e| spp_error(&e))?;
@@ -889,15 +1017,12 @@ fn parse_doppler_velocity_options(value: JsValue) -> Result<CoreDopplerVelocityO
     let mut opts = CoreDopplerVelocityOptions::default();
     if !er_val.is_undefined() && !er_val.is_null() {
         let mode = if let Some(num) = er_val.as_f64() {
-            match index_arg(num, "earthRotation")? {
-                0 => CoreDopplerEarthRotation::RtklibResdop,
-                1 => CoreDopplerEarthRotation::RangeDerivative,
-                _ => {
-                    return Err(range_error(
-                        "earthRotation must be a DopplerEarthRotation value",
-                    ))
-                }
-            }
+            enum_arg(
+                num,
+                "earthRotation",
+                "DopplerEarthRotation",
+                DOPPLER_EARTH_ROTATIONS,
+            )?
         } else if let Some(label) = er_val.as_string() {
             match label.as_str() {
                 "rtklibResdop" | "rtklib_resdop" => CoreDopplerEarthRotation::RtklibResdop,
@@ -923,10 +1048,12 @@ pub(crate) fn solve_with_placement_pseudoranges_for_eph(
     request: JsValue,
     placement: JsValue,
 ) -> Result<SppSolution, JsValue> {
-    reject_request_policy_fields(&request, &["maxGdop"])?;
+    reject_request_policy_fields(&request, &["coarseSearchSeeds", "maxPdop", "maxGdop"])?;
+    reject_unknown_spp_request_keys(&request)?;
+    let sbas_iono = parse_sbas_iono_from_request(&request)?;
     let req: SppRequest = serde_wasm_bindgen::from_value(request)
         .map_err(|e| type_error(&format!("invalid SPP request: {e}")))?;
-    let (inputs, with_geodetic) = build_solve_inputs(&req)?;
+    let (inputs, with_geodetic) = build_solve_inputs(&req, sbas_iono)?;
     let (pseudoranges_m, beidou_if_bias_corrected) = parse_placement_options(placement)?;
     let mut opts = CoreSppPlacementOptions::new(&pseudoranges_m);
     opts.beidou_if_bias_corrected = beidou_if_bias_corrected;
@@ -944,11 +1071,13 @@ pub(crate) fn solve_with_doppler_velocity_with_options_for_eph<E>(
 where
     E: EphemerisSource + sidereon_core::observables::ObservableEphemerisSource,
 {
-    reject_request_policy_fields(&request, &["maxGdop"])?;
+    reject_request_policy_fields(&request, &["coarseSearchSeeds", "maxPdop", "maxGdop"])?;
+    reject_unknown_spp_request_keys(&request)?;
+    let sbas_iono = parse_sbas_iono_from_request(&request)?;
     let req: SppRequest = serde_wasm_bindgen::from_value(request)
         .map_err(|e| type_error(&format!("invalid SPP request: {e}")))?;
-    let (inputs, with_geodetic) = build_solve_inputs(&req)?;
-    let doppler_observations = build_doppler_observations(doppler_observations)?;
+    let (inputs, with_geodetic) = build_solve_inputs(&req, sbas_iono)?;
+    let doppler_observations = build_doppler_observations(doppler_observations, true)?;
     let options = parse_doppler_velocity_options(options)?;
     let inner = core_solve_with_doppler_velocity_with_options(
         eph,
@@ -966,7 +1095,7 @@ where
 #[wasm_bindgen(js_name = solveSppWithPlacementPseudoranges)]
 pub fn solve_spp_with_placement_pseudoranges(
     ephemeris: &JsEphemerisSource,
-    request: JsValue,
+    #[wasm_bindgen(unchecked_param_type = "SppNoPolicyRequest")] request: JsValue,
     #[wasm_bindgen(unchecked_param_type = "SppPlacementOptions")] placement: JsValue,
 ) -> Result<SppSolution, JsValue> {
     solve_with_placement_pseudoranges_for_eph(ephemeris.inner.as_ephemeris(), request, placement)
@@ -977,8 +1106,8 @@ pub fn solve_spp_with_placement_pseudoranges(
 #[wasm_bindgen(js_name = solveSppWithDopplerVelocityWithOptions)]
 pub fn solve_spp_with_doppler_velocity_with_options(
     ephemeris: &JsEphemerisSource,
-    request: JsValue,
-    doppler_observations: JsValue,
+    #[wasm_bindgen(unchecked_param_type = "SppNoPolicyRequest")] request: JsValue,
+    #[wasm_bindgen(unchecked_param_type = "SppDopplerObservation[]")] doppler_observations: JsValue,
     #[wasm_bindgen(unchecked_optional_param_type = "DopplerVelocityOptions | null")]
     options: JsValue,
 ) -> Result<SppDopplerSolution, JsValue> {
@@ -1734,9 +1863,11 @@ pub fn solve_batch(
     epochs: JsValue,
     options: JsValue,
 ) -> Result<SppBatchSolution, JsValue> {
+    let mut sbas_ionos = Vec::new();
     if js_sys::Array::is_array(&epochs) {
         for epoch in js_sys::Array::from(&epochs).iter() {
             reject_request_policy_fields(&epoch, &["maxGdop"])?;
+            sbas_ionos.push(parse_sbas_iono_from_request(&epoch)?);
         }
     }
     let reqs: Vec<SppRequest> = serde_wasm_bindgen::from_value(epochs)
@@ -1752,10 +1883,12 @@ pub fn solve_batch(
     let policy = make_policy(opts.max_pdop, opts.max_gdop, opts.coarse_search_seeds)?;
 
     let mut inputs = Vec::with_capacity(reqs.len());
+    let mut sbas_iter = sbas_ionos.into_iter();
     for req in &reqs {
         // Reuse the single-solve marshalling; the per-request `withGeodetic` it
         // also returns is discarded because the batch shares one flag.
-        let (input, _per_epoch_geodetic) = build_solve_inputs(req)?;
+        let (input, _per_epoch_geodetic) =
+            build_solve_inputs(req, sbas_iter.next().unwrap_or(None))?;
         inputs.push(input);
     }
 
@@ -2187,14 +2320,15 @@ mod drift_tests {
             ))
             .expect("valid SPP request")
         };
-        let (defaults, _) =
-            build_solve_inputs(&make_request("")).expect("SPP default selector choices are valid");
+        let (defaults, _) = build_solve_inputs(&make_request(""), None)
+            .expect("SPP default selector choices are valid");
         assert_eq!(defaults.qzss_clock, QzssClock::Gps);
         assert_eq!(defaults.troposphere_model, TroposphereModel::Rtklib);
 
-        let (selected, _) = build_solve_inputs(&make_request(
-            r#", "qzssClock":"separate","troposphereModel":"saastamoinenNiell""#,
-        ))
+        let (selected, _) = build_solve_inputs(
+            &make_request(r#", "qzssClock":"separate","troposphereModel":"saastamoinenNiell""#),
+            None,
+        )
         .expect("every public selector variant maps to its core value");
         assert_eq!(selected.qzss_clock, QzssClock::Separate);
         assert_eq!(

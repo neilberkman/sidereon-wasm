@@ -34,7 +34,8 @@ use crate::earth_orientation::{
     PolarMotionSeriesEarthOrientationProvider,
 };
 use crate::error::{
-    i32_arg, index_arg, range_error, reject_unknown_keys, to_plain_js, type_error, typed_error,
+    enum_arg, i32_arg, index_arg, range_error, reject_unknown_keys, to_plain_js, type_error,
+    typed_error,
 };
 use crate::frames::coverage_error;
 use crate::label::upper_snake_variant;
@@ -214,12 +215,20 @@ impl From<CoreEopFlag> for EopFlag {
 
 /// Stable string label for an [`EopFlag`] value.
 #[wasm_bindgen(js_name = eopFlagLabel)]
-pub fn eop_flag_label(flag: EopFlag) -> String {
-    match flag {
+pub fn eop_flag_label(
+    #[wasm_bindgen(unchecked_param_type = "EopFlag")] flag: f64,
+) -> Result<String, JsValue> {
+    let flag = enum_arg(
+        flag,
+        "flag",
+        "EopFlag",
+        &[EopFlag::Final, EopFlag::Predicted],
+    )?;
+    Ok(match flag {
         EopFlag::Final => "final",
         EopFlag::Predicted => "predicted",
     }
-    .to_owned()
+    .to_owned())
 }
 
 /// Source class of a resolved parameter from an IERS `finals*` row.
@@ -257,13 +266,25 @@ fn finals_value_source_str(src: CoreFinalsValueSource) -> &'static str {
 
 /// Stable string label for a [`FinalsValueSource`] value.
 #[wasm_bindgen(js_name = finalsValueSourceLabel)]
-pub fn finals_value_source_label(source: FinalsValueSource) -> String {
-    match source {
+pub fn finals_value_source_label(
+    #[wasm_bindgen(unchecked_param_type = "FinalsValueSource")] source: f64,
+) -> Result<String, JsValue> {
+    let source = enum_arg(
+        source,
+        "source",
+        "FinalsValueSource",
+        &[
+            FinalsValueSource::BulletinB,
+            FinalsValueSource::BulletinAFinal,
+            FinalsValueSource::BulletinAPredicted,
+        ],
+    )?;
+    Ok(match source {
         FinalsValueSource::BulletinB => "bulletinB",
         FinalsValueSource::BulletinAFinal => "bulletinAFinal",
         FinalsValueSource::BulletinAPredicted => "bulletinAPredicted",
     }
-    .to_owned()
+    .to_owned())
 }
 
 /// Precession-nutation celestial pole offset convention carried by an EOP file.
@@ -289,12 +310,23 @@ impl From<CoreCelestialPoleConvention> for CelestialPoleConvention {
 
 /// Stable string label for a [`CelestialPoleConvention`] value.
 #[wasm_bindgen(js_name = celestialPoleConventionLabel)]
-pub fn celestial_pole_convention_label(convention: CelestialPoleConvention) -> String {
-    match convention {
+pub fn celestial_pole_convention_label(
+    #[wasm_bindgen(unchecked_param_type = "CelestialPoleConvention")] convention: f64,
+) -> Result<String, JsValue> {
+    let convention = enum_arg(
+        convention,
+        "convention",
+        "CelestialPoleConvention",
+        &[
+            CelestialPoleConvention::Iau2000A,
+            CelestialPoleConvention::Iau1980,
+        ],
+    )?;
+    Ok(match convention {
         CelestialPoleConvention::Iau2000A => "iau2000A",
         CelestialPoleConvention::Iau1980 => "iau1980",
     }
-    .to_owned()
+    .to_owned())
 }
 
 /// Policy for blank optional columns (`LOD` or `dX`/`dY`) when building
@@ -320,12 +352,20 @@ impl From<MissingFieldPolicy> for CoreMissingFieldPolicy {
 
 /// Stable string label for a [`MissingFieldPolicy`] value.
 #[wasm_bindgen(js_name = missingFieldPolicyLabel)]
-pub fn missing_field_policy_label(policy: MissingFieldPolicy) -> String {
-    match policy {
+pub fn missing_field_policy_label(
+    #[wasm_bindgen(unchecked_param_type = "MissingFieldPolicy")] policy: f64,
+) -> Result<String, JsValue> {
+    let policy = enum_arg(
+        policy,
+        "policy",
+        "MissingFieldPolicy",
+        &[MissingFieldPolicy::SkipRow, MissingFieldPolicy::Zero],
+    )?;
+    Ok(match policy {
         MissingFieldPolicy::SkipRow => "skipRow",
         MissingFieldPolicy::Zero => "zero",
     }
-    .to_owned()
+    .to_owned())
 }
 
 /// C04 series layout identifier.
@@ -351,12 +391,20 @@ impl From<CoreC04Series> for C04Series {
 
 /// Stable string label for a [`C04Series`] value.
 #[wasm_bindgen(js_name = c04SeriesLabel)]
-pub fn c04_series_label(series: C04Series) -> String {
-    match series {
+pub fn c04_series_label(
+    #[wasm_bindgen(unchecked_param_type = "C04Series")] series: f64,
+) -> Result<String, JsValue> {
+    let series = enum_arg(
+        series,
+        "series",
+        "C04Series",
+        &[C04Series::Eop20C04, C04Series::Eop14C04],
+    )?;
+    Ok(match series {
         C04Series::Eop20C04 => "eop20C04",
         C04Series::Eop14C04 => "eop14C04",
     }
-    .to_owned()
+    .to_owned())
 }
 
 /// Source format of a parsed leap-second file.
@@ -385,13 +433,25 @@ impl From<CoreLeapSecondFileFormat> for LeapSecondFileFormat {
 
 /// Stable string label for a [`LeapSecondFileFormat`] value.
 #[wasm_bindgen(js_name = leapSecondFileFormatLabel)]
-pub fn leap_second_file_format_label(format: LeapSecondFileFormat) -> String {
-    match format {
+pub fn leap_second_file_format_label(
+    #[wasm_bindgen(unchecked_param_type = "LeapSecondFileFormat")] format: f64,
+) -> Result<String, JsValue> {
+    let format = enum_arg(
+        format,
+        "format",
+        "LeapSecondFileFormat",
+        &[
+            LeapSecondFileFormat::LeapSecondsList,
+            LeapSecondFileFormat::IersLeapSecondDat,
+            LeapSecondFileFormat::UsnoTaiUtcDat,
+        ],
+    )?;
+    Ok(match format {
         LeapSecondFileFormat::LeapSecondsList => "leapSecondsList",
         LeapSecondFileFormat::IersLeapSecondDat => "iersLeapSecondDat",
         LeapSecondFileFormat::UsnoTaiUtcDat => "usnoTaiUtcDat",
     }
-    .to_owned()
+    .to_owned())
 }
 
 fn eop_file_error(error: CoreEopFileError) -> JsValue {

@@ -1603,6 +1603,16 @@ struct NmeaTimeFieldsInput {
     decimals: Option<f64>,
 }
 
+const NMEA_TIME_FIELD_KEYS: &[&str] = &["hour", "minute", "second", "nanos", "decimals"];
+
+fn validate_optional_time_object(request: &JsValue) -> Result<(), JsValue> {
+    let time_val = js_sys::Reflect::get(request, &JsValue::from_str("time"))?;
+    if time_val.is_undefined() || time_val.is_null() || time_val.as_string().is_some() {
+        return Ok(());
+    }
+    reject_unknown_keys(&time_val, "NmeaTimeInput", NMEA_TIME_FIELD_KEYS)
+}
+
 fn parse_optional_time(
     time: Option<NmeaTimeInput>,
     time_seconds_of_day: Option<f64>,
@@ -1695,6 +1705,7 @@ pub fn nmea_write_gns(
         return Err(type_error("GNS request must be an object"));
     }
     reject_unknown_keys(&request, "NmeaGnsWriteRequest", GNS_WRITE_KEYS)?;
+    validate_optional_time_object(&request)?;
     let input: GnsWriteInput = serde_wasm_bindgen::from_value(request)
         .map_err(|e| type_error(&format!("invalid GNS request: {e}")))?;
     let talker = parse_talker_strict(input.talker.as_deref(), "GN")?;
@@ -1941,6 +1952,7 @@ pub fn nmea_write_gst(
         return Err(type_error("GST request must be an object"));
     }
     reject_unknown_keys(&request, "NmeaGstWriteRequest", GST_WRITE_KEYS)?;
+    validate_optional_time_object(&request)?;
     let input: GstWriteInput = serde_wasm_bindgen::from_value(request)
         .map_err(|e| type_error(&format!("invalid GST request: {e}")))?;
     let talker = parse_talker_strict(input.talker.as_deref(), "GN")?;
@@ -1977,7 +1989,7 @@ struct ChecksumTaggedInput {
 struct ProprietaryWriteInput {
     talker: String,
     #[serde(default)]
-    fields: Vec<String>,
+    fields: Option<Vec<String>>,
     #[serde(default)]
     checksum: Option<ChecksumWriteInput>,
 }
@@ -1996,21 +2008,42 @@ pub fn nmea_write_proprietary(
         "NmeaProprietaryWriteRequest",
         &["talker", "fields", "checksum"],
     )?;
+    let checksum_val = js_sys::Reflect::get(&request, &JsValue::from_str("checksum"))?;
+    if !checksum_val.is_undefined() && !checksum_val.is_null() && checksum_val.as_bool().is_none() {
+        if !checksum_val.is_object() || js_sys::Array::is_array(&checksum_val) {
+            return Err(type_error(
+                "checksum must be a boolean or { kind: \"valid\" | \"missing\" } object",
+            ));
+        }
+        let kind = js_sys::Reflect::get(&checksum_val, &JsValue::from_str("kind"))?
+            .as_string()
+            .ok_or_else(|| type_error("checksum.kind must be \"valid\" or \"missing\""))?;
+        match kind.as_str() {
+            "valid" => reject_unknown_keys(&checksum_val, "NmeaChecksumInput", &["kind", "value"])?,
+            "missing" => reject_unknown_keys(&checksum_val, "NmeaChecksumInput", &["kind"])?,
+            other => {
+                return Err(type_error(&format!(
+                    "invalid checksum kind {other:?}: expected \"valid\" or \"missing\""
+                )));
+            }
+        }
+    }
     let input: ProprietaryWriteInput = serde_wasm_bindgen::from_value(request)
         .map_err(|e| type_error(&format!("invalid proprietary sentence request: {e}")))?;
+    let fields = input.fields.unwrap_or_default();
     let sentence = match input.checksum {
         None | Some(ChecksumWriteInput::Flag(true)) => {
-            ProprietarySentence::new(input.talker, input.fields).map_err(nmea_error)?
+            ProprietarySentence::new(input.talker, fields).map_err(nmea_error)?
         }
         Some(ChecksumWriteInput::Flag(false)) => {
-            ProprietarySentence::without_checksum(input.talker, input.fields).map_err(nmea_error)?
+            ProprietarySentence::without_checksum(input.talker, fields).map_err(nmea_error)?
         }
         Some(ChecksumWriteInput::Tagged(tagged)) => match tagged.kind.as_str() {
-            "missing" => ProprietarySentence::without_checksum(input.talker, input.fields)
-                .map_err(nmea_error)?,
+            "missing" => {
+                ProprietarySentence::without_checksum(input.talker, fields).map_err(nmea_error)?
+            }
             "valid" => {
-                let mut s =
-                    ProprietarySentence::new(input.talker, input.fields).map_err(nmea_error)?;
+                let mut s = ProprietarySentence::new(input.talker, fields).map_err(nmea_error)?;
                 if let Some(stated) = tagged.value {
                     s.checksum = NmeaChecksumState::Valid(u8_arg(stated, "checksum.value")?);
                 }
