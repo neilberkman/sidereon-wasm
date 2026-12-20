@@ -972,9 +972,14 @@ impl TimeScales {
         skyfield_compat: Option<bool>,
     ) -> Result<Vec<f64>, JsValue> {
         let p = crate::marshal::vec3("positionKm", position_km)?;
-        let (x, y, z) =
-            gcrs_to_itrs_compute(p[0], p[1], p[2], &self.inner, skyfield_compat.unwrap_or(true))
-                .map_err(frame_error)?;
+        let (x, y, z) = gcrs_to_itrs_compute(
+            p[0],
+            p[1],
+            p[2],
+            &self.inner,
+            skyfield_compat.unwrap_or(true),
+        )
+        .map_err(frame_error)?;
         Ok(vec![x, y, z])
     }
 

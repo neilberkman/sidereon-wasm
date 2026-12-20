@@ -45,6 +45,29 @@ export type FiniteDiffScalingLike =
   | "fromXScale";
 
 export type DiffStepInput = number | number[] | Float64Array;
+
+export interface LeastSquaresRequest {
+  kind: "linear" | "polynomial" | "exponential";
+  x0: number[] | Float64Array;
+  a?: number[] | Float64Array;
+  b?: number[] | Float64Array;
+  m?: number;
+  n?: number;
+  degree?: number;
+  t?: number[] | Float64Array;
+  y?: number[] | Float64Array;
+  loss?: "linear" | "soft_l1" | "huber" | "cauchy" | "arctan";
+  fScale?: number;
+  xScale?: "unit" | "jac";
+  xScaleValues?: number[] | Float64Array;
+  maxNfev?: number;
+  ftol?: number;
+  xtol?: number;
+  gtol?: number;
+  subproblem?: TrustRegionSubproblemLike | null;
+  diffStep?: DiffStepInput | null;
+  diffStepScaling?: FiniteDiffScalingLike | null;
+}
 "#;
 
 /// Trust-region subproblem algorithm used inside [`leastSquares`] /
@@ -483,12 +506,22 @@ impl LeastSquaresResult {
 /// `trust_region_least_squares::data::solve_data_problem` (the serial entry, the
 /// default in-crate SVD backend); no rayon thread pool is entered.
 #[wasm_bindgen(js_name = leastSquares)]
-pub fn least_squares(request: JsValue) -> Result<LeastSquaresResult, JsValue> {
+pub fn least_squares(
+    #[wasm_bindgen(unchecked_param_type = "LeastSquaresRequest")] request: JsValue,
+) -> Result<LeastSquaresResult, JsValue> {
     let built = build_problem(request)?;
     let inner = if built.has_extended_options() {
-        built.problem.kind.validate(&built.problem.x0).map_err(trf_err)?;
-        solve_model_with_options(&built.problem.kind, &built.problem.x0, &built.solve_options())
-            .map_err(trf_err)?
+        built
+            .problem
+            .kind
+            .validate(&built.problem.x0)
+            .map_err(trf_err)?;
+        solve_model_with_options(
+            &built.problem.kind,
+            &built.problem.x0,
+            &built.solve_options(),
+        )
+        .map_err(trf_err)?
     } else {
         solve_data_problem(&built.problem).map_err(trf_err)?
     };
@@ -549,14 +582,19 @@ impl LeastSquaresDropOneReport {
 /// serial twin, which runs the identical re-solves one row at a time and is
 /// byte-identical to the parallel version.
 #[wasm_bindgen(js_name = leastSquaresDropOne)]
-pub fn least_squares_drop_one(request: JsValue) -> Result<LeastSquaresDropOneReport, JsValue> {
+pub fn least_squares_drop_one(
+    #[wasm_bindgen(unchecked_param_type = "LeastSquaresRequest")] request: JsValue,
+) -> Result<LeastSquaresDropOneReport, JsValue> {
     let built = build_problem(request)?;
     let inner = if built.has_extended_options() {
-        built.problem.kind.validate(&built.problem.x0).map_err(trf_err)?;
+        built
+            .problem
+            .kind
+            .validate(&built.problem.x0)
+            .map_err(trf_err)?;
         let solve_opts = built.solve_options();
-        let base =
-            solve_model_with_options(&built.problem.kind, &built.problem.x0, &solve_opts)
-                .map_err(trf_err)?;
+        let base = solve_model_with_options(&built.problem.kind, &built.problem.x0, &solve_opts)
+            .map_err(trf_err)?;
         let m = base.fun.len();
         let mut drops = Vec::with_capacity(m);
         for drop in 0..m {

@@ -787,10 +787,20 @@ The package provides these APIs:
   trackers, CFAR detection thresholds, source localization (ToA/TDOA),
   station velocity (MIDAS) with trajectory fitting and step detection,
   repeating-geometry (sidereal) filtering, geodesic direct and inverse
-  problems (Karney), including auxiliary arc, reduced length and both scales
-  in `geodesicDirectDetailed` and `geodesicInverseDetailed`, an epoch-aware
-  terrestrial frame catalog (ITRF/ETRF
-  Helmert sets), and EGM2008 geoid grids alongside EGM96.
+  problems (Karney) on WGS84 or custom ellipsoids (`GeodesicEllipsoid`)
+  including auxiliary arc, reduced length and both scales in
+  `geodesicDirectDetailed` and `geodesicInverseDetailed`, geodesic polygons
+  with holes, polylines, and `GeodesicPolygon` test-point queries
+  (`geodesicPolygonAreaPerimeter`, `geodesicPolygonWithHolesAreaPerimeter`,
+  `geodesicPolylineLength`), bounded linear least squares, NNLS, dense
+  quadratic programming, and nonlinear trust-region subproblem/step-scaling
+  options (`lsqLinearBvls`, `nnls`, `nnlsWithOptions`, `solveDenseQp`,
+  `TrustRegionSubproblem`, `FiniteDiffScaling`), an epoch-aware terrestrial
+  frame catalog (ITRF/ETRF Helmert sets and ITRF2014-PMM / ITRF2020-PMM plate
+  motion via `plateVelocity`, `plateDisplacement`, `propagatePositionOnPlate`,
+  and `transformBetweenEpochs`), and geoid grids (`.gtx`, NOAA `.bin`, ISG 2.0,
+  EGM2008, EGM96, custom samples, `GeoidInterpolation`, no-data queries, and
+  frame-checked conversions on `GeoidGrid`).
 - **Ephemeris and time:** broadcast ephemeris and SP3 (load/interpolate/merge),
   RTKLIB 11-epoch orbit interpolation with up to 900 s of extrapolation,
   linear clocks for parsed products and reconstructed samples, and configurable
@@ -818,7 +828,14 @@ The package provides these APIs:
   `SatelliteMetadata`, `fromSatMetadataAt`, `mergeSatMetadataAt`,
   `datedRecords`), JPL SPK (DAF/.bsp) kernels, scale-aware time
   (`Instant` with GMST/GAST and resolved TT/UT1/TDB), Earth orientation
-  parameters. `tryFindLeapSeconds` returns TAI minus UTC in seconds from
+  parameters and leap-second file parsers (`parseFinals2000a`,
+  `parseFinalsIau1980`, `parseEop20C04`, `parseEop14C04`,
+  `parseLeapSecondsList`, `parseIersLeapSecondDat`, `parseTaiUtcDat`,
+  `IgsErpFile`, `TimeTables`, `TimeScales`, `gcrsToItrsWithTables`,
+  `itrsToGcrsWithTables`, `temeToGcrsWithTables`,
+  `PolarMotionSeriesEarthOrientationProvider`, and `EarthOrientationProduct`
+  catalog entries), and SEM/YUMA GNSS almanacs (`GnssAlmanac`,
+  `AlmanacRecord`). `tryFindLeapSeconds` returns TAI minus UTC in seconds from
   1960 onward. `utcToTaiJd(part1, part2)` and `taiToUtcJd(part1, part2)`
   preserve the order of the two Julian date parts. UTC uses a quasi-Julian date.
 - **Geometry and events:** reference frames (TEME, GCRS, ITRS, geodetic, ECEF,
@@ -827,22 +844,31 @@ The package provides these APIs:
   look angles, eclipse and shadow geometry, eclipse and GNSS yaw-turn season
   planning (`eclipseSeasons`, `gnssTurnSeasons`, `gnssTurnLimits`,
   `constellationSeasonsSerial`, `seasonGeometry`), angular separation, position
-  angle, phase angle, beta angle, conjunction screening with collision
-  probability, initial orbit determination, Lambert transfer solutions, orbital
-  elements with anomaly conversions and equinoctial / modified equinoctial
-  forms.
+  angle, phase angle, beta angle, conjunction screening (pairwise and
+  catalog-wide via `screenTcaCatalog` and `defaultCatalogGridMemoryBytes`) with
+  collision probability, initial orbit determination, Lambert transfer
+  solutions, selective zonal-term Eckstein-Hechler propagation
+  (`EcksteinHechlerTerms`), orbital elements with anomaly conversions and
+  equinoctial / modified equinoctial forms.
 - **Observational astronomy:** apparent places (astrometric and apparent
   RA/Dec plus topocentric azimuth/elevation with optional refraction) for the
   Sun, Moon, and any SPK body; Moon rise/set and meridian-transit finding;
   sub-solar and sub-observer points, day-night terminator, parallactic angle,
   satellite visual magnitude.
-- **Almanac:** seasons, moon phases, lunar and solar eclipses, planetary
+- **Almanac:** seasons, moon phases, lunar and solar eclipses (including
+  split-Julian-date TT/TDB forms `seasonsJd`, `seasonsSpkJd`, `moonPhasesJd`,
+  `moonPhasesSpkJd`, `moonPhaseDegJd`, `moonPhaseDegSpkJd`,
+  `lunarSolarEclipsesJd`, and `lunarSolarEclipsesSpkJd`), planetary
   conjunctions and oppositions, Sun/Moon/planet meridian transits.
 - **Atmosphere and Earth models:** Klobuchar and NeQuick-G ionosphere, IONEX
-  slant delay, troposphere models, geoid undulation (EGM96), PROJ EGM96 GTX
-  interpolation with explicit fused/separate arithmetic and typed coordinate
-  errors, solid Earth and pole tides, ocean tide loading, DTED terrain
-  elevation lookup with batch queries, and memory-mappable terrain stores.
+  slant delay (with optional receiver `heightM` in `slantDelaysBatchResults`
+  and `ionexSlantDelayResults`),
+  troposphere models, geoid undulation (`GeoidGrid`, `egm96Grid`), PROJ EGM96
+  GTX interpolation with explicit fused/separate arithmetic and typed
+  coordinate errors, solid Earth and pole tides, ocean tide loading, DTED
+  terrain elevation lookup with batch queries, memory-mappable terrain stores,
+  and terrain horizon masks (`horizonMask`, `HorizonMask`, `HorizonStation`,
+  `HorizonEarthModel`).
   Terrain lookups interpolate bilinearly on GDAL posting coordinates, so a
   null neighbouring an interior posting can fail the lookup. Select
   `"nearestPosting"` to read the nearest sample.
@@ -862,8 +888,15 @@ The package provides these APIs:
   coefficients, DLL jitter, and multipath error envelopes against published
   constants, plus GPS C/A correlation helpers.
 - **Format parsing and serialization:** TLE/OMM, CCSDS (OEM/OPM/CDM/TDM),
-  RINEX observation/navigation/clock, CRINEX (Hatanaka), SP3, IONEX, ANTEX,
-  Bias-SINEX, RTCM.
+  RINEX observation/navigation/clock (including `BroadcastSelectionPolicy`,
+  `BeidouSppSignal`, `parseRinexSbasRecords`, `solveSppWithPlacementPseudoranges`,
+  `DopplerEarthRotation`, `solveSppWithDopplerVelocityWithOptions`,
+  `SbasIonoGrid`, `SbasIonoVarianceModel`, `lambdaIlsSearchWithOptions`, and
+  `RelposOptions.hydrostaticTroposphere`), CRINEX (Hatanaka), SP3, IONEX,
+  ANTEX, Bias-SINEX, RTCM, NMEA 0183 (`parseNmeaMessages`, `nmeaWriteGns`,
+  `nmeaWriteHdt`, `nmeaWriteThs`, `nmeaWriteRot`, `nmeaWriteVtg`,
+  `nmeaWriteGst`, `nmeaWriteProprietary`), SEM/YUMA GNSS almanacs, IGS ERP,
+  and IERS EOP/leap-second tables.
 
 The TDM surface preserves unknown unit labels with `TdmUnit`, supports
 core-validated range-unit editing, and exposes core value equality through

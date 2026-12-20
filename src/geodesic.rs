@@ -64,9 +64,9 @@ fn parse_flat_ring_js(value: &JsValue, name: &str) -> Result<Vec<(f64, f64)>, Js
         let mut flat = Vec::with_capacity(len);
         for i in 0..arr.length() {
             let elem = arr.get(i);
-            let num = elem.as_f64().ok_or_else(|| {
-                type_error(&format!("{name}[{i}] must be a number"))
-            })?;
+            let num = elem
+                .as_f64()
+                .ok_or_else(|| type_error(&format!("{name}[{i}] must be a number")))?;
             flat.push(num);
         }
         return vertices_from_flat(name, &flat);
@@ -462,10 +462,7 @@ impl GeodesicEllipsoid {
     )]
     pub fn polyline_length(&self, vertices_deg: &[f64]) -> Result<JsValue, JsValue> {
         let verts = vertices_from_flat("verticesDeg", vertices_deg)?;
-        let res = self
-            .inner
-            .polyline_length(&verts)
-            .map_err(geodesic_error)?;
+        let res = self.inner.polyline_length(&verts).map_err(geodesic_error)?;
         to_js(&GeodesicPolygonResultJs::from(res))
     }
 

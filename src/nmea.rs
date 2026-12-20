@@ -7,18 +7,19 @@ use wasm_bindgen::prelude::*;
 
 use sidereon_core::astro::time::civil::j2000_seconds_from_split;
 use sidereon_core::nmea::{
-    group_epochs as core_group_epochs, parse_message_with_options as core_parse_message_with_options,
-    parse_messages_with_options as core_parse_messages_with_options,
-    parse_nmea as core_parse_nmea, write_gga as core_write_gga, write_gns as core_write_gns,
-    write_gst as core_write_gst, write_hdt as core_write_hdt,
-    write_proprietary as core_write_proprietary, write_rot as core_write_rot,
-    write_ths as core_write_ths, write_vtg as core_write_vtg, Diagnostics, EpochSnapshot,
-    FieldError, Gga, GgaQuality, Gll, Gns, GnsMode, Gsa, GsaFixMode, GsaSelectionMode, Gst, Gsv,
-    GsvGroup, GsvSatellite, Hdt, NmeaAccumulator as CoreNmeaAccumulator, NmeaBody,
-    NmeaChecksumState, NmeaCoordinate, NmeaDate, NmeaError, NmeaLog, NmeaMessage, NmeaMessageBody,
-    NmeaMessageLog, NmeaParseOptions as CoreNmeaParseOptions, NmeaSatNumber, NmeaSentence,
-    NmeaSignalId, NmeaTalker, NmeaTime, ProprietarySentence, Rmc, RmcStatus, Rot, SkipReason, Ths,
-    ThsMode, Vtg, WarningKind, Zda,
+    group_epochs as core_group_epochs,
+    parse_message_with_options as core_parse_message_with_options,
+    parse_messages_with_options as core_parse_messages_with_options, parse_nmea as core_parse_nmea,
+    write_gga as core_write_gga, write_gns as core_write_gns, write_gst as core_write_gst,
+    write_hdt as core_write_hdt, write_proprietary as core_write_proprietary,
+    write_rot as core_write_rot, write_ths as core_write_ths, write_vtg as core_write_vtg,
+    Diagnostics, EpochSnapshot, FieldError, Gga, GgaQuality, Gll, Gns, GnsMode, Gsa, GsaFixMode,
+    GsaSelectionMode, Gst, Gsv, GsvGroup, GsvSatellite, Hdt,
+    NmeaAccumulator as CoreNmeaAccumulator, NmeaBody, NmeaChecksumState, NmeaCoordinate, NmeaDate,
+    NmeaError, NmeaLog, NmeaMessage, NmeaMessageBody, NmeaMessageLog,
+    NmeaParseOptions as CoreNmeaParseOptions, NmeaSatNumber, NmeaSentence, NmeaSignalId,
+    NmeaTalker, NmeaTime, ProprietarySentence, Rmc, RmcStatus, Rot, SkipReason, Ths, ThsMode, Vtg,
+    WarningKind, Zda,
 };
 use sidereon_core::GnssSystem;
 
@@ -1216,7 +1217,11 @@ fn parse_talker_strict(raw: Option<&str>, default_code: &str) -> Result<NmeaTalk
 }
 
 #[derive(Serialize)]
-#[serde(tag = "kind", rename_all = "camelCase", rename_all_fields = "camelCase")]
+#[serde(
+    tag = "kind",
+    rename_all = "camelCase",
+    rename_all_fields = "camelCase"
+)]
 enum ChecksumStateJs {
     Valid {
         value: u8,
@@ -1533,10 +1538,9 @@ enum GnsModeListInput {
 fn parse_gns_modes(input: GnsModeListInput) -> Result<Vec<GnsMode>, JsValue> {
     match input {
         GnsModeListInput::Chars(s) => Ok(s.chars().map(GnsMode::from_char).collect()),
-        GnsModeListInput::Tokens(tokens) => tokens
-            .iter()
-            .map(|t| parse_gns_mode_token(t))
-            .collect(),
+        GnsModeListInput::Tokens(tokens) => {
+            tokens.iter().map(|t| parse_gns_mode_token(t)).collect()
+        }
     }
 }
 
@@ -1618,7 +1622,11 @@ fn parse_optional_time(
             hour: u8_arg(f.hour, "time.hour")?,
             minute: u8_arg(f.minute, "time.minute")?,
             second: u8_arg(f.second, "time.second")?,
-            nanos: f.nanos.map(|v| u32_arg(v, "time.nanos")).transpose()?.unwrap_or(0),
+            nanos: f
+                .nanos
+                .map(|v| u32_arg(v, "time.nanos"))
+                .transpose()?
+                .unwrap_or(0),
             decimals: f
                 .decimals
                 .map(|v| u8_arg(v, "time.decimals"))
@@ -1747,7 +1755,11 @@ pub fn nmea_write_hdt(
     if !request.is_object() || request.is_null() {
         return Err(type_error("HDT request must be an object"));
     }
-    reject_unknown_keys(&request, "NmeaHdtWriteRequest", &["talker", "headingTrueDeg"])?;
+    reject_unknown_keys(
+        &request,
+        "NmeaHdtWriteRequest",
+        &["talker", "headingTrueDeg"],
+    )?;
     let input: HdtWriteInput = serde_wasm_bindgen::from_value(request)
         .map_err(|e| type_error(&format!("invalid HDT request: {e}")))?;
     let talker = parse_talker_strict(input.talker.as_deref(), "GP")?;
@@ -1991,8 +2003,7 @@ pub fn nmea_write_proprietary(
             ProprietarySentence::new(input.talker, input.fields).map_err(nmea_error)?
         }
         Some(ChecksumWriteInput::Flag(false)) => {
-            ProprietarySentence::without_checksum(input.talker, input.fields)
-                .map_err(nmea_error)?
+            ProprietarySentence::without_checksum(input.talker, input.fields).map_err(nmea_error)?
         }
         Some(ChecksumWriteInput::Tagged(tagged)) => match tagged.kind.as_str() {
             "missing" => ProprietarySentence::without_checksum(input.talker, input.fields)

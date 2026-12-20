@@ -113,7 +113,10 @@ test("nmea: GNS, HDT, THS, ROT, proprietary passthrough, and writers match engin
       }),
     (e) => e.name === "NmeaError" && e.detail.kind === "checksumMismatch",
   );
-  assert.throws(() => s.nmeaWriteHdt({ headingTrueDeg: 400.0 }), (e) => e.name === "NmeaError");
+  assert.throws(
+    () => s.nmeaWriteHdt({ headingTrueDeg: 400.0 }),
+    (e) => e.name === "NmeaError",
+  );
   assert.throws(() => s.nmeaWriteHdt({ unknownField: 1 }), TypeError);
 
   // Legacy parseNmea remains unchanged (ignores GNS/HDT/THS/ROT/proprietary).
@@ -268,12 +271,7 @@ test("igs_erp: parsing, zonal tides, RTKLIB eval, and provider conversions match
   });
   assert.equal(jplVal.zonalTidesRestored, true);
   assert.deepEqual(
-    [
-      f64Hex(jplVal.xpRad),
-      f64Hex(jplVal.ypRad),
-      f64Hex(jplVal.ut1MinusUtcS),
-      f64Hex(jplVal.lodSD),
-    ],
+    [f64Hex(jplVal.xpRad), f64Hex(jplVal.ypRad), f64Hex(jplVal.ut1MinusUtcS), f64Hex(jplVal.lodSD)],
     fx.jplRestoredHex,
   );
   using jplRestored = jpl.restoreZonalTides();
@@ -286,11 +284,11 @@ test("igs_erp: parsing, zonal tides, RTKLIB eval, and provider conversions match
     () => cod.evaluateAtUtcMjd(60347.0),
     (e) => e.name === "ErpError" && e.detail.kind === "OUT_OF_COVERAGE",
   );
-  const codExtrap = cod.evaluateAtUtcMjd(60347.0, {
+  const codeExtrap = cod.evaluateAtUtcMjd(60347.0, {
     outOfRangePolicy: s.ErpOutOfRangePolicy.ExtrapolateRtklib,
   });
-  assert.equal(codExtrap.extrapolated, true);
-  assert.equal(f64Hex(codExtrap.ut1MinusUtcS), fx.codExtrapUt1Hex);
+  assert.equal(codeExtrap.extrapolated, true);
+  assert.equal(f64Hex(codeExtrap.ut1MinusUtcS), fx.codeExtrapUt1Hex);
 
   // Conversions into Iers2010EopSample, Iers2010EarthOrientationProvider, and PolarMotionSample.
   const samples = cod.toIers2010EopSamples();

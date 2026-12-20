@@ -854,7 +854,7 @@ fn igs_erp_section(fixtures: &Path) -> Value {
             f64_hex(jpl_restored_val.ut1_minus_utc_s),
             f64_hex(jpl_restored_val.lod_s_d),
         ],
-        "codExtrapUt1Hex": f64_hex(cod_extrap.ut1_minus_utc_s),
+        "codeExtrapUt1Hex": f64_hex(cod_extrap.ut1_minus_utc_s),
         "tJc": t_jc,
         "fargsHex": hex_slice(&fargs),
         "ut1rHex": [f64_hex(ut1r.dut1_s), f64_hex(ut1r.dlod_s_d), f64_hex(ut1r.domega_rad_s)],

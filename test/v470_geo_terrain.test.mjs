@@ -197,10 +197,7 @@ test("terrain_horizon: all station forms, policies, geoid no-data, and verdicts 
       ),
     (e) => e.name === "HorizonMaskError" && e.detail.kind === "stationGeoidNoData",
   );
-  assert.throws(
-    () => s.HorizonMask.compute(terrain, stDeg, { ...optsDeg, badKey: 1 }),
-    TypeError,
-  );
+  assert.throws(() => s.HorizonMask.compute(terrain, stDeg, { ...optsDeg, badKey: 1 }), TypeError);
 });
 
 // --- 2. geoid ---------------------------------------------------------------
@@ -263,7 +260,9 @@ test("geoid: .gtx, NOAA .bin, ISG 2.0, fromSamples, interpolations, no-data, and
   assert.equal(binPrviLe.withReference(s.GeoidReference.unspecified()).equals(binPrviLe), false);
   assert.equal(binPrviLe.reference.equals(refPrvi), true);
   assert.equal(
-    f64Hex(gtxPrvi.undulationCheckedDeg(fx.prvi.latDeg, fx.prvi.lonDeg, s.GeoidInterpolation.Bilinear)),
+    f64Hex(
+      gtxPrvi.undulationCheckedDeg(fx.prvi.latDeg, fx.prvi.lonDeg, s.GeoidInterpolation.Bilinear),
+    ),
     fx.prvi.gtxBilinearHex,
   );
   assert.equal(
@@ -350,7 +349,9 @@ test("geoid: .gtx, NOAA .bin, ISG 2.0, fromSamples, interpolations, no-data, and
     s.GeoidReference.geoid12bAlaska(),
   );
   assert.equal(
-    f64Hex(gtxAk.undulationCheckedDeg(fx.alaska.latDeg, fx.alaska.lonDeg, s.GeoidInterpolation.Bilinear)),
+    f64Hex(
+      gtxAk.undulationCheckedDeg(fx.alaska.latDeg, fx.alaska.lonDeg, s.GeoidInterpolation.Bilinear),
+    ),
     fx.alaska.gtxBilinearHex,
   );
   assert.equal(
@@ -364,7 +365,9 @@ test("geoid: .gtx, NOAA .bin, ISG 2.0, fromSamples, interpolations, no-data, and
 
   using gtxRaf = s.GeoidGrid.fromProjGtx(readFixture("geoid/raf18_greenwich_window.gtx"));
   assert.equal(
-    f64Hex(gtxRaf.undulationCheckedDeg(fx.raf18.latDeg, fx.raf18.lonDeg, s.GeoidInterpolation.Bilinear)),
+    f64Hex(
+      gtxRaf.undulationCheckedDeg(fx.raf18.latDeg, fx.raf18.lonDeg, s.GeoidInterpolation.Bilinear),
+    ),
     fx.raf18.bilinearHex,
   );
   assert.equal(
@@ -399,7 +402,13 @@ test("geoid: .gtx, NOAA .bin, ISG 2.0, fromSamples, interpolations, no-data, and
   using isgDeg = s.GeoidGrid.fromIsg(readFixture("geoid/qgeoidcol2023_deg_window.isg"));
   assert.equal(isgDms.reference.modelName, fx.isgDms.modelName);
   assert.equal(
-    f64Hex(isgDms.undulationCheckedDeg(fx.isgDms.latDeg, fx.isgDms.lonDeg, s.GeoidInterpolation.Bilinear)),
+    f64Hex(
+      isgDms.undulationCheckedDeg(
+        fx.isgDms.latDeg,
+        fx.isgDms.lonDeg,
+        s.GeoidInterpolation.Bilinear,
+      ),
+    ),
     fx.isgDms.bilinearHex,
   );
   assert.equal(
@@ -408,7 +417,13 @@ test("geoid: .gtx, NOAA .bin, ISG 2.0, fromSamples, interpolations, no-data, and
   );
   assert.equal(isgDeg.reference.modelName, fx.isgDeg.modelName);
   assert.equal(
-    f64Hex(isgDeg.undulationCheckedDeg(fx.isgDeg.latDeg, fx.isgDeg.lonDeg, s.GeoidInterpolation.Bilinear)),
+    f64Hex(
+      isgDeg.undulationCheckedDeg(
+        fx.isgDeg.latDeg,
+        fx.isgDeg.lonDeg,
+        s.GeoidInterpolation.Bilinear,
+      ),
+    ),
     fx.isgDeg.bilinearHex,
   );
   assert.equal(
@@ -471,7 +486,10 @@ test("geoid: .gtx, NOAA .bin, ISG 2.0, fromSamples, interpolations, no-data, and
   );
   assert.deepEqual(s.geoidReferenceFrameParseLabel("NAD 83(2011)"), { kind: "nad83_2011" });
   assert.equal(
-    s.geoidReferenceFrameMatches({ kind: "named", name: " Test " }, { kind: "named", name: "test" }),
+    s.geoidReferenceFrameMatches(
+      { kind: "named", name: " Test " },
+      { kind: "named", name: "test" },
+    ),
     true,
   );
   assert.throws(() => cellGrid.checkFrameCompatibility("notAValidFrame"), TypeError);
@@ -571,7 +589,10 @@ test("geodesic: GeodesicEllipsoid, GeodesicPolygon, polylines, holes, and testPo
   poly.clear();
   assert.equal(poly.count, 0);
   assert.throws(() => new s.GeodesicEllipsoid(0.0, 0.0), RangeError);
-  assert.throws(() => s.geodesicPolygonAreaPerimeter(Float64Array.from([0.0, 0.0, 1.0])), TypeError);
+  assert.throws(
+    () => s.geodesicPolygonAreaPerimeter(Float64Array.from([0.0, 0.0, 1.0])),
+    TypeError,
+  );
   assert.throws(() => poly.computeWith({ unknownOption: true }), TypeError);
 });
 

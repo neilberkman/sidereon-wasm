@@ -498,10 +498,8 @@ fn parse_finals_options(value: JsValue) -> Result<CoreFinalsConversionOptions, J
         opts = opts.with_missing_lod(parse_missing_field_policy(v, "missingLod")?);
     }
     if let Some(v) = input.missing_celestial_pole {
-        opts = opts.with_missing_celestial_pole(parse_missing_field_policy(
-            v,
-            "missingCelestialPole",
-        )?);
+        opts = opts
+            .with_missing_celestial_pole(parse_missing_field_policy(v, "missingCelestialPole")?);
     }
     Ok(opts)
 }
@@ -533,10 +531,8 @@ fn parse_c04_options(value: JsValue) -> Result<CoreC04ConversionOptions, JsValue
         opts = opts.with_missing_lod(parse_missing_field_policy(v, "missingLod")?);
     }
     if let Some(v) = input.missing_celestial_pole {
-        opts = opts.with_missing_celestial_pole(parse_missing_field_policy(
-            v,
-            "missingCelestialPole",
-        )?);
+        opts = opts
+            .with_missing_celestial_pole(parse_missing_field_policy(v, "missingCelestialPole")?);
     }
     Ok(opts)
 }
@@ -852,7 +848,11 @@ struct Ut1CoverageSummaryJs {
 }
 
 #[derive(Serialize)]
-#[serde(tag = "kind", rename_all = "camelCase", rename_all_fields = "camelCase")]
+#[serde(
+    tag = "kind",
+    rename_all = "camelCase",
+    rename_all_fields = "camelCase"
+)]
 enum LeapSecondExpirationStatusJs {
     Valid { expires_mjd: i32 },
     Expired { expires_mjd: i32, days_expired: i32 },
@@ -1621,9 +1621,7 @@ impl LeapSecondFile {
     /// Whether the declared expiration date precedes `mjdUtc`, or `undefined` if undeclared.
     #[wasm_bindgen(js_name = isExpiredAtMjd)]
     pub fn is_expired_at_mjd(&self, mjd_utc: f64) -> Result<Option<bool>, JsValue> {
-        Ok(self
-            .inner
-            .is_expired_at_mjd(i32_arg(mjd_utc, "mjdUtc")?))
+        Ok(self.inner.is_expired_at_mjd(i32_arg(mjd_utc, "mjdUtc")?))
     }
 
     /// Whether the declared expiration date precedes the UTC day of `jdUtc`, or `undefined`.

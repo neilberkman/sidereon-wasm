@@ -1506,7 +1506,10 @@ impl BroadcastEphemeris {
 
     /// Set the broadcast record selection policy.
     #[wasm_bindgen(js_name = setSelectionPolicy)]
-    pub fn set_selection_policy(&mut self, policy: BroadcastSelectionPolicy) -> Result<(), JsValue> {
+    pub fn set_selection_policy(
+        &mut self,
+        policy: BroadcastSelectionPolicy,
+    ) -> Result<(), JsValue> {
         let core_policy: CoreBroadcastSelectionPolicy = policy.into();
         self.rebuild_or_mutate(|store| {
             store.set_selection_policy(core_policy);

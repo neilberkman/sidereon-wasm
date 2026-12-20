@@ -849,7 +849,9 @@ fn parse_placement_options(
     value: JsValue,
 ) -> Result<(BTreeMap<GnssSatelliteId, f64>, bool), JsValue> {
     if !value.is_object() || value.is_null() {
-        return Err(type_error("placement must be an SppPlacementOptions object"));
+        return Err(type_error(
+            "placement must be an SppPlacementOptions object",
+        ));
     }
     reject_unknown_keys(
         &value,
@@ -977,7 +979,8 @@ pub fn solve_spp_with_doppler_velocity_with_options(
     ephemeris: &JsEphemerisSource,
     request: JsValue,
     doppler_observations: JsValue,
-    #[wasm_bindgen(unchecked_optional_param_type = "DopplerVelocityOptions | null")] options: JsValue,
+    #[wasm_bindgen(unchecked_optional_param_type = "DopplerVelocityOptions | null")]
+    options: JsValue,
 ) -> Result<SppDopplerSolution, JsValue> {
     use crate::ephemeris_source::EphemerisSourceInner as Inner;
     match &ephemeris.inner {
@@ -999,12 +1002,14 @@ pub fn solve_spp_with_doppler_velocity_with_options(
             doppler_observations,
             options,
         ),
-        Inner::PreciseSamples { interpolant, .. } => solve_with_doppler_velocity_with_options_for_eph(
-            interpolant.as_ref(),
-            request,
-            doppler_observations,
-            options,
-        ),
+        Inner::PreciseSamples { interpolant, .. } => {
+            solve_with_doppler_velocity_with_options_for_eph(
+                interpolant.as_ref(),
+                request,
+                doppler_observations,
+                options,
+            )
+        }
         Inner::PreciseArtifact(inner) => solve_with_doppler_velocity_with_options_for_eph(
             inner.as_ref(),
             request,

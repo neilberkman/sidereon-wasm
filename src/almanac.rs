@@ -748,8 +748,8 @@ fn seasons_jd_with_source(
 ) -> Result<JsValue, JsValue> {
     let start = parse_split_jd(start, "start")?;
     let end = parse_split_jd(end, "end")?;
-    let events =
-        core_seasons_jd(source, scale.into(), start, end, step_s, tolerance_s).map_err(almanac_error)?;
+    let events = core_seasons_jd(source, scale.into(), start, end, step_s, tolerance_s)
+        .map_err(almanac_error)?;
     let out: Vec<TimedKindJdJs> = events
         .into_iter()
         .map(|event| TimedKindJdJs {
