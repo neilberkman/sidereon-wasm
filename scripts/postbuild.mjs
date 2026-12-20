@@ -2619,6 +2619,15 @@ const classMemberReplacements = [
       ["readonly digestProvenance: string;", 'readonly digestProvenance: "verified" | "attested";'],
     ],
   ],
+  [
+    "HorizonMask",
+    [
+      [
+        "verdictForTarget(target: Float64Array): HorizonVerdict;",
+        "verdictForTarget(target: Float64Array | number[] | ItrfPositionM): HorizonVerdict;",
+      ],
+    ],
+  ],
 ];
 
 function occurrenceCount(text, needle) {
@@ -2961,6 +2970,8 @@ const __cloneGeometryQualityThresholdsHandle = GeometryQualityThresholds.prototy
 const __cloneBroadcastEphemerisHandle = BroadcastEphemeris.prototype.__cloneHandle;
 const __clonePppRangeCorrectionsHandle = PppRangeCorrections.prototype.__cloneHandle;
 const __cloneSp3Handle = Sp3.prototype.__cloneHandle;
+const __cloneHorizonEarthModelHandle = HorizonEarthModel.prototype.__cloneHandle;
+const __horizonStationToPlain = HorizonStation.prototype.__toPlain;
 const __rinexSppFromBroadcast = RinexSppSource.__fromBroadcast;
 const __rinexSppFromSp3 = RinexSppSource.__fromSp3;
 const __sidereonInternalCall = Symbol("sidereonInternalCall");
@@ -2979,8 +2990,79 @@ delete GeometryQualityThresholds.prototype.__cloneHandle;
 delete BroadcastEphemeris.prototype.__cloneHandle;
 delete PppRangeCorrections.prototype.__cloneHandle;
 delete Sp3.prototype.__cloneHandle;
+delete HorizonEarthModel.prototype.__cloneHandle;
+delete HorizonStation.prototype.__toPlain;
 delete RinexSppSource.__fromBroadcast;
 delete RinexSppSource.__fromSp3;
+
+function __normalizeHorizonStation(station) {
+    if (station instanceof HorizonStation) {
+        return __horizonStationToPlain.call(station);
+    }
+    if (station instanceof ItrfPositionM) {
+        return { kind: "itrf", xM: station.xM, yM: station.yM, zM: station.zM };
+    }
+    if (station instanceof Wgs84Geodetic) {
+        return { kind: "geodetic", latRad: station.latRad, lonRad: station.lonRad, heightM: station.heightM };
+    }
+    return station;
+}
+
+function __toOwnedHorizonEarthModel(value) {
+    if (value == null) return undefined;
+    if (value instanceof HorizonEarthModel) {
+        return __cloneHorizonEarthModelHandle.call(value);
+    }
+    if (value instanceof TerrainGeoidModel) {
+        return HorizonEarthModel.fromTerrainGeoidModel(value);
+    }
+    if (value instanceof GeoidGrid) {
+        return HorizonEarthModel.wgs84GeoidGrid(value);
+    }
+    if (value instanceof Egm96FifteenMinuteGeoid) {
+        return HorizonEarthModel.wgs84Egm96FifteenMinute(value);
+    }
+    return null;
+}
+
+function __extractHorizonEarthModel(options, explicitModel) {
+    let fromOptions;
+    let plain = options;
+    let stripped = false;
+    if (options != null && typeof options === "object" && Object.prototype.hasOwnProperty.call(options, "earthModel")) {
+        fromOptions = options.earthModel;
+        const ownedFromOptions = __toOwnedHorizonEarthModel(fromOptions);
+        if (ownedFromOptions !== null) {
+            if (explicitModel != null && fromOptions != null) {
+                ownedFromOptions?.free();
+                throw new TypeError("pass earthModel either in options.earthModel or as an explicit argument, not both");
+            }
+            if (ownedFromOptions !== undefined) {
+                plain = Object.assign({}, options);
+                delete plain.earthModel;
+                stripped = true;
+                return { plain, model: ownedFromOptions };
+            }
+        }
+    }
+    if (explicitModel != null) {
+        if (fromOptions != null && !stripped) {
+            throw new TypeError("pass earthModel either in options.earthModel or as an explicit argument, not both");
+        }
+        if (typeof explicitModel === "string") {
+            if (explicitModel === "wgs84Egm96OneDegree" || explicitModel === "wgs84_egm96_one_degree") {
+                return { plain, model: HorizonEarthModel.wgs84Egm96OneDegree() };
+            }
+            throw new TypeError("invalid earthModel " + JSON.stringify(explicitModel));
+        }
+        const owned = __toOwnedHorizonEarthModel(explicitModel);
+        if (owned === null) {
+            throw new TypeError("earthModel must be a HorizonEarthModel, TerrainGeoidModel, GeoidGrid, Egm96FifteenMinuteGeoid, or 'wgs84Egm96OneDegree'");
+        }
+        return { plain, model: owned };
+    }
+    return { plain, model: undefined };
+}
 
 function __clonePropagationContext(context) {
     if (context == null) return undefined;
@@ -3457,6 +3539,43 @@ function __normalizePredictionQualityOptions(options, explicitGrid) {
       `${path}: ${operation}`,
     );
   }
+  for (const [signature, call, operation] of [
+    [
+      "static compute(terrain, station, options, earth_model) {",
+      "HorizonMask.compute(terrain, normalizedStation, extracted.plain, extracted.model, __sidereonInternalCall)",
+      "HorizonMask.compute station and earthModel adapter",
+    ],
+    [
+      "function horizonMask(terrain, station, options, earth_model) {",
+      "horizonMask(terrain, normalizedStation, extracted.plain, extracted.model, __sidereonInternalCall)",
+      "horizonMask station and earthModel adapter",
+    ],
+  ]) {
+    patched = replaceExactly(
+      patched,
+      signature,
+      `${signature}
+    if (arguments[4] !== __sidereonInternalCall) {
+        const normalizedStation = __normalizeHorizonStation(station);
+        const extracted = __extractHorizonEarthModel(options, earth_model);
+        try {
+            return ${call};
+        } finally {
+            if (extracted.model?.__wbg_ptr) extracted.model.free();
+        }
+    }`,
+      `${path}: ${operation}`,
+    );
+  }
+  patched = replaceExactly(
+    patched,
+    "verdictForTarget(target) {",
+    `verdictForTarget(target) {
+        if (target instanceof ItrfPositionM) {
+            target = Float64Array.of(target.xM, target.yM, target.zM);
+        }`,
+    `${path}: HorizonMask.verdictForTarget ItrfPositionM adapter`,
+  );
   return patched;
 }
 

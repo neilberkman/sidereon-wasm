@@ -9,7 +9,28 @@ use sidereon_core::astro::time::model::{Instant, TimeScale};
 use sidereon_core::atmosphere::{
     ionex_slant_delay_results, Ionex, IonexSlantPolicy, IonexSlantRequest,
 };
-use sidereon_core::Wgs84Geodetic;
+use sidereon_core::frame::{ItrfPositionM, Wgs84Geodetic};
+use sidereon_core::frame_catalog::{
+    plate_displacement, plate_motion_origin_rate_bias, plate_motion_poles, plate_rotation_pole,
+    plate_velocity, plate_velocity_enu, propagate_position_on_plate, transform_between_epochs,
+    PlateMotionModel, TectonicPlate, TerrestrialFrame, TerrestrialPositionM,
+};
+use sidereon_core::geodesic::{
+    geodesic_polygon_area_perimeter, geodesic_polygon_area_perimeter_with,
+    geodesic_polygon_with_holes_area_perimeter, geodesic_polygon_with_holes_area_perimeter_with,
+    geodesic_polyline_length, GeodesicEllipsoid, GeodesicPolygon, GeodesicPolygonOptions,
+};
+use sidereon_core::geoid::{
+    egm96_grid, GeoidGrid, GeoidGridSpec, GeoidInterpolation, GeoidLengthUnit, GeoidReference,
+    GeoidReferenceFrame, GridRegistration, GridRowOrder, NGS_BIN_NODATA, NGS_BIN_NODATA_NEG,
+    PROJ_GTX_NODATA,
+};
+use sidereon_core::terrain::DtedInterpolation;
+use sidereon_core::terrain_horizon::{
+    horizon_mask, HorizonCoveragePolicy, HorizonEarthModel, HorizonMask, HorizonMaskOptions,
+    HorizonSectorStatus, HorizonStation, HorizonVerdict, UnknownHorizonReason,
+};
+use sidereon_core::terrain_store::{dted_tree_to_mmap_store, MmapTerrain};
 
 const DEG_TO_RAD: f64 = PI / 180.0;
 
@@ -17,10 +38,22 @@ fn f64_hex(v: f64) -> String {
     format!("{:016x}", v.to_bits())
 }
 
+fn hex_slice(values: &[f64]) -> Vec<String> {
+    values.iter().map(|&v| f64_hex(v)).collect()
+}
+
+fn encode_hex_bytes(bytes: &[u8]) -> String {
+    let mut s = String::with_capacity(bytes.len() * 2);
+    for b in bytes {
+        use std::fmt::Write as _;
+        let _ = write!(&mut s, "{b:02x}");
+    }
+    s
+}
+
 fn ionex_batch_height_section(fixtures: &Path) -> Value {
     let bytes = std::fs::read(fixtures.join("synthetic_2map_7x7.20i")).unwrap();
     let ionex = Ionex::parse(&bytes).unwrap();
-    // 2020-06-24T01:00:00 UTC in J2000 seconds.
     let epoch_j2000_s = j2000_seconds(2020, 6, 24, 1, 0, 0.0) as i64;
     let epoch = Instant::from_nanos(TimeScale::Utc, i128::from(epoch_j2000_s) * 1_000_000_000);
     let lat_deg = 35.0_f64;
@@ -69,10 +102,485 @@ fn ionex_batch_height_section(fixtures: &Path) -> Value {
     })
 }
 
+fn verdict_label(v: HorizonVerdict) -> &'static str {
+    match v {
+        HorizonVerdict::Blocked => "Blocked",
+        HorizonVerdict::Clear => "Clear",
+        HorizonVerdict::Unknown => "Unknown",
+        _ => unreachable!(),
+    }
+}
+
+fn serialize_horizon_mask(mask: &HorizonMask) -> Value {
+    let sectors: Vec<Value> = mask
+        .sectors()
+        .iter()
+        .map(|s| match s.status {
+            HorizonSectorStatus::Known(p) => json!({
+                "azimuthDegHex": f64_hex(s.azimuth_deg),
+                "azimuthRadHex": f64_hex(s.azimuth_rad),
+                "kind": "known",
+                "elevationRadHex": f64_hex(p.elevation_rad),
+                "elevationDegHex": f64_hex(p.elevation_deg()),
+                "rangeMHex": f64_hex(p.range_m),
+                "horizontalRangeMHex": f64_hex(p.horizontal_range_m),
+            }),
+            HorizonSectorStatus::Unknown(r) => {
+                let reason = match r {
+                    UnknownHorizonReason::AllSamplesVoid => json!({ "kind": "allSamplesVoid" }),
+                    UnknownHorizonReason::MissingTile {
+                        lat_index,
+                        lon_index,
+                    } => json!({
+                        "kind": "missingTile",
+                        "latIndex": lat_index,
+                        "lonIndex": lon_index,
+                    }),
+                    UnknownHorizonReason::GeoidNoData => json!({ "kind": "geoidNoData" }),
+                    _ => unreachable!(),
+                };
+                json!({
+                    "azimuthDegHex": f64_hex(s.azimuth_deg),
+                    "azimuthRadHex": f64_hex(s.azimuth_rad),
+                    "kind": "unknown",
+                    "reason": reason,
+                })
+            }
+            _ => unreachable!(),
+        })
+        .collect();
+    let geo = mask.observer_geodetic();
+    json!({
+        "len": mask.len(),
+        "observerEcefMHex": hex_slice(&mask.observer_ecef_m().as_array()),
+        "observerGeodeticHex": [
+            f64_hex(geo.lat_rad),
+            f64_hex(geo.lon_rad),
+            f64_hex(geo.height_m),
+        ],
+        "sectors": sectors,
+    })
+}
+
+fn terrain_horizon_section(fixtures: &Path) -> Value {
+    let store_bytes = dted_tree_to_mmap_store(&fixtures.join("dted/tiles")).unwrap();
+    let terrain = MmapTerrain::from_vec(store_bytes.clone()).unwrap();
+
+    // 1) TerrainSurfaceDeg station strictly inside the 2-tile region (36..37N, 107..105W).
+    let mut opts_deg = HorizonMaskOptions::default();
+    opts_deg.azimuth_step_deg = 45.0;
+    opts_deg.min_range_m = 500.0;
+    opts_deg.max_range_m = 5_000.0;
+    opts_deg.range_step_m = 500.0;
+    opts_deg.antenna_height_m = 10.0;
+    opts_deg.interpolation = DtedInterpolation::Bilinear;
+    opts_deg.coverage = HorizonCoveragePolicy::RequireComplete;
+
+    let station_deg = HorizonStation::terrain_surface_deg(36.5, -106.0).unwrap();
+    let mask_deg = HorizonMask::compute(&terrain, station_deg, &opts_deg).unwrap();
+
+    // 2) TerrainSurface (rad) station with NearestPosting.
+    let mut opts_rad = opts_deg;
+    opts_rad.interpolation = DtedInterpolation::NearestPosting;
+    let station_rad =
+        HorizonStation::terrain_surface_rad(36.5_f64.to_radians(), (-106.0_f64).to_radians())
+            .unwrap();
+    let mask_rad = horizon_mask(&terrain, station_rad, &opts_rad).unwrap();
+
+    // 3) Geodetic station.
+    let station_geo = HorizonStation::Geodetic(
+        Wgs84Geodetic::new(36.5_f64.to_radians(), (-106.0_f64).to_radians(), 2500.0).unwrap(),
+    );
+    let mask_geo = HorizonMask::compute(&terrain, station_geo, &opts_deg).unwrap();
+
+    // 4) ITRF station (using the observer ECEF from mask_geo).
+    let station_itrf = HorizonStation::Itrf(mask_geo.observer_ecef_m());
+    let mask_itrf = HorizonMask::compute(&terrain, station_itrf, &opts_deg).unwrap();
+
+    // 5) AllowPartial crossing missing tile boundary (near north edge 36.99N).
+    let mut opts_partial = opts_deg;
+    opts_partial.azimuth_step_deg = 90.0;
+    opts_partial.max_range_m = 4_000.0;
+    opts_partial.range_step_m = 1_000.0;
+    opts_partial.coverage = HorizonCoveragePolicy::AllowPartial;
+    let station_edge = HorizonStation::terrain_surface_deg(36.99, -106.0).unwrap();
+    let mask_partial_tile = HorizonMask::compute(&terrain, station_edge, &opts_partial).unwrap();
+
+    // 6) Custom GeoidGrid with no-data cell in AllowPartial mode.
+    let mut spec = GeoidGridSpec::new(36.0, -107.0, 0.5, 0.5, 3, 3);
+    spec.reference = GeoidReference::egm96();
+    // Row 2, Col 2 (37.0N, -106.0E) marked no-data (-9999.0); station at (36.4, -106.4) is valid.
+    let samples = [
+        -20.0, -20.5, -21.0, // lat 36.0
+        -20.2, -20.7, -21.2, // lat 36.5
+        -20.4, -20.9, -9999.0, // lat 37.0 (NE corner nodata)
+    ];
+    let nodata_grid = GeoidGrid::from_samples(&spec, &samples, Some(-9999.0)).unwrap();
+    let mut opts_nodata = HorizonMaskOptions::default();
+    opts_nodata.azimuth_step_deg = 90.0;
+    opts_nodata.min_range_m = 5_000.0;
+    opts_nodata.max_range_m = 25_000.0;
+    opts_nodata.range_step_m = 5_000.0;
+    opts_nodata.earth_model = HorizonEarthModel::Wgs84GeoidGrid(&nodata_grid);
+    opts_nodata.coverage = HorizonCoveragePolicy::AllowPartial;
+    let station_nodata_probe = HorizonStation::terrain_surface_deg(36.4, -106.4).unwrap();
+    let mask_geoid_nodata =
+        HorizonMask::compute(&terrain, station_nodata_probe, &opts_nodata).unwrap();
+
+    // Target verdict tests on mask_deg: one low target, one high target.
+    let obs = mask_deg.observer_ecef_m();
+    let target_high = ItrfPositionM::new(obs.x_m * 1.1, obs.y_m * 1.1, obs.z_m * 1.1).unwrap();
+    let target_low = ItrfPositionM::new(obs.x_m * 0.99, obs.y_m * 0.99, obs.z_m * 0.99).unwrap();
+
+    json!({
+        "dtedStoreHex": encode_hex_bytes(&store_bytes),
+        "maskDeg": serialize_horizon_mask(&mask_deg),
+        "maskRad": serialize_horizon_mask(&mask_rad),
+        "maskGeo": serialize_horizon_mask(&mask_geo),
+        "maskItrf": serialize_horizon_mask(&mask_itrf),
+        "maskPartialTile": serialize_horizon_mask(&mask_partial_tile),
+        "maskGeoidNodata": serialize_horizon_mask(&mask_geoid_nodata),
+        "verdictDegClear": verdict_label(mask_deg.verdict_deg(45.0, 60.0).unwrap()),
+        "verdictDegBlocked": verdict_label(mask_deg.verdict_deg(45.0, -45.0).unwrap()),
+        "verdictPartialNorth": verdict_label(mask_partial_tile.verdict_deg(0.0, 10.0).unwrap()),
+        "targetHighEcefM": target_high.as_array(),
+        "targetHighVerdict": verdict_label(mask_deg.verdict_for_target(target_high).unwrap()),
+        "targetLowEcefM": target_low.as_array(),
+        "targetLowVerdict": verdict_label(mask_deg.verdict_for_target(target_low).unwrap()),
+    })
+}
+
+fn geoid_section(fixtures: &Path) -> Value {
+    let dir = fixtures.join("geoid");
+
+    // 1) PROJ .gtx (PRVI, Alaska antimeridian, NRCan nodata, RAF18 Greenwich).
+    let gtx_prvi = GeoidGrid::from_proj_gtx(&std::fs::read(dir.join("geoid18_prvi_window.gtx")).unwrap()).unwrap();
+    let gtx_ak = GeoidGrid::from_proj_gtx(&std::fs::read(dir.join("geoid12b_alaska_antimeridian.gtx")).unwrap()).unwrap();
+    let gtx_nd = GeoidGrid::from_proj_gtx(&std::fs::read(dir.join("nrcan_ht2_nodata_window.gtx")).unwrap()).unwrap();
+    let gtx_raf = GeoidGrid::from_proj_gtx(&std::fs::read(dir.join("raf18_greenwich_window.gtx")).unwrap()).unwrap();
+
+    // 2) NOAA NGS .bin (LE + BE PRVI, LE Alaska).
+    let bin_prvi_le = GeoidGrid::from_ngs_bin_with_reference(
+        &std::fs::read(dir.join("geoid18_prvi_window_le.bin")).unwrap(),
+        GeoidReference::geoid18_prvi(),
+    )
+    .unwrap();
+    let bin_prvi_be = GeoidGrid::from_ngs_bin_with_reference(
+        &std::fs::read(dir.join("geoid18_prvi_window_be.bin")).unwrap(),
+        GeoidReference::geoid18_prvi(),
+    )
+    .unwrap();
+    let bin_ak_le = GeoidGrid::from_ngs_bin_with_reference(
+        &std::fs::read(dir.join("geoid12b_alaska_antimeridian_le.bin")).unwrap(),
+        GeoidReference::geoid12b_alaska(),
+    )
+    .unwrap();
+
+    // 3) ISG 2.0 (DMS + deg).
+    let isg_dms = GeoidGrid::from_isg(&std::fs::read(dir.join("colfftwg2020_dms_window.isg")).unwrap()).unwrap();
+    let isg_deg = GeoidGrid::from_isg(&std::fs::read(dir.join("qgeoidcol2023_deg_window.isg")).unwrap()).unwrap();
+
+    // Midpoints of each grid for interpolation tests.
+    let mid = |g: &GeoidGrid| {
+        (
+            0.5 * (g.node_lat_min_deg() + g.node_lat_max_deg()) + 0.13 * g.dlat_deg(),
+            0.5 * (g.node_lon_min_deg() + g.node_lon_max_deg()) + 0.27 * g.dlon_deg(),
+        )
+    };
+    let (prvi_lat, prvi_lon) = mid(&bin_prvi_le);
+    let (ak_lat, ak_lon) = mid(&bin_ak_le);
+    let (raf_lat, raf_lon) = mid(&gtx_raf);
+    let (dms_lat, dms_lon) = mid(&isg_dms);
+    let (deg_lat, deg_lon) = mid(&isg_deg);
+
+    // Find a nodata node in nrcan_ht2_nodata_window.gtx and a valid interior cell.
+    let mut nd_cell = None;
+    for r in 0..gtx_nd.n_lat() {
+        for c in 0..gtx_nd.n_lon() {
+            if gtx_nd.is_nodata(r, c) {
+                nd_cell = Some((
+                    gtx_nd.node_lat_min_deg() + (r as f64) * gtx_nd.dlat_deg(),
+                    gtx_nd.node_lon_min_deg() + (c as f64) * gtx_nd.dlon_deg(),
+                ));
+                break;
+            }
+        }
+        if nd_cell.is_some() {
+            break;
+        }
+    }
+    let (nd_lat, nd_lon) = nd_cell.unwrap();
+
+    // Cell-centered & from_samples grid (NorthToSouth, Feet, nodata=-999).
+    let mut spec = GeoidGridSpec::new(40.0, -105.0, 1.0, 1.0, 3, 3);
+    spec.registration = GridRegistration::CellCentered;
+    spec.row_order = GridRowOrder::NorthToSouth;
+    spec.unit = GeoidLengthUnit::Feet;
+    spec.reference = GeoidReference::new(
+        GeoidReferenceFrame::Itrf2020,
+        sidereon_core::geoid::VerticalDatum::Named("TEST-DATUM".to_string()),
+    );
+    let sample_vals = [
+        70.0, 80.0, 90.0, // north row (lat 42.5)
+        40.0, 50.0, 60.0, // mid row (lat 41.5)
+        10.0, 20.0, -999.0, // south row (lat 40.5), SE nodata
+    ];
+    let cell_grid = GeoidGrid::from_samples(&spec, &sample_vals, Some(-999.0)).unwrap();
+
+    let egm = egm96_grid();
+
+    json!({
+        "constants": {
+            "projGtxNodata": PROJ_GTX_NODATA,
+            "ngsBinNodata": NGS_BIN_NODATA,
+            "ngsBinNodataNeg": NGS_BIN_NODATA_NEG,
+        },
+        "egm96Grid": {
+            "nLat": egm.n_lat(),
+            "nLon": egm.n_lon(),
+            "boulderUndulationHex": f64_hex(egm.undulation_checked_deg(40.015, -105.2705, GeoidInterpolation::Bilinear).unwrap()),
+            "boulderOrthoHex": f64_hex(egm.orthometric_height_checked_deg(1655.0, 40.015, -105.2705, &GeoidReferenceFrame::Wgs84, GeoidInterpolation::Bilinear).unwrap()),
+            "boulderEllipHex": f64_hex(egm.ellipsoidal_height_checked_deg(1670.0, 40.015, -105.2705, &GeoidReferenceFrame::Wgs84, GeoidInterpolation::Bilinear).unwrap()),
+        },
+        "prvi": {
+            "latDeg": prvi_lat,
+            "lonDeg": prvi_lon,
+            "nLat": bin_prvi_le.n_lat(),
+            "nLon": bin_prvi_le.n_lon(),
+            "gtxBilinearHex": f64_hex(gtx_prvi.undulation_checked_deg(prvi_lat, prvi_lon, GeoidInterpolation::Bilinear).unwrap()),
+            "gtxFusedHex": f64_hex(gtx_prvi.undulation_checked_deg(prvi_lat, prvi_lon, GeoidInterpolation::BilinearProjFused).unwrap()),
+            "binLeBiquadHex": f64_hex(bin_prvi_le.undulation_biquadratic_deg(prvi_lat, prvi_lon).unwrap()),
+            "binBeBiquadHex": f64_hex(bin_prvi_be.undulation_biquadratic_deg(prvi_lat, prvi_lon).unwrap()),
+            "binLeIntgHex": f64_hex(bin_prvi_le.undulation_ngs_intg_deg(prvi_lat, prvi_lon).unwrap()),
+            "binLeIntgRadHex": f64_hex(bin_prvi_le.undulation_ngs_intg_rad(prvi_lat.to_radians(), prvi_lon.to_radians()).unwrap()),
+            "binLeOrthoNad83Hex": f64_hex(bin_prvi_le.orthometric_height_checked_deg(100.0, prvi_lat, prvi_lon, &GeoidReferenceFrame::Nad83_2011, GeoidInterpolation::NgsIntgSpline).unwrap()),
+            "binLeEllipNad83Hex": f64_hex(bin_prvi_le.ellipsoidal_height_checked_deg(140.0, prvi_lat, prvi_lon, &GeoidReferenceFrame::Nad83_2011, GeoidInterpolation::NgsIntgSpline).unwrap()),
+        },
+        "alaska": {
+            "latDeg": ak_lat,
+            "lonDeg": ak_lon,
+            "gtxBilinearHex": f64_hex(gtx_ak.undulation_checked_deg(ak_lat, ak_lon, GeoidInterpolation::Bilinear).unwrap()),
+            "binBiquadHex": f64_hex(bin_ak_le.undulation_biquadratic_deg(ak_lat, ak_lon).unwrap()),
+            "binIntgHex": f64_hex(bin_ak_le.undulation_ngs_intg_deg(ak_lat, ak_lon).unwrap()),
+        },
+        "raf18": {
+            "latDeg": raf_lat,
+            "lonDeg": raf_lon,
+            "bilinearHex": f64_hex(gtx_raf.undulation_checked_deg(raf_lat, raf_lon, GeoidInterpolation::Bilinear).unwrap()),
+            "biquadHex": f64_hex(gtx_raf.undulation_biquadratic_deg(raf_lat, raf_lon).unwrap()),
+        },
+        "nrcanNodata": {
+            "nodataCount": gtx_nd.nodata_count(),
+            "nodataLatDeg": nd_lat,
+            "nodataLonDeg": nd_lon,
+        },
+        "isgDms": {
+            "latDeg": dms_lat,
+            "lonDeg": dms_lon,
+            "nLat": isg_dms.n_lat(),
+            "nLon": isg_dms.n_lon(),
+            "modelName": isg_dms.reference().model_name,
+            "bilinearHex": f64_hex(isg_dms.undulation_checked_deg(dms_lat, dms_lon, GeoidInterpolation::Bilinear).unwrap()),
+            "biquadHex": f64_hex(isg_dms.undulation_biquadratic_deg(dms_lat, dms_lon).unwrap()),
+        },
+        "isgDeg": {
+            "latDeg": deg_lat,
+            "lonDeg": deg_lon,
+            "nLat": isg_deg.n_lat(),
+            "nLon": isg_deg.n_lon(),
+            "modelName": isg_deg.reference().model_name,
+            "bilinearHex": f64_hex(isg_deg.undulation_checked_deg(deg_lat, deg_lon, GeoidInterpolation::Bilinear).unwrap()),
+            "intgHex": f64_hex(isg_deg.undulation_ngs_intg_deg(deg_lat, deg_lon).unwrap()),
+        },
+        "cellCentered": {
+            "nodeLatMinDeg": cell_grid.node_lat_min_deg(),
+            "nodeLonMinDeg": cell_grid.node_lon_min_deg(),
+            "nodeLatMaxDeg": cell_grid.node_lat_max_deg(),
+            "nodeLonMaxDeg": cell_grid.node_lon_max_deg(),
+            "nodataCount": cell_grid.nodata_count(),
+            "nwCellBilinearHex": f64_hex(cell_grid.undulation_checked_deg(42.0, -104.0, GeoidInterpolation::Bilinear).unwrap()),
+            "nwCellOrthoItrf2020Hex": f64_hex(cell_grid.orthometric_height_checked_deg(50.0, 42.0, -104.0, &GeoidReferenceFrame::Itrf2020, GeoidInterpolation::Bilinear).unwrap()),
+        },
+    })
+}
+
+fn geodesic_section() -> Value {
+    let grs80 = GeodesicEllipsoid::grs80();
+    let sphere = GeodesicEllipsoid::sphere(6_371_000.0).unwrap();
+    let prolate = GeodesicEllipsoid::new(6_378_137.0, -0.01).unwrap();
+
+    let grs80_inv = grs80.inverse(40.64, -73.78, 1.36, 103.99).unwrap();
+    let grs80_dir = grs80.direct(40.64, -73.78, 15.0, 5_000_000.0).unwrap();
+    let sphere_inv = sphere.inverse(0.0, 0.0, 0.0, 90.0).unwrap();
+    let prolate_inv = prolate.inverse(10.0, 20.0, -30.0, 140.0).unwrap();
+
+    let octant = [(0.0, 0.0), (0.0, 90.0), (90.0, 0.0)];
+    let wgs_oct = geodesic_polygon_area_perimeter(&octant).unwrap();
+    let wgs_oct_rev_unsigned =
+        geodesic_polygon_area_perimeter_with(&octant, GeodesicPolygonOptions::new(true, false))
+            .unwrap();
+    let wgs_line = geodesic_polyline_length(&[(0.0, 0.0), (0.0, 1.0), (1.0, 1.0)]).unwrap();
+
+    // Polygon with hole across antimeridian / equator.
+    let outer = [(0.0, 0.0), (0.0, 2.0), (2.0, 2.0), (2.0, 0.0)];
+    let hole = [(0.5, 0.5), (1.5, 0.5), (1.5, 1.5), (0.5, 1.5)];
+    let with_holes = geodesic_polygon_with_holes_area_perimeter(&outer, &[&hole]).unwrap();
+    let with_holes_rev = geodesic_polygon_with_holes_area_perimeter_with(
+        &outer,
+        &[&hole],
+        GeodesicPolygonOptions::new(true, true),
+    )
+    .unwrap();
+
+    // Incremental polygon + test_point + add_edge + test_edge.
+    let mut poly = GeodesicPolygon::new(grs80);
+    poly.add_point(0.0, 0.0).unwrap();
+    poly.add_point(0.0, 90.0).unwrap();
+    let test_pt = poly.test_point(90.0, 0.0).unwrap();
+    let test_pt_opt = poly
+        .test_point_with(90.0, 0.0, GeodesicPolygonOptions::new(true, false))
+        .unwrap();
+    let test_edge = poly.test_edge(0.0, 5_000_000.0).unwrap();
+    let test_edge_opt = poly
+        .test_edge_with(0.0, 5_000_000.0, GeodesicPolygonOptions::new(true, false))
+        .unwrap();
+    poly.add_edge(0.0, 5_000_000.0).unwrap();
+    let after_edge = poly.compute().unwrap();
+    let current = poly.current_point_deg().unwrap();
+
+    json!({
+        "grs80": {
+            "polarRadiusMHex": f64_hex(grs80.polar_radius_m()),
+            "totalAreaM2Hex": f64_hex(grs80.total_area_m2()),
+            "invS12MHex": f64_hex(grs80_inv.s12_m),
+            "invAzi1DegHex": f64_hex(grs80_inv.azi1_deg),
+            "invAzi2DegHex": f64_hex(grs80_inv.azi2_deg),
+            "dirLat2DegHex": f64_hex(grs80_dir.lat2_deg),
+            "dirLon2DegHex": f64_hex(grs80_dir.lon2_deg),
+            "dirAzi2DegHex": f64_hex(grs80_dir.azi2_deg),
+        },
+        "sphere": {
+            "invS12MHex": f64_hex(sphere_inv.s12_m),
+            "totalAreaM2Hex": f64_hex(sphere.total_area_m2()),
+        },
+        "prolate": {
+            "polarRadiusMHex": f64_hex(prolate.polar_radius_m()),
+            "invS12MHex": f64_hex(prolate_inv.s12_m),
+        },
+        "wgs84Octant": {
+            "vertices": wgs_oct.vertices,
+            "perimeterMHex": f64_hex(wgs_oct.perimeter_m),
+            "areaM2Hex": f64_hex(wgs_oct.area_m2.unwrap()),
+            "revUnsignedAreaM2Hex": f64_hex(wgs_oct_rev_unsigned.area_m2.unwrap()),
+        },
+        "wgs84Polyline": {
+            "vertices": wgs_line.vertices,
+            "perimeterMHex": f64_hex(wgs_line.perimeter_m),
+        },
+        "wgs84WithHoles": {
+            "exteriorAreaM2Hex": f64_hex(with_holes.exterior_area_m2),
+            "holesAreaM2Hex": f64_hex(with_holes.holes_area_m2),
+            "areaM2Hex": f64_hex(with_holes.area_m2),
+            "perimeterMHex": f64_hex(with_holes.perimeter_m),
+            "revExteriorAreaM2Hex": f64_hex(with_holes_rev.exterior_area_m2),
+        },
+        "incrementalGrs80": {
+            "testPointPerimeterMHex": f64_hex(test_pt.perimeter_m),
+            "testPointAreaM2Hex": f64_hex(test_pt.area_m2.unwrap()),
+            "testPointOptAreaM2Hex": f64_hex(test_pt_opt.area_m2.unwrap()),
+            "testEdgePerimeterMHex": f64_hex(test_edge.perimeter_m),
+            "testEdgeAreaM2Hex": f64_hex(test_edge.area_m2.unwrap()),
+            "testEdgeOptAreaM2Hex": f64_hex(test_edge_opt.area_m2.unwrap()),
+            "afterEdgePerimeterMHex": f64_hex(after_edge.perimeter_m),
+            "afterEdgeAreaM2Hex": f64_hex(after_edge.area_m2.unwrap()),
+            "currentPointHex": [f64_hex(current.0), f64_hex(current.1)],
+        },
+    })
+}
+
+fn plate_motion_section() -> Value {
+    let wtzr = TerrestrialPositionM::new(4_075_580.685, 931_853.662, 4_801_568.046).unwrap();
+    let alic = TerrestrialPositionM::new(-4_052_052.735, 4_212_835.980, -2_545_104.589).unwrap();
+
+    let vel_wtzr_2020 =
+        plate_velocity(wtzr, TectonicPlate::Eurasia, PlateMotionModel::Itrf2020Pmm).unwrap();
+    let vel_wtzr_rot = plate_velocity(
+        wtzr,
+        TectonicPlate::Eurasia,
+        PlateMotionModel::Itrf2020PmmRotationOnly,
+    )
+    .unwrap();
+    let vel_wtzr_2014 =
+        plate_velocity(wtzr, TectonicPlate::Eurasia, PlateMotionModel::Itrf2014Pmm).unwrap();
+    let enu_alic =
+        plate_velocity_enu(alic, TectonicPlate::Australia, PlateMotionModel::Itrf2020Pmm).unwrap();
+    let disp_wtzr = plate_displacement(
+        wtzr,
+        TectonicPlate::Eurasia,
+        PlateMotionModel::Itrf2014Pmm,
+        2010.0,
+        2020.0,
+    )
+    .unwrap();
+    let prop_wtzr = propagate_position_on_plate(
+        wtzr,
+        TectonicPlate::Eurasia,
+        PlateMotionModel::Itrf2020Pmm,
+        2015.0,
+        2025.0,
+    )
+    .unwrap();
+    let xform = transform_between_epochs(
+        wtzr,
+        TerrestrialFrame::Itrf2014,
+        2010.0,
+        TerrestrialFrame::Itrf2020,
+        2025.0,
+        TectonicPlate::Eurasia,
+        PlateMotionModel::Itrf2020Pmm,
+    )
+    .unwrap();
+    let xform_etrf = transform_between_epochs(
+        wtzr,
+        TerrestrialFrame::Itrf2020,
+        2025.0,
+        TerrestrialFrame::Etrf2020,
+        2020.0,
+        TectonicPlate::Eurasia,
+        PlateMotionModel::Itrf2020PmmRotationOnly,
+    )
+    .unwrap();
+    let orb = plate_motion_origin_rate_bias(PlateMotionModel::Itrf2020Pmm).unwrap();
+    let eura_2020 = plate_rotation_pole(TectonicPlate::Eurasia, PlateMotionModel::Itrf2020Pmm).unwrap();
+
+    json!({
+        "wtzrM": wtzr.as_array(),
+        "alicM": alic.as_array(),
+        "itrf2014PoleCount": plate_motion_poles(PlateMotionModel::Itrf2014Pmm).len(),
+        "itrf2020PoleCount": plate_motion_poles(PlateMotionModel::Itrf2020Pmm).len(),
+        "orbTranslationMPerYearHex": hex_slice(&orb.translation_m_per_year()),
+        "eura2020OmegaRadPerYearHex": hex_slice(&eura_2020.omega_rad_per_year()),
+        "velWtzr2020Hex": hex_slice(&vel_wtzr_2020.as_array()),
+        "velWtzrRotOnlyHex": hex_slice(&vel_wtzr_rot.as_array()),
+        "velWtzr2014Hex": hex_slice(&vel_wtzr_2014.as_array()),
+        "enuAlic2020Hex": hex_slice(&enu_alic.as_array()),
+        "dispWtzr2014Hex": hex_slice(&disp_wtzr.as_array()),
+        "propWtzr2020Hex": hex_slice(&prop_wtzr.as_array()),
+        "xformItrf14To20PosHex": hex_slice(&xform.position.as_array()),
+        "xformItrf14To20VelHex": hex_slice(&xform.velocity.unwrap().as_array()),
+        "xformItrf20ToEtrfPosHex": hex_slice(&xform_etrf.position.as_array()),
+        "xformItrf20ToEtrfVelHex": hex_slice(&xform_etrf.velocity.unwrap().as_array()),
+    })
+}
+
 fn main() {
     let fixtures = Path::new(env!("CARGO_MANIFEST_DIR")).join("../fixtures");
     let doc = json!({
         "ionexBatchHeight": ionex_batch_height_section(&fixtures),
+        "terrainHorizon": terrain_horizon_section(&fixtures),
+        "geoid": geoid_section(&fixtures),
+        "geodesic": geodesic_section(),
+        "plateMotion": plate_motion_section(),
     });
     println!("{}", serde_json::to_string_pretty(&doc).unwrap());
 }
