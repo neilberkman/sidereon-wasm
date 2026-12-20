@@ -128,7 +128,7 @@ pub(crate) fn observe_error(error: ObserveError) -> JsValue {
     detail("observation", &message, observe_cause(error))
 }
 
-fn event_finder_cause(error: EventFinderError) -> serde_json::Value {
+pub(crate) fn event_finder_cause(error: EventFinderError) -> serde_json::Value {
     use EventFinderError as E;
     match error {
         E::InvalidInput { field, reason } => {

@@ -16,7 +16,7 @@ use wasm_bindgen::prelude::*;
 use wasm_bindgen::JsCast;
 
 use sidereon::tle::{parse_with_policy as parse_tle_with_policy, TlePolicy};
-use sidereon_core::astro::conjunction::PcMethod;
+use sidereon_core::astro::conjunction::{ConjunctionError, PcMethod};
 use sidereon_core::astro::sgp4::{ElementSet, JulianDate, OpsMode};
 use sidereon_core::astro::tca::{
     find_tca_candidates_from_tles, find_tca_conjunctions_from_tles,
@@ -27,6 +27,7 @@ use sidereon_core::astro::tca::{
     TcaScreeningHit, TcaTle, TcaWindow, DEFAULT_CATALOG_GRID_MEMORY_BYTES,
 };
 
+use crate::astro_error::event_finder_cause;
 use crate::error::{
     engine_error, index_arg, range_error, reject_unknown_keys, to_plain_js, type_error,
     typed_error, u32_arg,
@@ -114,6 +115,17 @@ export interface TcaCatalogScreeningReport {
   errors: TcaCatalogSatelliteError[];
   stats: TcaCatalogStageCounts;
 }
+export type ConjunctionErrorCause =
+  | { kind: "nonFinite"; field: string }
+  | { kind: "notPositive"; field: string }
+  | { kind: "undefinedFrame" };
+export type TcaErrorDetail =
+  | { kind: "invalidInput"; field: string; reason: string }
+  | { kind: "init"; object: "primary" | "secondary"; cause: Sgp4ErrorCause }
+  | { kind: "propagate"; object: "primary" | "secondary"; cause: Sgp4ErrorCause }
+  | { kind: "covariancePropagation"; object: "primary" | "secondary"; reason: string }
+  | { kind: "eventFinder"; message: string; cause: EventFinderCause }
+  | { kind: "conjunction"; message: string; cause: ConjunctionErrorCause };
 "#;
 
 fn julian_date_from_unix_us(unix_us: i64) -> JulianDate {
@@ -127,9 +139,24 @@ fn tca_object_label(object: TcaObject) -> &'static str {
     }
 }
 
-fn tca_error(error: TcaError) -> JsValue {
-    let message = error.to_string();
-    let detail = match &error {
+fn conjunction_cause(error: ConjunctionError) -> serde_json::Value {
+    match error {
+        ConjunctionError::NonFinite { field } => serde_json::json!({
+            "kind": "nonFinite",
+            "field": field,
+        }),
+        ConjunctionError::NotPositive { field } => serde_json::json!({
+            "kind": "notPositive",
+            "field": field,
+        }),
+        ConjunctionError::UndefinedFrame => serde_json::json!({
+            "kind": "undefinedFrame",
+        }),
+    }
+}
+
+fn tca_error_detail(error: &TcaError) -> serde_json::Value {
+    match error {
         TcaError::InvalidInput { field, reason } => serde_json::json!({
             "kind": "invalidInput",
             "field": field,
@@ -153,12 +180,19 @@ fn tca_error(error: TcaError) -> JsValue {
         TcaError::EventFinder(err) => serde_json::json!({
             "kind": "eventFinder",
             "message": err.to_string(),
+            "cause": event_finder_cause(*err),
         }),
         TcaError::Conjunction(err) => serde_json::json!({
             "kind": "conjunction",
             "message": err.to_string(),
+            "cause": conjunction_cause(*err),
         }),
-    };
+    }
+}
+
+fn tca_error(error: TcaError) -> JsValue {
+    let message = error.to_string();
+    let detail = tca_error_detail(&error);
     typed_error("TcaError", &message, detail)
 }
 
@@ -1002,4 +1036,56 @@ pub fn screen_tca_catalog(
         stats: CatalogStageCountsJs::from(report.stats),
     };
     to_plain_js(&out, "TcaCatalogScreeningReport")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::tca_error_detail;
+    use sidereon_core::astro::conjunction::ConjunctionError;
+    use sidereon_core::astro::events::EventFinderError;
+    use sidereon_core::astro::tca::TcaError;
+    use sidereon_core::astro::time::DegradeReason;
+
+    #[test]
+    fn tca_error_detail_preserves_event_finder_and_conjunction_causes() {
+        let ef_invalid = TcaError::EventFinder(EventFinderError::InvalidInput {
+            field: "step_seconds",
+            reason: "too many samples",
+        });
+        let detail = tca_error_detail(&ef_invalid);
+        assert_eq!(detail["kind"], "eventFinder");
+        assert!(detail["message"].as_str().is_some_and(|s| !s.is_empty()));
+        assert_eq!(detail["cause"]["kind"], "invalidInput");
+        assert_eq!(detail["cause"]["field"], "step_seconds");
+        assert_eq!(detail["cause"]["reason"], "too many samples");
+
+        let ef_ut1 = TcaError::EventFinder(EventFinderError::Ut1OutsideCoverage(
+            DegradeReason::AfterCoverage,
+        ));
+        let detail = tca_error_detail(&ef_ut1);
+        assert_eq!(detail["kind"], "eventFinder");
+        assert_eq!(detail["cause"]["kind"], "ut1OutsideCoverage");
+        assert_eq!(detail["cause"]["reason"], "afterCoverage");
+
+        let conj_non_finite = TcaError::Conjunction(ConjunctionError::NonFinite {
+            field: "hard_body_radius_km",
+        });
+        let detail = tca_error_detail(&conj_non_finite);
+        assert_eq!(detail["kind"], "conjunction");
+        assert_eq!(detail["cause"]["kind"], "nonFinite");
+        assert_eq!(detail["cause"]["field"], "hard_body_radius_km");
+
+        let conj_not_pos = TcaError::Conjunction(ConjunctionError::NotPositive {
+            field: "hard_body_radius_km",
+        });
+        let detail = tca_error_detail(&conj_not_pos);
+        assert_eq!(detail["kind"], "conjunction");
+        assert_eq!(detail["cause"]["kind"], "notPositive");
+        assert_eq!(detail["cause"]["field"], "hard_body_radius_km");
+
+        let conj_undef = TcaError::Conjunction(ConjunctionError::UndefinedFrame);
+        let detail = tca_error_detail(&conj_undef);
+        assert_eq!(detail["kind"], "conjunction");
+        assert_eq!(detail["cause"]["kind"], "undefinedFrame");
+    }
 }

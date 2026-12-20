@@ -2,6 +2,7 @@
 //! evaluation, GLONASS state vectors, header ionosphere coefficients, and the
 //! default broadcast ephemeris store. Mirrors the core `rinex::nav` surface.
 
+use serde::Serialize;
 use wasm_bindgen::prelude::*;
 
 use sidereon_core::ephemeris::{
@@ -1122,12 +1123,27 @@ impl SbasRecordJs {
     /// (GPS time), matching RTKLIB `seph2pos`.
     #[wasm_bindgen(js_name = positionClockAtJ2000S, unchecked_return_type = "SbasPositionClock")]
     pub fn position_clock_at_j2000_s(&self, t_j2000_s: f64) -> Result<JsValue, JsValue> {
+        #[derive(Serialize)]
+        #[serde(rename_all = "camelCase")]
+        struct SbasPositionClockJs {
+            position_m: [f64; 3],
+            clock_s: f64,
+        }
+
         if !t_j2000_s.is_finite() {
             return Err(range_error("tJ2000S must be finite"));
         }
         let (position_m, clock_s) = self.inner.position_clock_at_j2000_s(t_j2000_s);
+        if !position_m.iter().all(|v| v.is_finite()) || !clock_s.is_finite() {
+            return Err(range_error(
+                "SBAS position/clock evaluation overflowed to a non-finite value",
+            ));
+        }
         to_plain_js(
-            &serde_json::json!({ "positionM": position_m, "clockS": clock_s }),
+            &SbasPositionClockJs {
+                position_m,
+                clock_s,
+            },
             "SbasPositionClock",
         )
     }

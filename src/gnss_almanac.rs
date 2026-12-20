@@ -151,7 +151,7 @@ export type AlmanacErrorDetail =
   | { kind: "INVALID_UTF8" }
   | { kind: "MALFORMED_LINE"; line: number; reason: string }
   | { kind: "MISSING_FIELD"; record: number; field: string }
-  | { kind: "MALFORMED_FIELD"; line: number; field: string; reason: string }
+  | { kind: "MALFORMED_FIELD"; line: number; field: string; reason: string; cause: NmeaFieldError }
   | { kind: "RECORD_COUNT_MISMATCH"; declared: number; actual: number }
   | { kind: "UNSUPPORTED_PRN"; prn: number; system: string }
   | { kind: "INVALID_REFERENCE_TIME"; reason: string }
@@ -269,8 +269,8 @@ pub fn almanac_health_label(
     .to_owned())
 }
 
-pub(crate) fn almanac_error(error: CoreAlmanacError) -> JsValue {
-    let detail = match &error {
+fn almanac_error_detail(error: &CoreAlmanacError) -> serde_json::Value {
+    match error {
         CoreAlmanacError::EmptyInput => json!({ "kind": "EMPTY_INPUT" }),
         CoreAlmanacError::InvalidUtf8 => json!({ "kind": "INVALID_UTF8" }),
         CoreAlmanacError::MalformedLine { line, reason } => json!({
@@ -288,6 +288,7 @@ pub(crate) fn almanac_error(error: CoreAlmanacError) -> JsValue {
             "line": line,
             "field": error.field(),
             "reason": error.reason(),
+            "cause": crate::nmea::field_error_js(error),
         }),
         CoreAlmanacError::RecordCountMismatch { declared, actual } => json!({
             "kind": "RECORD_COUNT_MISMATCH",
@@ -317,7 +318,11 @@ pub(crate) fn almanac_error(error: CoreAlmanacError) -> JsValue {
             "reason": reason,
         }),
         other => json!({ "kind": upper_snake_variant(other) }),
-    };
+    }
+}
+
+pub(crate) fn almanac_error(error: CoreAlmanacError) -> JsValue {
+    let detail = almanac_error_detail(&error);
     typed_error("AlmanacError", &error.to_string(), detail)
 }
 
@@ -1274,5 +1279,46 @@ impl GnssAlmanac {
         self.inner
             .to_sem_with_options(title, options)
             .map_err(almanac_error)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::almanac_error_detail;
+    use sidereon_core::gnss_almanac::AlmanacError as CoreAlmanacError;
+    use sidereon_core::nmea::FieldError;
+
+    #[test]
+    fn malformed_field_preserves_structured_field_error_cause() {
+        let float_err = CoreAlmanacError::MalformedField {
+            line: 4,
+            error: FieldError::FloatParse {
+                field: "Eccentricity",
+                value: "NOT_A_FLOAT".to_string(),
+            },
+        };
+        let detail = almanac_error_detail(&float_err);
+        assert_eq!(detail["kind"], "MALFORMED_FIELD");
+        assert_eq!(detail["line"], 4);
+        assert_eq!(detail["field"], "Eccentricity");
+        assert_eq!(detail["reason"], "invalid float");
+        assert_eq!(detail["cause"]["kind"], "floatParse");
+        assert_eq!(detail["cause"]["field"], "Eccentricity");
+        assert_eq!(detail["cause"]["value"], "NOT_A_FLOAT");
+
+        let range_err = CoreAlmanacError::MalformedField {
+            line: 7,
+            error: FieldError::OutOfRange {
+                field: "Time of Applicability(s)",
+                min: 0.0,
+                max: 604800.0,
+                upper_inclusive: true,
+            },
+        };
+        let detail = almanac_error_detail(&range_err);
+        assert_eq!(detail["cause"]["kind"], "outOfRange");
+        assert_eq!(detail["cause"]["min"], 0.0);
+        assert_eq!(detail["cause"]["max"], 604800.0);
+        assert_eq!(detail["cause"]["upperInclusive"], true);
     }
 }
