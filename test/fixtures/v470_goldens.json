@@ -1167,5 +1167,791 @@
         "0000000000000000"
       ]
     }
+  },
+  "extendedSurface": {
+    "almanacRollover": {
+      "seconds": [
+        {
+          "secOfDay": 0,
+          "h": 0,
+          "m": 0,
+          "s": 0,
+          "analyticTtHex": "402a32ed6ad53d00",
+          "spkTdbHex": "402a333285eb7f40"
+        },
+        {
+          "secOfDay": 3600,
+          "h": 1,
+          "m": 0,
+          "s": 0,
+          "analyticTtHex": "402b3ba0c32bb2e0",
+          "spkTdbHex": "402b3c5873fabc40"
+        },
+        {
+          "secOfDay": 7200,
+          "h": 2,
+          "m": 0,
+          "s": 0,
+          "analyticTtHex": "402c44822078ebc0",
+          "spkTdbHex": "402c45ae1b0d2380"
+        },
+        {
+          "secOfDay": 10800,
+          "h": 3,
+          "m": 0,
+          "s": 0,
+          "analyticTtHex": "402d4d912f2870a0",
+          "spkTdbHex": "402d4f330d2a8040"
+        },
+        {
+          "secOfDay": 14400,
+          "h": 4,
+          "m": 0,
+          "s": 0,
+          "analyticTtHex": "402e56cd9b00db80",
+          "spkTdbHex": "402e58e6dbdf30a0"
+        },
+        {
+          "secOfDay": 18000,
+          "h": 5,
+          "m": 0,
+          "s": 0,
+          "analyticTtHex": "402f6037105350c0",
+          "spkTdbHex": "402f62c91846bd20"
+        },
+        {
+          "secOfDay": 21600,
+          "h": 6,
+          "m": 0,
+          "s": 0,
+          "analyticTtHex": "403034e69db61090",
+          "spkTdbHex": "4030366ca98b1750"
+        },
+        {
+          "secOfDay": 25200,
+          "h": 7,
+          "m": 0,
+          "s": 0,
+          "analyticTtHex": "4030b9c7e401a480",
+          "spkTdbHex": "4030bb8b8e534a40"
+        },
+        {
+          "secOfDay": 28800,
+          "h": 8,
+          "m": 0,
+          "s": 0,
+          "analyticTtHex": "40313ebf31356e60",
+          "spkTdbHex": "403140c1027fc700"
+        },
+        {
+          "secOfDay": 32400,
+          "h": 9,
+          "m": 0,
+          "s": 0,
+          "analyticTtHex": "4031c3cc5b804de0",
+          "spkTdbHex": "4031c60ccdf0d600"
+        },
+        {
+          "secOfDay": 36000,
+          "h": 10,
+          "m": 0,
+          "s": 0,
+          "analyticTtHex": "403248ef38ce63f0",
+          "spkTdbHex": "40324b6eb8686c90"
+        },
+        {
+          "secOfDay": 39600,
+          "h": 11,
+          "m": 0,
+          "s": 0,
+          "analyticTtHex": "4032ce279f601ae0",
+          "spkTdbHex": "4032d0e6898f5f40"
+        },
+        {
+          "secOfDay": 43130,
+          "h": 11,
+          "m": 58,
+          "s": 50,
+          "analyticTtHex": "403350dda30aa060",
+          "spkTdbHex": "403353db08b34fd0"
+        },
+        {
+          "secOfDay": 43131,
+          "h": 11,
+          "m": 58,
+          "s": 51,
+          "analyticTtHex": "403350e71e7a2900",
+          "spkTdbHex": "403353e488b09400"
+        },
+        {
+          "secOfDay": 43132,
+          "h": 11,
+          "m": 58,
+          "s": 52,
+          "analyticTtHex": "403350f099e9b550",
+          "spkTdbHex": "403353ee08adf5d0"
+        },
+        {
+          "secOfDay": 43133,
+          "h": 11,
+          "m": 58,
+          "s": 53,
+          "analyticTtHex": "403350fa15726660",
+          "spkTdbHex": "403353f788ab7540"
+        },
+        {
+          "secOfDay": 43134,
+          "h": 11,
+          "m": 58,
+          "s": 54,
+          "analyticTtHex": "4033510390e24500",
+          "spkTdbHex": "4033540108a90d70"
+        },
+        {
+          "secOfDay": 43135,
+          "h": 11,
+          "m": 58,
+          "s": 55,
+          "analyticTtHex": "4033510d0c522740",
+          "spkTdbHex": "4033540a88a6c2d0"
+        },
+        {
+          "secOfDay": 43136,
+          "h": 11,
+          "m": 58,
+          "s": 56,
+          "analyticTtHex": "4033511687c20970",
+          "spkTdbHex": "4033541408a49500"
+        },
+        {
+          "secOfDay": 43137,
+          "h": 11,
+          "m": 58,
+          "s": 57,
+          "analyticTtHex": "40335120033258e0",
+          "spkTdbHex": "4033541d88a28060"
+        },
+        {
+          "secOfDay": 43138,
+          "h": 11,
+          "m": 58,
+          "s": 58,
+          "analyticTtHex": "403351297ea27460",
+          "spkTdbHex": "4033542708a08810"
+        },
+        {
+          "secOfDay": 43139,
+          "h": 11,
+          "m": 58,
+          "s": 59,
+          "analyticTtHex": "40335132fa12e080",
+          "spkTdbHex": "40335430889eada0"
+        },
+        {
+          "secOfDay": 43140,
+          "h": 11,
+          "m": 59,
+          "s": 0,
+          "analyticTtHex": "4033513c759c3f40",
+          "spkTdbHex": "4033543a089cec10"
+        },
+        {
+          "secOfDay": 43141,
+          "h": 11,
+          "m": 59,
+          "s": 1,
+          "analyticTtHex": "40335145f10ccf20",
+          "spkTdbHex": "40335443889b4a00"
+        },
+        {
+          "secOfDay": 43142,
+          "h": 11,
+          "m": 59,
+          "s": 2,
+          "analyticTtHex": "4033514f6c7d7650",
+          "spkTdbHex": "4033544d0899c310"
+        },
+        {
+          "secOfDay": 43143,
+          "h": 11,
+          "m": 59,
+          "s": 3,
+          "analyticTtHex": "40335158e7ee3a20",
+          "spkTdbHex": "40335456889852a0"
+        },
+        {
+          "secOfDay": 43144,
+          "h": 11,
+          "m": 59,
+          "s": 4,
+          "analyticTtHex": "40335162635f1c60",
+          "spkTdbHex": "40335460089704c0"
+        },
+        {
+          "secOfDay": 43145,
+          "h": 11,
+          "m": 59,
+          "s": 5,
+          "analyticTtHex": "4033516bdecffea0",
+          "spkTdbHex": "403354698895cdf0"
+        },
+        {
+          "secOfDay": 43146,
+          "h": 11,
+          "m": 59,
+          "s": 6,
+          "analyticTtHex": "403351755a4136d0",
+          "spkTdbHex": "403354730894b4b0"
+        },
+        {
+          "secOfDay": 43147,
+          "h": 11,
+          "m": 59,
+          "s": 7,
+          "analyticTtHex": "4033517ed5cb5c50",
+          "spkTdbHex": "4033547c8893b6b0"
+        },
+        {
+          "secOfDay": 43148,
+          "h": 11,
+          "m": 59,
+          "s": 8,
+          "analyticTtHex": "40335188513c9490",
+          "spkTdbHex": "403354860892d790"
+        },
+        {
+          "secOfDay": 43149,
+          "h": 11,
+          "m": 59,
+          "s": 9,
+          "analyticTtHex": "40335191ccae0610",
+          "spkTdbHex": "4033548f88921070"
+        },
+        {
+          "secOfDay": 43150,
+          "h": 11,
+          "m": 59,
+          "s": 10,
+          "analyticTtHex": "4033519b481f95f0",
+          "spkTdbHex": "4033549908916840"
+        },
+        {
+          "secOfDay": 43151,
+          "h": 11,
+          "m": 59,
+          "s": 11,
+          "analyticTtHex": "403351a4c3913f00",
+          "spkTdbHex": "403354a28890d7e0"
+        },
+        {
+          "secOfDay": 43152,
+          "h": 11,
+          "m": 59,
+          "s": 12,
+          "analyticTtHex": "403351ae3f02e9c0",
+          "spkTdbHex": "403354ac08906500"
+        },
+        {
+          "secOfDay": 43153,
+          "h": 11,
+          "m": 59,
+          "s": 13,
+          "analyticTtHex": "403351b7ba74cde0",
+          "spkTdbHex": "403354b588900f10"
+        },
+        {
+          "secOfDay": 43154,
+          "h": 11,
+          "m": 59,
+          "s": 14,
+          "analyticTtHex": "403351c135e6b020",
+          "spkTdbHex": "403354bf088fd3d0"
+        },
+        {
+          "secOfDay": 43155,
+          "h": 11,
+          "m": 59,
+          "s": 15,
+          "analyticTtHex": "403351cab171d950",
+          "spkTdbHex": "403354c8888fb400"
+        },
+        {
+          "secOfDay": 43156,
+          "h": 11,
+          "m": 59,
+          "s": 16,
+          "analyticTtHex": "403351d42ce3f6b0",
+          "spkTdbHex": "403354d2088fb0e0"
+        },
+        {
+          "secOfDay": 43157,
+          "h": 11,
+          "m": 59,
+          "s": 17,
+          "analyticTtHex": "403351dda85630c0",
+          "spkTdbHex": "403354db888fc8e0"
+        },
+        {
+          "secOfDay": 43158,
+          "h": 11,
+          "m": 59,
+          "s": 18,
+          "analyticTtHex": "403351e723c8a070",
+          "spkTdbHex": "403354e5088ffee0"
+        },
+        {
+          "secOfDay": 43159,
+          "h": 11,
+          "m": 59,
+          "s": 19,
+          "analyticTtHex": "403351f09f3af8f0",
+          "spkTdbHex": "403354ee88904c20"
+        },
+        {
+          "secOfDay": 43160,
+          "h": 11,
+          "m": 59,
+          "s": 20,
+          "analyticTtHex": "403351fa1aad8ab0",
+          "spkTdbHex": "403354f80890ba80"
+        },
+        {
+          "secOfDay": 43161,
+          "h": 11,
+          "m": 59,
+          "s": 21,
+          "analyticTtHex": "4033520396205230",
+          "spkTdbHex": "40335501889141d0"
+        },
+        {
+          "secOfDay": 43162,
+          "h": 11,
+          "m": 59,
+          "s": 22,
+          "analyticTtHex": "4033520d11ac2570",
+          "spkTdbHex": "4033550b0891e480"
+        },
+        {
+          "secOfDay": 43163,
+          "h": 11,
+          "m": 59,
+          "s": 23,
+          "analyticTtHex": "403352168d1ef070",
+          "spkTdbHex": "403355148892a270"
+        },
+        {
+          "secOfDay": 43200,
+          "h": 12,
+          "m": 0,
+          "s": 0,
+          "analyticTtHex": "4033537565833380",
+          "spkTdbHex": "4033567408fa8fa0"
+        },
+        {
+          "secOfDay": 46800,
+          "h": 13,
+          "m": 0,
+          "s": 0,
+          "analyticTtHex": "4033d8d8614988f0",
+          "spkTdbHex": "4033dc16fe300940"
+        },
+        {
+          "secOfDay": 50400,
+          "h": 14,
+          "m": 0,
+          "s": 0,
+          "analyticTtHex": "40345e5069214900",
+          "spkTdbHex": "403461cf30ac2a90"
+        },
+        {
+          "secOfDay": 54000,
+          "h": 15,
+          "m": 0,
+          "s": 0,
+          "analyticTtHex": "4034e3dd538c5e20",
+          "spkTdbHex": "4034e79c67e6b5c0"
+        },
+        {
+          "secOfDay": 57600,
+          "h": 16,
+          "m": 0,
+          "s": 0,
+          "analyticTtHex": "4035697ef6d73e40",
+          "spkTdbHex": "40356d7e6b57da50"
+        },
+        {
+          "secOfDay": 61200,
+          "h": 17,
+          "m": 0,
+          "s": 0,
+          "analyticTtHex": "4035ef3529b19760",
+          "spkTdbHex": "4035f375027d4f20"
+        },
+        {
+          "secOfDay": 64800,
+          "h": 18,
+          "m": 0,
+          "s": 0,
+          "analyticTtHex": "403674ffc2e56000",
+          "spkTdbHex": "4036797ff4df3ac0"
+        },
+        {
+          "secOfDay": 68400,
+          "h": 19,
+          "m": 0,
+          "s": 0,
+          "analyticTtHex": "4036fade990d8b50",
+          "spkTdbHex": "4036ff9f0a1535b0"
+        },
+        {
+          "secOfDay": 72000,
+          "h": 20,
+          "m": 0,
+          "s": 0,
+          "analyticTtHex": "403780d1832e6dd0",
+          "spkTdbHex": "403785d209cb2420"
+        },
+        {
+          "secOfDay": 75600,
+          "h": 21,
+          "m": 0,
+          "s": 0,
+          "analyticTtHex": "403806d8586c9150",
+          "spkTdbHex": "40380c18bbc62060"
+        },
+        {
+          "secOfDay": 79200,
+          "h": 22,
+          "m": 0,
+          "s": 0,
+          "analyticTtHex": "40388cf2efc33f40",
+          "spkTdbHex": "40389272e7e944e0"
+        },
+        {
+          "secOfDay": 82800,
+          "h": 23,
+          "m": 0,
+          "s": 0,
+          "analyticTtHex": "40391321209cc430",
+          "spkTdbHex": "403918e0563a7120"
+        },
+        {
+          "secOfDay": 86399,
+          "h": 23,
+          "m": 59,
+          "s": 59,
+          "analyticTtHex": "4039995935cd6dd0",
+          "spkTdbHex": "40399f573db30cd0"
+        }
+      ],
+      "seasonsAna0Hex": [
+        "4142c62900000000",
+        "3febc746eb63b88e"
+      ],
+      "seasonsSpk0Hex": [
+        "4142c62900000000",
+        "3fec0efe4e9acdf4"
+      ],
+      "phasesAna0Hex": [
+        "4142c60500000000",
+        "3fdfa02dd6c7711c"
+      ],
+      "phasesSpk0Hex": [
+        "4142c60500000000",
+        "3fdfe2f8fd95fed3"
+      ],
+      "eclipsesAna0Hex": [
+        "4142c62600000000",
+        "3fe9b3081900d952"
+      ],
+      "eclipsesSpk0Hex": [
+        "4142c62600000000",
+        "3fe954d6ae474965"
+      ]
+    },
+    "tcaMicros": {
+      "startUnixUs": "1530645957304141",
+      "endUnixUs": "1530657957304158",
+      "startJdHex": [
+        "4142c15f80000000",
+        "3fd3d1fa48da4fb8"
+      ],
+      "endJdHex": [
+        "4142c15f80000000",
+        "3fdcb58881f3f3a4"
+      ],
+      "hitsCount": 1,
+      "hit0MissHex": "403cf1290987e691",
+      "hit0JdHex": [
+        "4142c15f80000000",
+        "3fd67ca0fc2d2e2f"
+      ]
+    },
+    "sbasStoreHandle": {
+      "week": 2111,
+      "towS": 302340.0,
+      "framesHex": [
+        "534812ffffffffffffffffffffffffffffffffffffffffffffffffff86c69d00",
+        "5369001c80f408204502480e407a041022812407203d02081140924028405f40",
+        "5369041c80f408204502480e407a041022812407203d0208114092401cdffc40",
+        "5369081c80f408204502480e407a041022812407203d02081140924020ec2780",
+        "53690c1c80f408204502480e407a041022812407203d02081140924014738480",
+        "5369101c80f408204502480e407a041022812407203d0208114092403918aec0",
+        "5369141c80f408204502480e407a041022812407203d0208114092400d870dc0",
+        "5369181c80f408204502480e407a041022812407203d02081140924031b4d600",
+        "53691c1c80f408204502480e407a041022812407203d020811409240052b7500",
+        "5369201c80f408204502480e407a041022812407203d0208114092400af1bc40",
+        "5369241c80f408204502480e407a041022812407203d3fe811409240050a3880",
+        "5369281c80f408204502480e407a041022812407203d020811409240025dc480",
+        "53692c1c80f408204502480e407a041022810f07203d0208114092401d1292c0",
+        "5369301c80f408204502480e407a041022812407203d0208114092401ba94dc0",
+        "5369341c80f408204502480e40000000000000000000000000000040233262c0",
+        "534816ffffffffffffffffffffffffffffffffffffffffffffffffffb2593e00",
+        "5369401c80f408204502480e407a041022812407203d0208114092400cb0a780",
+        "5369441c80f408204502480e407a041022812407203d020811409240382f0480",
+        "5369481c80f408204502480e407a041022812407203d020811409240041cdf40",
+        "53694c1c80f408204502480e407a041022812407203d02081140924030837c40",
+        "5369501c80f408204502480e407a041022812407203d0208114092401de85600",
+        "5369541c80f408204502480e407a041022812407203d0208114092402977f500",
+        "5369581c80f408204502480e407a041022812407203d02081140924015442ec0",
+        "53695c1c80f408204502480e407a041022812407203d02081140924021db8dc0",
+        "5369601c80f408204502480e407a041022812407203d0208114092402e014480",
+        "5369641c80f408204502480e407a041022812407203d0208114092401a9ee780",
+        "5369681c80f408204502480e407a041022812407203d02081140924026ad3c40",
+        "53696c1c80f408204502480e407a041022812407203d02081140924012329f40",
+        "5369701c80f408204502480e407a041022812407203d0208114092403f59b500",
+        "5369741c80f408204502480e4000000000000000000000000000004007c29a00"
+      ],
+      "igpCount": 400,
+      "unavailableCount": 2,
+      "storeVarRtkHex": "3ec3ecfba4742161",
+      "storeVarDo229Hex": "3fdc26ed96b6d58d",
+      "storeVarDo229DirectHex": "3fdc26ed96b6d58d",
+      "sppPosHex": [
+        "41512a87518c89a0",
+        "411e847e7ee4bb8e",
+        "41512a87677074b6"
+      ],
+      "sppClockHex": "be54022d118bc125",
+      "sppCov00Hex": "405b508da308434e",
+      "sppUsedSats": [
+        "G08",
+        "G10",
+        "G16",
+        "G20",
+        "G21",
+        "G27"
+      ],
+      "sppRejectedCount": 2,
+      "fdePosHex": [
+        "41512a87518c899b",
+        "411e847e7ee4bb9f",
+        "41512a87677074b4"
+      ],
+      "fdeExcluded": []
+    },
+    "temePermissive": {
+      "beforePosHex": [
+        "40bade86066bb059",
+        "40930c5875c4b3b0",
+        "c0a26130fe18e3fd"
+      ],
+      "beforeVelHex": [
+        "bff2e8b32eb26ec6",
+        "401c6928bd0ffc1d",
+        "400268a62a71717e"
+      ],
+      "afterPosHex": [
+        "40badf51a709fda5",
+        "4092917609f604bb",
+        "c0a27be6c4e86694"
+      ],
+      "afterVelHex": [
+        "bff2542e74e7dcc3",
+        "401c6e70f9a0f96b",
+        "40026d9460897e73"
+      ]
+    },
+    "latestUsableDiff": {
+      "navText": "     3.04           N: GNSS NAV DATA    M: MIXED            RINEX VERSION / TYPE\nMergeMNfile.tcl     IGS                 20240107 063716 GMT PGM / RUN BY / DATE\nGAL    1.4600D+02 -4.9219D-01 -5.5237D-03                   IONOSPHERIC CORR\nGPSA   1.6764D-08 -7.4506D-09 -5.9605D-08  1.1921D-07       IONOSPHERIC CORR\nGPSB   1.3517D+05 -1.8022D+05  6.5536D+04  0.0000D+00       IONOSPHERIC CORR\nBDSA   3.2596D-08  8.1956D-08 -1.0133D-06  1.5497D-06 U 02  IONOSPHERIC CORR\nBDSA   3.2596D-08  8.1956D-08 -1.0133D-06  1.5497D-06 U 05  IONOSPHERIC CORR\nBDSA   3.2596D-08  8.1956D-08 -1.0133D-06  1.5497D-06 W 06  IONOSPHERIC CORR\nBDSA   3.2596D-08  7.4506D-08 -1.0133D-06  1.4901D-06 O 07  IONOSPHERIC CORR\nBDSA   3.2596D-08  8.1956D-08 -1.0133D-06  1.5497D-06 U 08  IONOSPHERIC CORR\nBDSA   3.2596D-08  8.1956D-08 -1.0133D-06  1.5497D-06 W 09  IONOSPHERIC CORR\nBDSA   3.2596D-08  8.1956D-08 -1.0133D-06  1.5497D-06 Q 10  IONOSPHERIC CORR\nBDSA   3.2596D-08  8.1956D-08 -1.0133D-06  1.5497D-06 U 11  IONOSPHERIC CORR\nBDSA   3.2596D-08  8.1956D-08 -1.0133D-06  1.5497D-06 S 12  IONOSPHERIC CORR\nBDSA   3.2596D-08  8.1956D-08 -1.0133D-06  1.5497D-06 U 13  IONOSPHERIC CORR\nBDSA   3.2596D-08  8.1956D-08 -1.0133D-06  1.5497D-06 U 14  IONOSPHERIC CORR\nBDSA   3.2596D-08  8.1956D-08 -1.0133D-06  1.5497D-06 W 16  IONOSPHERIC CORR\nBDSA   2.7940D-08  2.0117D-07 -1.6093D-06  2.3842D-06 G 19  IONOSPHERIC CORR\nBDSA   3.2596D-08  8.1956D-08 -1.0133D-06  1.5497D-06 Q 20  IONOSPHERIC CORR\nBDSA   3.2596D-08  8.1956D-08 -1.0133D-06  1.5497D-06 U 21  IONOSPHERIC CORR\nBDSA   3.2596D-08  8.1956D-08 -1.0133D-06  1.5497D-06 S 22  IONOSPHERIC CORR\nBDSA   3.2596D-08  8.1956D-08 -1.0133D-06  1.5497D-06 U 23  IONOSPHERIC CORR\nBDSA   3.2596D-08  8.1956D-08 -1.0133D-06  1.5497D-06 Q 24  IONOSPHERIC CORR\nBDSA   3.2596D-08  8.1956D-08 -1.0133D-06  1.5497D-06 S 25  IONOSPHERIC CORR\nBDSA   3.2596D-08  7.4506D-08 -1.0133D-06  1.4901D-06 O 26  IONOSPHERIC CORR\nBDSA   3.2596D-08  8.1956D-08 -1.0133D-06  1.5497D-06 U 27  IONOSPHERIC CORR\nBDSA   3.2596D-08  8.1956D-08 -1.0133D-06  1.5497D-06 U 28  IONOSPHERIC CORR\nBDSA   3.2596D-08  7.4506D-08 -1.0133D-06  1.5497D-06 M 29  IONOSPHERIC CORR\nBDSA   3.2596D-08  8.1956D-08 -1.0133D-06  1.5497D-06 V 30  IONOSPHERIC CORR\nBDSA   3.2596D-08  8.1956D-08 -1.0133D-06  1.5497D-06 W 32  IONOSPHERIC CORR\nBDSA   3.2596D-08  8.1956D-08 -1.0133D-06  1.5497D-06 U 33  IONOSPHERIC CORR\nBDSA   3.2596D-08  8.1956D-08 -1.0133D-06  1.5497D-06 S 34  IONOSPHERIC CORR\nBDSA   3.2596D-08  7.4506D-08 -1.0133D-06  1.4901D-06 O 35  IONOSPHERIC CORR\nBDSA   3.2596D-08  8.1956D-08 -1.0133D-06  1.5497D-06 U 36  IONOSPHERIC CORR\nBDSA   3.2596D-08  8.1956D-08 -1.0133D-06  1.5497D-06 U 37  IONOSPHERIC CORR\nBDSA   3.2596D-08  8.1956D-08 -1.0133D-06  1.5497D-06 U 38  IONOSPHERIC CORR\nBDSA   3.2596D-08  8.1956D-08 -1.0133D-06  1.5497D-06 W 39  IONOSPHERIC CORR\nBDSA   3.2596D-08  7.4506D-08 -1.0133D-06  1.5497D-06 M 40  IONOSPHERIC CORR\nBDSA   3.2596D-08  8.1956D-08 -1.0133D-06  1.5497D-06 U 41  IONOSPHERIC CORR\nBDSA   3.2596D-08  8.1956D-08 -1.0133D-06  1.5497D-06 U 42  IONOSPHERIC CORR\nBDSA   3.2596D-08  8.1956D-08 -1.0133D-06  1.5497D-06 U 43  IONOSPHERIC CORR\nBDSA   3.2596D-08  8.1956D-08 -1.0133D-06  1.5497D-06 Q 44  IONOSPHERIC CORR\nBDSA   3.2596D-08  8.1956D-08 -1.0133D-06  1.5497D-06 W 45  IONOSPHERIC CORR\nBDSA   3.2596D-08  8.1956D-08 -1.0133D-06  1.5497D-06 U 46  IONOSPHERIC CORR\nBDSA   3.2596D-08  8.1956D-08 -1.0133D-06  1.5497D-06 U 60  IONOSPHERIC CORR\nBDSB   1.2902D+05 -2.6214D+05  3.9322D+05  3.9322D+05 U 02  IONOSPHERIC CORR\nBDSB   1.2902D+05 -2.6214D+05  3.9322D+05  3.9322D+05 U 05  IONOSPHERIC CORR\nBDSB   1.2902D+05 -2.6214D+05  3.9322D+05  3.9322D+05 W 06  IONOSPHERIC CORR\nBDSB   1.2902D+05 -2.2938D+05  2.6214D+05  5.2429D+05 O 07  IONOSPHERIC CORR\nBDSB   1.2902D+05 -2.6214D+05  3.9322D+05  3.9322D+05 U 08  IONOSPHERIC CORR\nBDSB   1.2902D+05 -2.6214D+05  3.9322D+05  3.9322D+05 W 09  IONOSPHERIC CORR\nBDSB   1.3107D+05 -2.6214D+05  3.9322D+05  4.5875D+05 Q 10  IONOSPHERIC CORR\nBDSB   1.2902D+05 -2.6214D+05  3.9322D+05  3.9322D+05 U 11  IONOSPHERIC CORR\nBDSB   1.2902D+05 -2.7853D+05  4.5875D+05  3.9322D+05 S 12  IONOSPHERIC CORR\nBDSB   1.2902D+05 -2.6214D+05  3.9322D+05  3.9322D+05 U 13  IONOSPHERIC CORR\nBDSB   1.2902D+05 -2.6214D+05  3.9322D+05  3.9322D+05 U 14  IONOSPHERIC CORR\nBDSB   1.2902D+05 -2.6214D+05  3.9322D+05  3.9322D+05 W 16  IONOSPHERIC CORR\nBDSB   1.3312D+05 -3.6045D+05  8.5197D+05  1.3107D+05 G 19  IONOSPHERIC CORR\nBDSB   1.3107D+05 -2.6214D+05  3.9322D+05  4.5875D+05 Q 20  IONOSPHERIC CORR\nBDSB   1.2902D+05 -2.6214D+05  3.9322D+05  3.9322D+05 U 21  IONOSPHERIC CORR\nBDSB   1.2902D+05 -2.7853D+05  4.5875D+05  3.9322D+05 S 22  IONOSPHERIC CORR\nBDSB   1.2902D+05 -2.6214D+05  3.9322D+05  3.9322D+05 U 23  IONOSPHERIC CORR\nBDSB   1.3107D+05 -2.6214D+05  3.9322D+05  4.5875D+05 Q 24  IONOSPHERIC CORR\nBDSB   1.2902D+05 -2.7853D+05  4.5875D+05  3.9322D+05 S 25  IONOSPHERIC CORR\nBDSB   1.2902D+05 -2.2938D+05  2.6214D+05  5.2429D+05 O 26  IONOSPHERIC CORR\nBDSB   1.2902D+05 -2.6214D+05  3.9322D+05  3.9322D+05 U 27  IONOSPHERIC CORR\nBDSB   1.2902D+05 -2.6214D+05  3.9322D+05  3.9322D+05 U 28  IONOSPHERIC CORR\nBDSB   1.2493D+05 -1.8022D+05  0.0000D+00  6.5536D+05 M 29  IONOSPHERIC CORR\nBDSB   1.2902D+05 -2.6214D+05  3.9322D+05  3.9322D+05 V 30  IONOSPHERIC CORR\nBDSB   1.2902D+05 -2.6214D+05  3.9322D+05  3.9322D+05 W 32  IONOSPHERIC CORR\nBDSB   1.2902D+05 -2.6214D+05  3.9322D+05  3.9322D+05 U 33  IONOSPHERIC CORR\nBDSB   1.2902D+05 -2.7853D+05  4.5875D+05  3.9322D+05 S 34  IONOSPHERIC CORR\nBDSB   1.2902D+05 -2.2938D+05  2.6214D+05  5.2429D+05 O 35  IONOSPHERIC CORR\nBDSB   1.2902D+05 -2.6214D+05  3.9322D+05  3.9322D+05 U 36  IONOSPHERIC CORR\nBDSB   1.2902D+05 -2.6214D+05  3.9322D+05  3.9322D+05 U 37  IONOSPHERIC CORR\nBDSB   1.2902D+05 -2.6214D+05  3.9322D+05  3.9322D+05 U 38  IONOSPHERIC CORR\nBDSB   1.2902D+05 -2.6214D+05  3.9322D+05  3.9322D+05 W 39  IONOSPHERIC CORR\nBDSB   1.2493D+05 -1.8022D+05  0.0000D+00  6.5536D+05 M 40  IONOSPHERIC CORR\nBDSB   1.2902D+05 -2.6214D+05  3.9322D+05  3.9322D+05 U 41  IONOSPHERIC CORR\nBDSB   1.2902D+05 -2.6214D+05  3.9322D+05  3.9322D+05 U 42  IONOSPHERIC CORR\nBDSB   1.2902D+05 -2.6214D+05  3.9322D+05  3.9322D+05 U 43  IONOSPHERIC CORR\nBDSB   1.3107D+05 -2.6214D+05  3.9322D+05  4.5875D+05 Q 44  IONOSPHERIC CORR\nBDSB   1.2902D+05 -2.6214D+05  3.9322D+05  3.9322D+05 W 45  IONOSPHERIC CORR\nBDSB   1.2902D+05 -2.6214D+05  3.9322D+05  3.9322D+05 U 46  IONOSPHERIC CORR\nBDSB   1.2902D+05 -2.6214D+05  3.9322D+05  3.9322D+05 U 60  IONOSPHERIC CORR\nIRNA   5.6811D-08  3.3528D-07 -2.2054D-06 -7.5102D-06       IONOSPHERIC CORR\nIRNB   1.5360D+05 -4.5875D+05 -1.7695D+06  8.3231D+06       IONOSPHERIC CORR\nGPUT -3.7252902985D-09-1.332267630D-14  61440 2296          TIME SYSTEM CORR\nGLUT -3.2596290112D-09 0.000000000D+00      0    0          TIME SYSTEM CORR\nGAUT -9.3132257462D-10 8.881784197D-16 345600 2295          TIME SYSTEM CORR\nGAGP -1.5716068447D-09-3.996802889D-15 432000 2295          TIME SYSTEM CORR\nBDUT -1.8626451492D-09 0.000000000D+00 431945  939          TIME SYSTEM CORR\nIRUT  5.1513779908D-09-1.687538997D-14 430800 1271          TIME SYSTEM CORR\n    18    18  1929     7                                    LEAP SECONDS\n                                                            END OF HEADER\nG03 2024 01 05 00 00 00 1.039607450366E-04 2.648903318914E-11 0.000000000000E+00\n     8.800000000000E+01-1.856250000000E+01 4.077312693582E-09-6.645305243408E-01\n    -9.853392839432E-07 5.059379618615E-03 7.916241884232E-06 5.153538391113E+03\n     4.320000000000E+05-1.303851604462E-08-5.832908915155E-01 8.381903171539E-08\n     9.824383668900E-01 2.381562500000E+02 1.100637634592E+00-7.887471401986E-09\n     1.850077063136E-10 1.000000000000E+00 2.295000000000E+03 0.000000000000E+00\n     2.000000000000E+00 0.000000000000E+00 1.862645149231E-09 8.800000000000E+01\n     4.248180000000E+05 4.000000000000E+00\nG03 2024 01 05 02 00 00 1.041512005030E-04 2.648903318910E-11 0.000000000000E+00\n     9.400000000000E+01-1.990625000000E+01 4.090527529750E-09 3.856905293760E-01\n    -1.078471541400E-06 5.059351562520E-03 8.031725883480E-06 5.153538282390E+03\n     4.392000000000E+05 1.862645149230E-09-5.833479979860E-01 1.676380634310E-08\n     9.824397039970E-01 2.355625000000E+02 1.100677469850E+00-7.921044229000E-09\n     1.985797002130E-10 1.000000000000E+00 2.295000000000E+03 0.000000000000E+00\n     2.000000000000E+00 1.000000000000E+00 1.862645149230E-09 9.400000000000E+01\n     4.320060000000E+05 4.000000000000E+00 0.000000000000E+00 0.000000000000E+00\n",
+      "queryJ2000SHex": "41c694b7ac000000",
+      "rtkIsNone": true,
+      "luPosHex": [
+        "416f4d69e2518b36",
+        "c1310ebe314d1da8",
+        "4173b926149489fa"
+      ],
+      "luClockHex": "3f1b4a30d95e7ee4"
+    },
+    "broadcastSpp": {
+      "tRxJ2000SHex": "41c3430a18000000",
+      "initialGuess": [
+        3582868.0,
+        532539.0,
+        5232834.0,
+        0.0
+      ],
+      "observations": [
+        {
+          "satelliteId": "G05",
+          "pseudorangeMHex": "4176b1f1e11377e0"
+        },
+        {
+          "satelliteId": "G13",
+          "pseudorangeMHex": "417335f8e7d8bf53"
+        },
+        {
+          "satelliteId": "G15",
+          "pseudorangeMHex": "4173cfd7a311f4f0"
+        },
+        {
+          "satelliteId": "G20",
+          "pseudorangeMHex": "4176755efb3f0471"
+        },
+        {
+          "satelliteId": "G28",
+          "pseudorangeMHex": "4174157867ab0ddb"
+        },
+        {
+          "satelliteId": "G30",
+          "pseudorangeMHex": "41750bca829f66a9"
+        }
+      ],
+      "doppler": [
+        {
+          "satelliteId": "G05",
+          "dopplerHzHex": "c0ace98bb6b0c712",
+          "carrierHzHex": "41d779c018000000"
+        },
+        {
+          "satelliteId": "G13",
+          "dopplerHzHex": "c071405fca457152",
+          "carrierHzHex": "41d779c018000000"
+        },
+        {
+          "satelliteId": "G15",
+          "dopplerHzHex": "40978865fc6058ee",
+          "carrierHzHex": "41d779c018000000"
+        },
+        {
+          "satelliteId": "G20",
+          "dopplerHzHex": "40a203dc686b3680",
+          "carrierHzHex": "41d779c018000000"
+        },
+        {
+          "satelliteId": "G28",
+          "dopplerHzHex": "407330988f7fb8f5",
+          "carrierHzHex": "41d779c018000000"
+        },
+        {
+          "satelliteId": "G30",
+          "dopplerHzHex": "c0a44bb830e158af",
+          "carrierHzHex": "41d779c018000000"
+        }
+      ],
+      "placedPosHex": [
+        "414b55951dfc1a5b",
+        "41204079f6e114de",
+        "4153f62bb4b1252e"
+      ],
+      "placedClockHex": "3e802a6ec25dbadd",
+      "dopVelHex": [
+        "3f63b5a1ed58b33e",
+        "3f289dff21bff515",
+        "bf804d2d9d5f7307"
+      ],
+      "dopDriftHex": "3d6e588cdf1dd8b4"
+    },
+    "rinexFields": {
+      "firstGloSat": "R03",
+      "firstGloKnownFrameTime": 293400.0,
+      "firstStoSat": "G26",
+      "firstStoCode": "GPUT",
+      "firstStoA0Hex": "3e10000000000068",
+      "firstStoKnownTx": 295284.0,
+      "eopV4Text": "     4.00           N: GNSS NAV DATA    M: MIXED            RINEX VERSION / TYPE\n                                                            END OF HEADER\n> EOP G01 CNVX\n    2020 06 25 00 00 00 1.000000000000e-01 2.000000000000e-03 0.000000000000e+00\n                        3.000000000000e-01-4.000000000000e-03 0.000000000000e+00\n     3.456000000000e+05-2.000000000000e-01 5.000000000000e-04 0.000000000000e+00\n> EOP G02 CNVX\n    2020 06 25 00 00 00 1.000000000000e-01 2.000000000000e-03 0.000000000000e+00\n                        3.000000000000e-01-4.000000000000e-03 0.000000000000e+00\n     9.999000000000e+08-2.000000000000e-01 5.000000000000e-04 0.000000000000e+00\n",
+      "firstEopSat": "G01",
+      "firstEopToken": "CNVX",
+      "firstEopXp0Hex": "3fb999999999999a",
+      "firstEopYp0Hex": "3fd3333333333333",
+      "firstEopDut10Hex": "bfc999999999999a",
+      "firstEopKnownTx": 345600.0,
+      "sentinelEopKnownTx": null
+    },
+    "geoidExtra": {
+      "gtxFeetSample00Hex": "c0279a2104ea4a8c",
+      "binUnspecSample00Hex": "c0435bd080000000",
+      "ccBiquadRadHex": "4049000000000000",
+      "egmChkRadHex": "c02fb1cc8de2ac76",
+      "egmGapRadHex": "c02fb1cc8de2ac76",
+      "egmOrthoRadHex": "409a1b63991bc559",
+      "egmEllipRadHex": "4099d89c66e43aa7",
+      "egmOrthoGapRadHex": "409a1b63991bc559",
+      "egmEllipGapRadHex": "4099d89c66e43aa7",
+      "egmEllipGapDegHex": "4099d89c66e43aa7"
+    },
+    "geodesicExtra": {
+      "wgsPolyAreaHex": "42ccfe6e831ebb87",
+      "wgsPolyPerimHex": "417ca1c1da148fec",
+      "wgsPolyWithAreaHex": "42f95ea0b2bae416",
+      "wgsLineLenHex": "410b162f08e9370c",
+      "wgsHolesAreaHex": "422131b461d982f2",
+      "wgsHolesWithExtHex": "c226ecdcb852dcae",
+      "wgsPResAreaHex": "42ccfe6e831ebb87",
+      "wgsPlResPerimHex": "410b162f08e9370c"
+    },
+    "eopErpAlmanacExtra": {
+      "codEvalInstUt1Hex": "3f69ce1c4048f649",
+      "codEvalOptsUt1Hex": "3f6c64f044a119c0",
+      "c04Ut1Count": 21,
+      "c04PmSamplesCount": 21,
+      "c04PmEvalHex": [
+        "3e9a228796cc81c9",
+        "3eb5726fc09a79a6"
+      ],
+      "c04BracketMjds": [
+        57753,
+        57754
+      ],
+      "tsBuiltinUt1Hex": "be897048afaff000",
+      "tsScaleBuiltinUt1Hex": "be897048afaff000",
+      "tsC04Ut1Hex": "3fe8000e518e26d5",
+      "gmstBuiltinHex": "3ff787d6dc55363d",
+      "gastBuiltinHex": "3ff787c5424bcb29",
+      "matG2iHex": [
+        "3fbafbc9bf952ed4",
+        "3fefd25d96542951",
+        "bf329d97cb0a0fe4",
+        "bfefd257c1547fff",
+        "3fbafbd0131d658e",
+        "3f634491d2d2bc6d",
+        "3f6367e1bcfbf010",
+        "3f021db404c7b110",
+        "3feffffa1d56c35a"
+      ],
+      "matI2gHex": [
+        "3fbafbc9bf952ed4",
+        "bfefd257c1547fff",
+        "3f6367e1bcfbf010",
+        "3fefd25d96542951",
+        "3fbafbd0131d658e",
+        "3f021db404c7b110",
+        "bf329d97cb0a0fe4",
+        "3f634491d2d2bc6d",
+        "3feffffa1d56c35a"
+      ],
+      "pmS0XpRadHex": "3ea044848f32d94b",
+      "pmManualG2iHex": [
+        "bfef59a8ac1555b8",
+        "bfc9a99e287e69d1",
+        "3f5a2bb9ddbc796d",
+        "3fc9a99b41afa9f4",
+        "bfef59ab6691bed3",
+        "bf389af2ad344e47",
+        "3f5adf69719d8abe",
+        "bf08f165017225ba",
+        "3feffffd2d3ff287"
+      ]
+    }
   }
 }
