@@ -5470,8 +5470,17 @@ function release470Contracts(
     n: 2,
     x0: [0, 0],
     subproblem: NodeBindings.TrustRegionSubproblem.MinpackLmpar,
-    diffStep: 1e-6,
+    diffStep: new Float64Array([1e-6, 1e-6]),
     diffStepScaling: NodeBindings.FiniteDiffScaling.FromXScale,
+  });
+  using trfDropRes: NodeBindings.LeastSquaresDropOneReport = NodeBindings.leastSquaresDropOne({
+    kind: "linear",
+    a: [1, 0, 0, 1, 1, 1],
+    b: [1, 2, 3],
+    m: 3,
+    n: 2,
+    x0: [0, 0],
+    diffStep: new Float64Array([1e-6, 1e-6]),
   });
 
   return {
@@ -5564,6 +5573,56 @@ function release470Contracts(
     nnlsOptsRes,
     qpStatus,
     trfRes,
+    trfDropRes,
   };
 }
 void release470Contracts;
+
+type _TcaEventFinderCause = Assert<
+  Equal<
+    Extract<NodeBindings.TcaErrorDetail, { kind: "eventFinder" }>["cause"],
+    NodeBindings.EventFinderCause
+  >
+>;
+type _TcaConjunctionCause = Assert<
+  Equal<
+    Extract<NodeBindings.TcaErrorDetail, { kind: "conjunction" }>["cause"],
+    NodeBindings.ConjunctionErrorCause
+  >
+>;
+type _AlmanacMalformedFieldCause = Assert<
+  Equal<
+    Extract<NodeBindings.AlmanacErrorDetail, { kind: "MALFORMED_FIELD" }>["cause"],
+    NodeBindings.NmeaFieldError
+  >
+>;
+type _ErpMalformedFieldCause = Assert<
+  Equal<
+    Extract<NodeBindings.ErpErrorDetail, { kind: "MALFORMED_FIELD" }>["cause"],
+    NodeBindings.NmeaFieldError
+  >
+>;
+type _WebTcaEventFinderCause = Assert<
+  Equal<
+    Extract<WebBindings.TcaErrorDetail, { kind: "eventFinder" }>["cause"],
+    WebBindings.EventFinderCause
+  >
+>;
+type _WebTcaConjunctionCause = Assert<
+  Equal<
+    Extract<WebBindings.TcaErrorDetail, { kind: "conjunction" }>["cause"],
+    WebBindings.ConjunctionErrorCause
+  >
+>;
+type _WebAlmanacMalformedFieldCause = Assert<
+  Equal<
+    Extract<WebBindings.AlmanacErrorDetail, { kind: "MALFORMED_FIELD" }>["cause"],
+    WebBindings.NmeaFieldError
+  >
+>;
+type _WebErpMalformedFieldCause = Assert<
+  Equal<
+    Extract<WebBindings.ErpErrorDetail, { kind: "MALFORMED_FIELD" }>["cause"],
+    WebBindings.NmeaFieldError
+  >
+>;

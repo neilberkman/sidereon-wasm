@@ -20,6 +20,7 @@
 
 use serde::Deserialize;
 use wasm_bindgen::prelude::*;
+use wasm_bindgen::JsCast;
 
 use trust_region_least_squares::batch::{solve_data_problem_drop_one_serial, DropOneReport};
 use trust_region_least_squares::data::{solve_data_problem, BuiltinResidual, DataProblem};
@@ -208,13 +209,6 @@ enum EnumOrLabel {
 }
 
 #[derive(Deserialize)]
-#[serde(untagged)]
-enum DiffStepInput {
-    Scalar(f64),
-    PerParameter(Vec<f64>),
-}
-
-#[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct DataProblemInput {
     kind: String,
@@ -235,7 +229,6 @@ struct DataProblemInput {
     xtol: Option<f64>,
     gtol: Option<f64>,
     subproblem: Option<EnumOrLabel>,
-    diff_step: Option<DiffStepInput>,
     diff_step_scaling: Option<EnumOrLabel>,
 }
 
@@ -453,12 +446,24 @@ fn parse_diff_step_scaling(
     }
 }
 
-fn parse_diff_step(input: Option<DiffStepInput>) -> Result<Option<DiffStep>, JsValue> {
-    match input {
-        None => Ok(None),
-        Some(DiffStepInput::Scalar(v)) => Ok(Some(DiffStep::Scalar(v))),
-        Some(DiffStepInput::PerParameter(v)) => Ok(Some(DiffStep::PerParameter(v))),
+fn parse_diff_step_js(value: JsValue) -> Result<Option<DiffStep>, JsValue> {
+    if value.is_undefined() || value.is_null() {
+        return Ok(None);
     }
+    if let Some(scalar) = value.as_f64() {
+        return Ok(Some(DiffStep::Scalar(scalar)));
+    }
+    if let Some(typed) = value.dyn_ref::<js_sys::Float64Array>() {
+        return Ok(Some(DiffStep::PerParameter(typed.to_vec())));
+    }
+    if js_sys::Array::is_array(&value) {
+        let values: Vec<f64> = serde_wasm_bindgen::from_value(value)
+            .map_err(|e| type_error(&format!("invalid diffStep: {e}")))?;
+        return Ok(Some(DiffStep::PerParameter(values)));
+    }
+    Err(type_error(
+        "invalid diffStep: expected a number, number[], or Float64Array",
+    ))
 }
 
 fn build_problem(request: JsValue) -> Result<BuiltProblem, JsValue> {
@@ -494,6 +499,10 @@ fn build_problem(request: JsValue) -> Result<BuiltProblem, JsValue> {
             )))
         }
     }
+    let diff_step = parse_diff_step_js(js_sys::Reflect::get(
+        &request,
+        &JsValue::from_str("diffStep"),
+    )?)?;
     let input: DataProblemInput = serde_wasm_bindgen::from_value(request)
         .map_err(|e| type_error(&format!("invalid least-squares request: {e}")))?;
     let kind = build_residual(&input)?;
@@ -518,7 +527,7 @@ fn build_problem(request: JsValue) -> Result<BuiltProblem, JsValue> {
     Ok(BuiltProblem {
         problem,
         subproblem: parse_subproblem(input.subproblem)?,
-        diff_step: parse_diff_step(input.diff_step)?,
+        diff_step,
         diff_step_scaling: parse_diff_step_scaling(input.diff_step_scaling)?,
     })
 }

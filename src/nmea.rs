@@ -115,7 +115,7 @@ enum SkipReasonJs {
     rename_all = "camelCase",
     rename_all_fields = "camelCase"
 )]
-enum FieldErrorJs {
+pub(crate) enum FieldErrorJs {
     Missing {
         field: &'static str,
     },
@@ -184,7 +184,7 @@ pub(crate) struct DiagnosticsJs {
     warnings: Vec<WarningEntryJs>,
 }
 
-fn field_error_js(error: &FieldError) -> FieldErrorJs {
+pub(crate) fn field_error_js(error: &FieldError) -> FieldErrorJs {
     match error {
         FieldError::Missing { field } => FieldErrorJs::Missing { field },
         FieldError::NonFinite { field } => FieldErrorJs::NonFinite { field },

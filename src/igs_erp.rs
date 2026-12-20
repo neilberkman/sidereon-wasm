@@ -135,7 +135,7 @@ export type ErpErrorDetail =
   | { kind: "INVALID_HEADER"; line: number; reason: string }
   | { kind: "MIXED_CONVENTIONS"; line: number }
   | { kind: "MALFORMED_LINE"; line: number; reason: string }
-  | { kind: "MALFORMED_FIELD"; line: number; field: string; reason: string }
+  | { kind: "MALFORMED_FIELD"; line: number; field: string; reason: string; cause: NmeaFieldError }
   | { kind: "ZONAL_TIDES_REMOVED"; ut1: string; lod: string }
   | { kind: "OUT_OF_COVERAGE"; requestedMjd: number; firstMjd: number; lastMjd: number }
   | { kind: "INVALID_INPUT"; field: string; reason: string }
@@ -440,6 +440,7 @@ fn erp_error_detail(error: &CoreErpError) -> serde_json::Value {
             "line": line,
             "field": error.field(),
             "reason": error.reason(),
+            "cause": crate::nmea::field_error_js(error),
         }),
         CoreErpError::ZonalTidesRemoved { ut1, lod } => json!({
             "kind": "ZONAL_TIDES_REMOVED",
@@ -988,6 +989,7 @@ mod tests {
     use sidereon_core::astro::frames::transforms::FrameTransformError;
     use sidereon_core::astro::time::DegradeReason;
     use sidereon_core::igs_erp::ErpError as CoreErpError;
+    use sidereon_core::nmea::FieldError;
 
     #[test]
     fn provider_error_preserves_structured_frame_transform_cause() {
@@ -1012,5 +1014,24 @@ mod tests {
         assert_eq!(outside_detail["kind"], "PROVIDER_ERROR");
         assert_eq!(outside_detail["cause"]["kind"], "ut1OutsideCoverage");
         assert_eq!(outside_detail["cause"]["reason"], "afterCoverage");
+    }
+
+    #[test]
+    fn malformed_field_preserves_structured_field_error_cause() {
+        let err = CoreErpError::MalformedField {
+            line: 7,
+            error: FieldError::FloatParse {
+                field: "MJD",
+                value: "BAD_MJD".to_string(),
+            },
+        };
+        let detail = erp_error_detail(&err);
+        assert_eq!(detail["kind"], "MALFORMED_FIELD");
+        assert_eq!(detail["line"], 7);
+        assert_eq!(detail["field"], "MJD");
+        assert_eq!(detail["reason"], "invalid float");
+        assert_eq!(detail["cause"]["kind"], "floatParse");
+        assert_eq!(detail["cause"]["field"], "MJD");
+        assert_eq!(detail["cause"]["value"], "BAD_MJD");
     }
 }
