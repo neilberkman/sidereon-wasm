@@ -57,6 +57,10 @@ test("catalog entries, formats, selectors and refusals", () => {
     "cddis.nasa.gov",
     "urs.earthdata.nasa.gov",
     "www.navcen.uscg.gov",
+    "datacenter.iers.org",
+    "hpiers.obspm.fr",
+    "maia.usno.navy.mil",
+    "data.iana.org",
   ]);
   for (const [system, group] of [
     [GnssSystem.Gps, "gps-ops"],
