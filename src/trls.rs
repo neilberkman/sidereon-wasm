@@ -26,11 +26,13 @@ use trust_region_least_squares::data::{solve_data_problem, BuiltinResidual, Data
 use trust_region_least_squares::loss::Loss;
 use trust_region_least_squares::model::{solve_model_with_options, ResidualModel};
 use trust_region_least_squares::trf::{
-    DiffStep, FiniteDiffScaling as CoreFiniteDiffScaling, TrfError, TrfResult, TrfSolveOptions,
-    TrustRegionSubproblem as CoreTrustRegionSubproblem, XScale,
+    BackendError, DiffStep, FiniteDiffScaling as CoreFiniteDiffScaling, TrfError, TrfResult,
+    TrfSolveOptions, TrustRegionSubproblem as CoreTrustRegionSubproblem, XScale,
 };
 
-use crate::error::{engine_error, index_arg, range_error, type_error};
+use crate::error::{
+    engine_error, enum_arg, index_arg, range_error, reject_unknown_keys, type_error,
+};
 
 #[wasm_bindgen(typescript_custom_section)]
 const TS_TRLS_V47: &str = r#"
@@ -91,14 +93,28 @@ impl From<TrustRegionSubproblem> for CoreTrustRegionSubproblem {
     }
 }
 
+const TRUST_REGION_SUBPROBLEMS: &[CoreTrustRegionSubproblem] = &[
+    CoreTrustRegionSubproblem::SciPy,
+    CoreTrustRegionSubproblem::MinpackLmpar,
+];
+
 /// Stable camelCase label for a [`TrustRegionSubproblem`] value.
 #[wasm_bindgen(js_name = trustRegionSubproblemLabel)]
-pub fn trust_region_subproblem_label(subproblem: TrustRegionSubproblem) -> String {
-    match subproblem {
-        TrustRegionSubproblem::SciPy => "scipy",
-        TrustRegionSubproblem::MinpackLmpar => "minpackLmpar",
+pub fn trust_region_subproblem_label(
+    #[wasm_bindgen(unchecked_param_type = "TrustRegionSubproblem")] subproblem: f64,
+) -> Result<String, JsValue> {
+    let subproblem = enum_arg(
+        subproblem,
+        "subproblem",
+        "TrustRegionSubproblem",
+        TRUST_REGION_SUBPROBLEMS,
+    )?;
+    Ok(match subproblem {
+        CoreTrustRegionSubproblem::SciPy => "scipy",
+        CoreTrustRegionSubproblem::MinpackLmpar => "minpackLmpar",
+        _ => "scipy",
     }
-    .to_owned()
+    .to_owned())
 }
 
 /// Finite-difference step scaling mode for two-point Jacobians.
@@ -121,14 +137,28 @@ impl From<FiniteDiffScaling> for CoreFiniteDiffScaling {
     }
 }
 
+const FINITE_DIFF_SCALINGS: &[CoreFiniteDiffScaling] = &[
+    CoreFiniteDiffScaling::Unscaled,
+    CoreFiniteDiffScaling::FromXScale,
+];
+
 /// Stable camelCase label for a [`FiniteDiffScaling`] value.
 #[wasm_bindgen(js_name = finiteDiffScalingLabel)]
-pub fn finite_diff_scaling_label(scaling: FiniteDiffScaling) -> String {
-    match scaling {
-        FiniteDiffScaling::Unscaled => "unscaled",
-        FiniteDiffScaling::FromXScale => "fromXScale",
+pub fn finite_diff_scaling_label(
+    #[wasm_bindgen(unchecked_param_type = "FiniteDiffScaling")] scaling: f64,
+) -> Result<String, JsValue> {
+    let scaling = enum_arg(
+        scaling,
+        "scaling",
+        "FiniteDiffScaling",
+        FINITE_DIFF_SCALINGS,
+    )?;
+    Ok(match scaling {
+        CoreFiniteDiffScaling::Unscaled => "unscaled",
+        CoreFiniteDiffScaling::FromXScale => "fromXScale",
+        _ => "unscaled",
     }
-    .to_owned()
+    .to_owned())
 }
 
 /// Map a solver error onto the JS exception class a developer expects: caller
@@ -191,16 +221,16 @@ struct DataProblemInput {
     x0: Vec<f64>,
     a: Option<Vec<f64>>,
     b: Option<Vec<f64>>,
-    m: Option<usize>,
-    n: Option<usize>,
-    degree: Option<usize>,
+    m: Option<f64>,
+    n: Option<f64>,
+    degree: Option<f64>,
     t: Option<Vec<f64>>,
     y: Option<Vec<f64>>,
     loss: Option<String>,
     f_scale: Option<f64>,
     x_scale: Option<String>,
     x_scale_values: Option<Vec<f64>>,
-    max_nfev: Option<usize>,
+    max_nfev: Option<f64>,
     ftol: Option<f64>,
     xtol: Option<f64>,
     gtol: Option<f64>,
@@ -208,6 +238,63 @@ struct DataProblemInput {
     diff_step: Option<DiffStepInput>,
     diff_step_scaling: Option<EnumOrLabel>,
 }
+
+const LINEAR_REQUEST_KEYS: &[&str] = &[
+    "kind",
+    "x0",
+    "a",
+    "b",
+    "m",
+    "n",
+    "loss",
+    "fScale",
+    "xScale",
+    "xScaleValues",
+    "maxNfev",
+    "ftol",
+    "xtol",
+    "gtol",
+    "subproblem",
+    "diffStep",
+    "diffStepScaling",
+];
+
+const POLYNOMIAL_REQUEST_KEYS: &[&str] = &[
+    "kind",
+    "x0",
+    "degree",
+    "t",
+    "y",
+    "loss",
+    "fScale",
+    "xScale",
+    "xScaleValues",
+    "maxNfev",
+    "ftol",
+    "xtol",
+    "gtol",
+    "subproblem",
+    "diffStep",
+    "diffStepScaling",
+];
+
+const EXPONENTIAL_REQUEST_KEYS: &[&str] = &[
+    "kind",
+    "x0",
+    "t",
+    "y",
+    "loss",
+    "fScale",
+    "xScale",
+    "xScaleValues",
+    "maxNfev",
+    "ftol",
+    "xtol",
+    "gtol",
+    "subproblem",
+    "diffStep",
+    "diffStepScaling",
+];
 
 fn parse_loss(value: Option<&str>) -> Result<Loss, JsValue> {
     match value.unwrap_or("linear") {
@@ -223,6 +310,9 @@ fn parse_loss(value: Option<&str>) -> Result<Loss, JsValue> {
 }
 
 fn parse_x_scale(input: &DataProblemInput) -> Result<XScale, JsValue> {
+    if input.x_scale.is_some() && input.x_scale_values.is_some() {
+        return Err(type_error("pass either xScale or xScaleValues, not both"));
+    }
     if let Some(values) = &input.x_scale_values {
         return Ok(XScale::Values(values.clone()));
     }
@@ -246,18 +336,27 @@ fn build_residual(input: &DataProblemInput) -> Result<BuiltinResidual, JsValue> 
                 .b
                 .clone()
                 .ok_or_else(|| type_error("linear kind requires b (right-hand side)"))?;
-            let m = input
-                .m
-                .ok_or_else(|| type_error("linear kind requires m (row count)"))?;
-            let n = input
-                .n
-                .ok_or_else(|| type_error("linear kind requires n (column count)"))?;
+            let m = index_arg(
+                input
+                    .m
+                    .ok_or_else(|| type_error("linear kind requires m (row count)"))?,
+                "m",
+            )?;
+            let n = index_arg(
+                input
+                    .n
+                    .ok_or_else(|| type_error("linear kind requires n (column count)"))?,
+                "n",
+            )?;
             Ok(BuiltinResidual::Linear { a, b, m, n })
         }
         "polynomial" => {
-            let degree = input
-                .degree
-                .ok_or_else(|| type_error("polynomial kind requires degree"))?;
+            let degree = index_arg(
+                input
+                    .degree
+                    .ok_or_else(|| type_error("polynomial kind requires degree"))?,
+                "degree",
+            )?;
             let t = input
                 .t
                 .clone()
@@ -317,13 +416,12 @@ fn parse_subproblem(
 ) -> Result<Option<CoreTrustRegionSubproblem>, JsValue> {
     match input {
         None => Ok(None),
-        Some(EnumOrLabel::Enum(num)) => match index_arg(num, "subproblem")? {
-            0 => Ok(Some(CoreTrustRegionSubproblem::SciPy)),
-            1 => Ok(Some(CoreTrustRegionSubproblem::MinpackLmpar)),
-            _ => Err(range_error(
-                "subproblem must be a TrustRegionSubproblem value",
-            )),
-        },
+        Some(EnumOrLabel::Enum(num)) => Ok(Some(enum_arg(
+            num,
+            "subproblem",
+            "TrustRegionSubproblem",
+            TRUST_REGION_SUBPROBLEMS,
+        )?)),
         Some(EnumOrLabel::Label(label)) => match label.as_str() {
             "scipy" | "sciPy" | "SciPy" => Ok(Some(CoreTrustRegionSubproblem::SciPy)),
             "minpackLmpar" | "minpack_lmpar" => Ok(Some(CoreTrustRegionSubproblem::MinpackLmpar)),
@@ -339,13 +437,12 @@ fn parse_diff_step_scaling(
 ) -> Result<Option<CoreFiniteDiffScaling>, JsValue> {
     match input {
         None => Ok(None),
-        Some(EnumOrLabel::Enum(num)) => match index_arg(num, "diffStepScaling")? {
-            0 => Ok(Some(CoreFiniteDiffScaling::Unscaled)),
-            1 => Ok(Some(CoreFiniteDiffScaling::FromXScale)),
-            _ => Err(range_error(
-                "diffStepScaling must be a FiniteDiffScaling value",
-            )),
-        },
+        Some(EnumOrLabel::Enum(num)) => Ok(Some(enum_arg(
+            num,
+            "diffStepScaling",
+            "FiniteDiffScaling",
+            FINITE_DIFF_SCALINGS,
+        )?)),
         Some(EnumOrLabel::Label(label)) => match label.as_str() {
             "unscaled" => Ok(Some(CoreFiniteDiffScaling::Unscaled)),
             "fromXScale" | "from_x_scale" => Ok(Some(CoreFiniteDiffScaling::FromXScale)),
@@ -365,6 +462,38 @@ fn parse_diff_step(input: Option<DiffStepInput>) -> Result<Option<DiffStep>, JsV
 }
 
 fn build_problem(request: JsValue) -> Result<BuiltProblem, JsValue> {
+    if !request.is_object() || request.is_null() || js_sys::Array::is_array(&request) {
+        return Err(type_error(
+            "invalid least-squares request: expected a plain object",
+        ));
+    }
+    let kind_str = js_sys::Reflect::get(&request, &JsValue::from_str("kind"))?
+        .as_string()
+        .ok_or_else(|| {
+            type_error("invalid least-squares request: kind must be \"linear\", \"polynomial\", or \"exponential\"")
+        })?;
+    match kind_str.as_str() {
+        "linear" => reject_unknown_keys(
+            &request,
+            "LeastSquaresRequest (linear)",
+            LINEAR_REQUEST_KEYS,
+        )?,
+        "polynomial" => reject_unknown_keys(
+            &request,
+            "LeastSquaresRequest (polynomial)",
+            POLYNOMIAL_REQUEST_KEYS,
+        )?,
+        "exponential" => reject_unknown_keys(
+            &request,
+            "LeastSquaresRequest (exponential)",
+            EXPONENTIAL_REQUEST_KEYS,
+        )?,
+        other => {
+            return Err(type_error(&format!(
+                "unknown kind {other:?}; expected one of linear, polynomial, exponential"
+            )))
+        }
+    }
     let input: DataProblemInput = serde_wasm_bindgen::from_value(request)
         .map_err(|e| type_error(&format!("invalid least-squares request: {e}")))?;
     let kind = build_residual(&input)?;
@@ -375,7 +504,7 @@ fn build_problem(request: JsValue) -> Result<BuiltProblem, JsValue> {
         problem.f_scale = f_scale;
     }
     if let Some(max_nfev) = input.max_nfev {
-        problem.max_nfev = Some(max_nfev);
+        problem.max_nfev = Some(index_arg(max_nfev, "maxNfev")?);
     }
     if let Some(ftol) = input.ftol {
         problem.ftol = ftol;
@@ -607,7 +736,16 @@ pub fn least_squares_drop_one(
                     .map_err(trf_err)?,
             );
         }
-        let cost_delta = drops.iter().map(|d| d.cost - base.cost).collect();
+        let mut cost_delta = Vec::with_capacity(drops.len());
+        for d in &drops {
+            let delta = d.cost - base.cost;
+            if delta.is_nan() {
+                return Err(trf_err(
+                    BackendError::Failed("undefined cost difference".to_string()).into(),
+                ));
+            }
+            cost_delta.push(delta);
+        }
         DropOneReport {
             base,
             drops,

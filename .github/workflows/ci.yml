@@ -89,6 +89,7 @@ jobs:
       - name: Run structured core-error mapper and integration tests
         run: |
           cargo test --locked --lib core_error::tests
+          cargo test --locked --lib igs_erp::tests
           cargo test --locked --lib terrain_store::tests
           cargo test --locked --test integration_method
           cargo test --locked --test orbit_fit_estimator

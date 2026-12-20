@@ -79,8 +79,8 @@ pub(crate) enum InstantRepresentationJs {
 #[derive(Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct InstantJs {
-    scale: String,
-    representation: InstantRepresentationJs,
+    pub(crate) scale: String,
+    pub(crate) representation: InstantRepresentationJs,
 }
 
 pub(crate) fn instant_to_js(epoch: &Instant) -> InstantJs {
@@ -162,7 +162,8 @@ pub(crate) fn j2000_to_split(t_j2000_s: f64) -> Result<JulianDateSplit, JsValue>
     let days = t_j2000_s / SECONDS_PER_DAY;
     let whole = J2000_JD + days.floor();
     let fraction = days - days.floor();
-    JulianDateSplit::new(whole, fraction).map_err(time_model_error_to_js)
+    let split = crate::marshal::carry_split_jd(whole, fraction);
+    JulianDateSplit::new(split.jd_whole, split.fraction).map_err(time_model_error_to_js)
 }
 
 /// One precise-ephemeris sample crossing the JS boundary: a satellite's ECEF

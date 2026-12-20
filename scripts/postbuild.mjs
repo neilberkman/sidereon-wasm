@@ -338,8 +338,8 @@ export interface SppRequest {
     beidouKlobuchar?: { alpha?: Vec4; beta?: Vec4 };
     /** Galileo broadcast [ai0, ai1, ai2]. Null or absent selects GPS Klobuchar. */
     galileoNequick?: Vec3 | null;
-    /** Optional SBAS ionospheric grid. */
-    sbasIono?: SbasIonoGridInput | null;
+    /** Optional SBAS ionospheric grid handle or plain object. */
+    sbasIono?: SbasIonoGrid | SbasIonoGridInput | null;
     met?: SurfaceMetInput;
     glonassChannels?: Array<[number, number]>;
     withGeodetic?: boolean;
@@ -405,6 +405,9 @@ export interface FdeSolution {
 
 /** Inputs for paths that do not apply an individual GDOP policy. */
 export type SppInputRequest = Omit<SppRequest, "maxGdop">;
+
+/** Inputs for paths that apply no per-solve policy (no coarseSearchSeeds, maxPdop, or maxGdop). */
+export type SppNoPolicyRequest = Omit<SppRequest, "coarseSearchSeeds" | "maxPdop" | "maxGdop">;
 
 export interface SppBatchOptions {
     withGeodetic?: boolean;

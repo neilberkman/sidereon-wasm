@@ -249,6 +249,28 @@ pub fn i32_arg(value: f64, field: &str) -> Result<i32, JsValue> {
     Ok(value as i32)
 }
 
+/// Read an optional signed 32-bit integer from a JavaScript `number` without
+/// wrapping or truncation.
+pub fn opt_i32_arg(value: Option<f64>, field: &str) -> Result<Option<i32>, JsValue> {
+    value.map(|v| i32_arg(v, field)).transpose()
+}
+
+/// Read a dense `0..variants.len()` `#[wasm_bindgen]` enum discriminant from a
+/// JavaScript `number` without silent `NaN`, fractional, negative, or
+/// out-of-range coercion.
+pub fn enum_arg<T: Copy>(
+    value: f64,
+    field: &str,
+    type_name: &str,
+    variants: &[T],
+) -> Result<T, JsValue> {
+    let idx = index_arg(value, field)?;
+    variants
+        .get(idx)
+        .copied()
+        .ok_or_else(|| range_error(&format!("invalid {type_name} value {idx} for {field}")))
+}
+
 /// Refuse an unknown own property on a supplied input object.
 ///
 /// `serde_wasm_bindgen` 0.6.5 deserializes a struct by asking the object for
@@ -268,7 +290,7 @@ pub fn reject_unknown_keys(
     known: &[&str],
 ) -> Result<(), JsValue> {
     use wasm_bindgen::JsCast;
-    if !object.is_object() {
+    if !object.is_object() || object.is_null() || js_sys::Array::is_array(object) {
         return Err(type_error(&format!("{container} must be an object")));
     }
     let names = js_sys::Object::get_own_property_names(object.unchecked_ref::<js_sys::Object>());

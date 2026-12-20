@@ -34,9 +34,9 @@ use sidereon_core::geoid::{
 };
 
 use crate::error::{
-    index_arg, range_error, reject_unknown_keys, to_plain_js, type_error, typed_error,
+    enum_arg, index_arg, range_error, reject_unknown_keys, to_plain_js, type_error, typed_error,
 };
-use crate::frame_catalog::TerrestrialFrame;
+use sidereon_core::frame_catalog::TerrestrialFrame as CoreTerrestrialFrame;
 
 fn points_from_flat(name: &str, values: &[f64]) -> Result<Vec<(f64, f64)>, JsValue> {
     if !values.len().is_multiple_of(2) {
@@ -98,6 +98,27 @@ impl From<Egm2008GridSpacing> for CoreEgm2008GridSpacing {
         }
     }
 }
+
+const EGM2008_GRID_SPACINGS: &[CoreEgm2008GridSpacing] = &[
+    CoreEgm2008GridSpacing::OneMinute,
+    CoreEgm2008GridSpacing::TwoPointFiveMinute,
+];
+
+fn parse_egm2008_spacing(spacing: f64) -> Result<CoreEgm2008GridSpacing, JsValue> {
+    enum_arg(
+        spacing,
+        "spacing",
+        "Egm2008GridSpacing",
+        EGM2008_GRID_SPACINGS,
+    )
+}
+
+const TERRESTRIAL_FRAMES: &[CoreTerrestrialFrame] = &[
+    CoreTerrestrialFrame::Itrf2020,
+    CoreTerrestrialFrame::Itrf2014,
+    CoreTerrestrialFrame::Itrf2008,
+    CoreTerrestrialFrame::Etrf2020,
+];
 
 /// Floating-point evaluation recipe for PROJ vertical-grid interpolation.
 #[wasm_bindgen]
@@ -574,9 +595,9 @@ pub fn geoid_reference_frame_matches(
     unchecked_return_type = "GeoidReferenceFrame"
 )]
 pub fn geoid_reference_frame_from_terrestrial_frame(
-    frame: TerrestrialFrame,
+    #[wasm_bindgen(unchecked_param_type = "TerrestrialFrame")] frame: f64,
 ) -> Result<JsValue, JsValue> {
-    let core_tf: sidereon_core::frame_catalog::TerrestrialFrame = frame.into();
+    let core_tf = enum_arg(frame, "frame", "TerrestrialFrame", TERRESTRIAL_FRAMES)?;
     let gf = CoreGeoidReferenceFrame::from(core_tf);
     to_plain_js(&frame_to_js(&gf), "GeoidReferenceFrame")
 }
@@ -657,11 +678,22 @@ fn parse_geoid_reference_js(value: &JsValue) -> Result<CoreGeoidReference, JsVal
             "reference must be a GeoidReference handle or plain object",
         ));
     }
-    // Non-consuming conversion when a GeoidReference WASM handle is passed.
-    if let Ok(to_plain_fn) = js_sys::Reflect::get(value, &JsValue::from_str("__toGeoidRefPlain")) {
-        if let Some(func) = to_plain_fn.dyn_ref::<js_sys::Function>() {
-            let plain = func.call0(value)?;
-            return parse_geoid_reference_plain(&plain);
+    if let Ok(ptr) = js_sys::Reflect::get(value, &JsValue::from_str("__wbg_ptr")) {
+        if let Some(raw_ptr) = ptr.as_f64() {
+            if raw_ptr == 0.0 {
+                return Err(type_error("GeoidReference handle has been freed"));
+            }
+            if let Ok(to_plain_fn) =
+                js_sys::Reflect::get(value, &JsValue::from_str("__toGeoidRefPlain"))
+            {
+                if let Some(func) = to_plain_fn.dyn_ref::<js_sys::Function>() {
+                    let plain = func.call0(value)?;
+                    return parse_geoid_reference_plain(&plain);
+                }
+            }
+            return Err(type_error(
+                "reference must be a GeoidReference handle or plain object",
+            ));
         }
     }
     parse_geoid_reference_plain(value)
@@ -1157,10 +1189,12 @@ impl GeoidGrid {
         lon_min_deg: f64,
         dlat_deg: f64,
         dlon_deg: f64,
-        n_lat: usize,
-        n_lon: usize,
+        n_lat: f64,
+        n_lon: f64,
         values_m: Vec<f64>,
     ) -> Result<GeoidGrid, JsValue> {
+        let n_lat = index_arg(n_lat, "nLat")?;
+        let n_lon = index_arg(n_lon, "nLon")?;
         let inner = CoreGeoidGrid::new(
             lat_min_deg,
             lon_min_deg,
@@ -1183,10 +1217,12 @@ impl GeoidGrid {
         west_edge_deg: f64,
         dlat_deg: f64,
         dlon_deg: f64,
-        n_lat: usize,
-        n_lon: usize,
+        n_lat: f64,
+        n_lon: f64,
         values_m: Vec<f64>,
     ) -> Result<GeoidGrid, JsValue> {
+        let n_lat = index_arg(n_lat, "nLat")?;
+        let n_lon = index_arg(n_lon, "nLon")?;
         let inner = CoreGeoidGrid::new_cell_centered(
             south_edge_deg,
             west_edge_deg,
@@ -1290,10 +1326,10 @@ impl GeoidGrid {
     #[wasm_bindgen(js_name = fromEgm2008Raster)]
     pub fn from_egm2008_raster(
         bytes: &[u8],
-        spacing: Egm2008GridSpacing,
+        #[wasm_bindgen(unchecked_param_type = "Egm2008GridSpacing")] spacing: f64,
     ) -> Result<GeoidGrid, JsValue> {
-        let inner =
-            CoreGeoidGrid::from_egm2008_raster(bytes, spacing.into()).map_err(geoid_error)?;
+        let spacing = parse_egm2008_spacing(spacing)?;
+        let inner = CoreGeoidGrid::from_egm2008_raster(bytes, spacing).map_err(geoid_error)?;
         Ok(GeoidGrid { inner })
     }
 
@@ -1301,15 +1337,17 @@ impl GeoidGrid {
     #[wasm_bindgen(js_name = fromEgm2008RasterWindow)]
     pub fn from_egm2008_raster_window(
         bytes: &[u8],
-        spacing: Egm2008GridSpacing,
+        #[wasm_bindgen(unchecked_param_type = "Egm2008GridSpacing")] spacing: f64,
         lat_min_deg: f64,
         lon_min_deg: f64,
-        n_lat: usize,
-        n_lon: usize,
+        n_lat: f64,
+        n_lon: f64,
     ) -> Result<GeoidGrid, JsValue> {
-        let window =
-            Egm2008RasterWindow::new(spacing.into(), lat_min_deg, lon_min_deg, n_lat, n_lon)
-                .map_err(geoid_error)?;
+        let spacing = parse_egm2008_spacing(spacing)?;
+        let n_lat = index_arg(n_lat, "nLat")?;
+        let n_lon = index_arg(n_lon, "nLon")?;
+        let window = Egm2008RasterWindow::new(spacing, lat_min_deg, lon_min_deg, n_lat, n_lon)
+            .map_err(geoid_error)?;
         let inner =
             CoreGeoidGrid::from_egm2008_raster_window(bytes, window).map_err(geoid_error)?;
         Ok(GeoidGrid { inner })

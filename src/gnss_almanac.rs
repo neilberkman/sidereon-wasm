@@ -25,12 +25,13 @@ use sidereon_core::gnss_almanac::{
 use sidereon_core::GnssSatelliteId;
 
 use crate::error::{
-    index_arg, range_error, reject_unknown_keys, to_plain_js, type_error, typed_error, u16_arg,
-    u32_arg, u8_arg,
+    enum_arg, index_arg, range_error, reject_unknown_keys, to_plain_js, type_error, typed_error,
+    u16_arg, u32_arg, u8_arg,
 };
 use crate::gnss::GnssSystem;
 use crate::label::upper_snake_variant;
-use crate::precise_samples::{instant_from_js, instant_to_js, InstantJs};
+use crate::marshal::carry_split_jd;
+use crate::precise_samples::{instant_from_js, instant_to_js, InstantJs, InstantRepresentationJs};
 use crate::spp::parse_gnss_system;
 
 /// Microseconds from the Unix epoch (1970-01-01T00:00:00Z) to J2000 (2000-01-01T12:00:00Z).
@@ -202,14 +203,23 @@ impl From<AlmanacFormat> for CoreAlmanacFormat {
     }
 }
 
+const ALMANAC_FORMATS: &[CoreAlmanacFormat] = &[CoreAlmanacFormat::Sem, CoreAlmanacFormat::Yuma];
+
+fn parse_almanac_format(format: f64) -> Result<CoreAlmanacFormat, JsValue> {
+    enum_arg(format, "format", "AlmanacFormat", ALMANAC_FORMATS)
+}
+
 /// Stable string label for an [`AlmanacFormat`] value.
 #[wasm_bindgen(js_name = almanacFormatLabel)]
-pub fn almanac_format_label(format: AlmanacFormat) -> String {
-    match format {
-        AlmanacFormat::Sem => "sem",
-        AlmanacFormat::Yuma => "yuma",
+pub fn almanac_format_label(
+    #[wasm_bindgen(unchecked_param_type = "AlmanacFormat")] format: f64,
+) -> Result<String, JsValue> {
+    Ok(match parse_almanac_format(format)? {
+        CoreAlmanacFormat::Sem => "sem",
+        CoreAlmanacFormat::Yuma => "yuma",
+        _ => "yuma",
     }
-    .to_owned()
+    .to_owned())
 }
 
 /// High-level health classification for an almanac satellite record.
@@ -238,13 +248,25 @@ impl From<CoreAlmanacHealth> for AlmanacHealth {
 
 /// Stable string label for an [`AlmanacHealth`] value.
 #[wasm_bindgen(js_name = almanacHealthLabel)]
-pub fn almanac_health_label(health: AlmanacHealth) -> String {
-    match health {
+pub fn almanac_health_label(
+    #[wasm_bindgen(unchecked_param_type = "AlmanacHealth")] health: f64,
+) -> Result<String, JsValue> {
+    let health = enum_arg(
+        health,
+        "health",
+        "AlmanacHealth",
+        &[
+            AlmanacHealth::Healthy,
+            AlmanacHealth::PartiallyHealthy,
+            AlmanacHealth::Unhealthy,
+        ],
+    )?;
+    Ok(match health {
         AlmanacHealth::Healthy => "healthy",
         AlmanacHealth::PartiallyHealthy => "partiallyHealthy",
         AlmanacHealth::Unhealthy => "unhealthy",
     }
-    .to_owned()
+    .to_owned())
 }
 
 pub(crate) fn almanac_error(error: CoreAlmanacError) -> JsValue {
@@ -346,8 +368,45 @@ pub(crate) fn parse_scale_instant(value: JsValue, field: &str) -> Result<CoreIns
     let has_scale = js_sys::Reflect::has(&value, &JsValue::from_str("scale")).unwrap_or(false);
     if has_scale {
         reject_unknown_keys(&value, field, &["scale", "representation"])?;
-        let instant: InstantJs = serde_wasm_bindgen::from_value(value)
+        let repr = js_sys::Reflect::get(&value, &JsValue::from_str("representation"))?;
+        if !repr.is_object() || repr.is_null() {
+            return Err(type_error(&format!(
+                "{field}.representation must be an object"
+            )));
+        }
+        let kind = js_sys::Reflect::get(&repr, &JsValue::from_str("kind"))?
+            .as_string()
+            .ok_or_else(|| {
+                type_error(&format!(
+                    "{field}.representation.kind must be \"julianDate\" or \"nanos\""
+                ))
+            })?;
+        match kind.as_str() {
+            "julianDate" => reject_unknown_keys(
+                &repr,
+                &format!("{field}.representation"),
+                &["kind", "jdWhole", "fraction"],
+            )?,
+            "nanos" => reject_unknown_keys(
+                &repr,
+                &format!("{field}.representation"),
+                &["kind", "nanos"],
+            )?,
+            other => {
+                return Err(type_error(&format!(
+                    "unknown {field}.representation.kind {other:?}: expected \"julianDate\" or \"nanos\""
+                )));
+            }
+        }
+        let mut instant: InstantJs = serde_wasm_bindgen::from_value(value)
             .map_err(|e| type_error(&format!("invalid {field}: {e}")))?;
+        if let InstantRepresentationJs::JulianDate { jd_whole, fraction } =
+            &mut instant.representation
+        {
+            let carried = carry_split_jd(*jd_whole, *fraction);
+            *jd_whole = carried.jd_whole;
+            *fraction = carried.fraction;
+        }
         return instant_from_js(instant);
     }
 
@@ -1007,11 +1066,12 @@ impl GnssAlmanac {
     /// objects), and optional SEM title.
     #[wasm_bindgen(constructor)]
     pub fn new(
-        format: AlmanacFormat,
+        #[wasm_bindgen(unchecked_param_type = "AlmanacFormat")] format: f64,
         #[wasm_bindgen(unchecked_param_type = "Array<AlmanacRecord | AlmanacRecordInput>")]
         records: JsValue,
         title: Option<String>,
     ) -> Result<GnssAlmanac, JsValue> {
+        let format = parse_almanac_format(format)?;
         if !js_sys::Array::is_array(&records) {
             return Err(type_error("records must be an array of almanac records"));
         }
@@ -1020,7 +1080,7 @@ impl GnssAlmanac {
         for i in 0..array.length() {
             parsed.push(record_from_js_value(array.get(i))?);
         }
-        let mut inner = CoreGnssAlmanac::new(format.into(), parsed);
+        let mut inner = CoreGnssAlmanac::new(format, parsed);
         if let Some(title) = title {
             inner = inner.with_title(title);
         }

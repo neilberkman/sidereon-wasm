@@ -23,11 +23,12 @@ use sidereon_core::igs_erp::{
     UT1S_TERM_COUNT,
 };
 
+use crate::astro_error::frame_transform_cause;
 use crate::earth_orientation::{
     Iers2010EarthOrientationProvider, Iers2010EopSample, PolarMotionSample,
 };
 use crate::error::{
-    index_arg, range_error, reject_unknown_keys, to_plain_js, type_error, typed_error,
+    enum_arg, index_arg, range_error, reject_unknown_keys, to_plain_js, type_error, typed_error,
 };
 use crate::gnss_almanac::parse_scale_instant;
 use crate::label::upper_snake_variant;
@@ -138,7 +139,7 @@ export type ErpErrorDetail =
   | { kind: "ZONAL_TIDES_REMOVED"; ut1: string; lod: string }
   | { kind: "OUT_OF_COVERAGE"; requestedMjd: number; firstMjd: number; lastMjd: number }
   | { kind: "INVALID_INPUT"; field: string; reason: string }
-  | { kind: "PROVIDER_ERROR"; message: string }
+  | { kind: "PROVIDER_ERROR"; message: string; cause: FrameTransformCause }
   | { kind: string };
 "#;
 
@@ -212,30 +213,54 @@ fn ut1_convention_str(value: CoreErpUt1Convention) -> &'static str {
     }
 }
 
+const ERP_UT1_CONVENTIONS: &[CoreErpUt1Convention] = &[
+    CoreErpUt1Convention::Ut1MinusUtc,
+    CoreErpUt1Convention::Ut1MinusTai,
+    CoreErpUt1Convention::Ut1rMinusUtc,
+    CoreErpUt1Convention::Ut1rMinusTai,
+    CoreErpUt1Convention::Ut1sMinusUtc,
+    CoreErpUt1Convention::Ut1sMinusTai,
+];
+
+fn parse_ut1_convention(convention: f64) -> Result<CoreErpUt1Convention, JsValue> {
+    enum_arg(
+        convention,
+        "convention",
+        "ErpUt1Convention",
+        ERP_UT1_CONVENTIONS,
+    )
+}
+
 /// Stable camelCase string label for an [`ErpUt1Convention`] value.
 #[wasm_bindgen(js_name = erpUt1ConventionLabel)]
-pub fn erp_ut1_convention_label(convention: ErpUt1Convention) -> String {
-    ut1_convention_str(convention.into()).to_owned()
+pub fn erp_ut1_convention_label(
+    #[wasm_bindgen(unchecked_param_type = "ErpUt1Convention")] convention: f64,
+) -> Result<String, JsValue> {
+    Ok(ut1_convention_str(parse_ut1_convention(convention)?).to_owned())
 }
 
 /// Whether `convention` references `TAI` rather than `UTC`.
 #[wasm_bindgen(js_name = erpUt1ConventionIsTaiReferenced)]
-pub fn erp_ut1_convention_is_tai_referenced(convention: ErpUt1Convention) -> bool {
-    CoreErpUt1Convention::from(convention).is_tai_referenced()
+pub fn erp_ut1_convention_is_tai_referenced(
+    #[wasm_bindgen(unchecked_param_type = "ErpUt1Convention")] convention: f64,
+) -> Result<bool, JsValue> {
+    Ok(parse_ut1_convention(convention)?.is_tai_referenced())
 }
 
 /// Whether `convention` has zonal Earth tides removed (`UT1R` or `UT1S`).
 #[wasm_bindgen(js_name = erpUt1ConventionHasZonalTidesRemoved)]
-pub fn erp_ut1_convention_has_zonal_tides_removed(convention: ErpUt1Convention) -> bool {
-    CoreErpUt1Convention::from(convention).has_zonal_tides_removed()
+pub fn erp_ut1_convention_has_zonal_tides_removed(
+    #[wasm_bindgen(unchecked_param_type = "ErpUt1Convention")] convention: f64,
+) -> Result<bool, JsValue> {
+    Ok(parse_ut1_convention(convention)?.has_zonal_tides_removed())
 }
 
 /// Return the full (non-regularized) counterpart of `convention`.
 #[wasm_bindgen(js_name = erpUt1ConventionFull)]
-pub fn erp_ut1_convention_full(convention: ErpUt1Convention) -> ErpUt1Convention {
-    CoreErpUt1Convention::from(convention)
-        .full_convention()
-        .into()
+pub fn erp_ut1_convention_full(
+    #[wasm_bindgen(unchecked_param_type = "ErpUt1Convention")] convention: f64,
+) -> Result<ErpUt1Convention, JsValue> {
+    Ok(parse_ut1_convention(convention)?.full_convention().into())
 }
 
 /// Length-of-day column convention declared in an IGS ERP version 2 header.
@@ -278,16 +303,35 @@ fn lod_convention_str(value: CoreErpLodConvention) -> &'static str {
     }
 }
 
+const ERP_LOD_CONVENTIONS: &[CoreErpLodConvention] = &[
+    CoreErpLodConvention::Lod,
+    CoreErpLodConvention::LodR,
+    CoreErpLodConvention::LodS,
+];
+
+fn parse_lod_convention(convention: f64) -> Result<CoreErpLodConvention, JsValue> {
+    enum_arg(
+        convention,
+        "convention",
+        "ErpLodConvention",
+        ERP_LOD_CONVENTIONS,
+    )
+}
+
 /// Stable camelCase string label for an [`ErpLodConvention`] value.
 #[wasm_bindgen(js_name = erpLodConventionLabel)]
-pub fn erp_lod_convention_label(convention: ErpLodConvention) -> String {
-    lod_convention_str(convention.into()).to_owned()
+pub fn erp_lod_convention_label(
+    #[wasm_bindgen(unchecked_param_type = "ErpLodConvention")] convention: f64,
+) -> Result<String, JsValue> {
+    Ok(lod_convention_str(parse_lod_convention(convention)?).to_owned())
 }
 
 /// Whether `convention` has zonal Earth tides removed (`LODR` or `LODS`).
 #[wasm_bindgen(js_name = erpLodConventionHasZonalTidesRemoved)]
-pub fn erp_lod_convention_has_zonal_tides_removed(convention: ErpLodConvention) -> bool {
-    CoreErpLodConvention::from(convention).has_zonal_tides_removed()
+pub fn erp_lod_convention_has_zonal_tides_removed(
+    #[wasm_bindgen(unchecked_param_type = "ErpLodConvention")] convention: f64,
+) -> Result<bool, JsValue> {
+    Ok(parse_lod_convention(convention)?.has_zonal_tides_removed())
 }
 
 /// Policy for handling regularized `UT1R`/`LODR` or `UT1S`/`LODS` columns.
@@ -310,12 +354,23 @@ impl From<ErpZonalTidePolicy> for CoreErpZonalTidePolicy {
 
 /// Stable string label for an [`ErpZonalTidePolicy`] value.
 #[wasm_bindgen(js_name = erpZonalTidePolicyLabel)]
-pub fn erp_zonal_tide_policy_label(policy: ErpZonalTidePolicy) -> String {
-    match policy {
+pub fn erp_zonal_tide_policy_label(
+    #[wasm_bindgen(unchecked_param_type = "ErpZonalTidePolicy")] policy: f64,
+) -> Result<String, JsValue> {
+    let policy = enum_arg(
+        policy,
+        "policy",
+        "ErpZonalTidePolicy",
+        &[
+            ErpZonalTidePolicy::RefuseRegularized,
+            ErpZonalTidePolicy::RestoreIers2010,
+        ],
+    )?;
+    Ok(match policy {
         ErpZonalTidePolicy::RefuseRegularized => "refuseRegularized",
         ErpZonalTidePolicy::RestoreIers2010 => "restoreIers2010",
     }
-    .to_owned()
+    .to_owned())
 }
 
 /// Policy for queries outside the closed MJD span of an [`IgsErpFile`].
@@ -338,16 +393,27 @@ impl From<ErpOutOfRangePolicy> for CoreErpOutOfRangePolicy {
 
 /// Stable string label for an [`ErpOutOfRangePolicy`] value.
 #[wasm_bindgen(js_name = erpOutOfRangePolicyLabel)]
-pub fn erp_out_of_range_policy_label(policy: ErpOutOfRangePolicy) -> String {
-    match policy {
+pub fn erp_out_of_range_policy_label(
+    #[wasm_bindgen(unchecked_param_type = "ErpOutOfRangePolicy")] policy: f64,
+) -> Result<String, JsValue> {
+    let policy = enum_arg(
+        policy,
+        "policy",
+        "ErpOutOfRangePolicy",
+        &[
+            ErpOutOfRangePolicy::Strict,
+            ErpOutOfRangePolicy::ExtrapolateRtklib,
+        ],
+    )?;
+    Ok(match policy {
         ErpOutOfRangePolicy::Strict => "strict",
         ErpOutOfRangePolicy::ExtrapolateRtklib => "extrapolateRtklib",
     }
-    .to_owned()
+    .to_owned())
 }
 
-fn erp_error(error: CoreErpError) -> JsValue {
-    let detail = match &error {
+fn erp_error_detail(error: &CoreErpError) -> serde_json::Value {
+    match error {
         CoreErpError::EmptyInput => json!({ "kind": "EMPTY_INPUT" }),
         CoreErpError::InvalidUtf8 => json!({ "kind": "INVALID_UTF8" }),
         CoreErpError::UnsupportedVersion { line, reason } => json!({
@@ -398,9 +464,14 @@ fn erp_error(error: CoreErpError) -> JsValue {
         CoreErpError::ProviderError(err) => json!({
             "kind": "PROVIDER_ERROR",
             "message": err.to_string(),
+            "cause": frame_transform_cause(*err),
         }),
         other => json!({ "kind": upper_snake_variant(other) }),
-    };
+    }
+}
+
+fn erp_error(error: CoreErpError) -> JsValue {
+    let detail = erp_error_detail(&error);
     typed_error("ErpError", &error.to_string(), detail)
 }
 
@@ -908,5 +979,38 @@ impl IgsErpFile {
             .into_iter()
             .map(PolarMotionSample::from_core)
             .collect())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::erp_error_detail;
+    use sidereon_core::astro::frames::transforms::FrameTransformError;
+    use sidereon_core::astro::time::DegradeReason;
+    use sidereon_core::igs_erp::ErpError as CoreErpError;
+
+    #[test]
+    fn provider_error_preserves_structured_frame_transform_cause() {
+        let invalid = CoreErpError::ProviderError(FrameTransformError::InvalidInput {
+            field: "samples",
+            reason: "MJDs must be strictly increasing",
+        });
+        let detail = erp_error_detail(&invalid);
+        assert_eq!(detail["kind"], "PROVIDER_ERROR");
+        assert!(detail["message"].as_str().is_some_and(|s| !s.is_empty()));
+        assert_eq!(detail["cause"]["kind"], "invalidInput");
+        assert_eq!(detail["cause"]["field"], "samples");
+        assert_eq!(
+            detail["cause"]["reason"],
+            "MJDs must be strictly increasing"
+        );
+
+        let outside = CoreErpError::ProviderError(FrameTransformError::Ut1OutsideCoverage {
+            reason: DegradeReason::AfterCoverage,
+        });
+        let outside_detail = erp_error_detail(&outside);
+        assert_eq!(outside_detail["kind"], "PROVIDER_ERROR");
+        assert_eq!(outside_detail["cause"]["kind"], "ut1OutsideCoverage");
+        assert_eq!(outside_detail["cause"]["reason"], "afterCoverage");
     }
 }

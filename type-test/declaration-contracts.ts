@@ -5266,13 +5266,15 @@ function release470Contracts(
     tables,
     "strict",
   );
-  using temeStates: NodeBindings.FrameStates = NodeBindings.temeToGcrsWithTables(
-    new Float64Array([7000, 0, 0]),
-    new Float64Array([0, 7.5, 0]),
-    new BigInt64Array([0n]),
-    tables,
-    true,
-  );
+  const temeStates: NodeBindings.Ut1Validated<NodeBindings.FrameStates> =
+    NodeBindings.temeToGcrsWithTables(
+      new Float64Array([7000, 0, 0]),
+      new Float64Array([0, 7.5, 0]),
+      new BigInt64Array([0n]),
+      tables,
+      true,
+    );
+  using _temeStatesVal: NodeBindings.FrameStates = temeStates.value;
   using pmProv: NodeBindings.PolarMotionSeriesEarthOrientationProvider =
     finals.toPolarMotionProvider(leaps);
   using propCtx: NodeBindings.PropagationContext =
@@ -5378,6 +5380,14 @@ function release470Contracts(
     1,
     NodeBindings.SbasIonoVarianceModel.Do229,
   );
+  const sppReqWithHandle: NodeBindings.SppNoPolicyRequest = {
+    observations: [{ satelliteId: "G01", pseudorangeM: 2e7 }],
+    tRxJ2000S: 0,
+    tRxSecondOfDayS: 0,
+    dayOfYear: 1,
+    sbasIono: sbasGrid,
+  };
+  void sppReqWithHandle;
   const sbasGridPlain: NodeBindings.SbasIonoGridPlain = sbasGrid.toPlain();
   const sbasGridIgps: NodeBindings.SbasIgpRecord[] = sbasGrid.igps;
   const sbasGridUnavail: NodeBindings.SbasUnavailableIgpRecord[] = sbasGrid.unavailableIgps;
