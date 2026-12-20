@@ -990,19 +990,19 @@
   },
   "eclipseSrp": {
     "earthUmbraSph": "0000000000000000",
-    "earthPenumbraWgs84": "3feeacee5ae4dc1b",
+    "earthPenumbraWgs84": "3feeacee5adf8f2f",
     "earthSunlitSph": "3ff0000000000000",
     "moonPartial": "0000000000000000",
-    "earthMoonLighting": "3f6462726b300a00",
-    "earthMoonShadow": "3fefeb9d8d94cff6",
+    "earthMoonLighting": "3f646272998a2400",
+    "earthMoonShadow": "3fefeb9d8d6675dc",
     "srpAccMoon": [
-      "bde85d2cf906eff8",
-      "3d011a5c40adf89f",
+      "bde85d2d306d8076",
+      "3d011a5c6791d1e9",
       "0000000000000000"
     ],
     "srpAccNoMoon": [
-      "be7254fa4cd20e80",
-      "3d89bcbc10f5e772",
+      "be7254fa4ccee399",
+      "3d89bcbc10f174f9",
       "0000000000000000"
     ]
   },

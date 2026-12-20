@@ -85,12 +85,25 @@ fn epoch(record: &Value, count: usize) -> Value {
             sat.strip_prefix('G').unwrap().parse::<usize>().unwrap()
         })
         .collect();
-    let nx = record["nx"].as_u64().unwrap() as usize;
+    let fixture_maxsat = 204usize;
+    let fixture_nx = record["nx"].as_u64().unwrap() as usize;
+    assert_eq!((fixture_nx - 3) % fixture_maxsat, 0);
+    let nf = (fixture_nx - 3) / fixture_maxsat;
+    let nx = 3 + RTKLIB_MAXSAT * nf;
     let indices: Vec<_> = record["indices"]
         .as_array()
         .unwrap()
         .iter()
-        .map(|i| i.as_u64().unwrap() as usize)
+        .map(|i| {
+            let idx = i.as_u64().unwrap() as usize;
+            if idx < 3 {
+                idx
+            } else {
+                let carrier = (idx - 3) / fixture_maxsat;
+                let sat_slot = (idx - 3) % fixture_maxsat;
+                3 + RTKLIB_MAXSAT * carrier + sat_slot
+            }
+        })
         .collect();
     let covariance_indices = indices
         .iter()

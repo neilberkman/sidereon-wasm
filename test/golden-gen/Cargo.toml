@@ -8,6 +8,7 @@ default-run = "golden-gen"
 [workspace]
 
 [dependencies]
-sidereon = "=4.6.0"
-sidereon-core = "=4.6.0"
+sidereon = { git = "https://github.com/neilberkman/sidereon", rev = "92dc295e732180d78f15e8e7bd00233fc646971c" }
+sidereon-core = { git = "https://github.com/neilberkman/sidereon", rev = "92dc295e732180d78f15e8e7bd00233fc646971c" }
+trust-region-least-squares = { git = "https://github.com/neilberkman/sidereon", rev = "92dc295e732180d78f15e8e7bd00233fc646971c" }
 serde_json = { version = "1", features = ["preserve_order", "float_roundtrip"] }

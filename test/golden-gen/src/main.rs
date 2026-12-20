@@ -1813,7 +1813,7 @@ fn v450_apis_section() -> Value {
     })
 }
 
-const CORE_REV: &str = "5fcff301b860baa5a94c49ba6056d1e5a1ab9d06";
+const CORE_REV: &str = "92dc295e732180d78f15e8e7bd00233fc646971c";
 
 fn esbc() -> Value {
     use sidereon_core::precise_positioning::{
