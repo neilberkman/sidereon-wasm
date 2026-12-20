@@ -322,6 +322,7 @@ export interface SbasIgpInput {
 export interface SbasIonoGridInput {
     iodi?: number;
     igps: SbasIgpInput[];
+    varianceModel?: SbasIonoVarianceModelLike | null;
 }
 
 export interface SppRequest {

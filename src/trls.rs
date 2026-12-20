@@ -24,9 +24,89 @@ use wasm_bindgen::prelude::*;
 use trust_region_least_squares::batch::{solve_data_problem_drop_one_serial, DropOneReport};
 use trust_region_least_squares::data::{solve_data_problem, BuiltinResidual, DataProblem};
 use trust_region_least_squares::loss::Loss;
-use trust_region_least_squares::trf::{TrfError, TrfResult, XScale};
+use trust_region_least_squares::model::{solve_model_with_options, ResidualModel};
+use trust_region_least_squares::trf::{
+    DiffStep, FiniteDiffScaling as CoreFiniteDiffScaling, TrfError, TrfResult, TrfSolveOptions,
+    TrustRegionSubproblem as CoreTrustRegionSubproblem, XScale,
+};
 
-use crate::error::{engine_error, range_error, type_error};
+use crate::error::{engine_error, index_arg, range_error, type_error};
+
+#[wasm_bindgen(typescript_custom_section)]
+const TS_TRLS_V47: &str = r#"
+export type TrustRegionSubproblemLike =
+  | TrustRegionSubproblem
+  | "scipy"
+  | "minpackLmpar";
+
+export type FiniteDiffScalingLike =
+  | FiniteDiffScaling
+  | "unscaled"
+  | "fromXScale";
+
+export type DiffStepInput = number | number[] | Float64Array;
+"#;
+
+/// Trust-region subproblem algorithm used inside [`leastSquares`] /
+/// [`leastSquaresDropOne`].
+#[wasm_bindgen]
+#[non_exhaustive]
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum TrustRegionSubproblem {
+    /// SciPy's default trust-region subproblem (`solve_lsq_trust_region`).
+    SciPy = 0,
+    /// Moré (1977) / MINPACK `lmpar` safeguarded subproblem solver.
+    MinpackLmpar = 1,
+}
+
+impl From<TrustRegionSubproblem> for CoreTrustRegionSubproblem {
+    fn from(v: TrustRegionSubproblem) -> Self {
+        match v {
+            TrustRegionSubproblem::SciPy => Self::SciPy,
+            TrustRegionSubproblem::MinpackLmpar => Self::MinpackLmpar,
+        }
+    }
+}
+
+/// Stable camelCase label for a [`TrustRegionSubproblem`] value.
+#[wasm_bindgen(js_name = trustRegionSubproblemLabel)]
+pub fn trust_region_subproblem_label(subproblem: TrustRegionSubproblem) -> String {
+    match subproblem {
+        TrustRegionSubproblem::SciPy => "scipy",
+        TrustRegionSubproblem::MinpackLmpar => "minpackLmpar",
+    }
+    .to_owned()
+}
+
+/// Finite-difference step scaling mode for two-point Jacobians.
+#[wasm_bindgen]
+#[non_exhaustive]
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum FiniteDiffScaling {
+    /// SciPy's default: ignores `xScale`.
+    Unscaled = 0,
+    /// Uses `max(scale_j, |x_j|)` from `xScale` as the step floor.
+    FromXScale = 1,
+}
+
+impl From<FiniteDiffScaling> for CoreFiniteDiffScaling {
+    fn from(v: FiniteDiffScaling) -> Self {
+        match v {
+            FiniteDiffScaling::Unscaled => Self::Unscaled,
+            FiniteDiffScaling::FromXScale => Self::FromXScale,
+        }
+    }
+}
+
+/// Stable camelCase label for a [`FiniteDiffScaling`] value.
+#[wasm_bindgen(js_name = finiteDiffScalingLabel)]
+pub fn finite_diff_scaling_label(scaling: FiniteDiffScaling) -> String {
+    match scaling {
+        FiniteDiffScaling::Unscaled => "unscaled",
+        FiniteDiffScaling::FromXScale => "fromXScale",
+    }
+    .to_owned()
+}
 
 /// Map a solver error onto the JS exception class a developer expects: caller
 /// shape/budget mistakes become `TypeError`, out-of-domain numbers become
@@ -68,6 +148,20 @@ fn trf_err(err: TrfError) -> JsValue {
 /// scales pass a positive `xScaleValues` `Float64Array` of length `n` instead
 /// (it takes precedence over `xScale`).
 #[derive(Deserialize)]
+#[serde(untagged)]
+enum EnumOrLabel {
+    Enum(f64),
+    Label(String),
+}
+
+#[derive(Deserialize)]
+#[serde(untagged)]
+enum DiffStepInput {
+    Scalar(f64),
+    PerParameter(Vec<f64>),
+}
+
+#[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct DataProblemInput {
     kind: String,
@@ -87,6 +181,9 @@ struct DataProblemInput {
     ftol: Option<f64>,
     xtol: Option<f64>,
     gtol: Option<f64>,
+    subproblem: Option<EnumOrLabel>,
+    diff_step: Option<DiffStepInput>,
+    diff_step_scaling: Option<EnumOrLabel>,
 }
 
 fn parse_loss(value: Option<&str>) -> Result<Loss, JsValue> {
@@ -165,7 +262,86 @@ fn build_residual(input: &DataProblemInput) -> Result<BuiltinResidual, JsValue> 
     }
 }
 
-fn build_problem(request: JsValue) -> Result<DataProblem, JsValue> {
+struct BuiltProblem {
+    problem: DataProblem,
+    subproblem: Option<CoreTrustRegionSubproblem>,
+    diff_step: Option<DiffStep>,
+    diff_step_scaling: Option<CoreFiniteDiffScaling>,
+}
+
+impl BuiltProblem {
+    fn has_extended_options(&self) -> bool {
+        self.subproblem.is_some() || self.diff_step.is_some() || self.diff_step_scaling.is_some()
+    }
+
+    fn solve_options(&self) -> TrfSolveOptions {
+        let mut opts = TrfSolveOptions::from_trf(self.problem.options());
+        if let Some(sub) = self.subproblem {
+            opts = opts.with_subproblem(sub);
+        }
+        if let Some(step) = &self.diff_step {
+            opts = opts.with_diff_step(step.clone());
+        }
+        if let Some(scaling) = self.diff_step_scaling {
+            opts = opts.with_diff_step_scaling(scaling);
+        }
+        opts
+    }
+}
+
+fn parse_subproblem(
+    input: Option<EnumOrLabel>,
+) -> Result<Option<CoreTrustRegionSubproblem>, JsValue> {
+    match input {
+        None => Ok(None),
+        Some(EnumOrLabel::Enum(num)) => match index_arg(num, "subproblem")? {
+            0 => Ok(Some(CoreTrustRegionSubproblem::SciPy)),
+            1 => Ok(Some(CoreTrustRegionSubproblem::MinpackLmpar)),
+            _ => Err(range_error(
+                "subproblem must be a TrustRegionSubproblem value",
+            )),
+        },
+        Some(EnumOrLabel::Label(label)) => match label.as_str() {
+            "scipy" | "sciPy" | "SciPy" => Ok(Some(CoreTrustRegionSubproblem::SciPy)),
+            "minpackLmpar" | "minpack_lmpar" => Ok(Some(CoreTrustRegionSubproblem::MinpackLmpar)),
+            other => Err(type_error(&format!(
+                "unknown subproblem {other:?}; expected \"scipy\" or \"minpackLmpar\""
+            ))),
+        },
+    }
+}
+
+fn parse_diff_step_scaling(
+    input: Option<EnumOrLabel>,
+) -> Result<Option<CoreFiniteDiffScaling>, JsValue> {
+    match input {
+        None => Ok(None),
+        Some(EnumOrLabel::Enum(num)) => match index_arg(num, "diffStepScaling")? {
+            0 => Ok(Some(CoreFiniteDiffScaling::Unscaled)),
+            1 => Ok(Some(CoreFiniteDiffScaling::FromXScale)),
+            _ => Err(range_error(
+                "diffStepScaling must be a FiniteDiffScaling value",
+            )),
+        },
+        Some(EnumOrLabel::Label(label)) => match label.as_str() {
+            "unscaled" => Ok(Some(CoreFiniteDiffScaling::Unscaled)),
+            "fromXScale" | "from_x_scale" => Ok(Some(CoreFiniteDiffScaling::FromXScale)),
+            other => Err(type_error(&format!(
+                "unknown diffStepScaling {other:?}; expected \"unscaled\" or \"fromXScale\""
+            ))),
+        },
+    }
+}
+
+fn parse_diff_step(input: Option<DiffStepInput>) -> Result<Option<DiffStep>, JsValue> {
+    match input {
+        None => Ok(None),
+        Some(DiffStepInput::Scalar(v)) => Ok(Some(DiffStep::Scalar(v))),
+        Some(DiffStepInput::PerParameter(v)) => Ok(Some(DiffStep::PerParameter(v))),
+    }
+}
+
+fn build_problem(request: JsValue) -> Result<BuiltProblem, JsValue> {
     let input: DataProblemInput = serde_wasm_bindgen::from_value(request)
         .map_err(|e| type_error(&format!("invalid least-squares request: {e}")))?;
     let kind = build_residual(&input)?;
@@ -187,7 +363,30 @@ fn build_problem(request: JsValue) -> Result<DataProblem, JsValue> {
     if let Some(gtol) = input.gtol {
         problem.gtol = gtol;
     }
-    Ok(problem)
+    Ok(BuiltProblem {
+        problem,
+        subproblem: parse_subproblem(input.subproblem)?,
+        diff_step: parse_diff_step(input.diff_step)?,
+        diff_step_scaling: parse_diff_step_scaling(input.diff_step_scaling)?,
+    })
+}
+
+struct DropRow<'a> {
+    inner: &'a BuiltinResidual,
+    drop: usize,
+}
+
+impl ResidualModel for DropRow<'_> {
+    fn residual(&self, x: &[f64], out: &mut Vec<f64>) {
+        let mut full = Vec::new();
+        self.inner.residual(x, &mut full);
+        out.clear();
+        for (i, value) in full.into_iter().enumerate() {
+            if i != self.drop {
+                out.push(value);
+            }
+        }
+    }
 }
 
 /// The outcome of one trust-region least-squares solve, mirroring the fields of
@@ -285,8 +484,14 @@ impl LeastSquaresResult {
 /// default in-crate SVD backend); no rayon thread pool is entered.
 #[wasm_bindgen(js_name = leastSquares)]
 pub fn least_squares(request: JsValue) -> Result<LeastSquaresResult, JsValue> {
-    let problem = build_problem(request)?;
-    let inner = solve_data_problem(&problem).map_err(trf_err)?;
+    let built = build_problem(request)?;
+    let inner = if built.has_extended_options() {
+        built.problem.kind.validate(&built.problem.x0).map_err(trf_err)?;
+        solve_model_with_options(&built.problem.kind, &built.problem.x0, &built.solve_options())
+            .map_err(trf_err)?
+    } else {
+        solve_data_problem(&built.problem).map_err(trf_err)?
+    };
     Ok(LeastSquaresResult { inner })
 }
 
@@ -345,7 +550,33 @@ impl LeastSquaresDropOneReport {
 /// byte-identical to the parallel version.
 #[wasm_bindgen(js_name = leastSquaresDropOne)]
 pub fn least_squares_drop_one(request: JsValue) -> Result<LeastSquaresDropOneReport, JsValue> {
-    let problem = build_problem(request)?;
-    let inner = solve_data_problem_drop_one_serial(&problem).map_err(trf_err)?;
+    let built = build_problem(request)?;
+    let inner = if built.has_extended_options() {
+        built.problem.kind.validate(&built.problem.x0).map_err(trf_err)?;
+        let solve_opts = built.solve_options();
+        let base =
+            solve_model_with_options(&built.problem.kind, &built.problem.x0, &solve_opts)
+                .map_err(trf_err)?;
+        let m = base.fun.len();
+        let mut drops = Vec::with_capacity(m);
+        for drop in 0..m {
+            let masked = DropRow {
+                inner: &built.problem.kind,
+                drop,
+            };
+            drops.push(
+                solve_model_with_options(&masked, &built.problem.x0, &solve_opts)
+                    .map_err(trf_err)?,
+            );
+        }
+        let cost_delta = drops.iter().map(|d| d.cost - base.cost).collect();
+        DropOneReport {
+            base,
+            drops,
+            cost_delta,
+        }
+    } else {
+        solve_data_problem_drop_one_serial(&built.problem).map_err(trf_err)?
+    };
     Ok(LeastSquaresDropOneReport { inner })
 }

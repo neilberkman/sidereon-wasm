@@ -301,7 +301,10 @@ pub fn fde(eph: &dyn EphemerisSource, request: JsValue) -> Result<FdeSolution, J
         klobuchar: req.klobuchar.into(),
         beidou_klobuchar: req.beidou_klobuchar.map(Into::into),
         galileo_nequick: req.galileo_nequick,
-        sbas_iono: req.sbas_iono.map(Into::into),
+        sbas_iono: req
+            .sbas_iono
+            .map(SbasIonoGridInput::into_core)
+            .transpose()?,
         glonass_channels: req.glonass_channels.iter().copied().collect(),
         met: SurfaceMet {
             pressure_hpa: req.met.pressure_hpa,

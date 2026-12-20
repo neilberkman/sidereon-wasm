@@ -10,13 +10,41 @@
 //! (exact in f64), not a BigInt array.
 
 use serde::Serialize;
+use serde_json::json;
 use wasm_bindgen::prelude::*;
 
 use sidereon_core::ils::{
-    bounded_ils_search, lambda_ils_search, IlsError, IlsResult as CoreIlsResult,
+    bounded_ils_search, lambda_ils_search, lambda_ils_search_with_options, IlsError,
+    IlsResult as CoreIlsResult, LambdaSearchError, LambdaSearchOptions as CoreLambdaSearchOptions,
+    MAX_LAMBDA_SEARCH_ITERATIONS,
 };
 
-use crate::error::{engine_error, range_error, type_error};
+use crate::error::{
+    engine_error, index_arg, range_error, reject_unknown_keys, type_error, typed_error,
+};
+
+#[wasm_bindgen(typescript_custom_section)]
+const TS_LAMBDA_OPTIONS: &str = r#"
+export interface LambdaSearchOptions {
+  /** Maximum search iterations in [1, maxLambdaSearchIterations()]. Defaults to 1_000_000. */
+  iterationLimit?: number | null;
+}
+
+export type LambdaSearchErrorDetail =
+  | { kind: "ITERATION_LIMIT_EXCEEDED"; limit: number };
+"#;
+
+fn lambda_search_err(err: LambdaSearchError) -> JsValue {
+    match err {
+        LambdaSearchError::IterationLimitExceeded { limit } => typed_error(
+            "LambdaSearchError",
+            &err.to_string(),
+            json!({ "kind": "ITERATION_LIMIT_EXCEEDED", "limit": limit }),
+        ),
+        LambdaSearchError::Ils(inner) => ils_err(inner),
+        _ => engine_error(err),
+    }
+}
 
 fn ils_err(err: IlsError) -> JsValue {
     match err {
@@ -108,6 +136,41 @@ pub fn lambda_ils_search_js(
 ) -> Result<JsValue, JsValue> {
     let covariance = covariance_from_js(covariance)?;
     let result = lambda_ils_search(float_cycles, &covariance, ratio_threshold).map_err(ils_err)?;
+    result_to_js(result)
+}
+
+/// Maximum iteration limit accepted by [`lambdaIlsSearchWithOptions`].
+#[wasm_bindgen(js_name = maxLambdaSearchIterations)]
+pub fn max_lambda_search_iterations() -> usize {
+    MAX_LAMBDA_SEARCH_ITERATIONS
+}
+
+/// Resolve integer ambiguities with the LAMBDA method under caller-supplied
+/// [`LambdaSearchOptions`] (`{ iterationLimit? }`).
+///
+/// Throws a `LambdaSearchError` (`detail.kind === "ITERATION_LIMIT_EXCEEDED"`,
+/// `detail.limit`) when the iteration budget is exhausted.
+#[wasm_bindgen(js_name = lambdaIlsSearchWithOptions)]
+pub fn lambda_ils_search_with_options_js(
+    float_cycles: &[f64],
+    covariance: JsValue,
+    ratio_threshold: f64,
+    #[wasm_bindgen(unchecked_optional_param_type = "LambdaSearchOptions | null")] options: JsValue,
+) -> Result<JsValue, JsValue> {
+    let covariance = covariance_from_js(covariance)?;
+    let mut opts = CoreLambdaSearchOptions::default();
+    if !options.is_undefined() && !options.is_null() {
+        reject_unknown_keys(&options, "LambdaSearchOptions", &["iterationLimit"])?;
+        let limit_val = js_sys::Reflect::get(&options, &JsValue::from_str("iterationLimit"))?;
+        if !limit_val.is_undefined() && !limit_val.is_null() {
+            let num = limit_val
+                .as_f64()
+                .ok_or_else(|| type_error("LambdaSearchOptions.iterationLimit must be a number"))?;
+            opts.iteration_limit = index_arg(num, "iterationLimit")?;
+        }
+    }
+    let result = lambda_ils_search_with_options(float_cycles, &covariance, ratio_threshold, opts)
+        .map_err(lambda_search_err)?;
     result_to_js(result)
 }
 

@@ -1,12 +1,14 @@
 #![deny(unreachable_patterns)]
 
 use sidereon_wasm::{
-    AlmanacFormat, AlmanacHealth, AlmanacTimeScale, BroadcastFitMessage, C04Series,
-    CelestialPoleConvention, ComparedSource, EarthOrientationProduct, EcksteinHechlerTerms,
-    EopFlag, ErpLodConvention, ErpOutOfRangePolicy, ErpUt1Convention, ErpZonalTidePolicy,
-    FinalsValueSource, FitTarget, GeoidInterpolation, GeoidLengthUnit, GridRegistration,
+    AlmanacFormat, AlmanacHealth, AlmanacTimeScale, BeidouSppSignal, BroadcastFitMessage,
+    BroadcastSelectionPolicy, BvlsStatus, C04Series, CelestialPoleConvention, ComparedSource,
+    DopplerEarthRotation, EarthOrientationProduct, EcksteinHechlerTerms, EopFlag, ErpLodConvention,
+    ErpOutOfRangePolicy, ErpUt1Convention, ErpZonalTidePolicy, FinalsValueSource,
+    FiniteDiffScaling, FitTarget, GeoidInterpolation, GeoidLengthUnit, GridRegistration,
     GridRowOrder, HorizonCoveragePolicy, HorizonVerdict, LeapSecondFileFormat, MissingFieldPolicy,
-    PlateMotionModel, SatelliteEventKind, Technique, TectonicPlate, UntestedReason,
+    PlateMotionModel, QpStatus, SatelliteEventKind, SbasIonoVarianceModel, Technique,
+    TectonicPlate, TrustRegionSubproblem, UntestedReason,
 };
 
 #[test]
@@ -307,4 +309,66 @@ fn v47_astro_enums_require_wildcard_arm() {
         _ => unreachable!(),
     };
     assert_eq!(eht(EcksteinHechlerTerms::Published), 1);
+}
+
+#[test]
+fn v47_nav_spp_sbas_lsq_enums_require_wildcard_arm() {
+    let bsp = |v: BroadcastSelectionPolicy| match v {
+        BroadcastSelectionPolicy::RtklibNearestReference => 0,
+        BroadcastSelectionPolicy::LatestUsable => 1,
+        _ => unreachable!(),
+    };
+    assert_eq!(bsp(BroadcastSelectionPolicy::LatestUsable), 1);
+
+    let bds = |v: BeidouSppSignal| match v {
+        BeidouSppSignal::B1i => 0,
+        BeidouSppSignal::B2i => 1,
+        BeidouSppSignal::B3i => 2,
+        BeidouSppSignal::B1c => 3,
+        _ => unreachable!(),
+    };
+    assert_eq!(bds(BeidouSppSignal::B1c), 3);
+
+    let der = |v: DopplerEarthRotation| match v {
+        DopplerEarthRotation::RtklibResdop => 0,
+        DopplerEarthRotation::RangeDerivative => 1,
+        _ => unreachable!(),
+    };
+    assert_eq!(der(DopplerEarthRotation::RangeDerivative), 1);
+
+    let siv = |v: SbasIonoVarianceModel| match v {
+        SbasIonoVarianceModel::RtklibAgeScaled => 0,
+        SbasIonoVarianceModel::Do229 => 1,
+        _ => unreachable!(),
+    };
+    assert_eq!(siv(SbasIonoVarianceModel::Do229), 1);
+
+    let bvls = |v: BvlsStatus| match v {
+        BvlsStatus::IterationLimit => 0,
+        BvlsStatus::Optimality => 1,
+        BvlsStatus::CostChange => 2,
+        BvlsStatus::Unconstrained => 3,
+        _ => unreachable!(),
+    };
+    assert_eq!(bvls(BvlsStatus::Unconstrained), 3);
+
+    let qp = |v: QpStatus| match v {
+        QpStatus::Optimal => 0,
+        _ => unreachable!(),
+    };
+    assert_eq!(qp(QpStatus::Optimal), 0);
+
+    let trs = |v: TrustRegionSubproblem| match v {
+        TrustRegionSubproblem::SciPy => 0,
+        TrustRegionSubproblem::MinpackLmpar => 1,
+        _ => unreachable!(),
+    };
+    assert_eq!(trs(TrustRegionSubproblem::MinpackLmpar), 1);
+
+    let fds = |v: FiniteDiffScaling| match v {
+        FiniteDiffScaling::Unscaled => 0,
+        FiniteDiffScaling::FromXScale => 1,
+        _ => unreachable!(),
+    };
+    assert_eq!(fds(FiniteDiffScaling::FromXScale), 1);
 }

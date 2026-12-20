@@ -80,6 +80,7 @@ mod ionosphere;
 mod label;
 mod lambert;
 mod least_squares;
+mod linear_least_squares;
 mod lnav;
 mod marshal;
 mod moving_baseline;
@@ -338,7 +339,10 @@ pub use igs_erp::{
     zonal_tide_ut1r_correction, zonal_tide_ut1s_correction, ErpLodConvention, ErpOutOfRangePolicy,
     ErpUt1Convention, ErpZonalTidePolicy, IgsErpFile,
 };
-pub use ils::{bounded_ils_search_js, lambda_ils_search_js};
+pub use ils::{
+    bounded_ils_search_js, lambda_ils_search_js, lambda_ils_search_with_options_js,
+    max_lambda_search_iterations,
+};
 pub use inertial::{
     attitude_yaw_pitch_roll_rad_js, correct_imu_sample_js, dcm_to_quaternion_js,
     default_imu_sim_seed_js, gauss_markov_bias_decay_js, gauss_markov_bias_variance_increment_js,
@@ -367,6 +371,10 @@ pub use ionosphere::{
 };
 pub use lambert::{lambert_battin, LambertTransfer};
 pub use least_squares::{covariance_from_jacobian, hessian_trace, normal_covariance};
+pub use linear_least_squares::{
+    bvls_status_label, lsq_linear_bvls, nnls, nnls_with_options, qp_status_label, solve_dense_qp,
+    BvlsResult, BvlsStatus, NnlsResult, QpResult, QpStatus,
+};
 pub use lnav::{
     lnav_decode, lnav_encode, lnav_parity, lnav_parity_valid, lnav_subframe_id, lnav_tow,
     LnavDecoded, LnavSubframes,
@@ -527,13 +535,14 @@ pub use rinex_clock::{
     ClockEpoch, ClockSeries, RinexClock,
 };
 pub use rinex_nav::{
+    beidou_spp_signal_frequency_hz, beidou_spp_signal_label, broadcast_selection_policy_label,
     cnav_ura_nominal_m, encode_rinex_nav, load_rinex_nav, parse_rinex_glonass_records,
     parse_rinex_iono_corrections, parse_rinex_leap_seconds, parse_rinex_nav, parse_rinex_nav_file,
-    parse_rinex_nav_lenient, parse_rinex_nav_records, BroadcastDelayTerm, BroadcastEphemeris,
-    BroadcastEvaluation, BroadcastGroupDelaysJs, BroadcastRecordJs, BroadcastStoreEvaluation,
-    ClockPolynomialJs, CnavParametersJs, CnavSignal, GlonassRecordJs, IonoCorrectionsJs,
-    KeplerianElementsJs, KlobucharAlphaBetaJs, NavMessage, RinexNavFile, RinexNavParse,
-    SkippedNavBlock,
+    parse_rinex_nav_lenient, parse_rinex_nav_records, parse_rinex_sbas_records, BeidouSppSignal,
+    BroadcastDelayTerm, BroadcastEphemeris, BroadcastEvaluation, BroadcastGroupDelaysJs,
+    BroadcastRecordJs, BroadcastSelectionPolicy, BroadcastStoreEvaluation, ClockPolynomialJs,
+    CnavParametersJs, CnavSignal, GlonassRecordJs, IonoCorrectionsJs, KeplerianElementsJs,
+    KlobucharAlphaBetaJs, NavMessage, RinexNavFile, RinexNavParse, SbasRecordJs, SkippedNavBlock,
 };
 pub use rinex_obs::{
     load_rinex_obs, observation_kind_label, parse_rinex_obs, rinex_obs_cycle_slip_flag,
@@ -568,8 +577,9 @@ pub use satellite_events::{
 };
 pub use sbas::{
     decode_sbas_message, parse_sbas_ems_lines, parse_sbas_ems_log, parse_sbas_rtklib_lines,
-    parse_sbas_rtklib_log, sat_to_sbas_prn, sbas_corrected_state, sbas_prn_to_sat, solve_spp_sbas,
-    SbasCorrectedEphemeris, SbasCorrectionStore, SbasLog, SbasLogBlock,
+    parse_sbas_rtklib_log, sat_to_sbas_prn, sbas_corrected_state, sbas_iono_variance_model_label,
+    sbas_prn_to_sat, solve_spp_sbas, SbasCorrectedEphemeris, SbasCorrectionStore, SbasIonoGrid,
+    SbasIonoVarianceModel, SbasLog, SbasLogBlock,
 };
 pub use sbas_pl::{
     sbas_pl_error_label, sbas_protection_levels, AirborneModel, DegradationParams, SbasErrorModel,
@@ -620,10 +630,12 @@ pub use spk::{
     spk_inertial_frame_name, spk_inertial_frame_rotation, Spk, SpkKernels, SpkSegment, SpkState,
 };
 pub use spp::{
-    solve_rtklib, solve_spp_from_rinex_obs_js, solve_spp_with_ssr_exact_epoch_js,
-    solve_with_exact_epoch_js, spp_inputs_from_rinex_obs_js, spp_inputs_from_rtcm_msm,
-    RinexSppSolutionBatch, RinexSppSource, RtklibFaultExclusion, RtklibSppOptions,
-    RtklibSppSolution, SppBatchSolution, SppDopplerSolution, SppSolution,
+    doppler_earth_rotation_label, solve_rtklib, solve_spp_from_rinex_obs_js,
+    solve_spp_with_doppler_velocity_with_options, solve_spp_with_placement_pseudoranges,
+    solve_spp_with_ssr_exact_epoch_js, solve_with_exact_epoch_js, spp_inputs_from_rinex_obs_js,
+    spp_inputs_from_rtcm_msm, DopplerEarthRotation, RinexSppSolutionBatch, RinexSppSource,
+    RtklibFaultExclusion, RtklibSppOptions, RtklibSppSolution, SppBatchSolution,
+    SppDopplerSolution, SppSolution,
 };
 pub use ssr::{
     decode_ssr, ssr_corrected_state, ssr_corrected_state_exact, ssr_source_label,
@@ -668,7 +680,9 @@ pub use tolerances::{
     yaw_singularity_eps_rad,
 };
 pub use trls::{
-    least_squares, least_squares_drop_one, LeastSquaresDropOneReport, LeastSquaresResult,
+    finite_diff_scaling_label, least_squares, least_squares_drop_one,
+    trust_region_subproblem_label, FiniteDiffScaling, LeastSquaresDropOneReport,
+    LeastSquaresResult, TrustRegionSubproblem,
 };
 pub use tropo::{
     tropo_mapping_factors, tropo_slant_delay, tropo_zenith_delay, MappingFactors, ZenithDelay,
