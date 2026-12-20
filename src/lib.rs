@@ -45,6 +45,7 @@ mod eclipse_season;
 mod elements;
 mod emission_media;
 mod empirical;
+mod eop;
 mod ephemeris_source;
 mod equinoctial;
 mod error;
@@ -204,11 +205,13 @@ pub use covariance::{
 pub use coverage::{coverage_look_angles, CoverageGrid};
 pub use crinex::{decode_crinex, decode_crinex_lines, encode_crinex, load_crinex};
 pub use data_distribution::{
-    build_exact_cache_commit, default_sample_for_date, distribution_location, next_issue_due,
+    build_exact_cache_commit, default_sample_for_date, distribution_location,
+    earth_orientation_archive_url, earth_orientation_cache_relpath, earth_orientation_filename,
+    earth_orientation_product_code, earth_orientation_product_from_code, next_issue_due,
     product_identity, product_solution_class, sp3_content_start_convention,
     sp3_content_start_offset_seconds, supported_samples, verify_exact_cache_commit,
-    GnssDistributionLocation, GnssExactProductSet, GnssProductIdentity, NominalIssue,
-    Sp3ContentStartConvention,
+    EarthOrientationProduct, GnssDistributionLocation, GnssExactProductSet, GnssProductIdentity,
+    NominalIssue, Sp3ContentStartConvention,
 };
 pub use dgnss::{dgnss_apply, AppliedCorrections, CorrectionEntry, DgnssSolution};
 pub use dop::{
@@ -266,14 +269,16 @@ pub use frame_catalog::{
 };
 pub use frames::{
     civil_to_j2000_seconds, data_day_of_year, day_of_year, ecef_to_geodetic,
-    exact_epoch_attoseconds_per_second, gcrs_to_itrs, gcrs_to_itrs_with_validity, geocentric_east,
-    geocentric_neu_basis, geocentric_up, geodetic_to_ecef, geodetic_to_itrf, gps_utc_offset_s,
-    itrf_to_geodetic, itrs_to_gcrs, itrs_to_gcrs_with_validity, j2000_seconds_to_civil,
+    exact_epoch_attoseconds_per_second, gcrs_to_itrs, gcrs_to_itrs_with_tables,
+    gcrs_to_itrs_with_validity, geocentric_east, geocentric_neu_basis, geocentric_up,
+    geodetic_to_ecef, geodetic_to_itrf, gps_utc_offset_s, itrf_to_geodetic, itrs_to_gcrs,
+    itrs_to_gcrs_with_tables, itrs_to_gcrs_with_validity, j2000_seconds_to_civil,
     leap_second_table_info, leap_seconds, leap_seconds_batch, second_of_day,
-    split_jd_to_j2000_seconds, tai_to_utc_jd, tai_utc_offset_s, teme_to_gcrs, time_scale_abbrev,
-    timescale_offset_at_s_js, timescale_offset_s_js, try_find_leap_seconds, ut1_coverage_info,
-    utc_to_tai_jd, CivilDateTime, ExactEpochQueryValue, ExactEpochValue, FrameStates, GnssWeekTow,
-    Instant, ItrfPositionM, ItrfVelocityMS, JulianDate, LeapSecondTable, TimeScale, Ut1Coverage,
+    split_jd_to_j2000_seconds, tai_to_utc_jd, tai_utc_offset_s, teme_to_gcrs,
+    teme_to_gcrs_with_tables, time_scale_abbrev, timescale_offset_at_s_js, timescale_offset_s_js,
+    try_find_leap_seconds, ut1_coverage_info, utc_to_tai_jd, CivilDateTime, ExactEpochQueryValue,
+    ExactEpochValue, FrameStates, GnssWeekTow, Instant, ItrfPositionM, ItrfVelocityMS, JulianDate,
+    LeapSecondTable, TimeScale, TimeScales, Ut1Coverage,
 };
 pub use fusion::{
     fusion_state_bytes_round_trip, smooth_fusion_rts, velocity_match_outage, FusionRtsHistory,
@@ -715,7 +720,14 @@ pub use gravity_field::{
 
 pub use earth_orientation::{
     EarthOrientation, Iau2006Rotation, Iers2010EarthOrientationProvider, Iers2010EopSample,
-    PolarMotionSample, PropagationContext,
+    PolarMotionSample, PolarMotionSeriesEarthOrientationProvider, PropagationContext,
+};
+pub use eop::{
+    c04_series_label, celestial_pole_convention_label, eop_flag_label, finals_value_source_label,
+    leap_second_file_format_label, missing_field_policy_label, parse_eop_14_c04, parse_eop_20_c04,
+    parse_finals2000a, parse_finals_iau1980, parse_iers_leap_second_dat, parse_leap_seconds_list,
+    parse_tai_utc_dat, C04Series, C04Table, CelestialPoleConvention, EopFlag, FinalsTable,
+    FinalsValueSource, LeapSecondFile, LeapSecondFileFormat, MissingFieldPolicy, TimeTables,
 };
 
 pub use force_model_input::IntegrationMethod;

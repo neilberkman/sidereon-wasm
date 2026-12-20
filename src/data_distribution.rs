@@ -5,7 +5,8 @@
 
 use serde::Serialize;
 use sidereon_core::data::{
-    self as core_data, AnalysisCenter, DistributionSource, ProductDate, ProductDateTime,
+    self as core_data, AnalysisCenter, DistributionSource,
+    EarthOrientationProduct as CoreEarthOrientationProduct, ProductDate, ProductDateTime,
     ProductIdentity, ProductType, Sp3ContentStartConvention as CoreSp3ContentStartConvention,
 };
 use sidereon_core::exact_cache::{build_commit_record, verify_commit_record};
@@ -773,4 +774,106 @@ pub fn distribution_location(
         archive_filename: location.archive_filename,
         compression: location.compression,
     })
+}
+
+/// Earth-orientation and leap-second product served by the sans-IO data catalog.
+#[wasm_bindgen]
+#[non_exhaustive]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum EarthOrientationProduct {
+    /// IERS `finals2000A.all`: full IAU 2000A Bulletin A + B series with predictions.
+    Finals2000AAll = 0,
+    /// USNO `finals2000A.daily`: rolling daily IAU 2000A Bulletin A + B update.
+    Finals2000ADaily = 1,
+    /// IERS `finals.all`: full IAU 1980 (`dPsi`/`dEps`) Bulletin A + B series.
+    FinalsAll = 2,
+    /// IERS EOP 20 C04 (`eopc04.1962-now`): ITRF 2020 combined final series.
+    Eop20C04 = 3,
+    /// IERS EOP 14 C04 (`224_EOP_C04_14.62-NOW.IAU2000A224.txt`): archived ITRF 2014 series.
+    Eop14C04 = 4,
+    /// IERS `leap-seconds.list`: NTP-format leap-second table with SHA-1 checksum.
+    IersLeapSecondsList = 5,
+    /// IANA `leap-seconds.list`: IETF/IANA distribution with SHA-1 checksum.
+    IanaLeapSecondsList = 6,
+    /// IERS Bulletin C `Leap_Second.dat`.
+    IersLeapSecondDat = 7,
+    /// USNO `tai-utc.dat` (1961 linear drift through post-1972 leap steps).
+    UsnoTaiUtcDat = 8,
+}
+
+impl From<EarthOrientationProduct> for CoreEarthOrientationProduct {
+    fn from(product: EarthOrientationProduct) -> Self {
+        match product {
+            EarthOrientationProduct::Finals2000AAll => Self::Finals2000AAll,
+            EarthOrientationProduct::Finals2000ADaily => Self::Finals2000ADaily,
+            EarthOrientationProduct::FinalsAll => Self::FinalsAll,
+            EarthOrientationProduct::Eop20C04 => Self::Eop20C04,
+            EarthOrientationProduct::Eop14C04 => Self::Eop14C04,
+            EarthOrientationProduct::IersLeapSecondsList => Self::IersLeapSecondsList,
+            EarthOrientationProduct::IanaLeapSecondsList => Self::IanaLeapSecondsList,
+            EarthOrientationProduct::IersLeapSecondDat => Self::IersLeapSecondDat,
+            EarthOrientationProduct::UsnoTaiUtcDat => Self::UsnoTaiUtcDat,
+        }
+    }
+}
+
+fn earth_orientation_product_from_core(
+    product: CoreEarthOrientationProduct,
+) -> Result<EarthOrientationProduct, JsValue> {
+    match product {
+        CoreEarthOrientationProduct::Finals2000AAll => Ok(EarthOrientationProduct::Finals2000AAll),
+        CoreEarthOrientationProduct::Finals2000ADaily => {
+            Ok(EarthOrientationProduct::Finals2000ADaily)
+        }
+        CoreEarthOrientationProduct::FinalsAll => Ok(EarthOrientationProduct::FinalsAll),
+        CoreEarthOrientationProduct::Eop20C04 => Ok(EarthOrientationProduct::Eop20C04),
+        CoreEarthOrientationProduct::Eop14C04 => Ok(EarthOrientationProduct::Eop14C04),
+        CoreEarthOrientationProduct::IersLeapSecondsList => {
+            Ok(EarthOrientationProduct::IersLeapSecondsList)
+        }
+        CoreEarthOrientationProduct::IanaLeapSecondsList => {
+            Ok(EarthOrientationProduct::IanaLeapSecondsList)
+        }
+        CoreEarthOrientationProduct::IersLeapSecondDat => {
+            Ok(EarthOrientationProduct::IersLeapSecondDat)
+        }
+        CoreEarthOrientationProduct::UsnoTaiUtcDat => Ok(EarthOrientationProduct::UsnoTaiUtcDat),
+        _ => Err(engine_error(
+            "the core returned an EarthOrientationProduct not exposed by this WASM interface",
+        )),
+    }
+}
+
+/// Lower-case catalog code for an [`EarthOrientationProduct`].
+#[wasm_bindgen(js_name = earthOrientationProductCode)]
+pub fn earth_orientation_product_code(product: EarthOrientationProduct) -> String {
+    CoreEarthOrientationProduct::from(product).code().to_owned()
+}
+
+/// Parse a lower-case catalog code into an [`EarthOrientationProduct`], or `undefined`.
+#[wasm_bindgen(js_name = earthOrientationProductFromCode)]
+pub fn earth_orientation_product_from_code(
+    code: &str,
+) -> Result<Option<EarthOrientationProduct>, JsValue> {
+    CoreEarthOrientationProduct::from_code(code)
+        .map(earth_orientation_product_from_core)
+        .transpose()
+}
+
+/// Filename for an [`EarthOrientationProduct`].
+#[wasm_bindgen(js_name = earthOrientationFilename)]
+pub fn earth_orientation_filename(product: EarthOrientationProduct) -> String {
+    core_data::earth_orientation_filename(product.into()).to_owned()
+}
+
+/// Official HTTPS URL for an [`EarthOrientationProduct`].
+#[wasm_bindgen(js_name = earthOrientationArchiveUrl)]
+pub fn earth_orientation_archive_url(product: EarthOrientationProduct) -> String {
+    core_data::earth_orientation_archive_url(product.into()).to_owned()
+}
+
+/// Relative cache path for an [`EarthOrientationProduct`].
+#[wasm_bindgen(js_name = earthOrientationCacheRelpath)]
+pub fn earth_orientation_cache_relpath(product: EarthOrientationProduct) -> String {
+    core_data::earth_orientation_cache_relpath(product.into())
 }
