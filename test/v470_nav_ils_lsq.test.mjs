@@ -303,7 +303,11 @@ test("spp and sbas: placement pseudoranges, DopplerEarthRotation, SbasIonoGrid v
   assertBitsArray(solSbasRtk.positionM, fx.sbas.sppRtkPosHex, "solSbasRtk pos");
   assertBitsArray(solSbasDo229.positionM, fx.sbas.sppDo229PosHex, "solSbasDo229 pos");
   assertBits(solSbasRtk.positionCovarianceEcefM2[0], fx.sbas.sppRtkCov00Hex, "solSbasRtk cov00");
-  assertBits(solSbasDo229.positionCovarianceEcefM2[0], fx.sbas.sppDo229Cov00Hex, "solSbasDo229 cov00");
+  assertBits(
+    solSbasDo229.positionCovarianceEcefM2[0],
+    fx.sbas.sppDo229Cov00Hex,
+    "solSbasDo229 cov00",
+  );
   assert.notEqual(solSbasRtk.positionCovarianceEcefM2[0], solSbasDo229.positionCovarianceEcefM2[0]);
 });
 
@@ -352,7 +356,11 @@ test("ils and relpos: lambdaIlsSearchWithOptions and hydrostaticTroposphere", ()
   }
   assert.equal(filterOn.update(inputOn), true);
   assert.equal(filterOff.update(inputOff), relposFx.hydrostaticFalseOk);
-  assertBitsArray(filterOff.positionEcefM, relposFx.hydrostaticFalsePosHex, "relpos hydro=false pos");
+  assertBitsArray(
+    filterOff.positionEcefM,
+    relposFx.hydrostaticFalsePosHex,
+    "relpos hydro=false pos",
+  );
   assert.notEqual(
     f64Hex(filterOn.positionEcefM[0]),
     f64Hex(filterOff.positionEcefM[0]),
@@ -370,7 +378,9 @@ test("linear_least_squares and trls: BVLS, NNLS, dense QP, MinpackLmpar, diffSte
   assert.equal(s.finiteDiffScalingLabel(s.FiniteDiffScaling.Unscaled), "unscaled");
   assert.equal(s.finiteDiffScalingLabel(s.FiniteDiffScaling.FromXScale), "fromXScale");
 
-  const a = new Float64Array([1.0, 2.0, -1.0, 3.0, -1.0, 2.0, -2.0, 1.0, 4.0, 1.0, 1.0, 1.0, 0.5, -2.0, 1.5]);
+  const a = new Float64Array([
+    1.0, 2.0, -1.0, 3.0, -1.0, 2.0, -2.0, 1.0, 4.0, 1.0, 1.0, 1.0, 0.5, -2.0, 1.5,
+  ]);
   const b = new Float64Array([2.5, 1.0, 3.0, 2.0, -1.5]);
   const lb = new Float64Array([0.0, -0.5, 0.0]);
   const ub = new Float64Array([1.0, 2.0, 1.5]);

@@ -279,12 +279,9 @@ impl Iau2006Rotation {
         before: &Iers2010EopSample,
         after: &Iers2010EopSample,
     ) -> Result<JsValue, JsValue> {
-        let (dut1, pm) = CoreIau2006Rotation::interpolate_eop_utc(
-            vec2("utc", utc)?,
-            before.0,
-            after.0,
-        )
-        .map_err(frame_error)?;
+        let (dut1, pm) =
+            CoreIau2006Rotation::interpolate_eop_utc(vec2("utc", utc)?, before.0, after.0)
+                .map_err(frame_error)?;
         to_plain_js(
             &InterpolatedEopUtcJs {
                 ut1_minus_utc_s: dut1,

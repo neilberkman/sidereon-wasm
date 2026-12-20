@@ -153,9 +153,7 @@ fn parse_tectonic_plate_num(value: f64) -> Result<CoreTectonicPlate, JsValue> {
         10 => Ok(CoreTectonicPlate::Pacific),
         11 => Ok(CoreTectonicPlate::SouthAmerica),
         12 => Ok(CoreTectonicPlate::Somalia),
-        other => Err(range_error(&format!(
-            "invalid TectonicPlate value {other}"
-        ))),
+        other => Err(range_error(&format!("invalid TectonicPlate value {other}"))),
     }
 }
 
@@ -230,7 +228,9 @@ pub fn plate_motion_model_label(
 pub fn plate_motion_model_reference_frame(
     #[wasm_bindgen(unchecked_param_type = "PlateMotionModel")] model: f64,
 ) -> Result<TerrestrialFrame, JsValue> {
-    Ok(parse_plate_motion_model_num(model)?.reference_frame().into())
+    Ok(parse_plate_motion_model_num(model)?
+        .reference_frame()
+        .into())
 }
 
 /// Published paper citation and table number(s) for a [`PlateMotionModel`].
@@ -238,7 +238,9 @@ pub fn plate_motion_model_reference_frame(
 pub fn plate_motion_model_provenance(
     #[wasm_bindgen(unchecked_param_type = "PlateMotionModel")] model: f64,
 ) -> Result<String, JsValue> {
-    Ok(parse_plate_motion_model_num(model)?.provenance().to_string())
+    Ok(parse_plate_motion_model_num(model)?
+        .provenance()
+        .to_string())
 }
 
 fn frame_catalog_error(error: CoreFrameCatalogError) -> JsValue {

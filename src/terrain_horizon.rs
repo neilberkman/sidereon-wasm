@@ -191,8 +191,8 @@ impl HorizonStation {
 
     /// Station position in WGS84 geodetic coordinates (radians, metres).
     pub fn geodetic(lat_rad: f64, lon_rad: f64, height_m: f64) -> Result<Self, JsValue> {
-        let pos = CoreWgs84::new(lat_rad, lon_rad, height_m)
-            .map_err(|e| range_error(&e.to_string()))?;
+        let pos =
+            CoreWgs84::new(lat_rad, lon_rad, height_m).map_err(|e| range_error(&e.to_string()))?;
         Ok(Self {
             inner: CoreHorizonStation::Geodetic(pos),
         })
@@ -594,7 +594,11 @@ impl From<CoreHorizonLimitingPoint> for LimitingPointJs {
 }
 
 #[derive(Serialize)]
-#[serde(tag = "kind", rename_all = "camelCase", rename_all_fields = "camelCase")]
+#[serde(
+    tag = "kind",
+    rename_all = "camelCase",
+    rename_all_fields = "camelCase"
+)]
 enum UnknownReasonJs {
     AllSamplesVoid,
     MissingTile { lat_index: i32, lon_index: i32 },
@@ -619,7 +623,11 @@ impl From<CoreUnknownHorizonReason> for UnknownReasonJs {
 }
 
 #[derive(Serialize)]
-#[serde(tag = "kind", rename_all = "camelCase", rename_all_fields = "camelCase")]
+#[serde(
+    tag = "kind",
+    rename_all = "camelCase",
+    rename_all_fields = "camelCase"
+)]
 enum SectorStatusJs {
     Known { limiting_point: LimitingPointJs },
     Unknown { reason: UnknownReasonJs },
@@ -659,10 +667,7 @@ fn sector_to_js(sector: &CoreHorizonSector) -> HorizonSectorJs {
         elevation_rad: sector.status.elevation_rad(),
         elevation_deg: sector.status.elevation_deg(),
         range_m: sector.status.range_m(),
-        horizontal_range_m: sector
-            .status
-            .limiting_point()
-            .map(|p| p.horizontal_range_m),
+        horizontal_range_m: sector.status.limiting_point().map(|p| p.horizontal_range_m),
         unknown_reason: sector.status.unknown_reason().map(UnknownReasonJs::from),
     }
 }
@@ -879,8 +884,7 @@ impl HorizonMask {
     #[wasm_bindgen(js_name = verdictForTarget)]
     pub fn verdict_for_target(&self, target: &[f64]) -> Result<HorizonVerdict, JsValue> {
         let coords = vec3("target", target)?;
-        let target_pos =
-            CoreItrfPositionM::new(coords[0], coords[1], coords[2]).map_err(|_| {
+        let target_pos = CoreItrfPositionM::new(coords[0], coords[1], coords[2]).map_err(|_| {
             horizon_mask_error(CoreHorizonMaskError::InvalidInput {
                 field: "target",
                 reason: "must be finite",

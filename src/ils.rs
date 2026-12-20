@@ -25,6 +25,17 @@ use crate::error::{
 
 #[wasm_bindgen(typescript_custom_section)]
 const TS_LAMBDA_OPTIONS: &str = r#"
+export interface IlsResult {
+  fixed: number[];
+  fixedStatus: boolean;
+  ratio: number;
+  bestScore: number;
+  secondBestScore?: number;
+  candidatesEvaluated: number;
+  covariance: number[][];
+  covarianceInverse: number[][];
+}
+
 export interface LambdaSearchOptions {
   /** Maximum search iterations in [1, maxLambdaSearchIterations()]. Defaults to 1_000_000. */
   iterationLimit?: number | null;
@@ -150,10 +161,10 @@ pub fn max_lambda_search_iterations() -> usize {
 ///
 /// Throws a `LambdaSearchError` (`detail.kind === "ITERATION_LIMIT_EXCEEDED"`,
 /// `detail.limit`) when the iteration budget is exhausted.
-#[wasm_bindgen(js_name = lambdaIlsSearchWithOptions)]
+#[wasm_bindgen(js_name = lambdaIlsSearchWithOptions, unchecked_return_type = "IlsResult")]
 pub fn lambda_ils_search_with_options_js(
     float_cycles: &[f64],
-    covariance: JsValue,
+    #[wasm_bindgen(unchecked_param_type = "number[][]")] covariance: JsValue,
     ratio_threshold: f64,
     #[wasm_bindgen(unchecked_optional_param_type = "LambdaSearchOptions | null")] options: JsValue,
 ) -> Result<JsValue, JsValue> {

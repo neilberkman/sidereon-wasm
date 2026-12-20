@@ -26,7 +26,9 @@ use sidereon_core::igs_erp::{
 use crate::earth_orientation::{
     Iers2010EarthOrientationProvider, Iers2010EopSample, PolarMotionSample,
 };
-use crate::error::{index_arg, range_error, reject_unknown_keys, to_plain_js, type_error, typed_error};
+use crate::error::{
+    index_arg, range_error, reject_unknown_keys, to_plain_js, type_error, typed_error,
+};
 use crate::gnss_almanac::parse_scale_instant;
 use crate::label::upper_snake_variant;
 
@@ -514,7 +516,11 @@ impl From<ErpCorrelations> for ErpCorrelationsJs {
 }
 
 #[derive(Serialize)]
-#[serde(tag = "kind", rename_all = "camelCase", rename_all_fields = "camelCase")]
+#[serde(
+    tag = "kind",
+    rename_all = "camelCase",
+    rename_all_fields = "camelCase"
+)]
 enum ErpNutationOffsetJs {
     DpsiDeps {
         dpsi_rad: f64,
@@ -889,10 +895,7 @@ impl IgsErpFile {
         tide_policy: JsValue,
     ) -> Result<Iers2010EarthOrientationProvider, JsValue> {
         let policy = parse_zonal_tide_policy_js(tide_policy)?;
-        let provider = self
-            .inner
-            .to_iers2010_provider(policy)
-            .map_err(erp_error)?;
+        let provider = self.inner.to_iers2010_provider(policy).map_err(erp_error)?;
         Ok(Iers2010EarthOrientationProvider::from_core(provider))
     }
 

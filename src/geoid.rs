@@ -33,7 +33,9 @@ use sidereon_core::geoid::{
     NGS_BIN_NODATA, NGS_BIN_NODATA_NEG, PROJ_GTX_NODATA,
 };
 
-use crate::error::{index_arg, range_error, reject_unknown_keys, to_plain_js, type_error, typed_error};
+use crate::error::{
+    index_arg, range_error, reject_unknown_keys, to_plain_js, type_error, typed_error,
+};
 use crate::frame_catalog::TerrestrialFrame;
 
 fn points_from_flat(name: &str, values: &[f64]) -> Result<Vec<(f64, f64)>, JsValue> {
@@ -443,9 +445,8 @@ fn parse_reference_frame_js(value: &JsValue) -> Result<CoreGeoidReferenceFrame, 
             return Ok(CoreGeoidReferenceFrame::Named(name));
         }
         reject_unknown_keys(value, "GeoidReferenceFrame", &["kind"])?;
-        return frame_from_kind_str(&kind).ok_or_else(|| {
-            type_error(&format!("unknown GeoidReferenceFrame kind {kind:?}"))
-        });
+        return frame_from_kind_str(&kind)
+            .ok_or_else(|| type_error(&format!("unknown GeoidReferenceFrame kind {kind:?}")));
     }
     Err(type_error(
         "GeoidReferenceFrame must be a canonical frame name string or tagged object",
@@ -528,9 +529,8 @@ fn parse_vertical_datum_js(value: &JsValue) -> Result<CoreGeoidVerticalDatum, Js
             return Ok(CoreGeoidVerticalDatum::Named(name));
         }
         reject_unknown_keys(value, "GeoidVerticalDatum", &["kind"])?;
-        return vertical_datum_from_kind_str(&kind).ok_or_else(|| {
-            type_error(&format!("unknown GeoidVerticalDatum kind {kind:?}"))
-        });
+        return vertical_datum_from_kind_str(&kind)
+            .ok_or_else(|| type_error(&format!("unknown GeoidVerticalDatum kind {kind:?}")));
     }
     Err(type_error(
         "GeoidVerticalDatum must be a canonical datum name string or tagged object",
@@ -1210,8 +1210,8 @@ impl GeoidGrid {
         nodata_sentinel: Option<f64>,
     ) -> Result<GeoidGrid, JsValue> {
         let spec = parse_grid_spec(spec)?;
-        let inner = CoreGeoidGrid::from_samples(&spec, values, nodata_sentinel)
-            .map_err(geoid_error)?;
+        let inner =
+            CoreGeoidGrid::from_samples(&spec, values, nodata_sentinel).map_err(geoid_error)?;
         Ok(GeoidGrid { inner })
     }
 
@@ -1460,7 +1460,8 @@ impl GeoidGrid {
     #[wasm_bindgen(js_name = checkFrameCompatibility)]
     pub fn check_frame_compatibility(
         &self,
-        #[wasm_bindgen(unchecked_param_type = "GeoidReferenceFrameInput")] coordinate_frame: JsValue,
+        #[wasm_bindgen(unchecked_param_type = "GeoidReferenceFrameInput")]
+        coordinate_frame: JsValue,
     ) -> Result<(), JsValue> {
         let frame = parse_reference_frame_js(&coordinate_frame)?;
         self.inner
@@ -1665,7 +1666,8 @@ impl GeoidGrid {
         ellipsoidal_height_m: f64,
         lat_rad: f64,
         lon_rad: f64,
-        #[wasm_bindgen(unchecked_param_type = "GeoidReferenceFrameInput")] coordinate_frame: JsValue,
+        #[wasm_bindgen(unchecked_param_type = "GeoidReferenceFrameInput")]
+        coordinate_frame: JsValue,
         #[wasm_bindgen(unchecked_param_type = "GeoidInterpolation")] method: f64,
     ) -> Result<f64, JsValue> {
         let frame = parse_reference_frame_js(&coordinate_frame)?;
@@ -1682,7 +1684,8 @@ impl GeoidGrid {
         ellipsoidal_height_m: f64,
         lat_deg: f64,
         lon_deg: f64,
-        #[wasm_bindgen(unchecked_param_type = "GeoidReferenceFrameInput")] coordinate_frame: JsValue,
+        #[wasm_bindgen(unchecked_param_type = "GeoidReferenceFrameInput")]
+        coordinate_frame: JsValue,
         #[wasm_bindgen(unchecked_param_type = "GeoidInterpolation")] method: f64,
     ) -> Result<f64, JsValue> {
         let frame = parse_reference_frame_js(&coordinate_frame)?;
@@ -1699,7 +1702,8 @@ impl GeoidGrid {
         orthometric_height_m: f64,
         lat_rad: f64,
         lon_rad: f64,
-        #[wasm_bindgen(unchecked_param_type = "GeoidReferenceFrameInput")] coordinate_frame: JsValue,
+        #[wasm_bindgen(unchecked_param_type = "GeoidReferenceFrameInput")]
+        coordinate_frame: JsValue,
         #[wasm_bindgen(unchecked_param_type = "GeoidInterpolation")] method: f64,
     ) -> Result<f64, JsValue> {
         let frame = parse_reference_frame_js(&coordinate_frame)?;
@@ -1716,7 +1720,8 @@ impl GeoidGrid {
         orthometric_height_m: f64,
         lat_deg: f64,
         lon_deg: f64,
-        #[wasm_bindgen(unchecked_param_type = "GeoidReferenceFrameInput")] coordinate_frame: JsValue,
+        #[wasm_bindgen(unchecked_param_type = "GeoidReferenceFrameInput")]
+        coordinate_frame: JsValue,
         #[wasm_bindgen(unchecked_param_type = "GeoidInterpolation")] method: f64,
     ) -> Result<f64, JsValue> {
         let frame = parse_reference_frame_js(&coordinate_frame)?;
@@ -1734,7 +1739,8 @@ impl GeoidGrid {
         ellipsoidal_height_m: f64,
         lat_rad: f64,
         lon_rad: f64,
-        #[wasm_bindgen(unchecked_param_type = "GeoidReferenceFrameInput")] coordinate_frame: JsValue,
+        #[wasm_bindgen(unchecked_param_type = "GeoidReferenceFrameInput")]
+        coordinate_frame: JsValue,
         #[wasm_bindgen(unchecked_param_type = "GeoidInterpolation")] method: f64,
     ) -> Result<Option<f64>, JsValue> {
         let frame = parse_reference_frame_js(&coordinate_frame)?;
@@ -1752,7 +1758,8 @@ impl GeoidGrid {
         ellipsoidal_height_m: f64,
         lat_deg: f64,
         lon_deg: f64,
-        #[wasm_bindgen(unchecked_param_type = "GeoidReferenceFrameInput")] coordinate_frame: JsValue,
+        #[wasm_bindgen(unchecked_param_type = "GeoidReferenceFrameInput")]
+        coordinate_frame: JsValue,
         #[wasm_bindgen(unchecked_param_type = "GeoidInterpolation")] method: f64,
     ) -> Result<Option<f64>, JsValue> {
         let frame = parse_reference_frame_js(&coordinate_frame)?;
@@ -1770,7 +1777,8 @@ impl GeoidGrid {
         orthometric_height_m: f64,
         lat_rad: f64,
         lon_rad: f64,
-        #[wasm_bindgen(unchecked_param_type = "GeoidReferenceFrameInput")] coordinate_frame: JsValue,
+        #[wasm_bindgen(unchecked_param_type = "GeoidReferenceFrameInput")]
+        coordinate_frame: JsValue,
         #[wasm_bindgen(unchecked_param_type = "GeoidInterpolation")] method: f64,
     ) -> Result<Option<f64>, JsValue> {
         let frame = parse_reference_frame_js(&coordinate_frame)?;
@@ -1788,7 +1796,8 @@ impl GeoidGrid {
         orthometric_height_m: f64,
         lat_deg: f64,
         lon_deg: f64,
-        #[wasm_bindgen(unchecked_param_type = "GeoidReferenceFrameInput")] coordinate_frame: JsValue,
+        #[wasm_bindgen(unchecked_param_type = "GeoidReferenceFrameInput")]
+        coordinate_frame: JsValue,
         #[wasm_bindgen(unchecked_param_type = "GeoidInterpolation")] method: f64,
     ) -> Result<Option<f64>, JsValue> {
         let frame = parse_reference_frame_js(&coordinate_frame)?;

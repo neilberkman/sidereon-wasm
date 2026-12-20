@@ -43,7 +43,9 @@ test("eop: finals2000A, finals IAU 1980, C04 20/14, and leap-second parsers matc
   using c0414Iau2000 = s.parseEop14C04(readFixtureBytes("eop/eopc04_14_iau2000_excerpt.txt"));
   using c0414Iau1980 = s.parseEop14C04(readFixtureBytes("eop/eopc04_14_iau1980_excerpt.txt"));
   using leapsIers = s.parseLeapSecondsList(readFixtureBytes("eop/iers_leap-seconds.list"));
-  using leapsExpired = s.parseLeapSecondsList(readFixtureBytes("eop/nist_leap-seconds_expired.list"));
+  using leapsExpired = s.parseLeapSecondsList(
+    readFixtureBytes("eop/nist_leap-seconds_expired.list"),
+  );
   using leapsDat = s.parseIersLeapSecondDat(readFixtureBytes("eop/Leap_Second.dat"));
   using leapsTaiUtc = s.parseTaiUtcDat(readFixtureBytes("eop/tai-utc.dat"));
 
@@ -108,10 +110,7 @@ test("eop: finals2000A, finals IAU 1980, C04 20/14, and leap-second parsers matc
 
   // Unknown option key and out-of-range row index must throw
   assert.throws(() => finalsAll.rowAt(99999), RangeError);
-  assert.throws(
-    () => finalsAll.toUt1Entries({ unknownOpt: true }),
-    TypeError,
-  );
+  assert.throws(() => finalsAll.toUt1Entries({ unknownOpt: true }), TypeError);
   // IAU 1980 table refuses IERS 2010 conversion
   assert.throws(
     () => finals1980.toIers2010Samples(),
@@ -234,7 +233,10 @@ test("eop: Iau2006Rotation leap-second interpolation, IERS 2010 and PolarMotion 
     missingLod: "zero",
     missingCelestialPole: "zero",
   });
-  using manualProv = s.Iers2010EarthOrientationProvider.newWithLeapSeconds(manualSamples, leapsIers);
+  using manualProv = s.Iers2010EarthOrientationProvider.newWithLeapSeconds(
+    manualSamples,
+    leapsIers,
+  );
   assert.equal(manualProv.equals(finalsProv), true);
 
   using c04Prov = c0420.toIers2010ProviderWithLeapSeconds(leapsIers);

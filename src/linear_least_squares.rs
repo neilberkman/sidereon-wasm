@@ -24,7 +24,9 @@ use trust_region_least_squares::qp::{
     QpStatus as CoreQpStatus,
 };
 
-use crate::error::{index_arg, range_error, reject_unknown_keys, to_plain_js, type_error, typed_error};
+use crate::error::{
+    index_arg, range_error, reject_unknown_keys, to_plain_js, type_error, typed_error,
+};
 use crate::label::upper_snake_variant;
 
 #[wasm_bindgen(typescript_custom_section)]
@@ -559,9 +561,7 @@ pub fn nnls(
 ) -> Result<NnlsResult, JsValue> {
     let m = index_arg(m, "m")?;
     let n = index_arg(n, "n")?;
-    let max_iter = max_iter
-        .map(|v| index_arg(v, "maxIter"))
-        .transpose()?;
+    let max_iter = max_iter.map(|v| index_arg(v, "maxIter")).transpose()?;
     let inner = core_nnls(a, b, m, n, max_iter).map_err(lls_error)?;
     Ok(NnlsResult { inner })
 }
@@ -601,9 +601,7 @@ pub fn solve_dense_qp(
     let eq_owned = parse_qp_block(eq, "eq")?;
     let ineq_owned = parse_qp_block(ineq, "ineq")?;
     let options = parse_qp_options(options)?;
-    let eq_ref = eq_owned
-        .as_ref()
-        .map(|(m, r)| (m.as_slice(), r.as_slice()));
+    let eq_ref = eq_owned.as_ref().map(|(m, r)| (m.as_slice(), r.as_slice()));
     let ineq_ref = ineq_owned
         .as_ref()
         .map(|(m, r)| (m.as_slice(), r.as_slice()));

@@ -1811,14 +1811,14 @@ impl SbasIonoGrid {
     }
 
     /// Stored ionospheric grid points including `t0J2000S`.
-    #[wasm_bindgen(getter)]
+    #[wasm_bindgen(getter, unchecked_return_type = "SbasIgpRecord[]")]
     pub fn igps(&self) -> Result<JsValue, JsValue> {
         let rows: Vec<IgpJs> = self.inner.igps().iter().map(igp).collect();
         to_plain_js(&rows, "SbasIgp[]")
     }
 
     /// Unavailable grid points marked DO-229 "doNotUse" or "notMonitored".
-    #[wasm_bindgen(getter, js_name = unavailableIgps)]
+    #[wasm_bindgen(getter, js_name = unavailableIgps, unchecked_return_type = "SbasUnavailableIgpRecord[]")]
     pub fn unavailable_igps(&self) -> Result<JsValue, JsValue> {
         to_plain_js(&iono_grid(&self.inner).unavailable_igps, "UnavailableIgp[]")
     }
@@ -1826,7 +1826,7 @@ impl SbasIonoGrid {
     /// Convert to a plain object (`{ iodi, varianceModel, igps, unavailableIgps }`)
     /// directly passable to `SppRequest.sbasIono` while preserving `t0J2000S`
     /// and `varianceModel`.
-    #[wasm_bindgen(js_name = toPlain)]
+    #[wasm_bindgen(js_name = toPlain, unchecked_return_type = "SbasIonoGridPlain")]
     pub fn to_plain(&self) -> Result<JsValue, JsValue> {
         to_plain_js(&iono_grid(&self.inner), "SbasIonoGrid")
     }
@@ -1910,6 +1910,29 @@ export type SbasIonoVarianceModelLike =
   | SbasIonoVarianceModel
   | "rtklibAgeScaled"
   | "do229";
+
+export interface SbasIgpRecord {
+  latDeg: number;
+  lonDeg: number;
+  verticalDelayM: number;
+  giveVarianceM2: number | null;
+  t0J2000S: number;
+}
+
+export interface SbasUnavailableIgpRecord {
+  latDeg: number;
+  lonDeg: number;
+  verticalDelay: number;
+  givei: number;
+  reason: "doNotUse" | "notMonitored";
+}
+
+export interface SbasIonoGridPlain {
+  iodi: number;
+  varianceModel: "rtklibAgeScaled" | "do229";
+  igps: SbasIgpRecord[];
+  unavailableIgps: SbasUnavailableIgpRecord[];
+}
 
 /**
  * Corrections a GEO addressed to one PRN-mask number that names no satellite

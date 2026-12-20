@@ -26,7 +26,9 @@ use sidereon_core::astro::tca::{
     DEFAULT_CATALOG_GRID_MEMORY_BYTES,
 };
 
-use crate::error::{engine_error, index_arg, range_error, reject_unknown_keys, to_plain_js, type_error};
+use crate::error::{
+    engine_error, index_arg, range_error, reject_unknown_keys, to_plain_js, type_error,
+};
 use crate::sgp4_error::{sgp4_cause, sgp4_error};
 
 #[wasm_bindgen(typescript_custom_section)]
@@ -586,7 +588,9 @@ fn read_handle_elements_and_mode(
 
 fn parse_catalog_entries(value: JsValue) -> Result<Vec<TcaCatalogEntry>, JsValue> {
     if !js_sys::Array::is_array(&value) {
-        return Err(type_error("catalog must be an array of TcaCatalogEntryInput"));
+        return Err(type_error(
+            "catalog must be an array of TcaCatalogEntryInput",
+        ));
     }
     let array = value.unchecked_into::<js_sys::Array>();
     let mut entries = Vec::with_capacity(array.length() as usize);
@@ -716,7 +720,8 @@ fn parse_i64_bigint(value: JsValue, name: &str) -> Result<i64, JsValue> {
     if !value.is_bigint() {
         return Err(type_error(&format!("{name} must be a bigint")));
     }
-    i64::try_from(value).map_err(|_| range_error(&format!("{name} must fit in signed 64-bit integer")))
+    i64::try_from(value)
+        .map_err(|_| range_error(&format!("{name} must fit in signed 64-bit integer")))
 }
 
 fn parse_tca_window(value: JsValue) -> Result<TcaWindow, JsValue> {
@@ -761,7 +766,9 @@ fn parse_tca_window(value: JsValue) -> Result<TcaWindow, JsValue> {
     let start = parse_jd_pair(start_jd, "window.startJd")?;
     if !dur.is_undefined() && !dur.is_null() {
         if !end_jd.is_undefined() && !end_jd.is_null() {
-            return Err(type_error("window cannot specify both endJd and durationSeconds"));
+            return Err(type_error(
+                "window cannot specify both endJd and durationSeconds",
+            ));
         }
         let duration_s = dur
             .as_f64()

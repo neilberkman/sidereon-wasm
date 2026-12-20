@@ -5019,3 +5019,541 @@ function release460Contracts(
   };
 }
 void release460Contracts;
+
+function release470Contracts(
+  bytes: Uint8Array,
+  ionex: NodeBindings.Ionex,
+  terrain: NodeBindings.MmapTerrain,
+  webTerrain: WebBindings.MmapTerrain,
+  spk: NodeBindings.Spk,
+  webSpk: WebBindings.Spk,
+  tle: NodeBindings.Tle,
+  webTle: WebBindings.Tle,
+  sat: NodeBindings.Sgp4Satellite,
+  webSat: WebBindings.Sgp4Satellite,
+  nav: NodeBindings.BroadcastEphemeris,
+  navFile: NodeBindings.RinexNavFile,
+  sp3: NodeBindings.Sp3,
+  ephSource: NodeBindings.EphemerisSource,
+  sbasStore: NodeBindings.SbasCorrectionStore,
+  rxGeo: NodeBindings.Wgs84Geodetic,
+  instant: NodeBindings.Instant,
+  webInstant: WebBindings.Instant,
+  ehState: NodeBindings.CartesianState,
+  ehHarmonics: NodeBindings.ZonalHarmonics,
+  ehMeanOpts: NodeBindings.MeanConversionOptions,
+  ehCirc: NodeBindings.CircularElements,
+) {
+  // Defect 3: optional receiver heightM in IONEX slant-delay batches
+  const ionexReqWithHeight: NodeBindings.IonexSlantRequest = {
+    latDeg: 47.0,
+    lonDeg: 11.0,
+    heightM: 424.0,
+    azimuthDeg: 120.0,
+    elevationDeg: 6.5,
+    epochJ2000S: 0,
+    frequencyHz: 1_575_420_000,
+  };
+  const ionexReqDefaultHeight: WebBindings.IonexSlantRequest = {
+    latDeg: 47.0,
+    lonDeg: 11.0,
+    azimuthDeg: 120.0,
+    elevationDeg: 6.5,
+    epochJ2000S: 0,
+    frequencyHz: 1_575_420_000,
+  };
+  const ionexBatch: NodeBindings.IonexSlantBatchResult[] = ionex.slantDelaysBatchResults([
+    ionexReqWithHeight,
+    ionexReqDefaultHeight,
+  ]);
+  const ionexBatchFn: NodeBindings.IonexSlantBatchResult[] = NodeBindings.ionexSlantDelayResults(
+    ionex,
+    [ionexReqWithHeight, ionexReqDefaultHeight],
+  );
+
+  // 1. terrain_horizon
+  using hGrid = NodeBindings.egm96Grid();
+  using hModel = NodeBindings.HorizonEarthModel.wgs84GeoidGrid(hGrid);
+  using hStation = NodeBindings.HorizonStation.terrainSurfaceDeg(47.0, 11.0);
+  using hMask: NodeBindings.HorizonMask = NodeBindings.horizonMask(terrain, hStation, {
+    azimuthStepDeg: 5,
+    coverage: NodeBindings.HorizonCoveragePolicy.AllowPartial,
+    earthModel: hModel,
+  });
+  using webHMask: WebBindings.HorizonMask = WebBindings.HorizonMask.compute(
+    webTerrain,
+    { kind: "terrainSurfaceDeg", latDeg: 47.0, lonDeg: 11.0 },
+    { coverage: WebBindings.HorizonCoveragePolicy.RequireComplete },
+  );
+  const hAz: Float64Array = hMask.azimuthsDeg;
+  const hEl: Float64Array = hMask.elevationsRad;
+  const hSectors: NodeBindings.HorizonSector[] = hMask.sectors;
+  const hVerdict: NodeBindings.HorizonVerdict = hMask.verdictDeg(90, 5);
+
+  // 2. geoid
+  const nodataVals: [number, number, number] = [
+    NodeBindings.projGtxNodata(),
+    NodeBindings.ngsBinNodata(),
+    NodeBindings.ngsBinNodataNeg(),
+  ];
+  using gtxGrid: NodeBindings.GeoidGrid = NodeBindings.GeoidGrid.fromProjGtx(bytes);
+  using binGrid: NodeBindings.GeoidGrid = NodeBindings.GeoidGrid.fromNgsBin(bytes);
+  using isgGrid: NodeBindings.GeoidGrid = NodeBindings.GeoidGrid.fromIsg(bytes);
+  using customGrid: WebBindings.GeoidGrid = WebBindings.GeoidGrid.fromSamples(
+    {
+      latMinDeg: 0,
+      lonMinDeg: 0,
+      dlatDeg: 1,
+      dlonDeg: 1,
+      nLat: 2,
+      nLon: 2,
+      registration: WebBindings.GridRegistration.NodeCentered,
+      rowOrder: WebBindings.GridRowOrder.SouthToNorth,
+    },
+    new Float64Array([0, 1, 2, 3]),
+  );
+  const undulChecked: number = gtxGrid.undulationCheckedDeg(
+    45,
+    10,
+    NodeBindings.GeoidInterpolation.NgsBiquadratic,
+  );
+  const undulOrGap: number | undefined = binGrid.undulationOrGapDeg(
+    45,
+    10,
+    NodeBindings.GeoidInterpolation.NgsIntgSpline,
+  );
+  const orthoChecked: number = isgGrid.orthometricHeightCheckedDeg(
+    100,
+    45,
+    10,
+    "wgs84",
+    NodeBindings.GeoidInterpolation.Bilinear,
+  );
+  using geoidRef: NodeBindings.GeoidReference = NodeBindings.GeoidReference.egm2008();
+
+  // 3. geodesic
+  using ellGrs80: NodeBindings.GeodesicEllipsoid = NodeBindings.GeodesicEllipsoid.grs80();
+  using ellSphere: WebBindings.GeodesicEllipsoid = WebBindings.GeodesicEllipsoid.sphere(6_371_000);
+  const ellDir: NodeBindings.GeodesicDirectResult = ellGrs80.direct(0, 0, 90, 1000);
+  const ellInv: NodeBindings.GeodesicInverseResult = ellGrs80.inverse(0, 0, 1, 1);
+  const verts = new Float64Array([0, 0, 0, 1, 1, 1, 1, 0]);
+  const polyRes: NodeBindings.GeodesicPolygonResult =
+    NodeBindings.geodesicPolygonAreaPerimeter(verts);
+  const polyHolesRes: NodeBindings.GeodesicPolygonWithHolesResult =
+    ellGrs80.polygonWithHolesAreaPerimeter(verts, [
+      new Float64Array([0.2, 0.2, 0.2, 0.4, 0.4, 0.2]),
+    ]);
+  const polylineRes: NodeBindings.GeodesicPolygonResult =
+    NodeBindings.geodesicPolylineLength(verts);
+  using polyAcc: NodeBindings.GeodesicPolygon = ellGrs80.polygon();
+  polyAcc.addPoint(0, 0);
+  const polyTest: NodeBindings.GeodesicPolygonResult = polyAcc.testPoint(1, 1);
+
+  // 4. frame_catalog (PMM)
+  const pmmPoles: NodeBindings.PlateRotationPole[] = NodeBindings.plateMotionPoles(
+    NodeBindings.PlateMotionModel.Itrf2020Pmm,
+  );
+  const pmmBias: NodeBindings.OriginRateBias | null = NodeBindings.plateMotionOriginRateBias(
+    NodeBindings.PlateMotionModel.Itrf2020Pmm,
+  );
+  const wtzrPos = new Float64Array([4_075_580, 931_854, 4_801_568]);
+  const pmmVel: Float64Array = NodeBindings.plateVelocity(
+    wtzrPos,
+    NodeBindings.TectonicPlate.Eurasia,
+    NodeBindings.PlateMotionModel.Itrf2020Pmm,
+  );
+  const pmmEnu: NodeBindings.PlateVelocityEnu = NodeBindings.plateVelocityEnu(
+    wtzrPos,
+    NodeBindings.TectonicPlate.Eurasia,
+    NodeBindings.PlateMotionModel.Itrf2014Pmm,
+  );
+  const pmmDisp: NodeBindings.TerrestrialDisplacementM = NodeBindings.plateDisplacement(
+    wtzrPos,
+    NodeBindings.TectonicPlate.Eurasia,
+    NodeBindings.PlateMotionModel.Itrf2020Pmm,
+    2015,
+    2025,
+  );
+  const pmmProp: Float64Array = NodeBindings.propagatePositionOnPlate(
+    wtzrPos,
+    NodeBindings.TectonicPlate.Eurasia,
+    NodeBindings.PlateMotionModel.Itrf2020Pmm,
+    2015,
+    2025,
+  );
+  const pmmXform: NodeBindings.TerrestrialState = NodeBindings.transformBetweenEpochs(
+    wtzrPos,
+    NodeBindings.TerrestrialFrame.Itrf2014,
+    2010,
+    NodeBindings.TerrestrialFrame.Itrf2020,
+    2025,
+    NodeBindings.TectonicPlate.Eurasia,
+    NodeBindings.PlateMotionModel.Itrf2020Pmm,
+  );
+
+  // 5. nmea
+  using nmeaParsed: NodeBindings.NmeaMessageParseResult = NodeBindings.parseNmeaMessages(bytes);
+  const nmeaMsgs: NodeBindings.NmeaMessage[] = nmeaParsed.messages;
+  const gnsLine: string = NodeBindings.nmeaWriteGns({ talker: "GN", modeIndicator: "AAAA" });
+  const hdtLine: string = NodeBindings.nmeaWriteHdt({ talker: "GP", headingTrueDeg: 180.0 });
+  const thsLine: string = NodeBindings.nmeaWriteThs({
+    talker: "GN",
+    headingTrueDeg: 180.0,
+    mode: "A",
+  });
+  const rotLine: string = NodeBindings.nmeaWriteRot({
+    talker: "GP",
+    rateOfTurnDegMin: 1.5,
+    status: "A",
+  });
+  const vtgLine: string = NodeBindings.nmeaWriteVtg({ talker: "GP", courseTrueDeg: 90.0 });
+  const gstLine: string = NodeBindings.nmeaWriteGst({ talker: "GN", rmsRangeResidualM: 1.2 });
+  const propLine: string = NodeBindings.nmeaWriteProprietary({
+    talker: "PUBX",
+    fields: ["00"],
+  });
+
+  // 6. gnss_almanac & igs_erp
+  using semAlm: NodeBindings.GnssAlmanac = NodeBindings.GnssAlmanac.parseSem("", {
+    year: 2026,
+    month: 6,
+    day: 1,
+    hour: 0,
+    minute: 0,
+    second: 0,
+  });
+  using yumaAlm: WebBindings.GnssAlmanac = WebBindings.GnssAlmanac.parseYuma("", {
+    year: 2026,
+    month: 6,
+    day: 1,
+    hour: 0,
+    minute: 0,
+    second: 0,
+  });
+  const semText: string = semAlm.toSem("CURRENT.AL3");
+  const yumaText: string = yumaAlm.toYuma();
+  using erp: NodeBindings.IgsErpFile = NodeBindings.IgsErpFile.parse("");
+  const erpVal: NodeBindings.ErpValue = erp.evaluateAtUtcMjd(60344.25, {
+    zonalTidePolicy: NodeBindings.ErpZonalTidePolicy.RestoreIers2010,
+    outOfRangePolicy: NodeBindings.ErpOutOfRangePolicy.ExtrapolateRtklib,
+  });
+  const fargs: Float64Array = NodeBindings.lunisolarFundamentalArguments(0.24);
+  const ut1r: NodeBindings.ZonalTideCorrection = NodeBindings.zonalTideUt1rCorrection(0.24);
+  const ut1s: NodeBindings.ZonalTideCorrection = NodeBindings.zonalTideUt1sCorrection(0.24);
+  using pmSample: NodeBindings.PolarMotionSample = NodeBindings.PolarMotionSample.fromArcseconds(
+    0,
+    0.1,
+    0.2,
+  );
+
+  // 7. eop, TimeTables in time/frames, and data catalog
+  using finals: NodeBindings.FinalsTable = NodeBindings.parseFinals2000a(bytes);
+  using c04: NodeBindings.C04Table = NodeBindings.parseEop20C04(bytes);
+  using leaps: NodeBindings.LeapSecondFile = NodeBindings.parseLeapSecondsList(bytes);
+  using tables: NodeBindings.TimeTables = NodeBindings.TimeTables.fromFinalsAndLeaps(finals, leaps);
+  using webTables: WebBindings.TimeTables = WebBindings.TimeTables.embedded();
+  using tsFromTables: NodeBindings.TimeScales = instant.timeScalesWithTables(tables);
+  using webTsFromTables: WebBindings.TimeScales = webInstant.timeScalesWithTables(webTables);
+  const gcrsToItrsPos: NodeBindings.Ut1Validated<Float64Array> = NodeBindings.gcrsToItrsWithTables(
+    new Float64Array([7000, 0, 0]),
+    new BigInt64Array([0n]),
+    tables,
+    true,
+  );
+  const itrsToGcrsPos: NodeBindings.Ut1Validated<Float64Array> = NodeBindings.itrsToGcrsWithTables(
+    new Float64Array([7000, 0, 0]),
+    new BigInt64Array([0n]),
+    tables,
+    "strict",
+  );
+  using temeStates: NodeBindings.FrameStates = NodeBindings.temeToGcrsWithTables(
+    new Float64Array([7000, 0, 0]),
+    new Float64Array([0, 7.5, 0]),
+    new BigInt64Array([0n]),
+    tables,
+    true,
+  );
+  using pmProv: NodeBindings.PolarMotionSeriesEarthOrientationProvider =
+    finals.toPolarMotionProvider(leaps);
+  using propCtx: NodeBindings.PropagationContext =
+    new NodeBindings.PropagationContext().withPolarMotionSeriesProvider(pmProv);
+  const eopFilename: string = NodeBindings.earthOrientationFilename(
+    NodeBindings.EarthOrientationProduct.Finals2000AAll,
+  );
+  const eopUrl: string = WebBindings.earthOrientationArchiveUrl(
+    WebBindings.EarthOrientationProduct.Eop20C04,
+  );
+  const eopRelpath: string = NodeBindings.earthOrientationCacheRelpath(
+    NodeBindings.EarthOrientationProduct.IersLeapSecondsList,
+  );
+
+  // 8. almanac split-JD
+  const seasonsEvents: NodeBindings.SeasonEventJd[] = NodeBindings.seasonsJd(
+    NodeBindings.AlmanacTimeScale.Tt,
+    [2460676.5, 0],
+    [2461041.5, 0],
+    86400,
+    1.0,
+  );
+  const seasonsSpkEvents: WebBindings.SeasonEventJd[] = WebBindings.seasonsSpkJd(
+    webSpk,
+    WebBindings.AlmanacTimeScale.Tdb,
+    { jdWhole: 2460676.5, fraction: 0 },
+    { jdWhole: 2461041.5, fraction: 0 },
+    86400,
+    1.0,
+  );
+  const moonEvents: NodeBindings.MoonPhaseEventJd[] = NodeBindings.moonPhasesJd(
+    NodeBindings.AlmanacTimeScale.Tt,
+    [2460676.5, 0],
+    [2460706.5, 0],
+    43200,
+    1.0,
+  );
+  const moonAngle: number = NodeBindings.moonPhaseDegSpkJd(
+    spk,
+    NodeBindings.AlmanacTimeScale.Tdb,
+    [2460676.5, 0],
+  );
+  const eclipseEvents: NodeBindings.EclipseEventJd[] = NodeBindings.lunarSolarEclipsesJd(
+    NodeBindings.AlmanacTimeScale.Tt,
+    [2460740.5, 0],
+    [2460775.5, 0],
+    3600,
+    1.0,
+  );
+
+  // 9. tca catalog screening + SGP4 getters
+  const gridMem: number = NodeBindings.defaultCatalogGridMemoryBytes();
+  const tleOps: NodeBindings.OpsMode = tle.opsmode;
+  const webTleOps: WebBindings.OpsMode = webTle.opsmode;
+  const tleEpochJd: Float64Array = tle.epochJd;
+  const satOps: NodeBindings.OpsMode = sat.opsmode;
+  const webSatOps: WebBindings.OpsMode = webSat.opsmode;
+  const satEpochJd: Float64Array = sat.epochJd;
+  const tcaReport: NodeBindings.TcaCatalogScreeningReport = NodeBindings.screenTcaCatalog(
+    [{ name: "ISS", tle }],
+    { startUnixUs: 0n, endUnixUs: 3_600_000_000n },
+    50,
+    { maxGridMemoryBytes: gridMem },
+  );
+
+  // 10. Navigation records, SPP options, DopplerEarthRotation, SbasIonoVarianceModel
+  nav.setSelectionPolicy(NodeBindings.BroadcastSelectionPolicy.RtklibNearestReference);
+  nav.setBeidouSppSignals(NodeBindings.BeidouSppSignal.B1i, NodeBindings.BeidouSppSignal.B2i);
+  const bdsFreq: number = NodeBindings.beidouSppSignalFrequencyHz(NodeBindings.BeidouSppSignal.B1i);
+  using bdsEpoch = new NodeBindings.RtklibEpoch(0n, 0);
+  const bdsIfCode: number | undefined = nav.beidouIonosphereFreeCodeAt("C06", bdsEpoch, 2e7, 2e7);
+  const sbasRecs: NodeBindings.SbasRecordJs[] = NodeBindings.parseRinexSbasRecords(bytes);
+  const navSto: NodeBindings.RinexSystemTimeOffset[] = navFile.systemTimeOffsets;
+  const navEop: NodeBindings.RinexEarthOrientation[] = navFile.earthOrientations;
+  const sppReq: NodeBindings.SppRequest = {
+    observations: [{ satelliteId: "G01", pseudorangeM: 2e7 }],
+    tRxJ2000S: 0,
+    tRxSecondOfDayS: 0,
+    dayOfYear: 1,
+    sbasIono: {
+      iodi: 1,
+      varianceModel: NodeBindings.SbasIonoVarianceModel.Do229,
+      igps: [{ latDeg: 45, lonDeg: 6, verticalDelayM: 1.5, giveVarianceM2: 0.3, t0J2000S: -60 }],
+    },
+  };
+  using solPlaced: NodeBindings.SppSolution = NodeBindings.solveSppWithPlacementPseudoranges(
+    ephSource,
+    sppReq,
+    { pseudorangesM: { G01: 2e7 }, beidouIfBiasCorrected: false },
+  );
+  using solDopOpts: NodeBindings.SppDopplerSolution =
+    NodeBindings.solveSppWithDopplerVelocityWithOptions(
+      ephSource,
+      sppReq,
+      [{ satelliteId: "G01", dopplerHz: 0, carrierHz: 1_575_420_000 }],
+      { earthRotation: NodeBindings.DopplerEarthRotation.RangeDerivative },
+    );
+  using sp3Placed: NodeBindings.SppSolution = sp3.solveSppWithPlacementPseudoranges(sppReq, {
+    pseudorangesM: { G01: 2e7 },
+  });
+  using sbasGrid = new NodeBindings.SbasIonoGrid(
+    [{ latDeg: 45, lonDeg: 6, verticalDelayM: 1.5, giveVarianceM2: 0.3, t0J2000S: -60 }],
+    1,
+    NodeBindings.SbasIonoVarianceModel.Do229,
+  );
+  const sbasGridPlain: NodeBindings.SbasIonoGridPlain = sbasGrid.toPlain();
+  const sbasGridIgps: NodeBindings.SbasIgpRecord[] = sbasGrid.igps;
+  const sbasGridUnavail: NodeBindings.SbasUnavailableIgpRecord[] = sbasGrid.unavailableIgps;
+  const sbasVar: number | undefined = sbasGrid.slantVarianceM2(rxGeo, 0.7, 1.0, 1_575_420_000, 0);
+  const storeGrid: NodeBindings.SbasIonoGrid | undefined = sbasStore.ionoGridHandle("S20");
+  const storeVarDo229: number | undefined = sbasStore.ionoSlantVarianceDo229M2(
+    "S20",
+    0.7,
+    0.1,
+    50,
+    0.7,
+    1.0,
+    1_575_420_000,
+  );
+
+  // 11. ILS options and Relpos hydrostaticTroposphere
+  const maxIter: number = NodeBindings.maxLambdaSearchIterations();
+  const ilsRes: NodeBindings.IlsResult = NodeBindings.lambdaIlsSearchWithOptions(
+    new Float64Array([1.1, 2.2]),
+    [
+      [1, 0],
+      [0, 1],
+    ],
+    3.0,
+    { iterationLimit: 100 },
+  );
+  const relposOpts: NodeBindings.RelposOptions = { hydrostaticTroposphere: false };
+
+  // 12. EcksteinHechlerTerms
+  using ehProp: NodeBindings.EcksteinHechlerPropagator =
+    NodeBindings.EcksteinHechlerPropagator.newWithTerms(
+      ehState,
+      ehHarmonics,
+      ehMeanOpts,
+      NodeBindings.EcksteinHechlerTerms.Published,
+    );
+  const ehTerms: NodeBindings.EcksteinHechlerTerms = ehProp.terms;
+  using ehMean: NodeBindings.MeanElements = NodeBindings.ecksteinHechlerMeanElementsWithTerms(
+    ehState,
+    ehHarmonics,
+    ehMeanOpts,
+    NodeBindings.EcksteinHechlerTerms.Orekit,
+  );
+  using ehOsc: NodeBindings.CircularElements =
+    NodeBindings.ecksteinHechlerOsculatingElementsWithTerms(
+      ehCirc,
+      ehHarmonics,
+      NodeBindings.EcksteinHechlerTerms.Published,
+    );
+
+  // 13. Linear least squares & TRF options
+  const aMat = new Float64Array([1, 0, 0, 1]);
+  const bVec = new Float64Array([1, 2]);
+  const lb = new Float64Array([0, 0]);
+  const ub = new Float64Array([5, 5]);
+  using bvls: NodeBindings.BvlsResult = NodeBindings.lsqLinearBvls(aMat, bVec, 2, 2, lb, ub, {
+    start: { kind: "parameters", values: lb },
+  });
+  const bvlsX: Float64Array = bvls.x;
+  const bvlsStatus: NodeBindings.BvlsStatus = bvls.status;
+  using nnlsRes: NodeBindings.NnlsResult = NodeBindings.nnls(aMat, bVec, 2, 2);
+  using nnlsOptsRes: WebBindings.NnlsResult = WebBindings.nnlsWithOptions(aMat, bVec, 2, 2, {
+    maxIter: 20,
+    start: { kind: "activeMask", active: nnlsRes.activeMask },
+  });
+  using qpRes: NodeBindings.QpResult = NodeBindings.solveDenseQp(
+    aMat,
+    bVec,
+    { matrix: new Float64Array([1, 1]), rhs: new Float64Array([1]) },
+    null,
+    lb,
+    ub,
+  );
+  const qpStatus: NodeBindings.QpStatus = qpRes.status;
+  using trfRes: NodeBindings.LeastSquaresResult = NodeBindings.leastSquares({
+    kind: "linear",
+    a: [1, 0, 0, 1],
+    b: [1, 2],
+    m: 2,
+    n: 2,
+    x0: [0, 0],
+    subproblem: NodeBindings.TrustRegionSubproblem.MinpackLmpar,
+    diffStep: 1e-6,
+    diffStepScaling: NodeBindings.FiniteDiffScaling.FromXScale,
+  });
+
+  return {
+    ionexBatch,
+    ionexBatchFn,
+    webHMask,
+    hAz,
+    hEl,
+    hSectors,
+    hVerdict,
+    nodataVals,
+    customGrid,
+    undulChecked,
+    undulOrGap,
+    orthoChecked,
+    geoidRef,
+    ellSphere,
+    ellDir,
+    ellInv,
+    polyRes,
+    polyHolesRes,
+    polylineRes,
+    polyTest,
+    pmmPoles,
+    pmmBias,
+    pmmVel,
+    pmmEnu,
+    pmmDisp,
+    pmmProp,
+    pmmXform,
+    nmeaMsgs,
+    gnsLine,
+    hdtLine,
+    thsLine,
+    rotLine,
+    vtgLine,
+    gstLine,
+    propLine,
+    semText,
+    yumaText,
+    erpVal,
+    fargs,
+    ut1r,
+    ut1s,
+    pmSample,
+    c04,
+    tsFromTables,
+    webTsFromTables,
+    gcrsToItrsPos,
+    itrsToGcrsPos,
+    temeStates,
+    propCtx,
+    eopFilename,
+    eopUrl,
+    eopRelpath,
+    seasonsEvents,
+    seasonsSpkEvents,
+    moonEvents,
+    moonAngle,
+    eclipseEvents,
+    tleOps,
+    webTleOps,
+    tleEpochJd,
+    satOps,
+    webSatOps,
+    satEpochJd,
+    tcaReport,
+    bdsFreq,
+    bdsIfCode,
+    sbasRecs,
+    navSto,
+    navEop,
+    solPlaced,
+    solDopOpts,
+    sp3Placed,
+    sbasGridPlain,
+    sbasGridIgps,
+    sbasGridUnavail,
+    sbasVar,
+    storeGrid,
+    storeVarDo229,
+    maxIter,
+    ilsRes,
+    relposOpts,
+    ehTerms,
+    ehMean,
+    ehOsc,
+    bvlsX,
+    bvlsStatus,
+    nnlsOptsRes,
+    qpStatus,
+    trfRes,
+  };
+}
+void release470Contracts;
