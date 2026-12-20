@@ -1280,11 +1280,23 @@ fn ionex_core_error_to_js(err: sidereon_core::Error) -> JsValue {
     error_with_detail(refusal.error_name(), &err.to_string(), &refusal)
 }
 
+const IONEX_SLANT_REQUEST_KEYS: &[&str] = &[
+    "latDeg",
+    "lonDeg",
+    "heightM",
+    "azimuthDeg",
+    "elevationDeg",
+    "epochJ2000S",
+    "frequencyHz",
+];
+
 #[derive(Deserialize, Clone, Copy, Debug, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct IonexSlantRequestJs {
     pub lat_deg: f64,
     pub lon_deg: f64,
+    #[serde(default)]
+    pub height_m: Option<f64>,
     pub azimuth_deg: f64,
     pub elevation_deg: f64,
     pub epoch_j2000_s: f64,
@@ -1600,6 +1612,7 @@ pub struct Ionex {
 fn slant_query_inputs(
     lat_deg: f64,
     lon_deg: f64,
+    height_m: f64,
     azimuth_deg: f64,
     elevation_deg: f64,
     epoch_j2000_s: f64,
@@ -1608,6 +1621,7 @@ fn slant_query_inputs(
     for (value, field) in [
         (lat_deg, "latDeg"),
         (lon_deg, "lonDeg"),
+        (height_m, "heightM"),
         (azimuth_deg, "azimuthDeg"),
         (elevation_deg, "elevationDeg"),
         (frequency_hz, "frequencyHz"),
@@ -1620,7 +1634,7 @@ fn slant_query_inputs(
         return Err("frequencyHz must be positive".to_string());
     }
     let epoch = j2000_seconds_to_instant(epoch_j2000_s).map_err(|error| describe_js(&error))?;
-    let receiver = Wgs84Geodetic::new(lat_deg * DEG_TO_RAD, lon_deg * DEG_TO_RAD, 0.0)
+    let receiver = Wgs84Geodetic::new(lat_deg * DEG_TO_RAD, lon_deg * DEG_TO_RAD, height_m)
         .map_err(|err| format!("invalid receiver coordinates: {err}"))?;
     Ok((receiver, epoch))
 }
@@ -1647,6 +1661,7 @@ pub(crate) fn slant_delay_deg(
     let (receiver, epoch) = slant_query_inputs(
         lat_deg,
         lon_deg,
+        0.0,
         azimuth_deg,
         elevation_deg,
         epoch_j2000_s,
@@ -1879,6 +1894,7 @@ impl Ionex {
         let (receiver, epoch) = slant_query_inputs(
             lat_deg,
             lon_deg,
+            0.0,
             azimuth_deg,
             elevation_deg,
             epoch_j2000_s,
@@ -1929,6 +1945,24 @@ impl Ionex {
 
         for (index, slot) in rows.iter_mut().enumerate() {
             let row = requests.get(index as u32);
+            if !row.is_object() || row.is_null() || js_sys::Array::is_array(&row) {
+                *slot = Some(IonexSlantBatchResultJs::refused(
+                    index,
+                    IonexSlantRefusalJs::invalid_input(
+                        "invalid IONEX slant request: expected a plain object".to_string(),
+                    ),
+                ));
+                continue;
+            }
+            if let Err(err) =
+                reject_unknown_keys(&row, "IONEX slant request", IONEX_SLANT_REQUEST_KEYS)
+            {
+                *slot = Some(IonexSlantBatchResultJs::refused(
+                    index,
+                    IonexSlantRefusalJs::invalid_input(describe_js(&err)),
+                ));
+                continue;
+            }
             let request: IonexSlantRequestJs = match serde_wasm_bindgen::from_value(row) {
                 Ok(request) => request,
                 Err(err) => {
@@ -1945,6 +1979,7 @@ impl Ionex {
             match slant_query_inputs(
                 request.lat_deg,
                 request.lon_deg,
+                request.height_m.unwrap_or(0.0),
                 request.azimuth_deg,
                 request.elevation_deg,
                 request.epoch_j2000_s,
@@ -3132,6 +3167,7 @@ export interface TecSample {
 export interface IonexSlantRequest {
   latDeg: number;
   lonDeg: number;
+  heightM?: number | null;
   azimuthDeg: number;
   elevationDeg: number;
   epochJ2000S: number;
