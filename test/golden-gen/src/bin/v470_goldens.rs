@@ -25,6 +25,17 @@ use sidereon_core::geoid::{
     GeoidReferenceFrame, GridRegistration, GridRowOrder, NGS_BIN_NODATA, NGS_BIN_NODATA_NEG,
     PROJ_GTX_NODATA,
 };
+use sidereon_core::gnss_almanac::{AlmanacParseOptions, AlmanacWriteOptions, GnssAlmanac};
+use sidereon_core::igs_erp::{
+    lunisolar_fundamental_arguments, zonal_tide_ut1r_correction, zonal_tide_ut1s_correction,
+    ErpEvalOptions, ErpOutOfRangePolicy, ErpZonalTidePolicy, IgsErpFile,
+};
+use sidereon_core::nmea::{
+    parse_messages as nmea_parse_messages, write_gns, write_gst, write_hdt, write_proprietary,
+    write_rot, write_ths, write_vtg, Gns, GnsMode, Gst, Hdt, NmeaMessageBody, NmeaTalker, NmeaTime,
+    ProprietarySentence, RmcStatus, Rot, Ths, ThsMode, Vtg,
+};
+use sidereon_core::{GnssSatelliteId, GnssSystem};
 use sidereon_core::terrain::DtedInterpolation;
 use sidereon_core::terrain_horizon::{
     horizon_mask, HorizonCoveragePolicy, HorizonEarthModel, HorizonMask, HorizonMaskOptions,
@@ -573,6 +584,233 @@ fn plate_motion_section() -> Value {
     })
 }
 
+fn nmea_section(fixtures: &Path) -> Value {
+    let bytes = std::fs::read(fixtures.join("nmea/gpsd_325_excerpt.nmea")).unwrap();
+    let parsed = nmea_parse_messages(&bytes);
+    let kinds: Vec<&str> = parsed
+        .value
+        .messages
+        .iter()
+        .map(|m| match m.body {
+            NmeaMessageBody::Gns(_) => "gns",
+            NmeaMessageBody::Hdt(_) => "hdt",
+            NmeaMessageBody::Ths(_) => "ths",
+            NmeaMessageBody::Rot(_) => "rot",
+            NmeaMessageBody::Gst(_) => "gst",
+            NmeaMessageBody::Vtg(_) => "vtg",
+            NmeaMessageBody::Proprietary(_) => "proprietary",
+            _ => "other",
+        })
+        .collect();
+    let first_gns = match &parsed.value.messages[0].body {
+        NmeaMessageBody::Gns(g) => g,
+        _ => panic!("expected GNS"),
+    };
+    let mut gns_out = Gns::new();
+    gns_out.mode_indicator = vec![GnsMode::NoFix; 6];
+    gns_out.satellites_used = Some(0);
+    let written_gns = write_gns(NmeaTalker::Combined, &gns_out).unwrap();
+    let written_hdt = write_hdt(
+        NmeaTalker::System(GnssSystem::Gps),
+        &Hdt::new(Some(274.07)).unwrap(),
+    )
+    .unwrap();
+    let written_ths = write_ths(
+        NmeaTalker::Combined,
+        &Ths::new(Some(244.28), Some(ThsMode::Autonomous)).unwrap(),
+    )
+    .unwrap();
+    let written_rot = write_rot(
+        NmeaTalker::Other(*b"AP"),
+        &Rot::new(Some(0.013), Some(RmcStatus::Valid)).unwrap(),
+    )
+    .unwrap();
+    let written_vtg = write_vtg(
+        NmeaTalker::System(GnssSystem::Gps),
+        &Vtg {
+            course_true_deg: Some(140.88),
+            course_magnetic_deg: None,
+            speed_kn: Some(8.04),
+            speed_kmh: Some(14.89),
+            faa_mode: Some('D'),
+        },
+    )
+    .unwrap();
+    let written_gst = write_gst(
+        NmeaTalker::Combined,
+        &Gst {
+            time: Some(NmeaTime::parse("181141.00").unwrap()),
+            rms_range_residual_m: Some(46.0),
+            semi_major_error_m: None,
+            semi_minor_error_m: None,
+            orientation_deg: None,
+            latitude_sigma_m: Some(4.7),
+            longitude_sigma_m: Some(1.9),
+            altitude_sigma_m: Some(5.3),
+        },
+    )
+    .unwrap();
+    let prop_valid = ProprietarySentence::new("PUBX", vec!["00".to_string()]).unwrap();
+    let prop_nock = ProprietarySentence::without_checksum("PUBX", vec!["00".to_string()]).unwrap();
+
+    json!({
+        "messageCount": parsed.value.messages.len(),
+        "skipCount": parsed.diagnostics.skips.len(),
+        "kinds": kinds,
+        "firstGnsLatDegHex": f64_hex(first_gns.latitude.unwrap().degrees_f64()),
+        "firstGnsLonDegHex": f64_hex(first_gns.longitude.unwrap().degrees_f64()),
+        "firstGnsModes": first_gns.mode_indicator.iter().map(|m| m.as_char()).collect::<String>(),
+        "writtenGns": written_gns,
+        "writtenHdt": written_hdt,
+        "writtenThs": written_ths,
+        "writtenRot": written_rot,
+        "writtenVtg": written_vtg,
+        "writtenGst": written_gst,
+        "writtenPropValid": write_proprietary(&prop_valid).unwrap(),
+        "writtenPropMissing": write_proprietary(&prop_nock).unwrap(),
+    })
+}
+
+fn gnss_almanac_section(fixtures: &Path) -> Value {
+    let dir = fixtures.join("gnss_almanac");
+    let ref_2026 = Instant::from_utc_civil(2026, 6, 1, 0, 0, 0.0).unwrap();
+    let ref_2024 = Instant::from_utc_civil(2024, 6, 3, 0, 0, 0.0).unwrap();
+
+    let sem = GnssAlmanac::parse_sem(
+        &std::fs::read_to_string(dir.join("navcen_2026_w402.al3")).unwrap(),
+        ref_2026,
+    )
+    .unwrap();
+    let yuma = GnssAlmanac::parse_yuma(
+        &std::fs::read_to_string(dir.join("navcen_2026_w402.alm")).unwrap(),
+        ref_2026,
+    )
+    .unwrap();
+    let qzss_comb = GnssAlmanac::parse_yuma_with_options(
+        &std::fs::read_to_string(dir.join("qzss_qg2024155.alm")).unwrap(),
+        ref_2024,
+        AlmanacParseOptions::default(),
+    )
+    .unwrap();
+
+    let g01_sem = sem
+        .record(GnssSatelliteId::new(GnssSystem::Gps, 1).unwrap())
+        .unwrap();
+    let g01_yuma = yuma
+        .record(GnssSatelliteId::new(GnssSystem::Gps, 1).unwrap())
+        .unwrap();
+    let query_2026 = Instant::from_utc_civil(2026, 6, 1, 12, 0, 0.0).unwrap();
+    let st_sem = g01_sem.satellite_state_at(query_2026).unwrap();
+    let st_yuma = g01_yuma.satellite_state_at(query_2026).unwrap();
+
+    let j02 = qzss_comb
+        .record(GnssSatelliteId::new(GnssSystem::Qzss, 2).unwrap())
+        .unwrap();
+    let query_2024 = Instant::from_utc_civil(2024, 6, 3, 12, 0, 0.0).unwrap();
+    let st_j02 = j02.satellite_state_at(query_2024).unwrap();
+
+    let round_yuma = yuma
+        .to_yuma_with_options(AlmanacWriteOptions::default())
+        .unwrap();
+    let round_sem = sem
+        .to_sem_with_options("CURRENT.ALM", AlmanacWriteOptions::default())
+        .unwrap();
+
+    json!({
+        "semCount": sem.records.len(),
+        "yumaCount": yuma.records.len(),
+        "qzssCombCount": qzss_comb.records.len(),
+        "g01SemWeek": g01_sem.week,
+        "g01SemPosHex": hex_slice(&st_sem.position_ecef_m.as_array()),
+        "g01SemClockHex": f64_hex(st_sem.clock_bias_s),
+        "g01SemTkHex": f64_hex(st_sem.tk_s),
+        "g01YumaPosHex": hex_slice(&st_yuma.position_ecef_m.as_array()),
+        "g01YumaClockHex": f64_hex(st_yuma.clock_bias_s),
+        "j02Week": j02.week,
+        "j02PosHex": hex_slice(&st_j02.position_ecef_m.as_array()),
+        "j02ClockHex": f64_hex(st_j02.clock_bias_s),
+        "roundYumaLen": round_yuma.len(),
+        "roundSemLen": round_sem.len(),
+    })
+}
+
+fn igs_erp_section(fixtures: &Path) -> Value {
+    let dir = fixtures.join("igs_erp");
+    let cod = IgsErpFile::parse(
+        &std::fs::read_to_string(dir.join("COD0OPSFIN_20240350000_01D_01D_ERP.ERP")).unwrap(),
+    )
+    .unwrap();
+    let gfz = IgsErpFile::parse(
+        &std::fs::read_to_string(dir.join("GFZ0OPSFIN_20240350000_07D_01D_ERP.ERP")).unwrap(),
+    )
+    .unwrap();
+    let jpl = IgsErpFile::parse(&std::fs::read_to_string(dir.join("jpl10007.erp")).unwrap()).unwrap();
+
+    let cod_val = cod
+        .evaluate_at_utc_mjd(60344.25, ErpEvalOptions::default())
+        .unwrap();
+    let gfz_val = gfz
+        .evaluate_at_utc_mjd(60345.0, ErpEvalOptions::default())
+        .unwrap();
+    let jpl_restored_val = jpl
+        .evaluate_at_utc_mjd(
+            51246.0,
+            ErpEvalOptions::default().with_zonal_tide_policy(ErpZonalTidePolicy::RestoreIers2010),
+        )
+        .unwrap();
+    let cod_extrap = cod
+        .evaluate_at_utc_mjd(
+            60347.0,
+            ErpEvalOptions::default()
+                .with_out_of_range_policy(ErpOutOfRangePolicy::ExtrapolateRtklib),
+        )
+        .unwrap();
+
+    let t_jc = 0.241_0_f64;
+    let fargs = lunisolar_fundamental_arguments(t_jc).unwrap();
+    let ut1r = zonal_tide_ut1r_correction(t_jc).unwrap();
+    let ut1s = zonal_tide_ut1s_correction(t_jc).unwrap();
+
+    let cod_samples = cod
+        .to_iers2010_eop_samples(ErpZonalTidePolicy::RefuseRegularized)
+        .unwrap();
+    let cod_pm = cod.to_polar_motion_samples().unwrap();
+
+    json!({
+        "codRecords": cod.records.len(),
+        "codEvalHex": [
+            f64_hex(cod_val.xp_rad),
+            f64_hex(cod_val.yp_rad),
+            f64_hex(cod_val.ut1_minus_utc_s),
+            f64_hex(cod_val.ut1_minus_tai_s),
+            f64_hex(cod_val.lod_s_d),
+        ],
+        "gfzEvalHex": [
+            f64_hex(gfz_val.xp_rad),
+            f64_hex(gfz_val.yp_rad),
+            f64_hex(gfz_val.ut1_minus_utc_s),
+            f64_hex(gfz_val.ut1_minus_tai_s),
+            f64_hex(gfz_val.lod_s_d),
+        ],
+        "jplRestoredHex": [
+            f64_hex(jpl_restored_val.xp_rad),
+            f64_hex(jpl_restored_val.yp_rad),
+            f64_hex(jpl_restored_val.ut1_minus_utc_s),
+            f64_hex(jpl_restored_val.lod_s_d),
+        ],
+        "codExtrapUt1Hex": f64_hex(cod_extrap.ut1_minus_utc_s),
+        "tJc": t_jc,
+        "fargsHex": hex_slice(&fargs),
+        "ut1rHex": [f64_hex(ut1r.dut1_s), f64_hex(ut1r.dlod_s_d), f64_hex(ut1r.domega_rad_s)],
+        "ut1sHex": [f64_hex(ut1s.dut1_s), f64_hex(ut1s.dlod_s_d), f64_hex(ut1s.domega_rad_s)],
+        "codIersSampleCount": cod_samples.len(),
+        "codIersFirstMjd": cod_samples[0].mjd_utc,
+        "codIersFirstUt1Hex": f64_hex(cod_samples[0].ut1_minus_utc_s),
+        "codPolarMotionCount": cod_pm.len(),
+        "codPolarMotionFirstXpHex": f64_hex(cod_pm[0].polar_motion.xp_rad),
+    })
+}
+
 fn main() {
     let fixtures = Path::new(env!("CARGO_MANIFEST_DIR")).join("../fixtures");
     let doc = json!({
@@ -581,6 +819,9 @@ fn main() {
         "geoid": geoid_section(&fixtures),
         "geodesic": geodesic_section(),
         "plateMotion": plate_motion_section(),
+        "nmea": nmea_section(&fixtures),
+        "gnssAlmanac": gnss_almanac_section(&fixtures),
+        "igsErp": igs_erp_section(&fixtures),
     });
     println!("{}", serde_json::to_string_pretty(&doc).unwrap());
 }

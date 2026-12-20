@@ -65,9 +65,11 @@ mod geofence;
 mod geoid;
 mod geometry_quality;
 mod gnss;
+mod gnss_almanac;
 mod gnss_attitude;
 mod gravity_field;
 mod has;
+mod igs_erp;
 mod ils;
 mod inertial;
 mod integrity;
@@ -307,12 +309,26 @@ pub use geometry_quality::{
     GeometryQualityThresholds, ObservabilityTier,
 };
 pub use gnss::{carrier_band_name, gnss_system_label, gnss_system_letter, CarrierBand, GnssSystem};
+pub use gnss_almanac::{
+    almanac_format_label, almanac_health_label, decode_gps_almanac_health,
+    decode_qzss_almanac_health, resolve_week_rollover, sem_nominal_inclination_semicircles,
+    semicircle_to_rad, AlmanacFormat, AlmanacHealth, AlmanacRecord, GnssAlmanac,
+};
 pub use has::{
     dcm_multiplier, decode_has_mt1, decode_has_mt1_with_context, encode_has_mt1,
     encode_has_mt1_with_context, has_clock_do_not_use, has_clock_invalid, has_code_bias_invalid,
     has_mt1_reference_j2000_s, has_orbit_along_cross_invalid, has_orbit_radial_invalid,
     has_phase_bias_conversion, has_phase_bias_invalid, has_phase_bias_m, has_validity_interval_s,
     HasMt1Context, HasMt1DecodeResult,
+};
+pub use igs_erp::{
+    erp_lod_convention_has_zonal_tides_removed, erp_lod_convention_label,
+    erp_out_of_range_policy_label, erp_ut1_convention_full,
+    erp_ut1_convention_has_zonal_tides_removed, erp_ut1_convention_is_tai_referenced,
+    erp_ut1_convention_label, erp_zonal_tide_policy_label, igs_erp_arcsec_to_rad,
+    lunisolar_fundamental_arguments, ut1r_term_count, ut1s_term_count,
+    zonal_tide_ut1r_correction, zonal_tide_ut1s_correction, ErpLodConvention, ErpOutOfRangePolicy,
+    ErpUt1Convention, ErpZonalTidePolicy, IgsErpFile,
 };
 pub use ils::{bounded_ils_search_js, lambda_ils_search_js};
 pub use inertial::{
@@ -348,7 +364,12 @@ pub use lnav::{
     LnavDecoded, LnavSubframes,
 };
 pub use moving_baseline::{solve_moving_baseline, MovingBaselineSolution};
-pub use nmea::{nmea_epochs, nmea_write_gga, parse_nmea, NmeaAccumulator, NmeaParseResult};
+pub use nmea::{
+    nmea_epochs, nmea_gns_mode_for_system, nmea_write_gga, nmea_write_gns, nmea_write_gst,
+    nmea_write_hdt, nmea_write_proprietary, nmea_write_rot, nmea_write_ths, nmea_write_vtg,
+    parse_nmea, parse_nmea_message, parse_nmea_messages, parse_nmea_messages_str, NmeaAccumulator,
+    NmeaMessageParseResult, NmeaParseResult,
+};
 pub use normality::{jarque_bera, kurtosis, moments, shapiro_wilk, skewness};
 pub use ntrip::{
     ntrip_request_bytes, parse_ntrip_sourcetable, NtripClientMachine, NtripState, NtripVersion,
@@ -694,7 +715,7 @@ pub use gravity_field::{
 
 pub use earth_orientation::{
     EarthOrientation, Iau2006Rotation, Iers2010EarthOrientationProvider, Iers2010EopSample,
-    PropagationContext,
+    PolarMotionSample, PropagationContext,
 };
 
 pub use force_model_input::IntegrationMethod;

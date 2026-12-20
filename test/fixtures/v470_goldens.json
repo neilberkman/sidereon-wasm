@@ -695,5 +695,115 @@
       "bef868d13c2c4c00",
       "3ed2f2e6a9a28800"
     ]
+  },
+  "nmea": {
+    "messageCount": 18,
+    "skipCount": 0,
+    "kinds": [
+      "gns",
+      "gns",
+      "gns",
+      "hdt",
+      "hdt",
+      "hdt",
+      "rot",
+      "rot",
+      "rot",
+      "ths",
+      "hdt",
+      "gst",
+      "vtg",
+      "vtg",
+      "proprietary",
+      "proprietary",
+      "proprietary",
+      "proprietary"
+    ],
+    "firstGnsLatDegHex": "403f3f79a6b50b0f",
+    "firstGnsLonDegHex": "405e659896f38557",
+    "firstGnsModes": "ANNA",
+    "writtenGns": "$GNGNS,,,,,,NNNNNN,00,,,,,*53\r\n",
+    "writtenHdt": "$GPHDT,274.07,T*03\r\n",
+    "writtenThs": "$GNTHS,244.28,A*11\r\n",
+    "writtenRot": "$APROT,0.013,A*35\r\n",
+    "writtenVtg": "$GPVTG,140.88,T,,M,8.04,N,14.89,K,D*05\r\n",
+    "writtenGst": "$GNGST,181141.00,46,,,,4.7,1.9,5.3*4A\r\n",
+    "writtenPropValid": "$PUBX,00*33\r\n",
+    "writtenPropMissing": "$PUBX,00\r\n"
+  },
+  "gnssAlmanac": {
+    "semCount": 32,
+    "yumaCount": 32,
+    "qzssCombCount": 35,
+    "g01SemWeek": 2450,
+    "g01SemPosHex": [
+      "416cd6073dfb8b29",
+      "c144ee42c2c36f8d",
+      "4174a52dad394c0c"
+    ],
+    "g01SemClockHex": "3f2e3e62e0000003",
+    "g01SemTkHex": "c170be62e0000000",
+    "g01YumaPosHex": [
+      "416cd60750f97e44",
+      "c144ee404cc3e4a3",
+      "4174a52db0d3f4e6"
+    ],
+    "g01YumaClockHex": "3f2e3e62e00e0522",
+    "j02Week": 2317,
+    "j02PosHex": [
+      "c18017403393b6ad",
+      "416f0629fecae4ac",
+      "c16c10e184c22959"
+    ],
+    "j02ClockHex": "0000000000000000",
+    "roundYumaLen": 20799,
+    "roundSemLen": 7375
+  },
+  "igsErp": {
+    "codRecords": 7,
+    "codEvalHex": [
+      "3e929ad586842be8",
+      "3eb245e8be5726e0",
+      "3f69eb6390c91080",
+      "c0427f985271bcdc",
+      "3ee88963c1707838"
+    ],
+    "gfzEvalHex": [
+      "3e9224da717de676",
+      "3eb2642cbee076d1",
+      "3f6a3e04478d8000",
+      "c0427f9707eee1ca",
+      "bf171f00764784f9"
+    ],
+    "jplRestoredHex": [
+      "3e944be6fc88d8f2",
+      "3eb3b7a53ca8ba11",
+      "3fe430e681363f1f",
+      "3f49a644bd5ecdd6"
+    ],
+    "codExtrapUt1Hex": "3f6c64f044a119c0",
+    "tJc": 0.241,
+    "fargsHex": [
+      "4014efb410b07837",
+      "3fe2992d924afb29",
+      "40127f6060a8a16a",
+      "4016d833dd12a49d",
+      "c017cfe101f67225"
+    ],
+    "ut1rHex": [
+      "3f4ed7ca7e36d262",
+      "bf3f1ddf7c269955",
+      "3d5c32e0ae850727"
+    ],
+    "ut1sHex": [
+      "bfa80f7189a92d7b",
+      "bf42d28765e4e131",
+      "3d610eb041c0b06b"
+    ],
+    "codIersSampleCount": 4,
+    "codIersFirstMjd": 60343,
+    "codIersFirstUt1Hex": "3f6b724c4db66c38",
+    "codPolarMotionCount": 7,
+    "codPolarMotionFirstXpHex": "3e9386d659d2dcc6"
   }
 }

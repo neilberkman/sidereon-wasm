@@ -1,9 +1,10 @@
 #![deny(unreachable_patterns)]
 
 use sidereon_wasm::{
-    BroadcastFitMessage, ComparedSource, FitTarget, GeoidInterpolation, GeoidLengthUnit,
-    GridRegistration, GridRowOrder, HorizonCoveragePolicy, HorizonVerdict, PlateMotionModel,
-    SatelliteEventKind, Technique, TectonicPlate, UntestedReason,
+    AlmanacFormat, AlmanacHealth, BroadcastFitMessage, ComparedSource, ErpLodConvention,
+    ErpOutOfRangePolicy, ErpUt1Convention, ErpZonalTidePolicy, FitTarget, GeoidInterpolation,
+    GeoidLengthUnit, GridRegistration, GridRowOrder, HorizonCoveragePolicy, HorizonVerdict,
+    PlateMotionModel, SatelliteEventKind, Technique, TectonicPlate, UntestedReason,
 };
 
 #[test]
@@ -175,4 +176,55 @@ fn v47_geo_terrain_enums_require_wildcard_arm() {
         _ => unreachable!(),
     };
     assert_eq!(pmm(PlateMotionModel::Itrf2020PmmRotationOnly), 2);
+}
+
+#[test]
+fn v47_almanac_and_erp_enums_require_wildcard_arm() {
+    let af = |v: AlmanacFormat| match v {
+        AlmanacFormat::Sem => 0,
+        AlmanacFormat::Yuma => 1,
+        _ => unreachable!(),
+    };
+    assert_eq!(af(AlmanacFormat::Yuma), 1);
+
+    let ah = |v: AlmanacHealth| match v {
+        AlmanacHealth::Healthy => 0,
+        AlmanacHealth::PartiallyHealthy => 1,
+        AlmanacHealth::Unhealthy => 2,
+        _ => unreachable!(),
+    };
+    assert_eq!(ah(AlmanacHealth::Unhealthy), 2);
+
+    let euc = |v: ErpUt1Convention| match v {
+        ErpUt1Convention::Ut1MinusUtc => 0,
+        ErpUt1Convention::Ut1MinusTai => 1,
+        ErpUt1Convention::Ut1rMinusUtc => 2,
+        ErpUt1Convention::Ut1rMinusTai => 3,
+        ErpUt1Convention::Ut1sMinusUtc => 4,
+        ErpUt1Convention::Ut1sMinusTai => 5,
+        _ => unreachable!(),
+    };
+    assert_eq!(euc(ErpUt1Convention::Ut1sMinusTai), 5);
+
+    let elc = |v: ErpLodConvention| match v {
+        ErpLodConvention::Lod => 0,
+        ErpLodConvention::LodR => 1,
+        ErpLodConvention::LodS => 2,
+        _ => unreachable!(),
+    };
+    assert_eq!(elc(ErpLodConvention::LodS), 2);
+
+    let ezt = |v: ErpZonalTidePolicy| match v {
+        ErpZonalTidePolicy::RefuseRegularized => 0,
+        ErpZonalTidePolicy::RestoreIers2010 => 1,
+        _ => unreachable!(),
+    };
+    assert_eq!(ezt(ErpZonalTidePolicy::RestoreIers2010), 1);
+
+    let eoor = |v: ErpOutOfRangePolicy| match v {
+        ErpOutOfRangePolicy::Strict => 0,
+        ErpOutOfRangePolicy::ExtrapolateRtklib => 1,
+        _ => unreachable!(),
+    };
+    assert_eq!(eoor(ErpOutOfRangePolicy::ExtrapolateRtklib), 1);
 }

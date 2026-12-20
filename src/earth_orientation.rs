@@ -6,6 +6,7 @@ use sidereon_core::astro::frames::iau2006::Iau2006Rotation as CoreIau2006Rotatio
 use sidereon_core::astro::frames::{
     EarthOrientation as CoreEarthOrientation, EarthOrientationProvider,
     Iers2010EarthOrientationProvider as CoreProvider, Iers2010EopSample as CoreEopSample,
+    PolarMotionSample as CorePolarMotionSample,
 };
 use sidereon_core::astro::propagator::PropagationContext as CoreContext;
 use wasm_bindgen::prelude::*;
@@ -34,6 +35,12 @@ fn parse_mjd(mjd: f64) -> Result<i32, JsValue> {
 #[wasm_bindgen]
 #[derive(Clone, PartialEq)]
 pub struct Iers2010EopSample(CoreEopSample);
+
+impl Iers2010EopSample {
+    pub(crate) fn from_core(sample: CoreEopSample) -> Self {
+        Self(sample)
+    }
+}
 
 #[wasm_bindgen]
 impl Iers2010EopSample {
@@ -253,6 +260,73 @@ impl Iau2006Rotation {
 #[wasm_bindgen]
 #[derive(Clone, PartialEq)]
 pub struct Iers2010EarthOrientationProvider(pub(crate) Arc<CoreProvider>);
+
+impl Iers2010EarthOrientationProvider {
+    pub(crate) fn from_core(provider: CoreProvider) -> Self {
+        Self(Arc::new(provider))
+    }
+}
+
+/// One polar-motion series sample `(epochTdbSeconds, xpRad, ypRad)`.
+#[wasm_bindgen]
+#[derive(Clone, Copy, PartialEq)]
+pub struct PolarMotionSample(CorePolarMotionSample);
+
+impl PolarMotionSample {
+    pub(crate) fn from_core(sample: CorePolarMotionSample) -> Self {
+        Self(sample)
+    }
+}
+
+#[wasm_bindgen]
+impl PolarMotionSample {
+    /// Construct a sample from polar-motion coordinates in radians.
+    #[wasm_bindgen(js_name = fromRadians)]
+    pub fn from_radians(
+        epoch_tdb_seconds: f64,
+        xp_rad: f64,
+        yp_rad: f64,
+    ) -> Result<PolarMotionSample, JsValue> {
+        CorePolarMotionSample::from_radians(epoch_tdb_seconds, xp_rad, yp_rad)
+            .map(Self)
+            .map_err(frame_error)
+    }
+
+    /// Construct a sample from polar-motion coordinates in arcseconds.
+    #[wasm_bindgen(js_name = fromArcseconds)]
+    pub fn from_arcseconds(
+        epoch_tdb_seconds: f64,
+        xp_arcsec: f64,
+        yp_arcsec: f64,
+    ) -> Result<PolarMotionSample, JsValue> {
+        CorePolarMotionSample::from_arcseconds(epoch_tdb_seconds, xp_arcsec, yp_arcsec)
+            .map(Self)
+            .map_err(frame_error)
+    }
+
+    /// Sample epoch in TDB seconds since J2000.
+    #[wasm_bindgen(getter, js_name = epochTdbSeconds)]
+    pub fn epoch_tdb_seconds(&self) -> f64 {
+        self.0.epoch_tdb_seconds
+    }
+
+    /// Polar motion X in radians.
+    #[wasm_bindgen(getter, js_name = xpRad)]
+    pub fn xp_rad(&self) -> f64 {
+        self.0.polar_motion.xp_rad
+    }
+
+    /// Polar motion Y in radians.
+    #[wasm_bindgen(getter, js_name = ypRad)]
+    pub fn yp_rad(&self) -> f64 {
+        self.0.polar_motion.yp_rad
+    }
+
+    /// Compare two polar-motion samples for equality.
+    pub fn equals(&self, other: &PolarMotionSample) -> bool {
+        self.0 == other.0
+    }
+}
 
 #[wasm_bindgen]
 impl Iers2010EarthOrientationProvider {
