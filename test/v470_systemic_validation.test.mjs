@@ -292,24 +292,32 @@ test("object inputs: every new/changed entry point refuses unknown keys and wron
       () => c04.bracketIers2010Samples(57753, { bogus: 1 }),
     ],
     [
-      "TimeTables.fromEntries Ut1Entry unknown",
-      () => s.TimeTables.fromEntries(leaps, [{ mjd: 60000, ut1Utc: 0, bogus: 1 }]),
+      "TimeTables constructor Ut1Entry unknown",
+      () => new s.TimeTables(leaps, [{ mjd: 60000, ut1Utc: 0, bogus: 1 }]),
     ],
     [
-      "TimeTables.fromEntries LeapSecondEntry unknown",
+      "TimeTables constructor LeapSecondEntry unknown",
+      () => new s.TimeTables([{ mjd: 41317, taiUtc: 10, bogus: 1 }], [{ mjd: 60000, ut1Utc: 0 }]),
+    ],
+    [
+      "TimeTables constructor Ut1Entry wrong-mode taiUtc",
+      () => new s.TimeTables(leaps, [{ mjd: 60000, taiUtc: 37 }]),
+    ],
+    [
+      "TimeTables constructor LeapSecondEntry wrong-mode ut1Utc",
+      () => new s.TimeTables([{ mjd: 41317, ut1Utc: 0 }], [{ mjd: 60000, ut1Utc: 0 }]),
+    ],
+    [
+      "PolarMotionSeriesEarthOrientationProvider.withTimeTableEntries Ut1Entry unknown",
+      () => pmRaw.withTimeTableEntries(leaps, [{ mjd: 60000, ut1Utc: 0, bogus: 1 }]),
+    ],
+    [
+      "PolarMotionSeriesEarthOrientationProvider.withTimeTableEntries LeapSecondEntry unknown",
       () =>
-        s.TimeTables.fromEntries(
+        pmRaw.withTimeTableEntries(
           [{ mjd: 41317, taiUtc: 10, bogus: 1 }],
           [{ mjd: 60000, ut1Utc: 0 }],
         ),
-    ],
-    [
-      "TimeTables.fromEntries Ut1Entry wrong-mode taiUtc",
-      () => s.TimeTables.fromEntries(leaps, [{ mjd: 60000, taiUtc: 37 }]),
-    ],
-    [
-      "PolarMotionSeriesEarthOrientationProvider.withTimeTableEntries unknown",
-      () => pmRaw.withTimeTableEntries(leaps, [{ mjd: 60000, ut1Utc: 0, bogus: 1 }]),
     ],
 
     // Geodesic polygon options
@@ -871,7 +879,23 @@ test("object inputs: every new/changed entry point refuses unknown keys and wron
   ];
 
   for (const [label, fn] of cases) {
-    assert.throws(fn, TypeError, `expected TypeError for: ${label}`);
+    assert.throws(
+      fn,
+      (err) => {
+        assert.equal(
+          err instanceof TypeError,
+          true,
+          `${label}: expected TypeError, got ${err?.name ?? typeof err}: ${err?.message ?? err}`,
+        );
+        assert.doesNotMatch(
+          err.message,
+          /is not a function|is not a constructor|Cannot read properties|Cannot destructure|undefined is not/i,
+          `${label}: unexpected JS runtime TypeError: ${err.message}`,
+        );
+        return true;
+      },
+      `expected validation TypeError for: ${label}`,
+    );
   }
 
   // IONEX slant batch returns per-row invalid_input refusal on unknown key
@@ -1924,6 +1948,162 @@ test("error details and degraded flags: temeToGcrsWithTables, ErpError, TCA TLE 
   const nullFieldsLine = s.nmeaWriteProprietary({ talker: "PUBX", fields: null });
   assert.equal(nullFieldsLine, "$PUBX*1F\r\n");
   assert.deepEqual(s.parseNmeaMessage(nullFieldsLine).message.body.body.fields, []);
+
+  // TcaError::EventFinder preserves structured EventFinderCause.
+  assert.throws(
+    () =>
+      s.screenTcaCatalog(
+        [
+          { name: "A", tle: issTle },
+          { name: "B", line1: ISS_L1, line2: CHASER_L2 },
+        ],
+        { startJd: issTle.epochJd, durationSeconds: 2_000_000 },
+        10000,
+        { finder: { coarseStepSeconds: 1 } },
+      ),
+    (err) =>
+      err.name === "TcaError" &&
+      err.detail?.kind === "eventFinder" &&
+      typeof err.detail?.message === "string" &&
+      err.detail?.cause?.kind === "invalidInput" &&
+      err.detail?.cause?.field === "step_seconds" &&
+      err.detail?.cause?.reason === "too many samples",
+  );
+
+  // AlmanacError::MalformedField preserves structured FieldError cause.
+  const yumaTemplate = readFixtureText("gnss_almanac/navcen_2026_w402.alm");
+  const badYumaFloat = yumaTemplate.replace(/0\.2425193787E-002/, "NOT_A_FLOAT");
+  assert.throws(
+    () => s.GnssAlmanac.parseYuma(badYumaFloat, { year: 2026, month: 6, day: 1 }),
+    (err) =>
+      err.name === "AlmanacError" &&
+      err.detail?.kind === "MALFORMED_FIELD" &&
+      err.detail?.field === "Eccentricity" &&
+      err.detail?.reason === "invalid float" &&
+      err.detail?.cause?.kind === "floatParse" &&
+      err.detail?.cause?.field === "Eccentricity" &&
+      err.detail?.cause?.value === "NOT_A_FLOAT",
+  );
+  const badYumaInt = yumaTemplate.replace(/ID:\s+01/, "ID:                         BOGUS_INT");
+  assert.throws(
+    () => s.GnssAlmanac.parseYuma(badYumaInt, { year: 2026, month: 6, day: 1 }),
+    (err) =>
+      err.name === "AlmanacError" &&
+      err.detail?.kind === "MALFORMED_FIELD" &&
+      err.detail?.cause?.kind === "intParse" &&
+      err.detail?.cause?.value === "BOGUS_INT",
+  );
+
+  // ErpError::MalformedField preserves structured FieldError cause.
+  const codErpTemplate = readFixtureText("igs_erp/COD0OPSFIN_20240350000_01D_01D_ERP.ERP");
+  const badErpFloat = codErpTemplate.replace("60017", "1.2.3");
+  assert.throws(
+    () => s.IgsErpFile.parse(badErpFloat),
+    (err) =>
+      err.name === "ErpError" &&
+      err.detail?.kind === "MALFORMED_FIELD" &&
+      err.detail?.field === "xp" &&
+      err.detail?.reason === "invalid float" &&
+      err.detail?.cause?.kind === "floatParse" &&
+      err.detail?.cause?.field === "xp" &&
+      err.detail?.cause?.value === "1.2.3",
+  );
+  const badErpInt = codErpTemplate.replace("819", "819.5");
+  assert.throws(
+    () => s.IgsErpFile.parse(badErpInt),
+    (err) =>
+      err.name === "ErpError" &&
+      err.detail?.kind === "MALFORMED_FIELD" &&
+      err.detail?.field === "nr" &&
+      err.detail?.reason === "invalid integer" &&
+      err.detail?.cause?.kind === "intParse" &&
+      err.detail?.cause?.field === "nr" &&
+      err.detail?.cause?.value === "819.5",
+  );
+});
+
+test("leastSquares and leastSquaresDropOne: accept Float64Array diffStep matching number[] bit-for-bit", () => {
+  const baseReq = {
+    kind: "linear",
+    a: new Float64Array([1, 0, 0, 1, 1, 1]),
+    b: new Float64Array([1, 2, 3]),
+    m: 3,
+    n: 2,
+    x0: new Float64Array([0, 0]),
+    subproblem: s.TrustRegionSubproblem.MinpackLmpar,
+  };
+  using arrSol = s.leastSquares({ ...baseReq, diffStep: [1e-6, 2e-6] });
+  using f64Sol = s.leastSquares({ ...baseReq, diffStep: new Float64Array([1e-6, 2e-6]) });
+  assert.deepEqual(
+    Array.from(f64Sol.x, f64Hex),
+    Array.from(arrSol.x, f64Hex),
+    "leastSquares Float64Array diffStep x bits",
+  );
+  assert.equal(f64Hex(f64Sol.cost), f64Hex(arrSol.cost));
+  assert.deepEqual(Array.from(f64Sol.fun, f64Hex), Array.from(arrSol.fun, f64Hex));
+  assert.deepEqual(Array.from(f64Sol.jac, f64Hex), Array.from(arrSol.jac, f64Hex));
+
+  using arrDrop = s.leastSquaresDropOne({ ...baseReq, diffStep: [1e-6, 2e-6] });
+  using f64Drop = s.leastSquaresDropOne({
+    ...baseReq,
+    diffStep: new Float64Array([1e-6, 2e-6]),
+  });
+  assert.deepEqual(
+    Array.from(f64Drop.costDeltas, f64Hex),
+    Array.from(arrDrop.costDeltas, f64Hex),
+    "leastSquaresDropOne Float64Array diffStep costDeltas bits",
+  );
+  using arrDropBase = arrDrop.base;
+  using f64DropBase = f64Drop.base;
+  assert.deepEqual(Array.from(f64DropBase.x, f64Hex), Array.from(arrDropBase.x, f64Hex));
+
+  // Invalid diffStep shapes and non-finite Float64Array entries are refused.
+  assert.throws(
+    () => s.leastSquares({ ...baseReq, diffStep: "bad" }),
+    (err) => err instanceof TypeError && /diffStep/.test(err.message),
+  );
+  assert.throws(
+    () => s.leastSquares({ ...baseReq, diffStep: [1e-6, "bad"] }),
+    (err) => err instanceof TypeError && /diffStep/.test(err.message),
+  );
+  assert.throws(
+    () => s.leastSquares({ ...baseReq, diffStep: new Float64Array([1e-6, Number.NaN]) }),
+    /diff_step must be finite/,
+  );
+  assert.throws(
+    () => s.leastSquaresDropOne({ ...baseReq, diffStep: new Float64Array([1e-6]) }),
+    (err) => err instanceof TypeError && /diff_step/.test(err.message),
+  );
+});
+
+test("SbasRecordJs.positionClockAtJ2000S: rejects finite epochs that overflow position or clock", () => {
+  const sbasOverflowNav = [
+    "     3.04           N: GNSS NAV DATA    M: MIXED            RINEX VERSION / TYPE",
+    "                                                            END OF HEADER",
+    "S20 2020 06 25 00 00 00 1.000000000000E-06 1.000000000000E-02 3.456000000000E+05",
+    "     4.216400000000E+04 1.000000000000E-02 1.000000000000E-07 0.000000000000E+00",
+    "     0.000000000000E+00-1.000000000000E-02 1.000000000000E-07 2.000000000000E+00",
+    "     0.000000000000E+00 0.000000000000E+00 0.000000000000E+00 7.000000000000E+00",
+    "",
+  ].join("\n");
+  const recs = s.parseRinexSbasRecords(new TextEncoder().encode(sbasOverflowNav));
+  try {
+    const rec = recs[0];
+    const ok = rec.positionClockAtJ2000S(rec.t0J2000S + 60);
+    assert.equal(ok.positionM.length, 3);
+    assert.ok(ok.positionM.every((v) => typeof v === "number" && Number.isFinite(v)));
+    assert.ok(typeof ok.clockS === "number" && Number.isFinite(ok.clockS));
+
+    for (const hugeEpoch of [1e200, 1e308, -1e200]) {
+      assert.throws(
+        () => rec.positionClockAtJ2000S(hugeEpoch),
+        (err) => err instanceof RangeError && /non-finite/.test(err.message),
+        `expected RangeError for overflowing finite epoch ${hugeEpoch}`,
+      );
+    }
+  } finally {
+    for (const r of recs) r.free();
+  }
 });
 
 // ============================================================================
