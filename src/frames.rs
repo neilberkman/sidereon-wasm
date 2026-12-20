@@ -1568,6 +1568,12 @@ pub struct ItrfPositionM {
     inner: sidereon::frame::ItrfPositionM,
 }
 
+impl ItrfPositionM {
+    pub(crate) fn core(&self) -> sidereon::frame::ItrfPositionM {
+        self.inner
+    }
+}
+
 #[wasm_bindgen]
 impl ItrfPositionM {
     /// Construct an ITRF ECEF position from finite metre components.

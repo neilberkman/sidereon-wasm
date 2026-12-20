@@ -143,6 +143,7 @@ mod static_positioning;
 mod tca;
 mod tdm;
 mod terrain;
+mod terrain_horizon;
 mod terrain_store;
 mod tides;
 mod tolerances;
@@ -252,8 +253,14 @@ pub use forces::{
 };
 pub use frame_catalog::{
     frame_catalog, frame_catalog_entry, frame_catalog_propagate_position, frame_catalog_transform,
-    frame_catalog_transform_from_epoch, terrestrial_frame_label, HelmertParameters, HelmertRates,
-    HelmertTransform, TerrestrialFrame,
+    frame_catalog_transform_from_epoch, itrf2014_pmm_poles, itrf2020_pmm_origin_rate_bias,
+    itrf2020_pmm_poles, plate_displacement, plate_motion_model_label,
+    plate_motion_model_provenance, plate_motion_model_reference_frame,
+    plate_motion_origin_rate_bias, plate_motion_poles, plate_rotation_pole, plate_velocity,
+    plate_velocity_enu, propagate_position_on_plate, tectonic_plate_code,
+    tectonic_plate_from_name, tectonic_plate_name, terrestrial_frame_label,
+    transform_between_epochs, HelmertParameters, HelmertRates, HelmertTransform, PlateMotionModel,
+    TectonicPlate, TerrestrialFrame,
 };
 pub use frames::{
     civil_to_j2000_seconds, data_day_of_year, day_of_year, ecef_to_geodetic,
@@ -272,7 +279,10 @@ pub use fusion::{
 };
 pub use geodesic::{
     geodesic_direct, geodesic_direct_detailed, geodesic_error_label, geodesic_inverse,
-    geodesic_inverse_detailed, GeodesicError,
+    geodesic_inverse_detailed, geodesic_polygon_area_perimeter,
+    geodesic_polygon_area_perimeter_with, geodesic_polygon_with_holes_area_perimeter,
+    geodesic_polygon_with_holes_area_perimeter_with, geodesic_polyline_length, GeodesicEllipsoid,
+    GeodesicError, GeodesicPolygon,
 };
 pub use geodetic_time_series::{detect_steps, fit_trajectory, network_field, velocity_midas};
 pub use geofence::{
@@ -282,10 +292,15 @@ pub use geofence::{
     GeofenceError, GeofenceProbabilityMethod,
 };
 pub use geoid::{
-    egm96_ellipsoidal_height_m, egm96_orthometric_height_m, egm96_undulation,
-    egm96_undulations_deg, egm96_undulations_rad, ellipsoidal_height_m, geoid_undulation,
-    geoid_undulations_deg, geoid_undulations_rad, orthometric_height_m, Egm2008GridSpacing,
-    GeoidGrid, ProjVgridshiftArithmetic, ProjVgridshiftError,
+    egm96_ellipsoidal_height_m, egm96_grid, egm96_orthometric_height_m, egm96_undulation,
+    egm96_undulations_deg, egm96_undulations_rad, ellipsoidal_height_m,
+    geoid_interpolation_label, geoid_length_unit_to_meters_factor, geoid_reference_frame_display,
+    geoid_reference_frame_from_terrestrial_frame, geoid_reference_frame_matches,
+    geoid_reference_frame_parse_label, geoid_undulation, geoid_undulations_deg,
+    geoid_undulations_rad, geoid_vertical_datum_display, geoid_vertical_datum_parse_label,
+    ngs_bin_nodata, ngs_bin_nodata_neg, orthometric_height_m, proj_gtx_nodata, Egm2008GridSpacing,
+    GeoidGrid, GeoidInterpolation, GeoidLengthUnit, GeoidReference, GridRegistration, GridRowOrder,
+    ProjVgridshiftArithmetic, ProjVgridshiftError,
 };
 pub use geometry_quality::{
     classify_geometry_quality, observability_tier_label, GeometryQuality,
@@ -600,6 +615,10 @@ pub use tdm::{
     TdmMetadata, TdmParticipant, TdmPath, TdmScalar, TdmSegment, TdmUnit,
 };
 pub use terrain::DtedTerrain;
+pub use terrain_horizon::{
+    horizon_mask, HorizonCoveragePolicy, HorizonEarthModel, HorizonMask, HorizonStation,
+    HorizonVerdict,
+};
 pub use terrain_store::{
     dted_tree_to_mmap_store, terrain_store_checksum64, write_dted_tree_to_mmap_store,
     Egm96FifteenMinuteGeoid, EllipsoidalHeightM, MmapTerrain, OrthometricHeightM,

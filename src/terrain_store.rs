@@ -539,7 +539,7 @@ impl EllipsoidalHeightM {
 #[wasm_bindgen]
 #[derive(Clone)]
 pub struct Egm96FifteenMinuteGeoid {
-    inner: CoreEgm96FifteenMinuteGeoid,
+    pub(crate) inner: CoreEgm96FifteenMinuteGeoid,
 }
 
 #[wasm_bindgen]
@@ -572,7 +572,7 @@ impl Egm96FifteenMinuteGeoid {
 #[derive(Clone)]
 enum TerrainGeoidModelInner {
     Egm96OneDegree,
-    Egm96FifteenMinute(CoreEgm96FifteenMinuteGeoid),
+    Egm96FifteenMinute(Box<CoreEgm96FifteenMinuteGeoid>),
 }
 
 /// Geoid model used to convert terrain orthometric height `H` to ellipsoidal
@@ -584,11 +584,11 @@ pub struct TerrainGeoidModel {
 }
 
 impl TerrainGeoidModel {
-    fn as_core(&self) -> CoreTerrainGeoidModel<'_> {
+    pub(crate) fn as_core(&self) -> CoreTerrainGeoidModel<'_> {
         match &self.inner {
             TerrainGeoidModelInner::Egm96OneDegree => CoreTerrainGeoidModel::Egm96OneDegree,
             TerrainGeoidModelInner::Egm96FifteenMinute(geoid) => {
-                CoreTerrainGeoidModel::Egm96FifteenMinute(geoid)
+                CoreTerrainGeoidModel::Egm96FifteenMinute(geoid.as_ref())
             }
         }
     }
@@ -608,7 +608,7 @@ impl TerrainGeoidModel {
     #[wasm_bindgen(js_name = egm96FifteenMinute)]
     pub fn egm96_fifteen_minute(geoid: &Egm96FifteenMinuteGeoid) -> TerrainGeoidModel {
         Self {
-            inner: TerrainGeoidModelInner::Egm96FifteenMinute(geoid.inner.clone()),
+            inner: TerrainGeoidModelInner::Egm96FifteenMinute(Box::new(geoid.inner.clone())),
         }
     }
 
@@ -738,7 +738,7 @@ pub fn terrain_store_checksum64(bytes: &[u8]) -> u64 {
 #[wasm_bindgen]
 #[derive(Clone)]
 pub struct MmapTerrain {
-    inner: CoreMmapTerrain<'static>,
+    pub(crate) inner: CoreMmapTerrain<'static>,
 }
 
 #[wasm_bindgen]

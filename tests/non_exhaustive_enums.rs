@@ -1,7 +1,9 @@
 #![deny(unreachable_patterns)]
 
 use sidereon_wasm::{
-    BroadcastFitMessage, ComparedSource, FitTarget, SatelliteEventKind, Technique, UntestedReason,
+    BroadcastFitMessage, ComparedSource, FitTarget, GeoidInterpolation, GeoidLengthUnit,
+    GridRegistration, GridRowOrder, HorizonCoveragePolicy, HorizonVerdict, PlateMotionModel,
+    SatelliteEventKind, Technique, TectonicPlate, UntestedReason,
 };
 
 #[test]
@@ -96,4 +98,81 @@ fn fit_target_requires_wildcard_arm() {
     for target in [Orbit, Clock, OrbitAndClock] {
         assert_eq!(index(target), target as u32);
     }
+}
+
+#[test]
+fn v47_geo_terrain_enums_require_wildcard_arm() {
+    let hcp = |v: HorizonCoveragePolicy| match v {
+        HorizonCoveragePolicy::RequireComplete => 0,
+        HorizonCoveragePolicy::AllowPartial => 1,
+        _ => unreachable!(),
+    };
+    assert_eq!(hcp(HorizonCoveragePolicy::AllowPartial), 1);
+
+    let hv = |v: HorizonVerdict| match v {
+        HorizonVerdict::Blocked => 0,
+        HorizonVerdict::Clear => 1,
+        HorizonVerdict::Unknown => 2,
+        _ => unreachable!(),
+    };
+    assert_eq!(hv(HorizonVerdict::Unknown), 2);
+
+    let gi = |v: GeoidInterpolation| match v {
+        GeoidInterpolation::Bilinear => 0,
+        GeoidInterpolation::BilinearProjFused => 1,
+        GeoidInterpolation::NgsBiquadratic => 2,
+        GeoidInterpolation::NgsIntgSpline => 3,
+        _ => unreachable!(),
+    };
+    assert_eq!(gi(GeoidInterpolation::NgsIntgSpline), 3);
+
+    let gr = |v: GridRegistration| match v {
+        GridRegistration::NodeCentered => 0,
+        GridRegistration::CellCentered => 1,
+        _ => unreachable!(),
+    };
+    assert_eq!(gr(GridRegistration::CellCentered), 1);
+
+    let gro = |v: GridRowOrder| match v {
+        GridRowOrder::SouthToNorth => 0,
+        GridRowOrder::NorthToSouth => 1,
+        _ => unreachable!(),
+    };
+    assert_eq!(gro(GridRowOrder::NorthToSouth), 1);
+
+    let glu = |v: GeoidLengthUnit| match v {
+        GeoidLengthUnit::Meters => 0,
+        GeoidLengthUnit::Millimeters => 1,
+        GeoidLengthUnit::Centimeters => 2,
+        GeoidLengthUnit::Feet => 3,
+        GeoidLengthUnit::UsSurveyFeet => 4,
+        _ => unreachable!(),
+    };
+    assert_eq!(glu(GeoidLengthUnit::UsSurveyFeet), 4);
+
+    let tp = |v: TectonicPlate| match v {
+        TectonicPlate::Amuria => 0,
+        TectonicPlate::Antarctica => 1,
+        TectonicPlate::Arabia => 2,
+        TectonicPlate::Australia => 3,
+        TectonicPlate::Caribbean => 4,
+        TectonicPlate::Eurasia => 5,
+        TectonicPlate::India => 6,
+        TectonicPlate::Nazca => 7,
+        TectonicPlate::NorthAmerica => 8,
+        TectonicPlate::Nubia => 9,
+        TectonicPlate::Pacific => 10,
+        TectonicPlate::SouthAmerica => 11,
+        TectonicPlate::Somalia => 12,
+        _ => unreachable!(),
+    };
+    assert_eq!(tp(TectonicPlate::Somalia), 12);
+
+    let pmm = |v: PlateMotionModel| match v {
+        PlateMotionModel::Itrf2014Pmm => 0,
+        PlateMotionModel::Itrf2020Pmm => 1,
+        PlateMotionModel::Itrf2020PmmRotationOnly => 2,
+        _ => unreachable!(),
+    };
+    assert_eq!(pmm(PlateMotionModel::Itrf2020PmmRotationOnly), 2);
 }
