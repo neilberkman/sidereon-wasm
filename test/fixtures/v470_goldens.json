@@ -1,0 +1,33 @@
+{
+  "ionexBatchHeight": {
+    "fixture": "synthetic_2map_7x7.20i",
+    "epochJ2000S": 646232400,
+    "latDeg": 35.0,
+    "lonDeg": -105.0,
+    "azimuthDeg": 45.0,
+    "elevationDeg": 6.5,
+    "frequencyHz": 1575420000.0,
+    "rows": [
+      {
+        "heightM": 0.0,
+        "delayMHex": "401bb9e68591ac56",
+        "delayM": 6.931543433204828
+      },
+      {
+        "heightM": 424.0,
+        "delayMHex": "401bbcf298f6714c",
+        "delayM": 6.934519186059628
+      },
+      {
+        "heightM": -100.0,
+        "delayMHex": "401bb92eb0d10f05",
+        "delayM": 6.930842173347405
+      },
+      {
+        "heightM": 2500.0,
+        "delayMHex": "401bcbecdacb2442",
+        "delayM": 6.949145716332227
+      }
+    ]
+  }
+}

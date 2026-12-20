@@ -7,6 +7,8 @@
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { f64Bits, fixtureJson } from "./helpers.mjs";
 
 import {
   ionexFromNodeSamples,
@@ -1962,4 +1964,78 @@ test("a policy's own string names are checked whether or not they are enumerable
       return true;
     },
   );
+});
+
+test("slantDelaysBatchResults honors optional receiver heightM bit-for-bit against engine", () => {
+  const f64Hex = (x) => f64Bits(x).toString(16).padStart(16, "0");
+  const fx = fixtureJson("v470_goldens.json").ionexBatchHeight;
+  const bytes = readFileSync(new URL(`./fixtures/${fx.fixture}`, import.meta.url));
+  const ionex = loadIonex(bytes);
+  const base = {
+    latDeg: fx.latDeg,
+    lonDeg: fx.lonDeg,
+    azimuthDeg: fx.azimuthDeg,
+    elevationDeg: fx.elevationDeg,
+    epochJ2000S: fx.epochJ2000S,
+    frequencyHz: fx.frequencyHz,
+  };
+
+  const batch = [
+    base,
+    { ...base, heightM: null },
+    ...fx.rows.map((row) => ({ ...base, heightM: row.heightM })),
+    { ...base, heightM: NaN },
+    { ...base, heightM: Infinity },
+    { ...base, heightM: "424" },
+    { ...base, height: 424.0 },
+    { ...base, heightM: 424.0 },
+  ];
+
+  const results = ionex.slantDelaysBatchResults(batch);
+  assert.equal(results.length, batch.length);
+
+  // Omitted heightM and null heightM match heightM = 0 bit-for-bit.
+  const zeroHex = fx.rows[0].delayMHex;
+  assert.equal(results[0].isOk, true);
+  assert.equal(f64Hex(results[0].evaluation.delayM), zeroHex);
+  assert.equal(results[1].isOk, true);
+  assert.equal(f64Hex(results[1].evaluation.delayM), zeroHex);
+
+  // Every explicit heightM matches the engine bits.
+  for (let i = 0; i < fx.rows.length; i += 1) {
+    const row = results[2 + i];
+    assert.equal(row.isOk, true, `heightM=${fx.rows[i].heightM}`);
+    assert.equal(
+      f64Hex(row.evaluation.delayM),
+      fx.rows[i].delayMHex,
+      `heightM=${fx.rows[i].heightM}`,
+    );
+  }
+  assert.notEqual(
+    f64Hex(results[2].evaluation.delayM),
+    f64Hex(results[3].evaluation.delayM),
+    "424 m height must differ from height 0",
+  );
+
+  // Invalid heightM values and typos are refused per row without aborting the batch.
+  const badStart = 2 + fx.rows.length;
+  for (const offset of [0, 1, 2, 3]) {
+    const row = results[badStart + offset];
+    assert.equal(row.isOk, false, `bad row ${offset}`);
+    assert.equal(row.refusal.kind, "INVALID_INPUT", `bad row ${offset}`);
+  }
+  assert.match(
+    results[badStart + 3].refusal.message,
+    /unknown IONEX slant request property 'height'/,
+  );
+
+  // Subsequent valid row still evaluates bit-for-bit.
+  const tail = results[badStart + 4];
+  assert.equal(tail.isOk, true);
+  assert.equal(f64Hex(tail.evaluation.delayM), fx.rows[1].delayMHex);
+
+  // Free-function wrapper passes heightM identically.
+  const freeRes = ionexSlantDelayResults(ionex, [{ ...base, heightM: 424.0 }]);
+  assert.equal(freeRes[0].isOk, true);
+  assert.equal(f64Hex(freeRes[0].evaluation.delayM), fx.rows[1].delayMHex);
 });
