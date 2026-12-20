@@ -86,10 +86,13 @@ jobs:
       - name: Clippy
         run: cargo clippy --locked --all-targets -- -D warnings
 
-      - name: Run structured core-error mapper tests
+      - name: Run structured core-error mapper and integration tests
         run: |
           cargo test --locked --lib core_error::tests
           cargo test --locked --lib terrain_store::tests
+          cargo test --locked --test integration_method
+          cargo test --locked --test orbit_fit_estimator
+          cargo test --locked --test non_exhaustive_enums
           test_log="$(mktemp)"
           trap 'rm -f "$test_log"' EXIT
           cargo test --locked --lib positioning_error::rinex_spp_detail_tests::observation_parse_error_keeps_complete_nested_detail_and_messages -- --exact | tee "$test_log"
