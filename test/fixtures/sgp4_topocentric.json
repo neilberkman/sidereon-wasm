@@ -303,13 +303,13 @@
     }
   ],
   "anomaly": {
-    "solved": "0x3fea58d1b5d9760d",
-    "iterations": 3,
-    "eccentric": "0x3fea58d1b5d9760d",
-    "mean": "0x3fe8000000040d74",
-    "nu": "0x3fecc8184d95c93c",
-    "fromTrue": "0x3fe7ffffffffffff",
-    "fromEccentric": "0x3fecc8184d9a6d8f",
+    "solved": "0x3fea58d1b5d51cee",
+    "iterations": 4,
+    "eccentric": "0x3fea58d1b5d51cee",
+    "mean": "0x3fe8000000000000",
+    "nu": "0x3fecc8184d95c93d",
+    "fromTrue": "0x3fe8000000000000",
+    "fromEccentric": "0x3fecc8184d95c93d",
     "other": "0x3ff280a9a3264d27",
     "otherTrue": "0x3ff4000000000000"
   },

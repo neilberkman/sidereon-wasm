@@ -5415,6 +5415,132 @@ fn spk_segments_section(fixtures: &Path) -> Value {
     })
 }
 
+/// Two-body conversions, initial orbits and Lambert transfers.
+fn two_body_section() -> Value {
+    use sidereon_core::astro::anomaly::{propagate_kepler, solve_kepler};
+    use sidereon_core::astro::constants::MU_EARTH;
+    use sidereon_core::astro::elements::{coe2rv, rv2coe, ClassicalElements};
+    use sidereon_core::astro::equinoctial::{
+        coe2eq, coe2mee, eq2coe, eq2rv, mee2coe, mee2rv, rv2eq, rv2mee, RetrogradeFactor,
+    };
+    use sidereon_core::astro::iod::{gauss_angles, gibbs, hgibbs};
+    use sidereon_core::astro::lambert::{battin, DirectionOfEnergy, DirectionOfMotion};
+
+    let coe_hex = |coe: &ClassicalElements| {
+        hex_slice(&[coe.p, coe.a, coe.ecc, coe.incl, coe.raan, coe.argp, coe.nu])
+    };
+    let state_hex = |(r, v): ([f64; 3], [f64; 3])| hex_slice(&[r[0], r[1], r[2], v[0], v[1], v[2]]);
+    let states = [
+        ("ellipse", [-6045.0, -3490.0, 2500.0], [-3.457, 6.618, 2.533]),
+        ("nearCircular", [7000.0, 100.0, 200.0], [-0.12, 7.45, 1.1]),
+        ("hyperbola", [8000.0, -1500.0, 900.0], [2.5, 10.5, 1.5]),
+    ];
+    let conversions: Vec<Value> = states
+        .iter()
+        .map(|&(name, r, v)| {
+            let factor = RetrogradeFactor::Prograde;
+            let coe = rv2coe(r, v, MU_EARTH).unwrap();
+            let eq = rv2eq(r, v, MU_EARTH, factor).unwrap();
+            let mee = rv2mee(r, v, MU_EARTH, factor).unwrap();
+            let eq_hex = |eq: &sidereon_core::astro::equinoctial::EquinoctialElements| {
+                hex_slice(&[eq.a, eq.h, eq.k, eq.p, eq.q, eq.lambda])
+            };
+            let mee_hex = |mee: &sidereon_core::astro::equinoctial::ModifiedEquinoctialElements| {
+                hex_slice(&[mee.p, mee.f, mee.g, mee.h, mee.k, mee.l])
+            };
+            json!({
+                "name": name, "r": r, "v": v, "mu": MU_EARTH,
+                "rv2coe": coe_hex(&coe),
+                "coe2rv": state_hex(coe2rv(&coe, MU_EARTH).unwrap()),
+                "rv2eq": eq_hex(&eq),
+                "eq2rv": state_hex(eq2rv(&eq, MU_EARTH).unwrap()),
+                "coe2eq": eq_hex(&coe2eq(&coe, factor).unwrap()),
+                "eq2coe": coe_hex(&eq2coe(&eq).unwrap()),
+                "rv2mee": mee_hex(&mee),
+                "mee2rv": state_hex(mee2rv(&mee, MU_EARTH).unwrap()),
+                "coe2mee": mee_hex(&coe2mee(&coe, factor).unwrap()),
+                "mee2coe": coe_hex(&mee2coe(&mee).unwrap()),
+                "propagateKepler3600S": coe_hex(&propagate_kepler(&coe, MU_EARTH, 3600.0).unwrap()),
+            })
+        })
+        .collect();
+
+    let kepler: Vec<Value> = [(0.75, 0.3), (3.0, 0.99), (2.5, 1.0), (12.0, 1.8), (0.0, 0.0)]
+        .iter()
+        .map(|&(mean, ecc)| {
+            let solution = solve_kepler(mean, ecc).unwrap();
+            json!({
+                "mean": mean, "ecc": ecc,
+                "anomalyHex": f64_hex(solution.anomaly),
+                "iterations": solution.iterations,
+            })
+        })
+        .collect();
+
+    let gibbs_r = [[0.0, 0.0, 6378.1363], [0.0, -4464.696, -5102.509], [0.0, 5740.323, 3189.068]];
+    let hgibbs_r = [
+        [3419.85564, 6019.82602, 2784.60022],
+        [2935.91195, 6326.18324, 2660.59584],
+        [2434.95202, 6597.38674, 2521.52311],
+    ];
+    let hgibbs_jd = [0.0, (60.0 + 16.48) / 86400.0, (120.0 + 33.04) / 86400.0];
+    let velocity_hex = |(v, theta12, theta23, copa): ([f64; 3], f64, f64, f64)| {
+        hex_slice(&[v[0], v[1], v[2], theta12, theta23, copa])
+    };
+    let decl = [18.667717, 35.664741, 36.996583].map(|x: f64| x * PI / 180.0);
+    let rtasc = [0.939913, 45.025748, 67.886655].map(|x: f64| x * PI / 180.0);
+    let jd = [2456159.5; 3];
+    let jdf = [0.4864351851851852, 0.49199074074074073, 0.4947685185185185];
+    let site = [
+        [4054.881, 2748.195, 4074.237],
+        [3956.224, 2888.232, 4074.364],
+        [3905.073, 2956.935, 4074.43],
+    ];
+    let lambert_r = [[15945.34, 0.0, 0.0], [12214.83899, 10249.46731, 0.0]];
+    let lambert: Vec<Value> = [
+        ("short", DirectionOfMotion::Short, 4560.0),
+        ("long", DirectionOfMotion::Long, 21000.0),
+    ]
+    .iter()
+    .map(|&(label, motion, dt_s)| {
+        let transfer = battin(
+            &lambert_r[0],
+            &lambert_r[1],
+            &[0.0; 3],
+            motion,
+            DirectionOfEnergy::Low,
+            0,
+            dt_s,
+        );
+        json!({ "motion": label, "dtS": dt_s, "velocitiesHex": state_hex(transfer.unwrap()) })
+    })
+    .collect();
+
+    json!({
+        "conversions": conversions,
+        "kepler": kepler,
+        "gibbs": {
+            "r": gibbs_r,
+            "outHex": velocity_hex(gibbs(&gibbs_r[0], &gibbs_r[1], &gibbs_r[2]).unwrap()),
+        },
+        "herrickGibbs": {
+            "r": hgibbs_r, "jd": hgibbs_jd,
+            "outHex": velocity_hex(
+                hgibbs(
+                    &hgibbs_r[0], &hgibbs_r[1], &hgibbs_r[2],
+                    hgibbs_jd[0], hgibbs_jd[1], hgibbs_jd[2],
+                )
+                .unwrap()
+            ),
+        },
+        "gauss": {
+            "decl": decl, "rtasc": rtasc, "jd": jd, "jdf": jdf, "site": site,
+            "stateHex": state_hex(gauss_angles(&decl, &rtasc, &jd, &jdf, &site).unwrap()),
+        },
+        "lambert": { "r": lambert_r, "transfers": lambert },
+    })
+}
+
 fn reworked_models_section(fixtures: &Path) -> Value {
     use sidereon::satellite_events::{
         sp3_orbit_events, EventEvidence, GapFitOptions, SatelliteSelection, Sp3OrbitEventOptions,
@@ -5583,6 +5709,32 @@ fn reworked_models_section(fixtures: &Path) -> Value {
             })
         })
         .collect();
+
+    // NRLMSISE-00 at high Ap: every finite result is returned, the others are refused.
+    let mut high_ap_cases = Vec::new();
+    for alt in [0.0, 30.0, 50.0, 62.0, 80.0, 100.0, 200.0, 400.0] {
+        for ap in [400.0, 600.0, 700.0, 1000.0, 5000.0] {
+            let input = NrlmsiseInput {
+                year: 2024,
+                doy: 172,
+                sec: 29000.0,
+                alt,
+                g_lat: 60.0,
+                g_long: -70.0,
+                lst: 0.0,
+                f107a: 150.0,
+                f107: 150.0,
+                ap,
+                ap_array: None,
+            };
+            let out = nrlmsise00_with_lst(&input, None).ok();
+            high_ap_cases.push(json!({
+                "altKm": alt, "ap": ap,
+                "densityHex": out.as_ref().map(|out| f64_hex(out.density())),
+                "temperatureHex": out.as_ref().map(|out| f64_hex(out.temperature_alt())),
+            }));
+        }
+    }
 
     // NRLMSISE-00 with the 3-hour Ap history (gtd7d, metric output, switch 9 at -1).
     let weather = parse_space_weather(
@@ -5824,6 +5976,7 @@ fn reworked_models_section(fixtures: &Path) -> Value {
         "shapiroWilk": sw_cases,
         "nequickG": neq_cases,
         "nrlmsise00": atmo_cases,
+        "nrlmsise00HighAp": high_ap_cases,
         "nrlmsise00ApHistory": {
             "tableEpochJ2000S": table_epoch_j2000_s,
             "cases": history_cases,
@@ -5871,6 +6024,7 @@ fn main() {
         "modernNav": modern_nav_section(&fixtures),
         "spkSegments": spk_segments_section(&fixtures),
         "reworkedModels": reworked_models_section(&fixtures),
+        "twoBody": two_body_section(),
     });
     println!("{}", serde_json::to_string_pretty(&doc).unwrap());
 }

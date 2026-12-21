@@ -1196,10 +1196,9 @@ test("Orbit parameter integrator selection, normalized QR options and formal cov
       kind: "fit",
       cause: {
         kind: "PROPAGATION",
-        message:
-          "satellite G01 propagation failed: Invalid input: Cartesian batch fit parameters or measurements",
+        message: "satellite G01 propagation failed: Invalid input: Cartesian batch fit options",
         satellite: "G01",
-        source: { kind: "invalidInput", message: "Cartesian batch fit parameters or measurements" },
+        source: { kind: "invalidInput", message: "Cartesian batch fit options" },
       },
     }),
   );
