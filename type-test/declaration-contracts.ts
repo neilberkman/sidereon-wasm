@@ -5898,3 +5898,271 @@ export function optionContractDeclarations(
   };
 }
 void optionContractDeclarations;
+
+function v470SecondStepDeclarations(
+  tle: NodeBindings.Tle,
+  sat: NodeBindings.Sgp4Satellite,
+  fleet: NodeBindings.Constellation,
+  station: NodeBindings.GroundStation,
+  instant: NodeBindings.ClockInstant,
+  rtkEpoch: NodeBindings.RtklibEpoch,
+  ionex: NodeBindings.Ionex,
+  ionexSel: NodeBindings.IonexSelection,
+  sp3: NodeBindings.Sp3,
+  nav: NodeBindings.BroadcastEphemeris,
+  spk: NodeBindings.Spk,
+  spkKernels: NodeBindings.SpkKernels,
+  pck: NodeBindings.BinaryPck,
+  pckKernels: NodeBindings.BinaryPckKernels,
+  conj: NodeBindings.TcaCandidate,
+  modernRec: NodeBindings.ModernBroadcastRecord,
+  navFile: NodeBindings.RinexNavFile,
+  webSp3: WebBindings.Sp3,
+  webIonex: WebBindings.Ionex,
+  webSpk: WebBindings.Spk,
+) {
+  // 2.1: Exact passes, look angles at instants, RTKLIB-epoch atmosphere
+  const exactPasses: NodeBindings.ExactSatellitePass[] = tle.findExactPasses(station, 0n, 1000n);
+  const exactPassesSat: NodeBindings.ExactSatellitePass[] = sat.findExactPasses(station, 0n, 1000n);
+  const fleetExact: NodeBindings.FleetExactPass[] = fleet.exactPasses(station, 0n, 1000n);
+  const singleLook: NodeBindings.LookAngle = tle.lookAngleAtInstant(station, instant);
+  const arcLook: NodeBindings.LookAngles = tle.lookAngleArcAtInstants(station, [instant]);
+  const satArcLook: NodeBindings.LookAngles = sat.lookAngleArcAtInstants(station, [instant]);
+  const fleetArcs: NodeBindings.LookAngles[] = fleet.lookAngleArcsAtInstants(station, [instant]);
+  const batchLook = NodeBindings.lookAngleBatchAtInstants([tle], station, [instant]);
+  const utcEp: NodeBindings.RtklibEpoch | undefined = NodeBindings.passInstantToUtcEpoch(instant);
+  const tMap: NodeBindings.MappingFactors = NodeBindings.tropoMappingFactorsAtRtklibEpoch(
+    25,
+    37,
+    100,
+    rtkEpoch,
+    { kind: "vmf1", ah: 0.001, aw: 0.0005 },
+  );
+  const tSlant: number = NodeBindings.tropoSlantDelayAtRtklibEpoch(
+    25,
+    37,
+    -122,
+    100,
+    { pressureHpa: 1013, temperatureK: 288, relativeHumidity: 0.5 },
+    rtkEpoch,
+  );
+  const iDelay: number = ionex.slantDelayAtRtklibEpoch(40, 10, 135, 25, rtkEpoch, 1575.42e6, 3000);
+  const iEval = ionex.slantDelayWithPolicyAtRtklibEpoch(
+    40,
+    10,
+    135,
+    25,
+    rtkEpoch,
+    1575.42e6,
+    { coverage: "hold" },
+    3000,
+  );
+  const iSelDelay: number = ionexSel.slantDelayAtRtklibEpoch(
+    40,
+    10,
+    135,
+    25,
+    rtkEpoch,
+    1575.42e6,
+    3000,
+  );
+
+  // 2.2: Split-TT TimeScales, TEME->GCRS matrix & covariance, tcaCollisionProbability
+  const tsTt: NodeBindings.TimeScales = NodeBindings.TimeScales.fromTtSplit(2460000.5, 0.25);
+  const tsTtVal = NodeBindings.TimeScales.fromTtSplitValidated(2460000.5, 0.25, "permissive");
+  const rotM: Float64Array = tsTt.temeToGcrsMatrix();
+  const rotTop: Float64Array = NodeBindings.temeToGcrsMatrix(tsTt);
+  const covGcrs: Float64Array = NodeBindings.temeToGcrsPositionCovariance(
+    new Float64Array(9),
+    2460000.5,
+    0.25,
+  );
+  const tcaPc: NodeBindings.TcaConjunction = NodeBindings.tcaCollisionProbability(conj, {
+    hardBodyRadiusKm: 0.02,
+    method: "alfano_2005",
+    primaryCovarianceKm2: covGcrs,
+  });
+
+  // 2.3: ISO 8601, GPS coord, MJD split, CCSDS CDS & CUC
+  const parsedIso: NodeBindings.ClockInstant = NodeBindings.parseIso8601(
+    "2026-01-01T00:00:00Z",
+    NodeBindings.TimeScale.Utc,
+  );
+  const isoStr: string = NodeBindings.formatIso8601WithOptions(parsedIso, {
+    dateFormat: NodeBindings.Iso8601DateFormat.Ordinal,
+    separator: NodeBindings.Iso8601Separator.Space,
+    utcSuffix: NodeBindings.Iso8601UtcSuffix.None,
+    precision: 6,
+  });
+  const gpsSec: NodeBindings.GpsCoordSeconds = parsedIso.gpsCoordSecondsSplit();
+  const gpsDays: NodeBindings.GpsCoordDays = parsedIso.gpsCoordDays();
+  const mjd: NodeBindings.ModifiedJulianDateSplit = parsedIso.mjdSplit();
+  const cdsPf = new NodeBindings.CcsdsCdsPField(
+    false,
+    NodeBindings.CdsDayWidth.Bits24,
+    NodeBindings.CdsSubmillisResolution.Picoseconds,
+  );
+  const cdsDec: NodeBindings.CcsdsCdsTime = NodeBindings.decodeCcsdsCds(new Uint8Array(12), cdsPf);
+  const cucPf = new NodeBindings.CcsdsCucPField(true, 5, 4, 2);
+  const cucDec: NodeBindings.CcsdsCucTime = NodeBindings.decodeCcsdsCuc(new Uint8Array(9), cucPf, {
+    scale: NodeBindings.TimeScale.Gpst,
+    epochMjd: 44244,
+  });
+
+  // 2.4: Batch predictions & media predictions (both NodeBindings and WebBindings)
+  const pbNode: NodeBindings.PredictBatch = NodeBindings.predictBatch(
+    sp3,
+    ["G01"],
+    new Float64Array(3),
+    new Float64Array(1),
+    { lightTime: true, sagnac: true },
+  );
+  const pmNode: NodeBindings.MediaPredictedObservables = NodeBindings.predictWithMedia(
+    nav,
+    "G01",
+    new Float64Array(3),
+    0,
+    { troposphere: true, ionosphere: { kind: "ionex", ionex, policy: { coverage: "hold" } } },
+  );
+  const pbmNode: NodeBindings.PredictMediaBatch = NodeBindings.predictBatchWithMedia(
+    sp3,
+    ["G01"],
+    new Float64Array(3),
+    new Float64Array(1),
+    {
+      media: {
+        troposphere: false,
+        ionosphere: { kind: "galileoNequickG", ai0: 60, ai1: 0, ai2: 0 },
+      },
+    },
+  );
+  const pmWeb: WebBindings.MediaPredictedObservables = WebBindings.predictWithMedia(
+    webSp3,
+    "G01",
+    new Float64Array(3),
+    0,
+    { ionosphere: webIonex },
+  );
+  const dtedEntry: NodeBindings.DtedTileListEntryInput = { latIndex: 0, lonIndex: 0, path: "tile" };
+
+  // 2.6: Body-fixed frames, PCK, Moon PA/ME, ellipsoid, surface observers
+  const iauOrient: NodeBindings.BodyOrientation = NodeBindings.iauOrientation(
+    NodeBindings.IauBody.Mars,
+    0,
+  );
+  const moonMe: NodeBindings.BodyOrientation = NodeBindings.moonMeOrientationFromPck(
+    pck,
+    NodeBindings.MoonFrameSeries.De440,
+    0,
+  );
+  const moonMePool: NodeBindings.BodyOrientation = NodeBindings.moonMeOrientationFromKernels(
+    pckKernels,
+    NodeBindings.MoonFrameSeries.De440,
+    0,
+  );
+  const ell: NodeBindings.BodyEllipsoid = NodeBindings.BodyEllipsoid.fromIauBody(
+    NodeBindings.IauBody.Moon,
+  );
+  const obs = NodeBindings.BodySurfaceObserver.fromPlanetographic(
+    NodeBindings.BodyFixedFrame.moonMe(NodeBindings.MoonFrameSeries.De440),
+    ell,
+    NodeBindings.PlanetographicPosition.fromDegrees(
+      23.5,
+      0.7,
+      0,
+      NodeBindings.PositiveLongitudeSense.East,
+    ),
+  );
+  const bodyObsNode: NodeBindings.BodySurfaceObservation = NodeBindings.observeFromBodySurface(
+    obs,
+    moonMe,
+    { kind: "spkKernels", kernels: spkKernels, naifId: 10 },
+    { lightTime: true, deflection: true, aberration: true },
+  );
+  const webObs = WebBindings.BodySurfaceObserver.fromPlanetographic(
+    WebBindings.BodyFixedFrame.moonMe(WebBindings.MoonFrameSeries.De440),
+    WebBindings.BodyEllipsoid.fromIauBody(WebBindings.IauBody.Moon),
+    WebBindings.PlanetographicPosition.fromDegrees(
+      23.5,
+      0.7,
+      0,
+      WebBindings.PositiveLongitudeSense.East,
+    ),
+  );
+  const bodyObsWeb: WebBindings.BodySurfaceObservation = WebBindings.observeFromBodySurface(
+    webObs,
+    WebBindings.iauOrientation(WebBindings.IauBody.Moon, 0),
+    { kind: "spk", kernel: webSpk, naifId: 10 },
+  );
+  void spk;
+
+  // 2.7: Modern RINEX 4 navigation (BeiDou-3 CNAV & NavIC L1)
+  nav.setMessagePreference(NodeBindings.NavMessagePreference.PreferModern);
+  nav.setBeidouSppSignals(
+    NodeBindings.BeidouSppSignal.B1cPilot,
+    NodeBindings.BeidouSppSignal.B2aPilot,
+  );
+  nav.extendModernRecords([modernRec]);
+  const modernList: NodeBindings.ModernBroadcastRecord[] = navFile.modernEphemerides();
+  const modernFile: NodeBindings.RinexNavFile = NodeBindings.RinexNavFile.fromModernEphemerides([
+    modernRec,
+  ]);
+  const modernEval: NodeBindings.ModernBroadcastEvaluation = modernRec.evaluate(0, 0);
+  const missingDelayErr: NodeBindings.CoreErrorDetail = {
+    kind: "MISSING_BROADCAST_GROUP_DELAY",
+    message: "missing",
+  };
+
+  return {
+    exactPasses,
+    exactPassesSat,
+    fleetExact,
+    singleLook,
+    arcLook,
+    satArcLook,
+    fleetArcs,
+    batchLook,
+    utcEp,
+    tMap,
+    tSlant,
+    iDelay,
+    iEval,
+    iSelDelay,
+    tsTtVal,
+    rotM,
+    rotTop,
+    tcaPc,
+    isoStr,
+    gpsSec,
+    gpsDays,
+    mjd,
+    cdsDec,
+    cucDec,
+    pbNode,
+    pmNode,
+    pbmNode,
+    pmWeb,
+    dtedEntry,
+    iauOrient,
+    moonMePool,
+    bodyObsNode,
+    bodyObsWeb,
+    modernList,
+    modernFile,
+    modernEval,
+    missingDelayErr,
+  };
+}
+void v470SecondStepDeclarations;
+
+type _ExactPassNotAny = Assert<Equal<IsAny<NodeBindings.ExactSatellitePass>, false>>;
+type _MediaPredNotAny = Assert<Equal<IsAny<NodeBindings.MediaPredictedObservables>, false>>;
+type _BodyObsNotAny = Assert<Equal<IsAny<NodeBindings.BodySurfaceObservation>, false>>;
+type _ModernRecNotAny = Assert<Equal<IsAny<NodeBindings.ModernBroadcastRecord>, false>>;
+type _IsoErrorDetailNotAny = Assert<Equal<IsAny<NodeBindings.Iso8601ErrorDetail>, false>>;
+type _CcsdsErrorDetailNotAny = Assert<Equal<IsAny<NodeBindings.CcsdsTimeErrorDetail>, false>>;
+type _BodyFrameErrorDetailNotAny = Assert<Equal<IsAny<NodeBindings.BodyFrameErrorDetail>, false>>;
+type _PckErrorDetailNotAny = Assert<Equal<IsAny<NodeBindings.PckErrorDetail>, false>>;
+type _BodyObserveErrorDetailNotAny = Assert<
+  Equal<IsAny<NodeBindings.BodyObserveErrorDetail>, false>
+>;

@@ -2581,5 +2581,1405 @@
         "bec97fadde41a5a5"
       ]
     }
+  },
+  "passesExact": {
+    "startUnixUs": 1775394000000000,
+    "endUnixUs": 1775480400000000,
+    "passCount": 5,
+    "validatedPassCount": 5,
+    "firstAos": {
+      "jdWholeHex": "4142c6e800000000",
+      "jdFracHex": "3fc83272a2000000",
+      "scale": "TT"
+    },
+    "firstCulmination": {
+      "jdWholeHex": "4142c6e800000000",
+      "jdFracHex": "3fc8685207000000",
+      "scale": "TT"
+    },
+    "firstLos": {
+      "jdWholeHex": "4142c6e800000000",
+      "jdFracHex": "3fc89e612a000000",
+      "scale": "TT"
+    },
+    "firstMaxElHex": "4031e01d7c492542",
+    "utcPassAosUs": 1775406663832619,
+    "utcPassCulmUs": 1775406805879606,
+    "utcPassLosUs": 1775406948418322,
+    "batchCounts": [
+      5,
+      5
+    ],
+    "lookCulm": {
+      "azHex": "406033b8d75b0c6c",
+      "elHex": "4031e01d7c492539",
+      "rangeHex": "409163892930589f"
+    },
+    "lookCulmValAzHex": "406033b8d75b0c6c",
+    "arcAzHex": [
+      "4065cebaa538b6de",
+      "406033b8d75b0c6c",
+      "40553ebe61590746"
+    ],
+    "arcElHex": [
+      "402401492985b617",
+      "4031e01d7c492539",
+      "4023ff43be9865d4"
+    ],
+    "arcRangeHex": [
+      "40976bf5dd9d6d37",
+      "409163892930589f",
+      "4097963225c4ce0c"
+    ],
+    "batchCssCulmElHex": "c0433b5093f67834",
+    "rtkEpoch": {
+      "wholeSeconds": 828678805,
+      "secondFractionHex": "3fec25baa8310000"
+    },
+    "tropoNiellDryHex": "4002d46b1939fa6e",
+    "tropoNiellWetHex": "4002e152c1488d89",
+    "tropoVmf1DryHex": "4002d3331166ba7d",
+    "tropoVmf1WetHex": "4002e1352f383fcc",
+    "tropoSlantHex": "4016956b80af6b31",
+    "ionexEpochWholeS": 646230600,
+    "ionexEpochFracHex": "3fd0000000000000",
+    "ionexDelayHex": "4011351221290e28",
+    "ionexHoldEpochWholeS": 646225200,
+    "ionexHoldEpochFracHex": "0000000000000000",
+    "ionexHoldDelayHex": "400c4e71da281eee"
+  },
+  "covarianceFrame": {
+    "ttWholeHex": "4142c6e7c0000000",
+    "ttFracHex": "3fd0000000000000",
+    "scalesJdWholeHex": "4142c6e780000000",
+    "scalesUt1FracHex": "3fe7f971e462d7c8",
+    "scalesTdbFracHex": "3fe800000a2c320a",
+    "scalesValUt1FracHex": "3fe7f971e462d7c8",
+    "rotFlatHex": [
+      "3fefffd4f5268a76",
+      "3f780d504917bfb4",
+      "3f64fe192c721124",
+      "bf780d6dda8fc638",
+      "3fefffdbd740514d",
+      "3f0297aee5d464d1",
+      "bf64fd91a7dec23b",
+      "bf0a7b46f9fbcf75",
+      "3feffff91ce84306"
+    ],
+    "covGcrsFlatHex": [
+      "3fa481733c6799fa",
+      "3f75b660d0523668",
+      "bf60beee1a1ed6c9",
+      "3f75b660d0523666",
+      "3fb7064aec9ebb48",
+      "3f688a02f403f720",
+      "bf60beee1a1ed6c9",
+      "3f688a02f403f720",
+      "3f9064f3f9930dff"
+    ],
+    "conjEpochJd1Hex": "4142c15f80000000",
+    "conjEpochJd2Hex": "3fd67c98d0ad2e2f",
+    "pcFosterHex": "0000000000000000",
+    "pcFosterMissHex": "403cf128db90292e",
+    "pcAlfanoHex": "0000000000000000"
+  },
+  "timeFormats": {
+    "utcOffset": {
+      "jdWholeHex": "4142c714c0000000",
+      "jdFracHex": "3fd2b33944a55b67",
+      "formatted6": "2026-07-04T07:00:45.125000Z",
+      "fullPrecision": "2026-07-04T07:00:45.125Z"
+    },
+    "ordinal": {
+      "jdWholeHex": "4142c56940000000",
+      "jdFracHex": "3fd2aa9264e209dc",
+      "formatted": "2024-061 06:59:59.500"
+    },
+    "leap": {
+      "jdWholeHex": "4142c04d40000001",
+      "jdFracHex": "3ec844c8a0ce5129",
+      "formatted3": "2016-12-31T23:59:60.250Z"
+    },
+    "endOfDayFmt": "2026-01-01T00:00:00Z",
+    "gpsCoord": {
+      "secondsHex": "41d5a11c00080000",
+      "splitWholeS": 1451520000,
+      "splitFracHex": "3fc0000000000000",
+      "days": 16800,
+      "daysFracHex": "3eb845c8a0ce5129",
+      "mjdWholeHex": "40edce8000000000",
+      "mjdFracHex": "3eb845c8a0ce5129",
+      "fromSecJdWholeHex": "4142c6ba40000000",
+      "fromSecJdFracHex": "3eb845c8a0ce5129",
+      "fromSplitJdWholeHex": "4142c6ba40000000",
+      "fromSplitJdFracHex": "3eb845c8a0ce5129",
+      "fromMjdJdWholeHex": "4142c6ba40000000",
+      "fromMjdJdFracHex": "3eb845c8a0ce5129"
+    },
+    "ccsdsCds": {
+      "pFieldByte": 70,
+      "encodedWithPField": [
+        70,
+        0,
+        84,
+        45,
+        5,
+        38,
+        92,
+        250,
+        0,
+        1,
+        226,
+        64
+      ],
+      "encodedRaw": [
+        0,
+        84,
+        45,
+        5,
+        38,
+        92,
+        250,
+        0,
+        1,
+        226,
+        64
+      ],
+      "instJdWholeHex": "4142c04d40000001",
+      "instJdFracHex": "3ec844c969e776b5"
+    },
+    "ccsdsCuc": {
+      "pFieldBytes": [
+        175,
+        38
+      ],
+      "encodedWithPField": [
+        175,
+        36,
+        1,
+        42,
+        5,
+        242,
+        123,
+        18,
+        52,
+        86,
+        120
+      ],
+      "encodedRaw": [
+        1,
+        42,
+        5,
+        242,
+        123,
+        18,
+        52,
+        86,
+        120
+      ],
+      "instJdWholeHex": "414316f140000000",
+      "instJdFracHex": "3fd7cb7c6f90f747"
+    }
+  },
+  "batchMedia": {
+    "rxM": [
+      4818527.259074688,
+      849636.3630540752,
+      4078114.1297223135
+    ],
+    "tSp3Hex": "41c3426771b9999a",
+    "tNavHex": "41c3430e32000000",
+    "sp3Sats": [
+      "G05",
+      "G13",
+      "E02"
+    ],
+    "navSats": [
+      "G05",
+      "G13"
+    ],
+    "galileoSat": "E02",
+    "sp3BatchRangesHex": [
+      "417719aadf18be22",
+      "41735d70bdea0777",
+      "41786e11aaaa854a"
+    ],
+    "sp3MediaScalar": {
+      "rangeHex": "417719abe33e2d77",
+      "tropoHex": "40206e5ae545136e",
+      "ionoHex": "402016530561be84",
+      "totalHex": "40304256f55368f9",
+      "geomRangeHex": "417719aadf18be22"
+    },
+    "sp3MediaBatchRangesHex": [
+      "417719abe33e2d77",
+      "41735d711cc026dd",
+      "41786e1244c1fd1c"
+    ],
+    "navMediaBatchRangesHex": [
+      "41769a4fd6a071aa",
+      "4173495e3c6e5c62"
+    ],
+    "sp3NequickRangeHex": "41786e11c20335e4",
+    "sp3NequickIonoHex": "3ff758b099f64d32"
+  },
+  "bodyFrames": {
+    "etIauHex": "41c6925e80000000",
+    "marsAngles": {
+      "raHex": "40162d308c9a77ad",
+      "decHex": "3fed876d5191e33e",
+      "wHex": "4011dacded268000",
+      "dRaHex": "3d47c161e832112f",
+      "dDecHex": "bd3a4b9f4770891c",
+      "dWHex": "3f1294d295ad3b64"
+    },
+    "marsRotHex": [
+      "3fd9f107b230723a",
+      "bfe67a7ea692e59e",
+      "bfe2b894c803d91a",
+      "3fe9888aa3d42331",
+      "3fe2b17ed43222ca",
+      "bfc304b62065b751",
+      "3fdc8d5aeddc2ade",
+      "bfda05700ae5708e",
+      "3fe983591bae2c40"
+    ],
+    "marsRateHex": [
+      "3f0da71b0a61be73",
+      "3f05b58e8d501f9d",
+      "bee61632cb6889c0",
+      "befe20739fc37ecb",
+      "3f0a1ae36a34cb94",
+      "3f05bdc926d78ad3",
+      "3d4167f974770912",
+      "3d1c4bed2dfe1d68",
+      "bd2fbe7a72f241ff"
+    ],
+    "marsAvIcrfHex": [
+      "3f00944cd0171ebb",
+      "befe3826d23ae0a9",
+      "3f0da113037d0704"
+    ],
+    "venusRotHex": [
+      "bfe76c890378be0a",
+      "3fe3ec0905222ce9",
+      "3fd1b65833728c10",
+      "bfe5cb28048b1dc1",
+      "bfe5c0bc8bfbdac4",
+      "bfd16b2be21badfa",
+      "3f9323af4e5d3b9c",
+      "bfd8d0389b123e61",
+      "3fed7daf52ef35cb"
+    ],
+    "phobosRotHex": [
+      "bfe92caf0998c922",
+      "bfe366b3793d8259",
+      "3fbdc2111eaeba52",
+      "3fdb815c9ebde552",
+      "bfe589ba6c27f407",
+      "bfe342c48f41b786",
+      "3fdc5cc6f89ab3fb",
+      "bfdb1b9c1525191b",
+      "3fe94837a1246c35"
+    ],
+    "pck": {
+      "etMoon440Hex": "41c56422a0000000",
+      "etMoon421Hex": "41c56422a0000000",
+      "etEarthHex": "41c680a6b3f12acc",
+      "earthFrameId": 3000,
+      "etT3Hex": "408f400000000000",
+      "t3FrameId": 31099,
+      "etT20Hex": "40f5180000000000",
+      "t20FrameId": 31098,
+      "moon440PaRotHex": [
+        "3fdf1ea4081f6bc0",
+        "3fe9bf695827466d",
+        "3fd5d004e1140f93",
+        "bfebf4ad62df2688",
+        "3fdd303e235e21c7",
+        "3fc5b8305f3abb10",
+        "bf935cb118f609fa",
+        "bfd8561b2ae20ec6",
+        "3fed970baacb74b0"
+      ],
+      "moon440MeRotHex": [
+        "3fdf233ae4616858",
+        "3fe9bcfe40d48018",
+        "3fd5d4e246ff1b74",
+        "bfebf35dc8b2cabb",
+        "3fdd34965c48efe5",
+        "3fc5bbd252629c78",
+        "bf938da91034afac",
+        "bfd85b1fc9294e4e",
+        "3fed95fb5b8676ee"
+      ],
+      "moon421MeRotHex": [
+        "3fdf233af2e4a4bf",
+        "3fe9bcfe2e8625b3",
+        "3fd5d4e288a0068a",
+        "bfebf35dc3783681",
+        "3fdd34968a82e226",
+        "3fc5bbd1c5812508",
+        "bf938dafd9a70bb6",
+        "bfd85b1fdf1c6aa1",
+        "3fed95fb55e2f063"
+      ],
+      "poolMeRotHex": [
+        "3fdf233ae4616858",
+        "3fe9bcfe40d48018",
+        "3fd5d4e246ff1b74",
+        "bfebf35dc8b2cabb",
+        "3fdd34965c48efe5",
+        "3fc5bbd252629c78",
+        "bf938da91034afac",
+        "bfd85b1fc9294e4e",
+        "3fed95fb5b8676ee"
+      ],
+      "earthRotHex": [
+        "3fdd3e74f447a262",
+        "bfec76c56c8c8d01",
+        "bf50ce4c18472100",
+        "3fec76c05d74605a",
+        "3fdd3e79c71c6f8b",
+        "bf60f90721d5d2c0",
+        "3f62efd666130e5f",
+        "3f01fdd502208000",
+        "3feffffa6543345b"
+      ],
+      "t3RotHex": [
+        "3fdd0b47eb0ecd67",
+        "3fea26183783ecce",
+        "3fd6bf18801a0007",
+        "bfec83dd1469d280",
+        "3fdaa04ae4375ac6",
+        "3fc7343a71a389f8",
+        "3f31b4e4e3c76d90",
+        "bfd988d1a700d5bc",
+        "3fed57bf7f6f4a7e"
+      ],
+      "t20RotHex": [
+        "3febfbeac1f0919a",
+        "bfd34922fa626485",
+        "3fd852d260355056",
+        "3fd1b0aedeec234d",
+        "3fee8336496ff9c1",
+        "3fbeb936fb6a6ce7",
+        "bfd981e7a2fd7874",
+        "3f19cf5fcbdaafea",
+        "3fed5940668b8e3d"
+      ]
+    },
+    "moonTransforms": {
+      "de440PaToMeHex": [
+        "3fefffffbbe0e76b",
+        "bf358f02ad6f2a96",
+        "3f3900dd1cabf0f7",
+        "3f358f04fe26cefc",
+        "3fefffffe2f3745d",
+        "beb6a717336c9e25",
+        "bf3900db1d9ce152",
+        "3eb8c2211ee6c28f",
+        "3fefffffd8ed2cd1"
+      ],
+      "de421MeToPaHex": [
+        "3fefffffbbf442b2",
+        "3f3594809a188579",
+        "bf38f5ec691b606a",
+        "bf35947e1ec2528a",
+        "3fefffffe2e4a6d8",
+        "3eba816dcecda500",
+        "3f38f5ee8e65533e",
+        "beb866c6b91abfc8",
+        "3fefffffd90f4ade"
+      ],
+      "mePosHex": [
+        "40976e725aa2af8e",
+        "4082c3f3e0f77a0d",
+        "c07f492449a5dbf1"
+      ],
+      "backToPaPosHex": [
+        "4097700000000001",
+        "4082c00000000001",
+        "c07f400000000002"
+      ],
+      "meVelHex": [
+        "3fb99f293b7e7191",
+        "bfc998861fe36fa4",
+        "3fa9948f67442b51"
+      ]
+    },
+    "surface": {
+      "pcFixedHex": [
+        "40a1a6593b9c7024",
+        "40a1a6593b9c7023",
+        "c0922b7954bc96ed"
+      ],
+      "pcBackLonHex": "3fe921fb54442d17",
+      "pcBackLatHex": "bfd657184ae74487",
+      "pcBackRadiusHex": "40aa900000000001",
+      "phobosSurfHex": [
+        "40244ad39c123210",
+        "40162be4b6a6120b",
+        "c00c9c6e46584a01"
+      ],
+      "phobosNormHex": [
+        "3fe680c8f1307c47",
+        "3fdff90f398f96a3",
+        "bfe030152b370df3"
+      ],
+      "nearPtHex": [
+        "40238efdf1ce1799",
+        "40196ef4ed1c9b82",
+        "400988fe34d9ec51"
+      ],
+      "nearAltHex": "402e0861fe9d8b15",
+      "interceptHex": [
+        "402995922541f65f",
+        "3ffb8857e231a14a",
+        "3feb8857e231a14c"
+      ],
+      "pgFixedHex": [
+        "c09943f19d21b44b",
+        "c0a5e167553d95f8",
+        "4090b5a9db59eb0d"
+      ],
+      "pgBackLonHex": "4000c152382d7365",
+      "pgBackLatHex": "3fd4aa29abaf85cc",
+      "pgBackAltHex": "4028000000000086",
+      "subNearPtHex": [
+        "40a585024d83855f",
+        "4099d2cf90376cda",
+        "40911fd3154f409d"
+      ],
+      "subNearAltHex": "40a5a4ab761bab75",
+      "subIntPtHex": [
+        "40a581e8348d77e3",
+        "4099cf16a5768fdd",
+        "409134b9c3a45fe8"
+      ],
+      "illumPhaseHex": "3fd9edca71873d3f",
+      "illumIncHex": "3fd9edca71873d44",
+      "illumEmHex": "3cb3988e1409212e"
+    },
+    "observe": {
+      "etObsHex": "41c680e6a0000000",
+      "sunBaryPosHex": [
+        "c13278ca70f26815",
+        "c1178d1fb0ea0a4b",
+        "c1003675ba470d66"
+      ],
+      "sunBaryVelHex": [
+        "3f8090531300f8ae",
+        "bf87ad7b6ae5fc89",
+        "bf74dae5ae108b84"
+      ],
+      "moonBaryPosHex": [
+        "41837cc8cc6f44cf",
+        "419eccc888e23860",
+        "418aba9712151697"
+      ],
+      "moonBaryVelHex": [
+        "c03d2137e7cef6cb",
+        "401bb0125ad5bc1a",
+        "40075d1673b619fd"
+      ],
+      "appAzHex": "4070cfaaddc40e67",
+      "appElHex": "c04097385d0f96fe",
+      "appRangeHex": "41a191362b665683",
+      "appLtHex": "407eb8e34d5ccd0b",
+      "astroAzHex": "4070cfaa722a94d6",
+      "astroElHex": "c040967c1a583ae2",
+      "geomAzHex": "4070cfaa721a0f1d",
+      "geomElHex": "c040967c0823bf47",
+      "baryStateAzHex": "4070cfaa721a0f1d",
+      "directAzHex": "4070cfaa721a0f1d"
+    }
+  },
+  "modernNav": {
+    "beidouModernCount": 6,
+    "navicModernCount": 1,
+    "c19State0": {
+      "posHex": [
+        "c1444d3c3f9f3cf8",
+        "4171b50b63a2731b",
+        "4173bc367e3c5a8d"
+      ],
+      "velHex": [
+        "c09e501b28ac9180",
+        "4094e8fb4056b858",
+        "c096a3cb985c13ba"
+      ],
+      "clockHex": "bf4f719aa0d469d2",
+      "relHex": "be020d46b43553f7"
+    },
+    "c19State600": {
+      "posHex": [
+        "c14cdbdc0d54099e",
+        "41727a7846bb97b2",
+        "4172d79188e9df72"
+      ],
+      "velHex": [
+        "c09c13ce9657de46",
+        "409528882999cdaf",
+        "c09a1c607f73a9e2"
+      ],
+      "clockHex": "bf4f719ec8d0d75b"
+    },
+    "c19B1cDataSHex": "3e427fffffffff96",
+    "c19B1cPilotSHex": "3e445fffffffff8f",
+    "c19IfB1cB2aOk": true,
+    "navicState0": {
+      "posHex": [
+        "c17d4008e0c22366",
+        "417b7b3149f55cd0",
+        "41457ff80c0d2c17"
+      ],
+      "velHex": [
+        "c0223f7fd0617700",
+        "402016776446d600",
+        "c064b40aec59efaa"
+      ],
+      "clockHex": "3e84007bcc3ba78d",
+      "relHex": "be10bd13e8edf45e"
+    },
+    "navicL1DataSHex": "be449fffffffffb6",
+    "navicL1PilotSHex": "be46bfffffffffd7",
+    "navicL5SHex": "be5163220455a0b3",
+    "tBdtHex": "41c875e1cc000000",
+    "c19PosLegacyHex": [
+      "c14caaad5224d1e0",
+      "417275d7796773aa",
+      "4172dd458565b1b9"
+    ],
+    "c19PosModernHex": [
+      "c14caaad50489090",
+      "417275d77a124894",
+      "4172dd458704b38a"
+    ],
+    "selectedModernUnderLegacy": false,
+    "selectedModernUnderModern": true,
+    "stationSpp": {
+      "tStationHex": "41c875e0a0000000",
+      "posHex": [
+        "4150a13e65837b75",
+        "4145ed838a4526f9",
+        "414bda6e0a3ac001"
+      ],
+      "rxClockHex": "3e594f9d2972e291",
+      "usedSats": [
+        "C19",
+        "C21",
+        "C22",
+        "C34",
+        "C35",
+        "C36",
+        "C39",
+        "C44"
+      ]
+    }
+  },
+  "spkSegments": {
+    "galileo": {
+      "target": -344,
+      "center": 5,
+      "nativeFrame": 11,
+      "etHex": "c1a00cd1a76b2e8c",
+      "nativePosHex": [
+        "4184927f904fc5ac",
+        "c1511a6632876490",
+        "c156551febeecc4a"
+      ],
+      "nativeVelHex": [
+        "c017a6f63a2d4fcf",
+        "3fe66168f1fe5061",
+        "3feb49dfe618bb38"
+      ],
+      "j2000PosHex": [
+        "41849bb2f666d176",
+        "c14e85b93d3129e3",
+        "c155883800302271"
+      ],
+      "j2000VelHex": [
+        "c017b2c34fdd75f3",
+        "3fe44338f7aaebf8",
+        "3fea5e448e7469e8"
+      ]
+    },
+    "segmentTypes": [
+      {
+        "name": "Type 1 target 71000",
+        "dataType": 1,
+        "target": 71000,
+        "center": 0,
+        "frame": 1,
+        "etHex": "4053e00000000000",
+        "posHex": [
+          "bfc1db21c475e635",
+          "3ff395831f03d146",
+          "3ff19791600f3450"
+        ],
+        "velHex": [
+          "3fe3ced80a17b0f7",
+          "3fe9ba4d6e47dc38",
+          "3ff0d0d51f81a587"
+        ]
+      },
+      {
+        "name": "Type 1 target 71001",
+        "dataType": 1,
+        "target": 71001,
+        "center": 0,
+        "frame": 1,
+        "etHex": "4069700000000000",
+        "posHex": [
+          "c0320d918d89b48b",
+          "c03a6db20e2257e7",
+          "c040dfffc600a91f"
+        ],
+        "velHex": [
+          "4031d604406f5ca7",
+          "40417ac07d974e40",
+          "404a126e71604f25"
+        ]
+      },
+      {
+        "name": "Type 1 target 71002",
+        "dataType": 1,
+        "target": 71002,
+        "center": 0,
+        "frame": 1,
+        "etHex": "4069e40000000000",
+        "posHex": [
+          "bfd0dd304a6ca780",
+          "40213ef9f442dd4e",
+          "40318a5e55e2da23"
+        ],
+        "velHex": [
+          "4032747af63ddd97",
+          "4041ed915a343010",
+          "404aa8d4d0f00a3d"
+        ]
+      },
+      {
+        "name": "Type 5 target 71003",
+        "dataType": 5,
+        "target": 71003,
+        "center": 0,
+        "frame": 1,
+        "etHex": "406cc00000000000",
+        "posHex": [
+          "40baff6c7e9e44ca",
+          "409ad670740b4db7",
+          "403779ae0bea8fa6"
+        ],
+        "velHex": [
+          "bff2e6384d754bf0",
+          "4026b5298bd111da",
+          "3f95c7fc7ce3cde8"
+        ]
+      },
+      {
+        "name": "Type 5 target 71004",
+        "dataType": 5,
+        "target": 71004,
+        "center": 0,
+        "frame": 1,
+        "etHex": "4076200000000000",
+        "posHex": [
+          "40bbd1baf5762a6d",
+          "40a0fa0bfc826dd4",
+          "4034a4afecce24a0"
+        ],
+        "velHex": [
+          "bfc577c9a6c0366f",
+          "401d96dbf052be20",
+          "3f991272258d4f58"
+        ]
+      },
+      {
+        "name": "Type 5 target 71005",
+        "dataType": 5,
+        "target": 71005,
+        "center": 0,
+        "frame": 1,
+        "etHex": "40765a0000000000",
+        "posHex": [
+          "40bbd60e8647e44c",
+          "40a1455131a49103",
+          "40348df156d8a358"
+        ],
+        "velHex": [
+          "bfc21cfa9a9c2574",
+          "401e6a6c3d6504f2",
+          "3f99265cfc5df0a9"
+        ]
+      },
+      {
+        "name": "Type 8 target 71006",
+        "dataType": 8,
+        "target": 71006,
+        "center": 0,
+        "frame": 1,
+        "etHex": "4054500000000000",
+        "posHex": [
+          "3fd14fdf3b645a1d",
+          "3fecb851eb851eb9",
+          "3ff52b020c49ba5e"
+        ],
+        "velHex": [
+          "3ff38b4395810626",
+          "4001c395810624de",
+          "3ff9b851eb851eb8"
+        ]
+      },
+      {
+        "name": "Type 8 target 71007",
+        "dataType": 8,
+        "target": 71007,
+        "center": 0,
+        "frame": 1,
+        "etHex": "4055900000000000",
+        "posHex": [
+          "3fe93d70a3d70a3e",
+          "40028a7ef9db22d0",
+          "3ffdad0e56041894"
+        ],
+        "velHex": [
+          "40080fdf3b645a1e",
+          "4007dcac083126ea",
+          "400f9916872b020e"
+        ]
+      },
+      {
+        "name": "Type 8 target 71008",
+        "dataType": 8,
+        "target": 71008,
+        "center": 0,
+        "frame": 1,
+        "etHex": "405d100000000000",
+        "posHex": [
+          "4003e808299e3144",
+          "4016cc8465509055",
+          "4020fcad81cc356b"
+        ],
+        "velHex": [
+          "40255f2d5831cd61",
+          "402c93cbd2b0a282",
+          "402fe87122f27b49"
+        ]
+      },
+      {
+        "name": "Type 9 target 71009",
+        "dataType": 9,
+        "target": 71009,
+        "center": 0,
+        "frame": 1,
+        "etHex": "4054540000000000",
+        "posHex": [
+          "3fd14fdf3b645a1d",
+          "3fecb851eb851eba",
+          "3ff52b020c49ba5e"
+        ],
+        "velHex": [
+          "3ff38b4395810625",
+          "4001c395810624dd",
+          "3ff9b851eb851eb8"
+        ]
+      },
+      {
+        "name": "Type 9 target 71010",
+        "dataType": 9,
+        "target": 71010,
+        "center": 0,
+        "frame": 1,
+        "etHex": "4069f40000000000",
+        "posHex": [
+          "4021ed916872b021",
+          "4032747ae147ae14",
+          "403a8d0e56041892"
+        ],
+        "velHex": [
+          "4041ed916872b021",
+          "404619999999999a",
+          "404aa8d4fdf3b646"
+        ]
+      },
+      {
+        "name": "Type 9 target 71011",
+        "dataType": 9,
+        "target": 71011,
+        "center": 0,
+        "frame": 1,
+        "etHex": "405d200000000000",
+        "posHex": [
+          "4004646fa20f6bde",
+          "4016b87536d957a0",
+          "4020f7125ea4cf9e"
+        ],
+        "velHex": [
+          "40256b68c4c634a9",
+          "402c73f88a0fbbd5",
+          "402fd9995444daf7"
+        ]
+      },
+      {
+        "name": "Type 12 target 71012",
+        "dataType": 12,
+        "target": 71012,
+        "center": 0,
+        "frame": 1,
+        "etHex": "4054500000000000",
+        "posHex": [
+          "bffad810624dd2f2",
+          "c002c083126e978e",
+          "bffaf5c28f5c28f6"
+        ],
+        "velHex": [
+          "3ffa395810624dd3",
+          "4006872b020c49bb",
+          "40014fdf3b645a1d"
+        ]
+      },
+      {
+        "name": "Type 12 target 71013",
+        "dataType": 12,
+        "target": 71013,
+        "center": 0,
+        "frame": 1,
+        "etHex": "4055900000000000",
+        "posHex": [
+          "3fdfcbc6a7ef9db2",
+          "3ffdc353f7ced916",
+          "3ff79d70a3d70a3d"
+        ],
+        "velHex": [
+          "bff5010624dd2f1c",
+          "bff162eb1c432ca6",
+          "bff9df06f6944675"
+        ]
+      },
+      {
+        "name": "Type 12 target 71014",
+        "dataType": 12,
+        "target": 71014,
+        "center": 0,
+        "frame": 1,
+        "etHex": "4058600000000000",
+        "posHex": [
+          "3ff5c28f5c28f5c2",
+          "4007fdf3b645a1cc",
+          "4014c8b439581061"
+        ],
+        "velHex": [
+          "40164189374bc6aa",
+          "401e4cccccccccce",
+          "402061cac0831270"
+        ]
+      },
+      {
+        "name": "Type 13 target 71015",
+        "dataType": 13,
+        "target": 71015,
+        "center": 0,
+        "frame": 1,
+        "etHex": "4054540000000000",
+        "posHex": [
+          "bffc7ba5e353f7d0",
+          "c00428f5c28f5c29",
+          "bffd1fbe76c8b43a"
+        ],
+        "velHex": [
+          "3ffa395810624dd4",
+          "4006872b020c49bb",
+          "40014fdf3b645a1d"
+        ]
+      },
+      {
+        "name": "Type 13 target 71016",
+        "dataType": 13,
+        "target": 71016,
+        "center": 0,
+        "frame": 1,
+        "etHex": "4069f40000000000",
+        "posHex": [
+          "4021ed916872b021",
+          "4032747ae147ae14",
+          "403a8d0e56041892"
+        ],
+        "velHex": [
+          "4041ed916872b021",
+          "404619999999999a",
+          "404aa8d4fdf3b646"
+        ]
+      },
+      {
+        "name": "Type 13 target 71017",
+        "dataType": 13,
+        "target": 71017,
+        "center": 0,
+        "frame": 1,
+        "etHex": "4058700000000000",
+        "posHex": [
+          "3ff5c28f5c28f5c3",
+          "4007fdf3b645a1cd",
+          "4014c8b439581063"
+        ],
+        "velHex": [
+          "40164189374bc6a7",
+          "401e4ccccccccccd",
+          "402061cac083126f"
+        ]
+      },
+      {
+        "name": "Type 14 target 71018",
+        "dataType": 14,
+        "target": 71018,
+        "center": 0,
+        "frame": 1,
+        "etHex": "4054600000000000",
+        "posHex": [
+          "3fc5c28f5c28f5c3",
+          "3fe3ced916872b02",
+          "3ffa04189374bc6b"
+        ],
+        "velHex": [
+          "3fe9ba5e353f7cee",
+          "3ffa000000000000",
+          "3ff0d0e560418937"
+        ]
+      },
+      {
+        "name": "Type 14 target 71019",
+        "dataType": 14,
+        "target": 71019,
+        "center": 0,
+        "frame": 1,
+        "etHex": "406a240000000000",
+        "posHex": [
+          "bfb0cd4d32729abc",
+          "3faa57854984dea0",
+          "3fd3a739b85c9ea4"
+        ],
+        "velHex": [
+          "3fbcbd6b4a457700",
+          "3fdb1bcb564efe80",
+          "3fe00bb3ee721a54"
+        ]
+      },
+      {
+        "name": "Type 14 target 71020",
+        "dataType": 14,
+        "target": 71020,
+        "center": 0,
+        "frame": 1,
+        "etHex": "4054600000000000",
+        "posHex": [
+          "c00eb020c49ba5e8",
+          "c003872b020c49ba",
+          "c004851eb851eb88"
+        ],
+        "velHex": [
+          "c00583126e978d50",
+          "c003083126e978d0",
+          "c0040624dd2f1aa8"
+        ]
+      },
+      {
+        "name": "Type 17 target 71021",
+        "dataType": 17,
+        "target": 71021,
+        "center": 0,
+        "frame": 1,
+        "etHex": "405c200000000000",
+        "posHex": [
+          "c0c5db3067c8e0a7",
+          "409f700eff43af27",
+          "c089e7f6c8de7c0c"
+        ],
+        "velHex": [
+          "c039b8cf46d9f470",
+          "c06073ce311a1027",
+          "403bc45b991bfc64"
+        ]
+      },
+      {
+        "name": "Type 17 target 71022",
+        "dataType": 17,
+        "target": 71022,
+        "center": 0,
+        "frame": 2,
+        "etHex": "405c200000000000",
+        "posHex": [
+          "c0c0ef99f7cb8f06",
+          "40b1e8deb6bb044a",
+          "c094629b8d48ab48"
+        ],
+        "velHex": [
+          "c04adca64e329e32",
+          "c061af8ef351252a",
+          "403cd22213ea52f1"
+        ]
+      },
+      {
+        "name": "Type 17 target 71023",
+        "dataType": 17,
+        "target": 71023,
+        "center": 0,
+        "frame": 17,
+        "etHex": "405c200000000000",
+        "posHex": [
+          "40ba747b2bf38633",
+          "40c2408196ba4ce8",
+          "c09c48e5a99a5c4c"
+        ],
+        "velHex": [
+          "c05d44f3f901c032",
+          "c04b67828b018a17",
+          "401dc05e98437950"
+        ]
+      },
+      {
+        "name": "Type 15 target 71024",
+        "dataType": 15,
+        "target": 71024,
+        "center": 0,
+        "frame": 1,
+        "etHex": "c09db00000000000",
+        "posHex": [
+          "40a5ef69c30dfbe8",
+          "c0c3b7f3370ad06b",
+          "c0b0c66eb567bd76"
+        ],
+        "velHex": [
+          "40165626c8287964",
+          "4004b4ad7556c739",
+          "3ff197c037f1aa1d"
+        ]
+      },
+      {
+        "name": "Type 15 target 71025",
+        "dataType": 15,
+        "target": 71025,
+        "center": 0,
+        "frame": 1,
+        "etHex": "c09db00000000000",
+        "posHex": [
+          "40b8937f3df1e09b",
+          "c0c1f741fefe6bd0",
+          "c0ae925c514a443c"
+        ],
+        "velHex": [
+          "401382b50b991f20",
+          "4007e033f0b7c573",
+          "3ff44baa6cf0995e"
+        ]
+      },
+      {
+        "name": "Type 15 target 71026",
+        "dataType": 15,
+        "target": 71026,
+        "center": 0,
+        "frame": 1,
+        "etHex": "c09db00000000000",
+        "posHex": [
+          "40bad56894f73b89",
+          "c0c1af393c9337d3",
+          "c0ae157bd9ce4d4f"
+        ],
+        "velHex": [
+          "4012e70c00d767b2",
+          "400849ec75e9044f",
+          "3ff4a8cf03302117"
+        ]
+      },
+      {
+        "name": "Type 15 target 71027",
+        "dataType": 15,
+        "target": 71027,
+        "center": 0,
+        "frame": 1,
+        "etHex": "c09db00000000000",
+        "posHex": [
+          "40a4e36718151890",
+          "c0c3caa548d39b1a",
+          "c0b0d58f8781f6af"
+        ],
+        "velHex": [
+          "401667143524af6e",
+          "40049e5fc0537842",
+          "3ff189a6c6e5e4d0"
+        ]
+      },
+      {
+        "name": "Type 15 target 71028",
+        "dataType": 15,
+        "target": 71028,
+        "center": 0,
+        "frame": 1,
+        "etHex": "c09db00000000000",
+        "posHex": [
+          "c0b2517c511a6413",
+          "c0cf6a02f0654409",
+          "c0bab854e403be48"
+        ],
+        "velHex": [
+          "4016441c51443551",
+          "401614e09604200c",
+          "4002c831c929c2fb"
+        ]
+      },
+      {
+        "name": "Type 15 target 71029",
+        "dataType": 15,
+        "target": 71029,
+        "center": 0,
+        "frame": 1,
+        "etHex": "c09db00000000000",
+        "posHex": [
+          "c0ab4907e89ad5fb",
+          "c0cb20e3ca004113",
+          "c0b71325cc2f4bf3"
+        ],
+        "velHex": [
+          "401675cc2cfaf602",
+          "40106ea6f2d1767f",
+          "3ffbf424d4fa6588"
+        ]
+      },
+      {
+        "name": "Type 18 target 71030",
+        "dataType": 18,
+        "target": 71030,
+        "center": 0,
+        "frame": 2,
+        "etHex": "4054540000000000",
+        "posHex": [
+          "bf6c8b439581067a",
+          "3fe036e978d4fdf3",
+          "3feea645a1cac083"
+        ],
+        "velHex": [
+          "4001d4bc6a7ef9dc",
+          "3ff641ba5e353f7e",
+          "3ffe6b74bc6a7efb"
+        ]
+      },
+      {
+        "name": "Type 18 target 71031",
+        "dataType": 18,
+        "target": 71031,
+        "center": 0,
+        "frame": 2,
+        "etHex": "4054540000000000",
+        "posHex": [
+          "bf6c8b439581067a",
+          "3fe036e978d4fdf3",
+          "3feea645a1cac083"
+        ],
+        "velHex": [
+          "4001d4bc6a7ef9dc",
+          "3ff641ba5e353f7e",
+          "3ffe6b74bc6a7efb"
+        ]
+      },
+      {
+        "name": "Type 18 target 71032",
+        "dataType": 18,
+        "target": 71032,
+        "center": 0,
+        "frame": 2,
+        "etHex": "4069f40000000000",
+        "posHex": [
+          "4021ed916872b020",
+          "4032747ae147ae13",
+          "403a8d0e56041892"
+        ],
+        "velHex": [
+          "404f7f7ced916873",
+          "4051b604189374bb",
+          "40541570a3d70a3d"
+        ]
+      },
+      {
+        "name": "Type 18 target 71033",
+        "dataType": 18,
+        "target": 71033,
+        "center": 0,
+        "frame": 17,
+        "etHex": "4054540000000000",
+        "posHex": [
+          "3fd14fdf3b645a1d",
+          "3fecb851eb851eba",
+          "3ff52b020c49ba5e"
+        ],
+        "velHex": [
+          "3ff38b4395810625",
+          "4001c395810624dd",
+          "3ff9b851eb851eb8"
+        ]
+      },
+      {
+        "name": "Type 18 target 71034",
+        "dataType": 18,
+        "target": 71034,
+        "center": 0,
+        "frame": 17,
+        "etHex": "4054540000000000",
+        "posHex": [
+          "3fd14fdf3b645a1d",
+          "3fecb851eb851eba",
+          "3ff52b020c49ba5e"
+        ],
+        "velHex": [
+          "3ff38b4395810625",
+          "4001c395810624dd",
+          "3ff9b851eb851eb8"
+        ]
+      },
+      {
+        "name": "Type 18 target 71035",
+        "dataType": 18,
+        "target": 71035,
+        "center": 0,
+        "frame": 17,
+        "etHex": "4069f40000000000",
+        "posHex": [
+          "4021ed916872b021",
+          "4032747ae147ae12",
+          "403a8d0e56041892"
+        ],
+        "velHex": [
+          "4041ed916872b021",
+          "404619999999999b",
+          "404aa8d4fdf3b648"
+        ]
+      },
+      {
+        "name": "Type 19 target 71036",
+        "dataType": 19,
+        "target": 71036,
+        "center": 0,
+        "frame": 1,
+        "etHex": "4080e00000000000",
+        "posHex": [
+          "4011bedfa43fe5c9",
+          "40223dd97f62b6ae",
+          "4028fe76c8b43958"
+        ],
+        "velHex": [
+          "40314c985f06f695",
+          "40349e9e1b089a03",
+          "40393c5d63886595"
+        ]
+      },
+      {
+        "name": "Type 19 target 71037",
+        "dataType": 19,
+        "target": 71037,
+        "center": 0,
+        "frame": 1,
+        "etHex": "4080e00000000000",
+        "posHex": [
+          "401240ca67cedda7",
+          "40227d280a0d71cb",
+          "4028a80fb5eee488"
+        ],
+        "velHex": [
+          "40315ea225332e69",
+          "4034cd24a5a7dd48",
+          "403922c1f99e4ed6"
+        ]
+      },
+      {
+        "name": "Type 19 target 71038",
+        "dataType": 19,
+        "target": 71038,
+        "center": 0,
+        "frame": 1,
+        "etHex": "4069c80000000000",
+        "posHex": [
+          "3fd547ae147ae148",
+          "3ff253f7ced91688",
+          "3fe8f9db22d0e560"
+        ],
+        "velHex": [
+          "3ff6851eb851eb86",
+          "3ffd53f7ced91688",
+          "3ffbb4395810624d"
+        ]
+      },
+      {
+        "name": "Type 19 target 71039",
+        "dataType": 19,
+        "target": 71039,
+        "center": 0,
+        "frame": 1,
+        "etHex": "4069c80000000000",
+        "posHex": [
+          "3fd547ae147ae148",
+          "3ff253f7ced91688",
+          "3fe8f9db22d0e560"
+        ],
+        "velHex": [
+          "3ff6851eb851eb86",
+          "3ffd53f7ced91688",
+          "3ffbb4395810624d"
+        ]
+      },
+      {
+        "name": "Type 8 target 71040",
+        "dataType": 8,
+        "target": 71040,
+        "center": 0,
+        "frame": 17,
+        "etHex": "4054500000000000",
+        "posHex": [
+          "3fd14fdf3b645a1d",
+          "3fecb851eb851eb9",
+          "3ff52b020c49ba5e"
+        ],
+        "velHex": [
+          "3ff38b4395810626",
+          "4001c395810624de",
+          "3ff9b851eb851eb8"
+        ]
+      },
+      {
+        "name": "Type 9 target 71041",
+        "dataType": 9,
+        "target": 71041,
+        "center": 71040,
+        "frame": 2,
+        "etHex": "4054500000000000",
+        "posHex": [
+          "3fdd374bc6a7ef9d",
+          "3ff749ba5e353f7d",
+          "3feaf5c28f5c28f6"
+        ],
+        "velHex": [
+          "3ffa7ced916872b0",
+          "3ff4a5e353f7ceda",
+          "3ffeae147ae147ad"
+        ]
+      },
+      {
+        "name": "Type 9 target 71041",
+        "dataType": 9,
+        "target": 71041,
+        "center": 71040,
+        "frame": 2,
+        "etHex": "4054500000000000",
+        "posHex": [
+          "3fdd374bc6a7ef9d",
+          "3ff749ba5e353f7d",
+          "3feaf5c28f5c28f6"
+        ],
+        "velHex": [
+          "3ffa7ced916872b0",
+          "3ff4a5e353f7ceda",
+          "3ffeae147ae147ad"
+        ]
+      }
+    ]
   }
 }
