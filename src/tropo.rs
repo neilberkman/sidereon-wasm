@@ -16,7 +16,8 @@ use wasm_bindgen::prelude::*;
 use sidereon_core::astro::time::model::TimeModelError;
 use sidereon_core::astro::time::model::{Instant, JulianDateSplit, TimeScale};
 use sidereon_core::atmosphere::troposphere::{
-    tropo_mapping, tropo_slant, tropo_zenith, tropo_zwd_delay_xyz as core_tropo_zwd_delay_xyz,
+    tropo_mapping, tropo_mapping_at_rtklib_epoch, tropo_slant, tropo_slant_at_rtklib_epoch,
+    tropo_zenith, tropo_zwd_delay_xyz as core_tropo_zwd_delay_xyz,
     zwd_zenith_wet_delay as core_zwd_zenith_wet_delay, AltitudeClamp, MappingModel, Met,
     TropoModel, ZwdEpoch, ZwdProfile, ZwdSlantOptions,
 };
@@ -488,6 +489,52 @@ pub fn tropo_slant_delay(
     let receiver = receiver(lat_deg, lon_deg, height_m)?;
     let epoch = epoch(jd_whole, jd_fraction)?;
     tropo_slant(deg_to_rad(elevation_deg), receiver, met, epoch).map_err(tropo_error)
+}
+
+/// Hydrostatic and wet mapping factors at an [`RtklibEpoch`].
+///
+/// Reads the whole seconds and binary64 second fraction of `epoch` directly
+/// without projecting through integer nanoseconds or a split Julian date.
+/// `elevationDeg` and `latDeg` are degrees, `heightM` the WGS84 ellipsoidal
+/// height in metres, and optional `model` selects `"niell"` (default) or
+/// `{ kind: "vmf1", ah, aw }`.
+#[wasm_bindgen(js_name = tropoMappingFactorsAtRtklibEpoch)]
+pub fn tropo_mapping_factors_at_rtklib_epoch(
+    elevation_deg: f64,
+    lat_deg: f64,
+    height_m: f64,
+    epoch: &crate::frames::RtklibEpoch,
+    #[wasm_bindgen(unchecked_optional_param_type = "MappingModelInput | null")] model: JsValue,
+) -> Result<MappingFactors, JsValue> {
+    let receiver = receiver(lat_deg, 0.0, height_m)?;
+    let model = parse_mapping_model(model)?;
+    let m = tropo_mapping_at_rtklib_epoch(model, deg_to_rad(elevation_deg), receiver, epoch.0)
+        .map_err(tropo_error)?;
+    Ok(MappingFactors {
+        dry: m.dry,
+        wet: m.wet,
+    })
+}
+
+/// Full slant tropospheric delay, positive metres, at an [`RtklibEpoch`].
+///
+/// Reads the whole seconds and binary64 second fraction of `epoch` directly
+/// (such as one returned by [`passInstantToUtcEpoch`]), matching
+/// [`tropoSlantDelay`].
+#[wasm_bindgen(js_name = tropoSlantDelayAtRtklibEpoch)]
+pub fn tropo_slant_delay_at_rtklib_epoch(
+    elevation_deg: f64,
+    lat_deg: f64,
+    lon_deg: f64,
+    height_m: f64,
+    met: JsValue,
+    epoch: &crate::frames::RtklibEpoch,
+) -> Result<f64, JsValue> {
+    let met = met_from_js(met)?;
+    require_finite(elevation_deg, "elevationDeg")?;
+    let receiver = receiver(lat_deg, lon_deg, height_m)?;
+    tropo_slant_at_rtklib_epoch(deg_to_rad(elevation_deg), receiver, met, epoch.0)
+        .map_err(tropo_error)
 }
 
 /// Exponential altitude-scaled zenith wet tropospheric delay, positive metres.

@@ -42,7 +42,7 @@ use sidereon_core::Error as CoreError;
 use sidereon_core::GnssSatelliteId;
 
 use crate::error::{engine_error, require_finite, type_error};
-use crate::ionex::{slant_delay_deg, Ionex};
+use crate::ionex::{slant_delay_at_rtklib_epoch_deg, slant_delay_deg, Ionex};
 use crate::positioning_error::{
     fallback_detail, positioning_error, spp_detail, PositioningErrorDetail,
 };
@@ -371,6 +371,31 @@ impl IonexSelection {
             azimuth_deg,
             elevation_deg,
             epoch_j2000_s,
+            frequency_hz,
+            height_m,
+        )
+    }
+
+    /// Slant ionospheric group delay, positive metres, at a UTC [`RtklibEpoch`].
+    #[wasm_bindgen(js_name = slantDelayAtRtklibEpoch)]
+    #[allow(clippy::too_many_arguments)]
+    pub fn slant_delay_at_rtklib_epoch(
+        &self,
+        lat_deg: f64,
+        lon_deg: f64,
+        azimuth_deg: f64,
+        elevation_deg: f64,
+        epoch: &crate::frames::RtklibEpoch,
+        frequency_hz: f64,
+        height_m: Option<f64>,
+    ) -> Result<f64, JsValue> {
+        slant_delay_at_rtklib_epoch_deg(
+            &self.inner,
+            lat_deg,
+            lon_deg,
+            azimuth_deg,
+            elevation_deg,
+            epoch.0,
             frequency_hz,
             height_m,
         )

@@ -2116,4 +2116,9 @@ impl ClockInstant {
     ) -> Result<crate::time_formats::CcsdsCucTime, JsValue> {
         crate::time_formats::clock_instant_to_ccsds_cuc(self.0, epoch, coarse_octets, fine_octets)
     }
+
+    #[wasm_bindgen(skip_typescript, js_name = __cloneClockInstantHandle)]
+    pub fn __clone_clock_instant_handle(&self) -> ClockInstant {
+        ClockInstant(self.0)
+    }
 }

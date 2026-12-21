@@ -734,6 +734,13 @@ impl ElementSetInput {
     }
 }
 
+pub(crate) fn parse_element_set(value: JsValue, label: &str) -> Result<ElementSet, JsValue> {
+    reject_unknown_keys(&value, label, ELEMENT_SET_KEYS)?;
+    let parsed: ElementSetInput = serde_wasm_bindgen::from_value(value)
+        .map_err(|e| type_error(&format!("invalid {label}: {e}")))?;
+    parsed.into_core()
+}
+
 fn parse_ops_mode_opt(value: JsValue) -> Result<Option<OpsMode>, JsValue> {
     if value.is_undefined() || value.is_null() {
         return Ok(None);
