@@ -684,7 +684,8 @@ pub use trls::{
     LeastSquaresResult, TrustRegionSubproblem,
 };
 pub use tropo::{
-    tropo_mapping_factors, tropo_slant_delay, tropo_zenith_delay, MappingFactors, ZenithDelay,
+    tropo_mapping_factors, tropo_slant_delay, tropo_zenith_delay, tropo_zwd_delay_xyz,
+    zwd_zenith_wet_delay, MappingFactors, ZenithDelay,
 };
 
 pub use bodies::{sun_moon_gcrs, sun_moon_gcrs_at, sun_moon_gcrs_at_tdb_seconds};

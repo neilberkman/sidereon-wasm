@@ -4,9 +4,11 @@
 //! troposphere delay in one serial pass. This module only marshals the
 //! index-aligned JS arrays and exposes the contiguous result arrays.
 
-use serde::{Deserialize, Serialize};
+use serde::Serialize;
 use wasm_bindgen::prelude::*;
 
+use sidereon_core::atmosphere::ionosphere::{GalileoNequickCoeffs, IonoModel, KlobucharParams};
+use sidereon_core::atmosphere::troposphere::MappingModel;
 use sidereon_core::ephemeris::Sp3 as CoreSp3;
 use sidereon_core::observables::{
     emission_media_batch_at_j2000_s as core_emission_media_batch,
@@ -17,9 +19,37 @@ use sidereon_core::observables::{
 };
 use sidereon_core::GnssSatelliteId;
 
-use crate::error::{engine_error, range_error, type_error};
-use crate::ionex::Ionex;
+use crate::error::{engine_error, range_error, reject_unknown_keys, require_finite, type_error};
+use crate::ionex::{parse_slant_policy, Ionex};
 use crate::marshal::vec3_finite;
+use crate::tropo::{met_from_js, parse_mapping_model};
+
+#[wasm_bindgen(typescript_custom_section)]
+const TS_EMISSION_MEDIA: &str = r#"
+/** Troposphere settings for `Sp3.emissionMediaBatch` and `Sp3.emissionMediaBatchIonex`. */
+export interface EmissionMediaTroposphereOptions {
+    met?: SurfaceMetInput | null;
+    mapping?: MappingModelInput | null;
+}
+
+/** Ionosphere model settings for `Sp3.emissionMediaBatch` and `Sp3.emissionMediaBatchIonex`. */
+export type EmissionMediaIonosphereOptions =
+    | { kind: "ionex"; policy?: IonexSlantPolicyLike | null }
+    | { kind: "klobuchar"; alpha: Vec4; beta: Vec4 }
+    | { kind: "galileoNequickG" | "galileo_nequick_g"; ai0: number; ai1: number; ai2: number };
+
+/** Options for `Sp3.emissionMediaBatch` and `Sp3.emissionMediaBatchIonex`. */
+export interface EmissionMediaOptions {
+    carrierHz?: number;
+    ionosphere?: boolean | EmissionMediaIonosphereOptions | null;
+    troposphere?: boolean | EmissionMediaTroposphereOptions | null;
+    minElevationRad?: number | null;
+}
+"#;
+
+const EMISSION_MEDIA_OPTIONS_KEYS: &[&str] =
+    &["carrierHz", "ionosphere", "troposphere", "minElevationRad"];
+const EMISSION_TROPO_KEYS: &[&str] = &["met", "mapping"];
 
 fn parse_sat(token: &str) -> Result<GnssSatelliteId, JsValue> {
     token
@@ -77,59 +107,212 @@ fn check_lengths(satellites: &[GnssSatelliteId], epochs_j2000_s: &[f64]) -> Resu
     Ok(())
 }
 
-fn decode_options(options: JsValue) -> Result<EmissionMediaOptionsInput, JsValue> {
-    if options.is_undefined() || options.is_null() {
-        Ok(EmissionMediaOptionsInput::default())
+fn parse_vec4_finite(value: JsValue, name: &str) -> Result<[f64; 4], JsValue> {
+    let values: Vec<f64> = if let Some(arr) = value.dyn_ref::<js_sys::Float64Array>() {
+        arr.to_vec()
+    } else if js_sys::Array::is_array(&value) {
+        let arr: js_sys::Array = value.unchecked_into();
+        let mut out = Vec::with_capacity(arr.length() as usize);
+        for index in 0..arr.length() {
+            let elem = arr
+                .get(index)
+                .as_f64()
+                .ok_or_else(|| type_error(&format!("{name}[{index}] must be a number")))?;
+            out.push(elem);
+        }
+        out
     } else {
-        serde_wasm_bindgen::from_value(options)
-            .map_err(|e| type_error(&format!("invalid emission media options: {e}")))
+        return Err(type_error(&format!(
+            "{name} must be an array or Float64Array of length 4"
+        )));
+    };
+    if values.len() != 4 {
+        return Err(type_error(&format!(
+            "{name} must have length 4, got {}",
+            values.len()
+        )));
+    }
+    for (index, &x) in values.iter().enumerate() {
+        require_finite(x, &format!("{name}[{index}]"))?;
+    }
+    Ok([values[0], values[1], values[2], values[3]])
+}
+
+fn parse_troposphere_option(
+    value: JsValue,
+) -> Result<Option<ObservableTroposphereCorrection>, JsValue> {
+    if value.is_undefined() || value.is_null() {
+        return Ok(None);
+    }
+    if let Some(enabled) = value.as_bool() {
+        return Ok(enabled.then_some(ObservableTroposphereCorrection::default()));
+    }
+    reject_unknown_keys(&value, "options.troposphere", EMISSION_TROPO_KEYS)?;
+    let defaults = ObservableTroposphereCorrection::default();
+    let met_val = js_sys::Reflect::get(&value, &JsValue::from_str("met"))?;
+    let met = if met_val.is_undefined() || met_val.is_null() {
+        defaults.met
+    } else {
+        met_from_js(met_val)?
+    };
+    let mapping_val = js_sys::Reflect::get(&value, &JsValue::from_str("mapping"))?;
+    let mapping = parse_mapping_model(mapping_val)?;
+    if let MappingModel::Vmf1 { ah, aw } = mapping {
+        if !(ah.is_finite() && ah > 0.0) {
+            return Err(range_error(
+                "options.troposphere.mapping.ah must be finite and positive",
+            ));
+        }
+        if !(aw.is_finite() && aw > 0.0) {
+            return Err(range_error(
+                "options.troposphere.mapping.aw must be finite and positive",
+            ));
+        }
+    }
+    Ok(Some(ObservableTroposphereCorrection { met, mapping }))
+}
+
+fn parse_ionosphere_option<'a>(
+    value: JsValue,
+    ionex: Option<&'a sidereon_core::atmosphere::Ionex>,
+) -> Result<Option<ObservableIonosphereCorrection<'a>>, JsValue> {
+    if value.is_undefined() {
+        return Ok(ionex.map(ObservableIonosphereCorrection::Ionex));
+    }
+    if value.is_null() {
+        return Ok(None);
+    }
+    if let Some(enabled) = value.as_bool() {
+        if !enabled {
+            return Ok(None);
+        }
+        return match ionex {
+            Some(grid) => Ok(Some(ObservableIonosphereCorrection::Ionex(grid))),
+            None => Err(type_error(
+                "options.ionosphere requires an Ionex product; use emissionMediaBatchIonex",
+            )),
+        };
+    }
+    if !value.is_object() || js_sys::Array::is_array(&value) {
+        return Err(type_error(
+            "options.ionosphere must be a boolean, null, or a tagged ionosphere model object",
+        ));
+    }
+    let kind_val = js_sys::Reflect::get(&value, &JsValue::from_str("kind"))?;
+    let kind = kind_val.as_string().ok_or_else(|| {
+        type_error(
+            "options.ionosphere.kind must be \"ionex\", \"klobuchar\", or \"galileoNequickG\"",
+        )
+    })?;
+    match kind.as_str() {
+        "ionex" => {
+            reject_unknown_keys(&value, "options.ionosphere", &["kind", "policy"])?;
+            let grid = ionex.ok_or_else(|| {
+                type_error(
+                    "options.ionosphere kind \"ionex\" requires an Ionex product; use emissionMediaBatchIonex",
+                )
+            })?;
+            let policy_val = js_sys::Reflect::get(&value, &JsValue::from_str("policy"))?;
+            if policy_val.is_undefined() || policy_val.is_null() {
+                Ok(Some(ObservableIonosphereCorrection::Ionex(grid)))
+            } else {
+                let policy = parse_slant_policy(policy_val)?;
+                Ok(Some(ObservableIonosphereCorrection::IonexWithPolicy(
+                    grid, policy,
+                )))
+            }
+        }
+        "klobuchar" => {
+            if ionex.is_some() {
+                return Err(type_error(
+                    "broadcast ionosphere options cannot be combined with emissionMediaBatchIonex; use emissionMediaBatch",
+                ));
+            }
+            reject_unknown_keys(&value, "options.ionosphere", &["kind", "alpha", "beta"])?;
+            let alpha = parse_vec4_finite(
+                js_sys::Reflect::get(&value, &JsValue::from_str("alpha"))?,
+                "options.ionosphere.alpha",
+            )?;
+            let beta = parse_vec4_finite(
+                js_sys::Reflect::get(&value, &JsValue::from_str("beta"))?,
+                "options.ionosphere.beta",
+            )?;
+            Ok(Some(ObservableIonosphereCorrection::Broadcast(
+                IonoModel::Klobuchar(KlobucharParams { alpha, beta }),
+            )))
+        }
+        "galileoNequickG" | "galileo_nequick_g" => {
+            if ionex.is_some() {
+                return Err(type_error(
+                    "broadcast ionosphere options cannot be combined with emissionMediaBatchIonex; use emissionMediaBatch",
+                ));
+            }
+            reject_unknown_keys(&value, "options.ionosphere", &["kind", "ai0", "ai1", "ai2"])?;
+            let read_coeff = |field: &str| -> Result<f64, JsValue> {
+                let raw = js_sys::Reflect::get(&value, &JsValue::from_str(field))?;
+                let num = raw.as_f64().ok_or_else(|| {
+                    type_error(&format!("options.ionosphere.{field} must be a number"))
+                })?;
+                require_finite(num, &format!("options.ionosphere.{field}"))?;
+                Ok(num)
+            };
+            let ai0 = read_coeff("ai0")?;
+            let ai1 = read_coeff("ai1")?;
+            let ai2 = read_coeff("ai2")?;
+            Ok(Some(ObservableIonosphereCorrection::Broadcast(
+                IonoModel::GalileoNequickG(GalileoNequickCoeffs { ai0, ai1, ai2 }),
+            )))
+        }
+        other => Err(type_error(&format!(
+            "invalid options.ionosphere.kind {other:?}: expected \"ionex\", \"klobuchar\", or \"galileoNequickG\""
+        ))),
     }
 }
 
-fn validate_options(input: &EmissionMediaOptionsInput) -> Result<(), JsValue> {
-    if let Some(carrier_hz) = input.carrier_hz {
+fn parse_options<'a>(
+    options: JsValue,
+    ionex: Option<&'a sidereon_core::atmosphere::Ionex>,
+) -> Result<CoreEmissionMediaBatchOptions<'a>, JsValue> {
+    let mut core = CoreEmissionMediaBatchOptions::default();
+    if options.is_undefined() || options.is_null() {
+        core.media.ionosphere = ionex.map(ObservableIonosphereCorrection::Ionex);
+        return Ok(core);
+    }
+    reject_unknown_keys(
+        &options,
+        "emission media options",
+        EMISSION_MEDIA_OPTIONS_KEYS,
+    )?;
+
+    let carrier_val = js_sys::Reflect::get(&options, &JsValue::from_str("carrierHz"))?;
+    if !carrier_val.is_undefined() && !carrier_val.is_null() {
+        let carrier_hz = carrier_val
+            .as_f64()
+            .ok_or_else(|| type_error("carrierHz must be a number"))?;
         if !(carrier_hz.is_finite() && carrier_hz > 0.0) {
             return Err(range_error("carrierHz must be finite and positive"));
         }
+        core.carrier_hz = carrier_hz;
     }
-    if let Some(min_elevation_rad) = input.min_elevation_rad {
-        if !min_elevation_rad.is_finite() {
+
+    let min_el_val = js_sys::Reflect::get(&options, &JsValue::from_str("minElevationRad"))?;
+    if !min_el_val.is_undefined() && !min_el_val.is_null() {
+        let min_el = min_el_val
+            .as_f64()
+            .ok_or_else(|| type_error("minElevationRad must be a number"))?;
+        if !min_el.is_finite() {
             return Err(range_error("minElevationRad must be finite"));
         }
+        core.min_elevation_rad = Some(min_el);
     }
-    Ok(())
-}
 
-fn core_options<'a>(
-    input: &EmissionMediaOptionsInput,
-    ionex: Option<&'a sidereon_core::atmosphere::Ionex>,
-) -> CoreEmissionMediaBatchOptions<'a> {
-    let defaults = CoreEmissionMediaBatchOptions::default();
-    let ionosphere_default = ionex.is_some();
+    let tropo_val = js_sys::Reflect::get(&options, &JsValue::from_str("troposphere"))?;
+    let iono_val = js_sys::Reflect::get(&options, &JsValue::from_str("ionosphere"))?;
     let mut media = ObservableMediaOptions::default();
-    media.troposphere = input
-        .troposphere
-        .unwrap_or(false)
-        .then_some(ObservableTroposphereCorrection::default());
-    media.ionosphere = if input.ionosphere.unwrap_or(ionosphere_default) {
-        ionex.map(ObservableIonosphereCorrection::Ionex)
-    } else {
-        None
-    };
-    let mut options = CoreEmissionMediaBatchOptions::default();
-    options.carrier_hz = input.carrier_hz.unwrap_or(defaults.carrier_hz);
-    options.media = media;
-    options.min_elevation_rad = input.min_elevation_rad;
-    options
-}
-
-#[derive(Deserialize, Default)]
-#[serde(rename_all = "camelCase", default)]
-struct EmissionMediaOptionsInput {
-    carrier_hz: Option<f64>,
-    ionosphere: Option<bool>,
-    troposphere: Option<bool>,
-    min_elevation_rad: Option<f64>,
+    media.troposphere = parse_troposphere_option(tropo_val)?;
+    media.ionosphere = parse_ionosphere_option(iono_val, ionex)?;
+    core.media = media;
+    Ok(core)
 }
 
 #[derive(Serialize)]
@@ -280,19 +463,13 @@ pub(crate) fn emission_media_batch_sp3(
     let satellites = parse_satellites(satellites)?;
     check_lengths(&satellites, emission_epochs_j2000_s)?;
     let receiver = vec3_finite("receiverEcefM", receiver_ecef_m)?;
-    let options = decode_options(options)?;
-    validate_options(&options)?;
-    if options.ionosphere == Some(true) {
-        return Err(type_error(
-            "options.ionosphere requires an Ionex product; use emissionMediaBatchIonex",
-        ));
-    }
+    let core_opts = parse_options(options, None)?;
     let inner = core_emission_media_batch(
         sp3,
         &satellites,
         emission_epochs_j2000_s,
         receiver,
-        core_options(&options, None),
+        core_opts,
     )
     .map_err(engine_error)?;
     Ok(EmissionMediaBatch::from_inner(inner))
@@ -309,14 +486,13 @@ pub(crate) fn emission_media_batch_sp3_ionex(
     let satellites = parse_satellites(satellites)?;
     check_lengths(&satellites, emission_epochs_j2000_s)?;
     let receiver = vec3_finite("receiverEcefM", receiver_ecef_m)?;
-    let options = decode_options(options)?;
-    validate_options(&options)?;
+    let core_opts = parse_options(options, Some(&ionex.inner))?;
     let inner = core_emission_media_batch(
         sp3,
         &satellites,
         emission_epochs_j2000_s,
         receiver,
-        core_options(&options, Some(&ionex.inner)),
+        core_opts,
     )
     .map_err(engine_error)?;
     Ok(EmissionMediaBatch::from_inner(inner))

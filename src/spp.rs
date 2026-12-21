@@ -205,11 +205,11 @@ impl Default for SurfaceMetInput {
 /// `robust: {}` enables it at the engine-default tuning.
 #[derive(Deserialize, Serialize, Default)]
 #[serde(rename_all = "camelCase", default)]
-struct RobustInput {
-    huber_k: Option<f64>,
-    scale_floor_m: Option<f64>,
-    max_outer: Option<usize>,
-    outer_tol_m: Option<f64>,
+pub(crate) struct RobustInput {
+    pub(crate) huber_k: Option<f64>,
+    pub(crate) scale_floor_m: Option<f64>,
+    pub(crate) max_outer: Option<usize>,
+    pub(crate) outer_tol_m: Option<f64>,
 }
 
 impl RobustInput {
@@ -217,7 +217,7 @@ impl RobustInput {
     /// engine default and rejecting an out-of-domain tuning value at the boundary
     /// with a `RangeError` (the JS class for a bad numeric range), so a malformed
     /// knob never reaches the solver.
-    fn to_config(&self) -> Result<RobustConfig, JsValue> {
+    pub(crate) fn to_config(&self) -> Result<RobustConfig, JsValue> {
         let huber_k = self.huber_k.unwrap_or(DEFAULT_HUBER_K);
         let scale_floor_m = self.scale_floor_m.unwrap_or(DEFAULT_ROBUST_SCALE_FLOOR_M);
         let outer_tol_m = self.outer_tol_m.unwrap_or(DEFAULT_ROBUST_OUTER_TOL_M);
@@ -462,6 +462,14 @@ struct SppRequest {
     #[serde(default)]
     max_pdop: Option<f64>,
     max_gdop: Option<f64>,
+    #[serde(default)]
+    min_plausible_radius_m: Option<f64>,
+    #[serde(default)]
+    max_plausible_radius_m: Option<f64>,
+    #[serde(default)]
+    max_converged_residual_rms_m: Option<f64>,
+    #[serde(default)]
+    validation: Option<SolutionValidationInput>,
     /// Which code the pseudoranges are: `"singleFrequency"` (the default) or
     /// `"ionosphereFree"`. The broadcast single-frequency group delay (GPS and
     /// QZSS TGD, Galileo BGD, BeiDou TGD1) applies to single-frequency code only,
@@ -650,24 +658,90 @@ fn build_solve_inputs(
     Ok((inputs, req.with_geodetic))
 }
 
-/// Build the SP3-path [`SolvePolicy`] from a parsed request: the optional PDOP
-/// validation ceiling and the optional coarse-search seed count. Out-of-domain
-/// values are rejected at the boundary with a `RangeError`.
-fn build_policy(req: &SppRequest) -> Result<SolvePolicy, JsValue> {
-    make_policy(req.max_pdop, req.max_gdop, req.coarse_search_seeds)
+#[derive(Deserialize, Default)]
+#[serde(rename_all = "camelCase", default)]
+struct SolutionValidationInput {
+    max_pdop: Option<f64>,
+    max_gdop: Option<f64>,
+    min_plausible_radius_m: Option<f64>,
+    max_plausible_radius_m: Option<f64>,
+    max_converged_residual_rms_m: Option<f64>,
 }
 
-/// Validate the optional PDOP ceiling and coarse-search seed count at the
+const VALIDATION_OPTIONS_KEYS: &[&str] = &[
+    "maxPdop",
+    "maxGdop",
+    "minPlausibleRadiusM",
+    "maxPlausibleRadiusM",
+    "maxConvergedResidualRmsM",
+];
+
+const EXTRA_UNSUPPORTED_POLICY_FIELDS: &[&str] = &[
+    "maxGdop",
+    "minPlausibleRadiusM",
+    "maxPlausibleRadiusM",
+    "maxConvergedResidualRmsM",
+    "validation",
+];
+
+const ALL_POLICY_FIELDS: &[&str] = &[
+    "coarseSearchSeeds",
+    "maxPdop",
+    "maxGdop",
+    "minPlausibleRadiusM",
+    "maxPlausibleRadiusM",
+    "maxConvergedResidualRmsM",
+    "validation",
+];
+
+fn validate_nested_validation_keys(container: &JsValue) -> Result<(), JsValue> {
+    if !container.is_object() || container.is_null() {
+        return Ok(());
+    }
+    let val = js_sys::Reflect::get(container, &JsValue::from_str("validation"))?;
+    if !val.is_undefined() && !val.is_null() {
+        reject_unknown_keys(&val, "validation", VALIDATION_OPTIONS_KEYS)?;
+    }
+    Ok(())
+}
+
+/// Build the SP3-path [`SolvePolicy`] from a parsed request: validation bounds
+/// and the optional coarse-search seed count. Out-of-domain values are rejected
+/// at the boundary with a `RangeError`.
+fn build_policy(req: &SppRequest) -> Result<SolvePolicy, JsValue> {
+    let nested = req.validation.as_ref();
+    make_policy(
+        req.max_pdop.or_else(|| nested.and_then(|v| v.max_pdop)),
+        req.max_gdop.or_else(|| nested.and_then(|v| v.max_gdop)),
+        req.min_plausible_radius_m
+            .or_else(|| nested.and_then(|v| v.min_plausible_radius_m)),
+        req.max_plausible_radius_m
+            .or_else(|| nested.and_then(|v| v.max_plausible_radius_m)),
+        req.max_converged_residual_rms_m
+            .or_else(|| nested.and_then(|v| v.max_converged_residual_rms_m)),
+        req.coarse_search_seeds,
+    )
+}
+
+/// Validate solution-validation bounds and coarse-search seed count at the
 /// boundary (a `RangeError` for an out-of-domain value) and assemble the core
-/// [`SolvePolicy`]. Shared by the single-solve and batch paths.
+/// [`SolvePolicy`]. Shared by the single-solve, batch, and RINEX paths.
 fn make_policy(
     max_pdop: Option<f64>,
     max_gdop: Option<f64>,
+    min_plausible_radius_m: Option<f64>,
+    max_plausible_radius_m: Option<f64>,
+    max_converged_residual_rms_m: Option<f64>,
     coarse_search_seeds: Option<usize>,
 ) -> Result<SolvePolicy, JsValue> {
     if let Some(max_pdop) = max_pdop {
         if !(max_pdop.is_finite() && max_pdop > 0.0) {
             return Err(range_error("maxPdop must be a finite positive number"));
+        }
+    }
+    if let Some(max_gdop) = max_gdop {
+        if !(max_gdop.is_finite() && max_gdop > 0.0) {
+            return Err(range_error("maxGdop must be a finite positive number"));
         }
     }
     if let Some(seeds) = coarse_search_seeds {
@@ -678,6 +752,35 @@ fn make_policy(
     let mut validation = SolutionValidationOptions::default();
     validation.max_pdop = max_pdop;
     validation.max_gdop = max_gdop;
+    if let Some(min_r) = min_plausible_radius_m {
+        if !(min_r.is_finite() && min_r > 0.0) {
+            return Err(range_error(
+                "minPlausibleRadiusM must be a finite positive number",
+            ));
+        }
+        validation.min_plausible_radius_m = min_r;
+    }
+    if let Some(max_r) = max_plausible_radius_m {
+        if !(max_r.is_finite() && max_r > 0.0) {
+            return Err(range_error(
+                "maxPlausibleRadiusM must be a finite positive number",
+            ));
+        }
+        validation.max_plausible_radius_m = max_r;
+    }
+    if validation.min_plausible_radius_m >= validation.max_plausible_radius_m {
+        return Err(range_error(
+            "minPlausibleRadiusM must be less than maxPlausibleRadiusM",
+        ));
+    }
+    if let Some(max_rms) = max_converged_residual_rms_m {
+        if !(max_rms.is_finite() && max_rms > 0.0) {
+            return Err(range_error(
+                "maxConvergedResidualRmsM must be a finite positive number",
+            ));
+        }
+        validation.max_converged_residual_rms_m = max_rms;
+    }
     Ok(SolvePolicy {
         validation,
         coarse_search_seeds,
@@ -774,7 +877,7 @@ fn reject_unknown_spp_request_keys(request: &JsValue) -> Result<(), JsValue> {
 }
 
 fn broadcast_request(request: JsValue) -> Result<(SppRequest, Option<SbasIonoGrid>), JsValue> {
-    reject_request_policy_fields(&request, &["maxGdop"])?;
+    reject_request_policy_fields(&request, EXTRA_UNSUPPORTED_POLICY_FIELDS)?;
     let sbas_iono = parse_sbas_iono_from_request(&request)?;
     let req: SppRequest = serde_wasm_bindgen::from_value(request)
         .map_err(|e| type_error(&format!("invalid SPP request: {e}")))?;
@@ -818,6 +921,7 @@ pub(crate) fn solve_broadcast(
 /// Marshal one SPP request and solve against `eph` under the request's
 /// [`SolvePolicy`] (coarse-search seeds, PDOP ceiling) and inputs (Huber/IRLS).
 pub fn solve(eph: &CoreSp3, request: JsValue) -> Result<SppSolution, JsValue> {
+    validate_nested_validation_keys(&request)?;
     let sbas_iono = parse_sbas_iono_from_request(&request)?;
     let req: SppRequest = serde_wasm_bindgen::from_value(request)
         .map_err(|e| type_error(&format!("invalid SPP request: {e}")))?;
@@ -837,6 +941,7 @@ pub fn solve_with_exact_epoch_js(
     request: JsValue,
     receive_epoch: &ExactEpochValue,
 ) -> Result<SppSolution, JsValue> {
+    validate_nested_validation_keys(&request)?;
     let sbas_iono = parse_sbas_iono_from_request(&request)?;
     let req: SppRequest = serde_wasm_bindgen::from_value(request)
         .map_err(|e| type_error(&format!("invalid SPP request: {e}")))?;
@@ -869,6 +974,7 @@ pub fn solve_spp_with_ssr_exact_epoch_js(
 ) -> Result<SppSolution, JsValue> {
     let allow_regional_provider =
         crate::ssr::optional_regional_provider(allow_regional_provider, "allowRegionalProvider")?;
+    validate_nested_validation_keys(&request)?;
     let sbas_iono = parse_sbas_iono_from_request(&request)?;
     let req: SppRequest = serde_wasm_bindgen::from_value(request)
         .map_err(|error| type_error(&format!("invalid SPP request: {error}")))?;
@@ -948,7 +1054,7 @@ pub fn solve_with_doppler_velocity(
     request: JsValue,
     doppler_observations: JsValue,
 ) -> Result<SppDopplerSolution, JsValue> {
-    reject_request_policy_fields(&request, &["maxGdop"])?;
+    reject_request_policy_fields(&request, EXTRA_UNSUPPORTED_POLICY_FIELDS)?;
     let sbas_iono = parse_sbas_iono_from_request(&request)?;
     let req: SppRequest = serde_wasm_bindgen::from_value(request)
         .map_err(|e| type_error(&format!("invalid SPP request: {e}")))?;
@@ -996,14 +1102,22 @@ fn parse_placement_options(
             for (token, code_m) in pairs {
                 let sat = GnssSatelliteId::from_str(&token)
                     .map_err(|_| type_error(&format!("invalid satellite token: {token}")))?;
-                map.insert(sat, code_m);
+                if map.insert(sat, code_m).is_some() {
+                    return Err(type_error(&format!(
+                        "duplicate placement pseudorange for satellite {sat}"
+                    )));
+                }
             }
         }
         PlacementMapInput::Map(entries) => {
             for (token, code_m) in entries {
                 let sat = GnssSatelliteId::from_str(&token)
                     .map_err(|_| type_error(&format!("invalid satellite token: {token}")))?;
-                map.insert(sat, code_m);
+                if map.insert(sat, code_m).is_some() {
+                    return Err(type_error(&format!(
+                        "duplicate placement pseudorange for satellite {sat}"
+                    )));
+                }
             }
         }
     }
@@ -1050,7 +1164,7 @@ pub(crate) fn solve_with_placement_pseudoranges_for_eph(
     request: JsValue,
     placement: JsValue,
 ) -> Result<SppSolution, JsValue> {
-    reject_request_policy_fields(&request, &["coarseSearchSeeds", "maxPdop", "maxGdop"])?;
+    reject_request_policy_fields(&request, ALL_POLICY_FIELDS)?;
     reject_unknown_spp_request_keys(&request)?;
     let sbas_iono = parse_sbas_iono_from_request(&request)?;
     let req: SppRequest = serde_wasm_bindgen::from_value(request)
@@ -1073,7 +1187,7 @@ pub(crate) fn solve_with_doppler_velocity_with_options_for_eph<E>(
 where
     E: EphemerisSource + sidereon_core::observables::ObservableEphemerisSource,
 {
-    reject_request_policy_fields(&request, &["coarseSearchSeeds", "maxPdop", "maxGdop"])?;
+    reject_request_policy_fields(&request, ALL_POLICY_FIELDS)?;
     reject_unknown_spp_request_keys(&request)?;
     let sbas_iono = parse_sbas_iono_from_request(&request)?;
     let req: SppRequest = serde_wasm_bindgen::from_value(request)
@@ -1174,6 +1288,27 @@ struct SppBatchOptions {
     coarse_search_seeds: Option<usize>,
     max_pdop: Option<f64>,
     max_gdop: Option<f64>,
+    min_plausible_radius_m: Option<f64>,
+    max_plausible_radius_m: Option<f64>,
+    max_converged_residual_rms_m: Option<f64>,
+    validation: Option<SolutionValidationInput>,
+}
+
+impl SppBatchOptions {
+    fn to_policy(&self) -> Result<SolvePolicy, JsValue> {
+        let nested = self.validation.as_ref();
+        make_policy(
+            self.max_pdop.or_else(|| nested.and_then(|v| v.max_pdop)),
+            self.max_gdop.or_else(|| nested.and_then(|v| v.max_gdop)),
+            self.min_plausible_radius_m
+                .or_else(|| nested.and_then(|v| v.min_plausible_radius_m)),
+            self.max_plausible_radius_m
+                .or_else(|| nested.and_then(|v| v.max_plausible_radius_m)),
+            self.max_converged_residual_rms_m
+                .or_else(|| nested.and_then(|v| v.max_converged_residual_rms_m)),
+            self.coarse_search_seeds,
+        )
+    }
 }
 
 #[derive(Deserialize, Default)]
@@ -1303,17 +1438,11 @@ fn rinex_solve_policy(value: JsValue) -> Result<(bool, SolvePolicy), JsValue> {
     let options: SppBatchOptions = if value.is_undefined() || value.is_null() {
         SppBatchOptions::default()
     } else {
+        validate_nested_validation_keys(&value)?;
         serde_wasm_bindgen::from_value(value)
             .map_err(|e| type_error(&format!("invalid RINEX SPP solve options: {e}")))?
     };
-    Ok((
-        options.with_geodetic.unwrap_or(true),
-        make_policy(
-            options.max_pdop,
-            options.max_gdop,
-            options.coarse_search_seeds,
-        )?,
-    ))
+    Ok((options.with_geodetic.unwrap_or(true), options.to_policy()?))
 }
 
 #[derive(Serialize, Deserialize)]
@@ -1868,7 +1997,7 @@ pub fn solve_batch(
     let mut sbas_ionos = Vec::new();
     if js_sys::Array::is_array(&epochs) {
         for epoch in js_sys::Array::from(&epochs).iter() {
-            reject_request_policy_fields(&epoch, &["maxGdop"])?;
+            reject_request_policy_fields(&epoch, EXTRA_UNSUPPORTED_POLICY_FIELDS)?;
             sbas_ionos.push(parse_sbas_iono_from_request(&epoch)?);
         }
     }
@@ -1877,12 +2006,13 @@ pub fn solve_batch(
     let opts: SppBatchOptions = if options.is_undefined() || options.is_null() {
         SppBatchOptions::default()
     } else {
+        validate_nested_validation_keys(&options)?;
         serde_wasm_bindgen::from_value(options)
             .map_err(|e| type_error(&format!("invalid SPP batch options: {e}")))?
     };
 
     let with_geodetic = opts.with_geodetic.unwrap_or(true);
-    let policy = make_policy(opts.max_pdop, opts.max_gdop, opts.coarse_search_seeds)?;
+    let policy = opts.to_policy()?;
 
     let mut inputs = Vec::with_capacity(reqs.len());
     let mut sbas_iter = sbas_ionos.into_iter();

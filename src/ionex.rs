@@ -789,7 +789,7 @@ fn policy_property(policy: &JsValue, key: &str) -> Result<Option<String>, JsValu
 /// object that names one leaves the other two at their defaults. Where an
 /// accessor throws, that value is re-raised as the caller threw it; the
 /// refusals written here are this module's own.
-fn parse_slant_policy(policy: JsValue) -> Result<CoreIonexSlantPolicy, JsValue> {
+pub(crate) fn parse_slant_policy(policy: JsValue) -> Result<CoreIonexSlantPolicy, JsValue> {
     if policy.is_undefined() || policy.is_null() {
         return Ok(CoreIonexSlantPolicy::default());
     }
@@ -1643,6 +1643,7 @@ fn slant_query_inputs(
 /// `Ionex.slantDelay` and the staleness-selected `IonexSelection.slantDelay`
 /// so a selected product evaluates bit-for-bit identically to the product the
 /// caller parsed. Delegates to `ionex_slant_delay_with_policy`.
+#[allow(clippy::too_many_arguments)]
 pub(crate) fn slant_delay_deg(
     inner: &CoreIonex,
     lat_deg: f64,
@@ -1651,9 +1652,12 @@ pub(crate) fn slant_delay_deg(
     elevation_deg: f64,
     epoch_j2000_s: f64,
     frequency_hz: f64,
+    height_m: Option<f64>,
 ) -> Result<f64, JsValue> {
+    let height_m = height_m.unwrap_or(0.0);
     require_finite(lat_deg, "latDeg")?;
     require_finite(lon_deg, "lonDeg")?;
+    require_finite(height_m, "heightM")?;
     require_finite(azimuth_deg, "azimuthDeg")?;
     require_finite(elevation_deg, "elevationDeg")?;
     require_finite(epoch_j2000_s, "epochJ2000S")?;
@@ -1661,7 +1665,7 @@ pub(crate) fn slant_delay_deg(
     let (receiver, epoch) = slant_query_inputs(
         lat_deg,
         lon_deg,
-        0.0,
+        height_m,
         azimuth_deg,
         elevation_deg,
         epoch_j2000_s,
@@ -1863,6 +1867,7 @@ impl Ionex {
         elevation_deg: f64,
         epoch_j2000_s: f64,
         frequency_hz: f64,
+        height_m: Option<f64>,
     ) -> Result<f64, JsValue> {
         slant_delay_deg(
             &self.inner,
@@ -1872,6 +1877,7 @@ impl Ionex {
             elevation_deg,
             epoch_j2000_s,
             frequency_hz,
+            height_m,
         )
     }
 
@@ -1890,11 +1896,12 @@ impl Ionex {
         epoch_j2000_s: f64,
         frequency_hz: f64,
         #[wasm_bindgen(unchecked_optional_param_type = "IonexSlantPolicyLike")] policy: JsValue,
+        #[wasm_bindgen(unchecked_optional_param_type = "number | null")] height_m: Option<f64>,
     ) -> Result<JsValue, JsValue> {
         let (receiver, epoch) = slant_query_inputs(
             lat_deg,
             lon_deg,
-            0.0,
+            height_m.unwrap_or(0.0),
             azimuth_deg,
             elevation_deg,
             epoch_j2000_s,
@@ -2194,6 +2201,7 @@ pub fn ionex_slant_delay(
     elevation_deg: f64,
     epoch_j2000_s: f64,
     frequency_hz: f64,
+    height_m: Option<f64>,
 ) -> Result<f64, JsValue> {
     ionex.slant_delay(
         lat_deg,
@@ -2202,6 +2210,7 @@ pub fn ionex_slant_delay(
         elevation_deg,
         epoch_j2000_s,
         frequency_hz,
+        height_m,
     )
 }
 
@@ -2220,6 +2229,7 @@ pub fn ionex_slant_delay_with_policy(
     epoch_j2000_s: f64,
     frequency_hz: f64,
     #[wasm_bindgen(unchecked_optional_param_type = "IonexSlantPolicyLike")] policy: JsValue,
+    #[wasm_bindgen(unchecked_optional_param_type = "number | null")] height_m: Option<f64>,
 ) -> Result<JsValue, JsValue> {
     ionex.slant_delay_with_policy(
         lat_deg,
@@ -2229,6 +2239,7 @@ pub fn ionex_slant_delay_with_policy(
         epoch_j2000_s,
         frequency_hz,
         policy,
+        height_m,
     )
 }
 
@@ -2672,7 +2683,7 @@ fn parse_vec3(value: &[f64], name: &str) -> Result<[f64; 3], JsValue> {
 
 /// The first value a coordinate callback threw, or the first way its return
 /// value was malformed, kept so the original can be re-raised.
-type CallbackFailure = Rc<RefCell<Option<JsValue>>>;
+pub(crate) type CallbackFailure = Rc<RefCell<Option<JsValue>>>;
 
 /// Keep the first failure a coordinate callback produced, so the value the
 /// caller actually saw is the one re-raised.
@@ -2685,7 +2696,7 @@ fn record_failure(slot: &CallbackFailure, err: JsValue) {
 
 /// The coordinate conversion handed to the engine, borrowing the caller's
 /// function for as long as the evaluation runs.
-type EcefCallback<'a> = Box<dyn Fn(&[f64; 3]) -> [f64; 3] + 'a>;
+pub(crate) type EcefCallback<'a> = Box<dyn Fn(&[f64; 3]) -> [f64; 3] + 'a>;
 
 /// The ECEF-to-geodetic conversion a regular-grid query uses, with the slot a
 /// failure is recorded in.
@@ -2694,7 +2705,7 @@ type EcefCallback<'a> = Box<dyn Fn(&[f64; 3]) -> [f64; 3] + 'a>;
 /// a deliberate marker, falling back to the receiver position. A JavaScript
 /// exception is not that marker: it is recorded here and re-raised after the
 /// engine call, so a thrown error never comes back as a delay.
-fn make_ecef_callback(
+pub(crate) fn make_ecef_callback(
     ecef_to_lla: Option<&js_sys::Function>,
 ) -> (EcefCallback<'_>, CallbackFailure) {
     const NAN3: [f64; 3] = [f64::NAN, f64::NAN, f64::NAN];
@@ -2782,7 +2793,7 @@ fn make_ecef_callback(
 
 /// Take the callback failure, if any, so it is raised ahead of whatever the
 /// engine returned from a fabricated coordinate.
-fn callback_failure(failure: &CallbackFailure) -> Option<JsValue> {
+pub(crate) fn callback_failure(failure: &CallbackFailure) -> Option<JsValue> {
     failure.borrow_mut().take()
 }
 

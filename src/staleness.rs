@@ -353,6 +353,7 @@ impl IonexSelection {
     /// selection the result is bit-for-bit identical to evaluating the caller's
     /// product directly.
     #[wasm_bindgen(js_name = slantDelay)]
+    #[allow(clippy::too_many_arguments)]
     pub fn slant_delay(
         &self,
         lat_deg: f64,
@@ -361,6 +362,7 @@ impl IonexSelection {
         elevation_deg: f64,
         epoch_j2000_s: f64,
         frequency_hz: f64,
+        height_m: Option<f64>,
     ) -> Result<f64, JsValue> {
         slant_delay_deg(
             &self.inner,
@@ -370,6 +372,7 @@ impl IonexSelection {
             elevation_deg,
             epoch_j2000_s,
             frequency_hz,
+            height_m,
         )
     }
 }

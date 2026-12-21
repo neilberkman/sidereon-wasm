@@ -20,7 +20,42 @@ use sidereon_core::positioning::{
     Corrections, KlobucharCoeffs, ReceiverSolution, SolveInputs, SurfaceMet,
 };
 
-use crate::error::{engine_error, type_error};
+use crate::error::{engine_error, reject_unknown_keys, type_error};
+
+#[wasm_bindgen(typescript_custom_section)]
+const TS_DGNSS: &str = r#"
+/** Request for `Sp3.dgnssSolve`. */
+export interface DgnssSolveRequest {
+    basePositionM: Vec3;
+    baseObservations: SppObservation[];
+    roverObservations: SppObservation[];
+    tRxJ2000S: number;
+    tRxSecondOfDayS: number;
+    dayOfYear: number;
+    initialGuess?: Vec4;
+    withGeodetic?: boolean;
+    pseudorangeCode?: PseudorangeCode;
+    robust?: RobustOptions | null;
+    qzssClock?: QzssClock;
+}
+"#;
+
+const DGNSS_SOLVE_REQUEST_KEYS: &[&str] = &[
+    "basePositionM",
+    "baseObservations",
+    "roverObservations",
+    "tRxJ2000S",
+    "tRxSecondOfDayS",
+    "dayOfYear",
+    "initialGuess",
+    "withGeodetic",
+    "pseudorangeCode",
+    "robust",
+    "qzssClock",
+];
+
+const CODE_OBS_KEYS: &[&str] = &["satelliteId", "pseudorangeM"];
+const ROBUST_KEYS: &[&str] = &["huberK", "scaleFloorM", "maxOuter", "outerTolM"];
 
 /// One code pseudorange observation: `{ satelliteId: "G21", pseudorangeM: 2.3e7 }`.
 #[derive(Deserialize)]
@@ -75,6 +110,12 @@ struct SolveRequest {
     /// Single-frequency (default) or ionosphere-free code, as on `solveSpp`.
     #[serde(default)]
     pseudorange_code: crate::spp::PseudorangeCodeInput,
+    /// Opt-in Huber/IRLS robust reweighting on the corrected rover solve.
+    #[serde(default)]
+    robust: Option<crate::spp::RobustInput>,
+    /// QZSS receiver-clock grouping (`"gps"` default or `"separate"`).
+    #[serde(default)]
+    qzss_clock: crate::spp::QzssClockInput,
 }
 
 fn default_true() -> bool {
@@ -249,8 +290,33 @@ impl DgnssSolution {
 
 /// Compute corrections, apply them to the rover, and solve corrected SPP.
 pub fn solve(eph: &CoreSp3, request: JsValue) -> Result<DgnssSolution, JsValue> {
+    reject_unknown_keys(&request, "DgnssSolveRequest", DGNSS_SOLVE_REQUEST_KEYS)?;
+    for obs_field in ["baseObservations", "roverObservations"] {
+        let arr_val = js_sys::Reflect::get(&request, &JsValue::from_str(obs_field))?;
+        if js_sys::Array::is_array(&arr_val) {
+            let arr = arr_val.unchecked_ref::<js_sys::Array>();
+            for i in 0..arr.length() {
+                let item = arr.get(i);
+                reject_unknown_keys(
+                    &item,
+                    &format!("DgnssSolveRequest.{obs_field}[{i}]"),
+                    CODE_OBS_KEYS,
+                )?;
+            }
+        }
+    }
+    let robust_val = js_sys::Reflect::get(&request, &JsValue::from_str("robust"))?;
+    if !robust_val.is_undefined() && !robust_val.is_null() {
+        reject_unknown_keys(&robust_val, "DgnssSolveRequest.robust", ROBUST_KEYS)?;
+    }
+
     let req: SolveRequest = serde_wasm_bindgen::from_value(request)
         .map_err(|e| type_error(&format!("invalid DGNSS solve request: {e}")))?;
+
+    let robust = match &req.robust {
+        Some(r) => Some(r.to_config()?),
+        None => None,
+    };
 
     // The base/rover tokens are validated inside the core solve; the SolveInputs
     // observations field is replaced by the corrected rover set, so it starts
@@ -275,9 +341,9 @@ pub fn solve(eph: &CoreSp3, request: JsValue) -> Result<DgnssSolution, JsValue> 
             temperature_k: 288.15,
             relative_humidity: 0.5,
         },
-        robust: None,
+        robust,
         pseudorange_code: req.pseudorange_code.into(),
-        qzss_clock: sidereon_core::positioning::QzssClock::Gps,
+        qzss_clock: req.qzss_clock.into(),
         troposphere_model: sidereon_core::positioning::TroposphereModel::Rtklib,
     };
 
