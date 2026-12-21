@@ -5480,6 +5480,62 @@
     "gapFit": {
       "defaultRmsHex": "40a6044a48b73665",
       "customTwoBodyRmsHex": "40b65f5ccf9d5261"
+    },
+    "ellipticAnomalies": {
+      "mean": [
+        {
+          "eccHex": "3fd999999999999a",
+          "argHex": "3ff0000000000000",
+          "outHex": [
+            "3ff64cc9bac65cc3",
+            "3ffd0643881ea3de"
+          ]
+        },
+        {
+          "eccHex": "3fd999999999999a",
+          "argHex": "4000000000000000",
+          "outHex": [
+            "4002639f2235d725",
+            "4004909c2028ccc7"
+          ]
+        }
+      ],
+      "eccentric": [
+        {
+          "eccHex": "3fd999999999999a",
+          "argHex": "3fe0000000000000",
+          "outHex": [
+            "3fd3ba096b1530d3",
+            "3fe7cd1381d0ea7b"
+          ]
+        },
+        {
+          "eccHex": "3fd999999999999a",
+          "argHex": "4000000000000000",
+          "outHex": [
+            "3ffa2e35043c758c",
+            "4002c415c13f7090"
+          ]
+        }
+      ],
+      "trueAnomaly": [
+        {
+          "eccHex": "3fd999999999999a",
+          "argHex": "3fe0000000000000",
+          "outHex": [
+            "3fd5335604c006ca",
+            "3fc9bfc694ee4b81"
+          ]
+        },
+        {
+          "eccHex": "3fd999999999999a",
+          "argHex": "4000000000000000",
+          "outHex": [
+            "3ff97154f42aac8b",
+            "3ff30b3d41bcc51c"
+          ]
+        }
+      ]
     }
   }
 }
