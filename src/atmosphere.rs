@@ -28,6 +28,23 @@ fn atmosphere_error(error: AtmosphereError) -> JsValue {
     error_with_detail("Error", &error.to_string(), &detail)
 }
 
+/// The error of [`AtmosphereError::OutOfDomain`] with the limit in its message.
+fn out_of_domain(field: &str, limit: &str) -> JsValue {
+    error_with_detail(
+        "Error",
+        &format!("input out of domain: {field} {limit}"),
+        &serde_json::json!({ "kind": "outOfDomain", "field": field }),
+    )
+}
+
+/// Read `year` or `doy` without truncating it.
+fn integer_input(value: f64, field: &'static str) -> Result<i32, JsValue> {
+    if !value.is_finite() {
+        return Err(atmosphere_error(AtmosphereError::NonFiniteInput(field)));
+    }
+    i32_arg(value, field).map_err(|_| out_of_domain(field, "must be a 32-bit integer"))
+}
+
 /// Canonical quiet-Sun space-weather indices for NRLMSISE-00, mirrored from the
 /// core so a JS caller can pass moderate-activity defaults to [`atmosphereDensity`]
 /// without re-deriving the magic numbers.
@@ -100,8 +117,8 @@ impl AtmosphereDensity {
 /// `latDeg` outside `[-90, 90]`, `altKm` outside `[0, 1000]`, negative flux/Ap,
 /// or non-physical model output) throw an `Error` with
 /// `detail = { kind: "outOfDomain", field }`; non-finite numeric inputs throw
-/// `detail = { kind: "nonFiniteInput", field }`; non-integer `year` or `doy`
-/// throws `RangeError`.
+/// `detail = { kind: "nonFiniteInput", field }`; a fractional `year` or `doy`
+/// is out of domain.
 #[wasm_bindgen(js_name = atmosphereDensity)]
 #[allow(clippy::too_many_arguments)]
 pub fn atmosphere_density(
@@ -115,8 +132,8 @@ pub fn atmosphere_density(
     f107a: f64,
     ap: f64,
 ) -> Result<AtmosphereDensity, JsValue> {
-    let year = i32_arg(year, "year")?;
-    let doy = i32_arg(doy, "doy")?;
+    let year = integer_input(year, "year")?;
+    let doy = integer_input(doy, "doy")?;
     let input = NrlmsiseInput {
         year,
         doy,

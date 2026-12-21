@@ -175,10 +175,23 @@ test("NRLMSISE-00 atmosphereDensity matches reworked engine bits and enforces in
     );
   }
 
-  // Fractional or non-finite integer parameters are rejected with RangeError.
-  for (const bad of [1.5, Number.NaN, Number.POSITIVE_INFINITY]) {
-    assert.throws(() => s.atmosphereDensity(40, 0, 400, 2024, bad, 43200, 150, 150, 4), RangeError);
-    assert.throws(() => s.atmosphereDensity(40, 0, 400, bad, 172, 43200, 150, 150, 4), RangeError);
+  // A year or day of year that is not an integer has the same error shape.
+  for (const [bad, kind] of [
+    [1.5, "outOfDomain"],
+    [2 ** 40, "outOfDomain"],
+    [Number.NaN, "nonFiniteInput"],
+    [Number.POSITIVE_INFINITY, "nonFiniteInput"],
+  ]) {
+    for (const [field, call] of [
+      ["doy", () => s.atmosphereDensity(40, 0, 400, 2024, bad, 43200, 150, 150, 4)],
+      ["year", () => s.atmosphereDensity(40, 0, 400, bad, 172, 43200, 150, 150, 4)],
+    ]) {
+      assert.throws(call, (err) => {
+        assert.equal(err.name, "Error", `${field}=${bad}`);
+        assert.deepEqual(err.detail, { kind, field }, `${field}=${bad}`);
+        return true;
+      });
+    }
   }
 });
 
