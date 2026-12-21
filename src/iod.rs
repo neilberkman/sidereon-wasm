@@ -117,6 +117,13 @@ impl IodState {
 /// `r1`, `r2`, `r3` are length-3 coplanar geocentric position `Float64Array`s
 /// (km). Returns the velocity at `r2` plus the inter-vector and coplanarity
 /// angles. Delegates to `sidereon_core::astro::iod::gibbs`.
+///
+/// Input range: position lengths in `[1e-9, 1e15]` km with a ratio of at most
+/// `1e9`, and positions within 5 degrees of one plane. Directions closer than
+/// `1e-15` rad count as the same: `r2` and `r3` are refused as
+/// `"collinear_vectors"`, the other pairs as `"orbit_not_possible"`, as are
+/// positions that no conic section joins. Refusals throw an `Error` with an
+/// `IodErrorDetail`.
 #[wasm_bindgen(js_name = iodGibbs)]
 pub fn iod_gibbs(r1: &[f64], r2: &[f64], r3: &[f64]) -> Result<IodVelocity, JsValue> {
     let r1 = vec3_finite("r1", r1)?;
@@ -137,6 +144,10 @@ pub fn iod_gibbs(r1: &[f64], r2: &[f64], r3: &[f64]) -> Result<IodVelocity, JsVa
 /// `Float64Array`s (km) and `jd1`/`jd2`/`jd3` their Julian-date epochs (days).
 /// Returns the velocity at `r2` plus the inter-vector and coplanarity angles.
 /// Delegates to `sidereon_core::astro::iod::hgibbs`.
+///
+/// Input range: positions as `iodGibbs`, and differences between the epochs of
+/// `[1e-9, 1e15]` s with a ratio of at most `1e9`. Refusals throw an `Error`
+/// with an `IodErrorDetail`.
 #[wasm_bindgen(js_name = iodHerrickGibbs)]
 #[allow(clippy::too_many_arguments)]
 pub fn iod_herrick_gibbs(
@@ -167,6 +178,11 @@ pub fn iod_herrick_gibbs(
 /// `Float64Array` of observer-site ECI positions (km), one row per epoch.
 /// Returns the orbit state at the middle observation. Delegates to
 /// `sidereon_core::astro::iod::gauss_angles`.
+///
+/// Input range: angles up to `1e9` rad in magnitude, differences between the
+/// epochs of `[1e-9, 1e15]` s with a ratio of at most `1e9` (in any order), and
+/// site position lengths of zero or `[1e-9, 1e15]` km with a ratio of at most
+/// `1e9`. Refusals throw an `Error` with an `IodErrorDetail`.
 #[wasm_bindgen(js_name = iodGaussAngles)]
 pub fn iod_gauss_angles(
     decl: &[f64],

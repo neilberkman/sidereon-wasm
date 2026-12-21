@@ -121,6 +121,11 @@ fn elements_to_object(coe: &ClassicalElements) -> Result<JsValue, JsValue> {
 /// the orbit type. Delegates to `sidereon_core::astro::elements::rv2coe`. Throws
 /// a `TypeError` for a wrong-length vector and an `Error` for a degenerate or
 /// non-finite state.
+///
+/// Input range: `r` length in `[1e-9, 1e15]` km, `v` length in `[1e-9, 1e9]`
+/// km/s, and `mu` in `[1e-9, 1e15]` km^3/s^2. Position and velocity within
+/// `1e-15` rad of one line are a rectilinear trajectory and are refused.
+/// Refusals throw an `Error` with `detail.family` `"elements"`.
 #[wasm_bindgen(js_name = rv2coe)]
 pub fn rv2coe(r: &[f64], v: &[f64], mu: f64) -> Result<JsValue, JsValue> {
     let r = vec3_finite("r", r)?;
@@ -137,6 +142,12 @@ pub fn rv2coe(r: &[f64], v: &[f64], mu: f64) -> Result<JsValue, JsValue> {
 /// suffice. `mu` is the gravitational parameter (km^3/s^2). Returns
 /// `{ positionKm, velocityKmS }`, each a length-3 `Float64Array`. Delegates to
 /// `sidereon_core::astro::elements::coe2rv`.
+///
+/// Input range: `p` in `[1e-9, 1e15]` km, `mu` in `[1e-9, 1e15]` km^3/s^2,
+/// eccentricity in `[0, 1e6]`, and angles up to `1e9` rad. A parabolic or
+/// hyperbolic true anomaly must keep `1 + e cos(nu)` at `1e-9` or more, which
+/// excludes the asymptote. Anything else throws an `Error` with `detail.family`
+/// `"elements"`.
 #[wasm_bindgen(js_name = coe2rv)]
 pub fn coe2rv(coe: JsValue, mu: f64) -> Result<JsValue, JsValue> {
     let input: ElementsInput = serde_wasm_bindgen::from_value(coe)

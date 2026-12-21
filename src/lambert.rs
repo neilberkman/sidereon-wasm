@@ -1,7 +1,7 @@
 //! Lambert two-point boundary-value (orbit transfer) solve.
 //!
-//! Thin wrapper over `sidereon_core::astro::lambert`. Battin's method lives in
-//! the crate (evaluated from the published equations and compared with Orekit
+//! Thin wrapper over `sidereon_core::astro::lambert`. The solver lives in the
+//! crate (evaluated from the published equations and compared with Orekit
 //! and high-precision arithmetic); this layer only reshapes the position /
 //! velocity vectors, maps the direction-of-motion and direction-of-energy
 //! string selectors onto the core enums, and re-encodes the two transfer
@@ -56,7 +56,8 @@ impl LambertTransfer {
     }
 }
 
-/// Solve Lambert's problem with Battin's method.
+/// Solve Lambert's problem with the universal time-of-flight equation
+/// (Lancaster and Blanchard 1969; Gooding 1990; Battin 1999; Izzo 2015).
 ///
 /// `r1`, `r2` are length-3 position `Float64Array`s (km) and `dtsec` the time of
 /// flight (seconds). `v1` (length-3, km/s) is only consulted for the degenerate
@@ -65,6 +66,13 @@ impl LambertTransfer {
 /// or `"high"`, and `nrev` is the number of complete revolutions. Returns the
 /// departure and arrival transfer velocities. Delegates to
 /// `sidereon_core::astro::lambert::battin`.
+///
+/// Input range: `r1` and `r2` lengths in `[1e-9, 1e15]` km with a ratio of at
+/// most `1e9`, `dtsec` in `[1e-9, 1e15]` s, `v1` zero or of length `[1e-9,
+/// 1e9]` km/s, and `nrev >= 0`. Directions closer than `1e-15` rad count as the
+/// same: parallel endpoints are refused, and antipodal endpoints take the
+/// transfer plane from `v1`, which is read only then. Anything else throws an
+/// `Error`.
 #[wasm_bindgen(js_name = lambertBattin)]
 #[allow(clippy::too_many_arguments)]
 pub fn lambert_battin(
