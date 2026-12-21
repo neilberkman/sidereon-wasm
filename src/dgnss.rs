@@ -7,7 +7,7 @@
 //! the precise/broadcast source, so they hang off the [`Sp3`](crate::Sp3) handle;
 //! [`dgnssApply`] is sourceless.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use serde::{Deserialize, Serialize};
 use wasm_bindgen::prelude::*;
@@ -19,6 +19,7 @@ use sidereon_core::ephemeris::Sp3 as CoreSp3;
 use sidereon_core::positioning::{
     Corrections, KlobucharCoeffs, ReceiverSolution, SolveInputs, SurfaceMet,
 };
+use sidereon_core::GnssSatelliteId;
 
 use crate::error::{engine_error, reject_unknown_keys, type_error};
 
@@ -37,6 +38,7 @@ export interface DgnssSolveRequest {
     pseudorangeCode?: PseudorangeCode;
     robust?: RobustOptions | null;
     qzssClock?: QzssClock;
+    glonassChannels?: [number, number][];
 }
 "#;
 
@@ -52,6 +54,7 @@ const DGNSS_SOLVE_REQUEST_KEYS: &[&str] = &[
     "pseudorangeCode",
     "robust",
     "qzssClock",
+    "glonassChannels",
 ];
 
 const CODE_OBS_KEYS: &[&str] = &["satelliteId", "pseudorangeM"];
@@ -116,6 +119,9 @@ struct SolveRequest {
     /// QZSS receiver-clock grouping (`"gps"` default or `"separate"`).
     #[serde(default)]
     qzss_clock: crate::spp::QzssClockInput,
+    /// Optional GLONASS `(slot, frequencyChannel)` pairs.
+    #[serde(default)]
+    glonass_channels: Vec<(u8, i8)>,
 }
 
 fn default_true() -> bool {
@@ -196,7 +202,10 @@ struct CorrectedObs {
 /// `roverObservations` is `{ satelliteId, pseudorangeM }[]`; `corrections` is the
 /// `{ satelliteId, correctionM }[]` array from [`Sp3.dgnssCorrections`]. Output
 /// order follows the rover order; rover satellites with no correction are
-/// reported in `dropped`.
+/// reported in `dropped`. Duplicate corrections targeting the same satellite
+/// (whether with identical strings such as `"G05"` twice or distinct spellings
+/// such as `"G05"` and `"G5"`) are refused with `PositioningError`
+/// (`DGNSS_INVALID_INPUT`).
 #[wasm_bindgen(js_name = dgnssApply)]
 pub fn dgnss_apply(
     rover_observations: JsValue,
@@ -206,10 +215,25 @@ pub fn dgnss_apply(
         .map_err(|e| type_error(&format!("invalid rover observations: {e}")))?;
     let entries: Vec<CorrectionEntry> = serde_wasm_bindgen::from_value(corrections)
         .map_err(|e| type_error(&format!("invalid corrections: {e}")))?;
-    let map: BTreeMap<String, f64> = entries
-        .into_iter()
-        .map(|e| (e.satellite_id, e.correction_m))
-        .collect();
+    let mut map = BTreeMap::new();
+    let mut seen_sats = BTreeSet::new();
+    for entry in entries {
+        if !entry.correction_m.is_finite() {
+            return Err(map_err(DgnssError::InvalidInput {
+                field: "pseudorange_correction_m",
+                reason: "must be finite",
+            }));
+        }
+        if let Ok(sat) = entry.satellite_id.trim().parse::<GnssSatelliteId>() {
+            if !seen_sats.insert(sat) {
+                return Err(map_err(DgnssError::InvalidInput {
+                    field: "corrections",
+                    reason: "duplicate satellite correction",
+                }));
+            }
+        }
+        map.insert(entry.satellite_id, entry.correction_m);
+    }
     let applied = apply_corrections(&obs_vec(&rover), &map).map_err(map_err)?;
     Ok(AppliedCorrections {
         corrected: applied.corrected,
@@ -335,7 +359,7 @@ pub fn solve(eph: &CoreSp3, request: JsValue) -> Result<DgnssSolution, JsValue> 
         beidou_klobuchar: None,
         galileo_nequick: None,
         sbas_iono: None,
-        glonass_channels: BTreeMap::new(),
+        glonass_channels: req.glonass_channels.iter().copied().collect(),
         met: SurfaceMet {
             pressure_hpa: 1013.25,
             temperature_k: 288.15,

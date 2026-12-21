@@ -1751,6 +1751,14 @@ pub(crate) fn slant_delay_at_rtklib_epoch_deg(
 
 #[wasm_bindgen]
 impl Ionex {
+    /// Batch IONEX slant-delay convenience, one typed row per request.
+    #[wasm_bindgen(skip_typescript, js_name = __cloneIonexHandle)]
+    pub fn __clone_ionex_handle(&self) -> Ionex {
+        Ionex {
+            inner: self.inner.clone(),
+        }
+    }
+
     /// Parse an IONEX vertical-TEC product from bytes.
     #[wasm_bindgen(js_name = parse)]
     pub fn parse(bytes: &[u8]) -> Result<Ionex, JsValue> {
