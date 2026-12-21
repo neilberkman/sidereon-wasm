@@ -4965,6 +4965,111 @@
         "temperatureHex": "408ff50df50c6430"
       }
     ],
+    "nrlmsise00ApHistory": {
+      "tableEpochJ2000S": 120787200.0,
+      "cases": [
+        {
+          "name": "quiet400",
+          "latDeg": 60.0,
+          "lonDeg": -70.0,
+          "altKm": 400.0,
+          "year": 2003,
+          "doy": 172,
+          "sec": 29000.0,
+          "f107": 150.0,
+          "f107a": 150.0,
+          "ap": 4.0,
+          "apArray": [
+            6.0,
+            5.0,
+            4.0,
+            7.0,
+            9.0,
+            6.0,
+            5.0
+          ],
+          "densityHex": "3d85e72c6d580e16",
+          "temperatureHex": "4091797690770c90",
+          "dailyDensityHex": "3d851cbdce1d3ce0",
+          "dailyTemperatureHex": "409128feaf46c9d4"
+        },
+        {
+          "name": "storm400",
+          "latDeg": 60.0,
+          "lonDeg": -70.0,
+          "altKm": 400.0,
+          "year": 2003,
+          "doy": 172,
+          "sec": 29000.0,
+          "f107": 150.0,
+          "f107a": 150.0,
+          "ap": 4.0,
+          "apArray": [
+            150.0,
+            200.0,
+            180.0,
+            120.0,
+            80.0,
+            45.0,
+            20.0
+          ],
+          "densityHex": "3d9630710ca8f7f9",
+          "temperatureHex": "4097f71d26ccfa33",
+          "dailyDensityHex": "3d851cbdce1d3ce0",
+          "dailyTemperatureHex": "409128feaf46c9d4"
+        },
+        {
+          "name": "storm800",
+          "latDeg": -45.0,
+          "lonDeg": 200.0,
+          "altKm": 800.0,
+          "year": 2003,
+          "doy": 303,
+          "sec": 72000.0,
+          "f107": 270.0,
+          "f107a": 170.0,
+          "ap": 150.0,
+          "apArray": [
+            150.0,
+            200.0,
+            180.0,
+            120.0,
+            80.0,
+            45.0,
+            20.0
+          ],
+          "densityHex": "3d46f267dd59aa10",
+          "temperatureHex": "40974177ee04e951",
+          "dailyDensityHex": "3d46128203ddff5d",
+          "dailyTemperatureHex": "4096dd47591d2855"
+        },
+        {
+          "name": "table400",
+          "latDeg": 45.0,
+          "lonDeg": 15.0,
+          "altKm": 400.0,
+          "year": 2003,
+          "doy": 303,
+          "sec": 43200.0,
+          "f107": 291.7,
+          "f107a": 146.5,
+          "ap": 191.0,
+          "apArray": [
+            191.0,
+            48.0,
+            39.0,
+            56.0,
+            154.0,
+            236.5,
+            27.875
+          ],
+          "densityHex": "3dae5863809afe01",
+          "temperatureHex": "40940eb95ca9f7a9",
+          "dailyDensityHex": "3db11842643a6794",
+          "dailyTemperatureHex": "4094a30b3d382126"
+        }
+      ]
+    },
     "ssrVtec": {
       "frames": {
         "1264": "d302294f090ce5730574ac8581eedb36e153fc960c39399e3fab359c56249cea6b8dd398e3c215a7c2de53a03c2238e7139fb34e03e3eb9dd5577076e26020f3d890643331d5c602ef263c59c905c531694df4baba0630ece9e80960390eccaf471b2468aad184f3be13cafb65a07fcd251068996b1593ec6fe7011f5652fedca98bb9ebd648390b7b6cdbcf6610e727f1bc91a8926189d3de26e05f17ea0ce61172870782816ad6a3a7d2bce7b5e49733152613dc95c809fb1ff246202f5fbaee3b2b0fa62ca2f0b9047dc603d0d6a856e1a1f9c5d7080749c561c43aeca73cbcd314a5db495266feb1788200efeb80862972f1381c6ae6c1f55cfe77129a9085342dd32100674f26fff743499a079323d09f14691b982ef5e923ec0866d05a1c2e14b31c34f43deb637168072d723698789c6a87e843c04dc9b8d9265a2c7dabd1b2d68f009e035ba5b30035e49f5c30238ad324daaa8520aef84dc4ed57e4402194517dcbc3e13e14803bbfe2895687523e5f969343be2037f29d55a31dab4ea68001dd27f887606d375fdd2f30f7a7e505855a488c1661c5312c6ee50fb9df21c56235f0beb117e7d3795394abebef2e06fe64728524e051b42a832d9409afde1c7f3d5cca14e2e85558d32f65a43d97ae8f200253d721fc24928461e22a489d0395b3a392579e461ca3320cce20f8f59c74289b6d975c9f8e3d2f6204d6701660babaf009bc0d61569aa374f2213e4238182d55cc0ed723060955542c3335e5088630e43a86a6379e952a3463",

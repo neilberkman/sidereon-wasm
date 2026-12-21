@@ -6214,6 +6214,17 @@ function v470GapFitAndAtmosphereDeclarations(
     150,
     4,
   );
-  return { rep, dens };
+  const histories: Parameters<typeof NodeBindings.atmosphereDensity>[9][] = [
+    sw.apArrayAt(0),
+    sw.apHistoryAt(0),
+    [4, 4, 4, 4, 4, 4, 4],
+    null,
+    undefined,
+  ];
+  // @ts-expect-error A daily index is not a 3-hour history.
+  NodeBindings.atmosphereDensity(40, -75, 400, 2024, 172, 43200, 150, 150, 4, 4);
+  // @ts-expect-error The history holds numbers.
+  WebBindings.atmosphereDensity(40, -75, 400, 2024, 172, 43200, 150, 150, 4, ["4"]);
+  return { rep, dens, histories };
 }
 void v470GapFitAndAtmosphereDeclarations;
