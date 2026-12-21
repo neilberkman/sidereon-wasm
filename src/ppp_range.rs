@@ -18,9 +18,12 @@ use sidereon_core::precise_positioning::{
 };
 use sidereon_core::GnssSatelliteId;
 
+use crate::bias::BiasSet;
 use crate::error::{type_error, ut1_validity};
 use crate::ppp::epochs_from_js;
-use crate::ppp_corrections::{ppp_err, OptionsInput};
+use crate::ppp_corrections::{
+    parse_explicit_code_bias, parse_ppp_options, ppp_err, PppOptionsMode,
+};
 use crate::sp3::Sp3;
 
 fn to_js<T: Serialize>(value: &T) -> JsValue {
@@ -296,20 +299,17 @@ impl PppCorrectionLookup {
     pub fn equals(&self, other: &PppCorrectionLookup) -> bool {
         self.inner == other.inner
     }
-    /// Convert the plain value returned by `pppCorrections` into an owned lookup.
+    /// Convert the plain value returned by `pppCorrections` or
+    /// `pppCorrectionsWithCodeBias` into an owned lookup.
     #[wasm_bindgen(js_name = fromCorrections)]
     pub fn from_corrections(
-        value: JsValue,
+        #[wasm_bindgen(unchecked_param_type = "PppCorrections")] value: JsValue,
+        #[wasm_bindgen(unchecked_optional_param_type = "PppCorrectionLookupOptions | null")]
         options: JsValue,
     ) -> Result<PppCorrectionLookup, JsValue> {
         let value: CorrectionsValue = serde_wasm_bindgen::from_value(value)
             .map_err(|error| type_error(&format!("invalid PPP corrections value: {error}")))?;
-        let options: OptionsInput = if options.is_null() || options.is_undefined() {
-            OptionsInput::default()
-        } else {
-            serde_wasm_bindgen::from_value(options)
-                .map_err(|error| type_error(&format!("invalid PPP correction options: {error}")))?
-        };
+        let parsed = parse_ppp_options(&options, PppOptionsMode::FromCorrections)?;
         let corrections = PppCorrections {
             tide: value
                 .tide
@@ -381,8 +381,12 @@ impl PppCorrectionLookup {
                 .collect::<Result<_, JsValue>>()?,
             diagnostics: Default::default(),
         };
+        let mut inner = CoreLookup::from_options(corrections, &parsed.core);
+        if let Some(enabled) = parsed.code_bias_enabled {
+            inner.code_bias_enabled = enabled;
+        }
         Ok(PppCorrectionLookup {
-            inner: CoreLookup::from_options(corrections, &options.to_core()?),
+            inner,
             degraded: None,
         })
     }
@@ -575,6 +579,7 @@ impl PppRangeCorrections {
 fn inputs(
     epochs: JsValue,
     options: JsValue,
+    mode: PppOptionsMode,
 ) -> Result<
     (
         Vec<FloatEpoch>,
@@ -583,27 +588,22 @@ fn inputs(
     JsValue,
 > {
     let epochs = epochs_from_js(epochs)?;
-    let options: OptionsInput = if options.is_null() || options.is_undefined() {
-        OptionsInput::default()
-    } else {
-        serde_wasm_bindgen::from_value(options)
-            .map_err(|e| type_error(&format!("invalid PPP correction options: {e}")))?
-    };
-    Ok((epochs, options.to_core()?))
+    let parsed = parse_ppp_options(&options, mode)?;
+    Ok((epochs, parsed.core))
 }
 
 /// Build an indexed lookup at the static receiver position.
 #[wasm_bindgen(js_name = buildPppLookup)]
 pub fn build_ppp_lookup(
     sp3: &Sp3,
-    epochs: JsValue,
+    #[wasm_bindgen(unchecked_param_type = "PppEpoch[]")] epochs: JsValue,
     receiver_ecef_m: &[f64],
-    options: JsValue,
+    #[wasm_bindgen(unchecked_optional_param_type = "PppCorrectionOptions | null")] options: JsValue,
 ) -> Result<PppCorrectionLookup, JsValue> {
     let receiver: [f64; 3] = receiver_ecef_m
         .try_into()
         .map_err(|_| type_error("receiverEcefM must contain exactly 3 numbers"))?;
-    let (epochs, options) = inputs(epochs, options)?;
+    let (epochs, options) = inputs(epochs, options, PppOptionsMode::BuildLookup)?;
     let inner = core_build_ppp_lookup(&sp3.inner, &epochs, receiver, &options).map_err(ppp_err)?;
     Ok(PppCorrectionLookup {
         inner,
@@ -615,15 +615,77 @@ pub fn build_ppp_lookup(
 #[wasm_bindgen(js_name = buildPppLookupWithValidity)]
 pub fn build_ppp_lookup_with_validity(
     sp3: &Sp3,
-    epochs: JsValue,
+    #[wasm_bindgen(unchecked_param_type = "PppEpoch[]")] epochs: JsValue,
     receiver_ecef_m: &[f64],
-    options: JsValue,
-    validity: Option<String>,
+    #[wasm_bindgen(unchecked_optional_param_type = "PppCorrectionOptions | null")] options: JsValue,
+    #[wasm_bindgen(unchecked_optional_param_type = "Ut1Validity | null")] validity: Option<String>,
 ) -> Result<PppCorrectionLookup, JsValue> {
     let receiver: [f64; 3] = receiver_ecef_m
         .try_into()
         .map_err(|_| type_error("receiverEcefM must contain exactly 3 numbers"))?;
-    let (epochs, options) = inputs(epochs, options)?;
+    let (epochs, options) = inputs(epochs, options, PppOptionsMode::BuildLookup)?;
+    let validated = core_build_ppp_lookup_with_validity(
+        &sp3.inner,
+        &epochs,
+        receiver,
+        &options,
+        ut1_validity(validity)?,
+    )
+    .map_err(ppp_err)?;
+    Ok(PppCorrectionLookup {
+        inner: validated.value,
+        degraded: validated.degraded.map(crate::spp::degrade_reason_label),
+    })
+}
+
+/// Build an indexed lookup with explicit offline clock-datum code biases.
+#[wasm_bindgen(js_name = buildPppLookupWithCodeBias)]
+pub fn build_ppp_lookup_with_code_bias(
+    sp3: &Sp3,
+    #[wasm_bindgen(unchecked_param_type = "PppEpoch[]")] epochs: JsValue,
+    receiver_ecef_m: &[f64],
+    #[wasm_bindgen(unchecked_param_type = "PppCorrectionOptions | null | undefined")]
+    options: JsValue,
+    bias_set: &BiasSet,
+    #[wasm_bindgen(unchecked_param_type = "CodeBiasOptions")] code_bias: JsValue,
+) -> Result<PppCorrectionLookup, JsValue> {
+    let receiver: [f64; 3] = receiver_ecef_m
+        .try_into()
+        .map_err(|_| type_error("receiverEcefM must contain exactly 3 numbers"))?;
+    let (epochs, mut options) = inputs(
+        epochs,
+        options,
+        PppOptionsMode::BuildLookupWithExplicitCodeBias,
+    )?;
+    options.code_bias = Some(parse_explicit_code_bias(bias_set, code_bias)?);
+    let inner = core_build_ppp_lookup(&sp3.inner, &epochs, receiver, &options).map_err(ppp_err)?;
+    Ok(PppCorrectionLookup {
+        inner,
+        degraded: None,
+    })
+}
+
+/// Build an indexed lookup with explicit offline code biases and UT1 validity policy.
+#[wasm_bindgen(js_name = buildPppLookupWithValidityAndCodeBias)]
+pub fn build_ppp_lookup_with_validity_and_code_bias(
+    sp3: &Sp3,
+    #[wasm_bindgen(unchecked_param_type = "PppEpoch[]")] epochs: JsValue,
+    receiver_ecef_m: &[f64],
+    #[wasm_bindgen(unchecked_param_type = "PppCorrectionOptions | null | undefined")]
+    options: JsValue,
+    bias_set: &BiasSet,
+    #[wasm_bindgen(unchecked_param_type = "CodeBiasOptions")] code_bias: JsValue,
+    #[wasm_bindgen(unchecked_optional_param_type = "Ut1Validity | null")] validity: Option<String>,
+) -> Result<PppCorrectionLookup, JsValue> {
+    let receiver: [f64; 3] = receiver_ecef_m
+        .try_into()
+        .map_err(|_| type_error("receiverEcefM must contain exactly 3 numbers"))?;
+    let (epochs, mut options) = inputs(
+        epochs,
+        options,
+        PppOptionsMode::BuildLookupWithExplicitCodeBias,
+    )?;
+    options.code_bias = Some(parse_explicit_code_bias(bias_set, code_bias)?);
     let validated = core_build_ppp_lookup_with_validity(
         &sp3.inner,
         &epochs,

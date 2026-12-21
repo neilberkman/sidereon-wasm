@@ -24,8 +24,8 @@ use sidereon_core::ppp_corrections::{
 };
 use sidereon_core::{GnssSatelliteId, GnssSystem};
 
-use crate::bias::BiasSet;
-use crate::error::{engine_error, error_with_detail, range_error, type_error};
+use crate::bias::{clone_bias_set_from_js, BiasSet};
+use crate::error::{engine_error, error_with_detail, range_error, reject_unknown_keys, type_error};
 use crate::marshal::vec3_finite;
 use crate::sp3::Sp3;
 use crate::tides::StationTideConstants;
@@ -356,7 +356,7 @@ impl OceanLoadingInput {
 /// PPP correction precompute switches.
 #[derive(Deserialize, Default)]
 #[serde(rename_all = "camelCase", default)]
-pub(crate) struct OptionsInput {
+struct OptionsInput {
     solid_earth_tide: bool,
     phase_windup: bool,
     satellite_antenna: Option<SatelliteAntennaOptionsInput>,
@@ -390,7 +390,157 @@ struct SystemObservablePairInput {
 struct CodeBiasInput {
     used_observables_per_sat: Vec<SatObservablePairInput>,
     used_observables_default: Vec<SystemObservablePairInput>,
-    clock_reference: Vec<SystemObservablePairInput>,
+    clock_reference: Option<Vec<SystemObservablePairInput>>,
+}
+
+const CODE_BIAS_KEYS: &[&str] = &[
+    "usedObservablesPerSat",
+    "usedObservablesDefault",
+    "clockReference",
+];
+
+const CODE_BIAS_OPTION_KEYS: &[&str] = &[
+    "biasSet",
+    "usedObservablesPerSat",
+    "usedObservablesDefault",
+    "clockReference",
+];
+
+const PPP_CORRECTION_OPTIONS_KEYS: &[&str] = &[
+    "solidEarthTide",
+    "phaseWindup",
+    "satelliteAntenna",
+    "poleTide",
+    "oceanLoading",
+    "ut1Validity",
+    "stationTideConstants",
+    "codeBias",
+];
+
+const PPP_LOOKUP_OPTIONS_KEYS: &[&str] = &[
+    "solidEarthTide",
+    "phaseWindup",
+    "satelliteAntenna",
+    "poleTide",
+    "oceanLoading",
+    "ut1Validity",
+    "stationTideConstants",
+    "codeBias",
+    "codeBiasEnabled",
+];
+
+const PPP_BUILD_LOOKUP_OPTIONS_KEYS: &[&str] = &[
+    "solidEarthTide",
+    "phaseWindup",
+    "satelliteAntenna",
+    "poleTide",
+    "oceanLoading",
+    "codeBias",
+];
+
+fn validate_object_array_keys(
+    container: &JsValue,
+    prop: &str,
+    entry_label: &str,
+    known: &[&str],
+) -> Result<(), JsValue> {
+    let val = js_sys::Reflect::get(container, &JsValue::from_str(prop))?;
+    if val.is_undefined() || val.is_null() {
+        return Ok(());
+    }
+    if !js_sys::Array::is_array(&val) {
+        return Err(type_error(&format!("{prop} must be an array")));
+    }
+    let arr = js_sys::Array::from(&val);
+    for i in 0..arr.length() {
+        reject_unknown_keys(&arr.get(i), entry_label, known)?;
+    }
+    Ok(())
+}
+
+fn validate_code_bias_nested_keys(value: &JsValue) -> Result<(), JsValue> {
+    validate_object_array_keys(
+        value,
+        "usedObservablesPerSat",
+        "codeBias.usedObservablesPerSat entry",
+        &["sat", "obs1", "obs2"],
+    )?;
+    validate_object_array_keys(
+        value,
+        "usedObservablesDefault",
+        "codeBias.usedObservablesDefault entry",
+        &["system", "obs1", "obs2"],
+    )?;
+    validate_object_array_keys(
+        value,
+        "clockReference",
+        "codeBias.clockReference entry",
+        &["system", "obs1", "obs2"],
+    )?;
+    Ok(())
+}
+
+fn validate_optional_subobject_keys(
+    container: &JsValue,
+    prop: &str,
+    label: &str,
+    known: &[&str],
+) -> Result<Option<JsValue>, JsValue> {
+    let val = js_sys::Reflect::get(container, &JsValue::from_str(prop))?;
+    if val.is_undefined() || val.is_null() {
+        return Ok(None);
+    }
+    reject_unknown_keys(&val, label, known)?;
+    Ok(Some(val))
+}
+
+fn validate_ppp_nested_option_keys(options: &JsValue) -> Result<(), JsValue> {
+    validate_optional_subobject_keys(
+        options,
+        "poleTide",
+        "poleTide options",
+        &["xpArcsec", "ypArcsec"],
+    )?;
+    validate_optional_subobject_keys(
+        options,
+        "oceanLoading",
+        "oceanLoading options",
+        &["amplitudeM", "phaseDeg"],
+    )?;
+    if let Some(ant_opts) = validate_optional_subobject_keys(
+        options,
+        "satelliteAntenna",
+        "satelliteAntenna options",
+        &["freq1Label", "freq1Hz", "freq2Label", "freq2Hz", "antennas"],
+    )? {
+        let antennas = js_sys::Reflect::get(&ant_opts, &JsValue::from_str("antennas"))?;
+        if !antennas.is_undefined() && !antennas.is_null() && js_sys::Array::is_array(&antennas) {
+            let arr = js_sys::Array::from(&antennas);
+            for i in 0..arr.length() {
+                let ant = arr.get(i);
+                reject_unknown_keys(
+                    &ant,
+                    "satelliteAntenna.antennas entry",
+                    &["sat", "validFrom", "validUntil", "frequencies"],
+                )?;
+                for civil_prop in ["validFrom", "validUntil"] {
+                    validate_optional_subobject_keys(
+                        &ant,
+                        civil_prop,
+                        "civil date-time",
+                        &["year", "month", "day", "hour", "minute", "second"],
+                    )?;
+                }
+                validate_object_array_keys(
+                    &ant,
+                    "frequencies",
+                    "satelliteAntenna frequency",
+                    &["label", "pcoM", "noaziPcvM"],
+                )?;
+            }
+        }
+    }
+    Ok(())
 }
 
 fn parse_system(value: &str) -> Result<GnssSystem, JsValue> {
@@ -407,8 +557,8 @@ fn parse_system(value: &str) -> Result<GnssSystem, JsValue> {
 }
 
 impl CodeBiasInput {
-    fn to_core(&self, bias_set: &BiasSet) -> Result<CodeBiasOptions, JsValue> {
-        let mut options = CodeBiasOptions::new(bias_set.core());
+    fn to_core(&self, bias_set: sidereon_core::bias::BiasSet) -> Result<CodeBiasOptions, JsValue> {
+        let mut options = CodeBiasOptions::new(bias_set);
         options.used_observables_per_sat = self
             .used_observables_per_sat
             .iter()
@@ -429,24 +579,143 @@ impl CodeBiasInput {
                 ))
             })
             .collect::<Result<_, JsValue>>()?;
-        options.clock_reference = Some(ClockReferenceObservables {
-            per_system: self
-                .clock_reference
-                .iter()
-                .map(|entry| {
-                    Ok((
-                        parse_system(&entry.system)?,
-                        (entry.obs1.clone(), entry.obs2.clone()),
-                    ))
-                })
-                .collect::<Result<_, JsValue>>()?,
-        });
+        options.clock_reference = match &self.clock_reference {
+            None => None,
+            Some(entries) => Some(ClockReferenceObservables {
+                per_system: entries
+                    .iter()
+                    .map(|entry| {
+                        Ok((
+                            parse_system(&entry.system)?,
+                            (entry.obs1.clone(), entry.obs2.clone()),
+                        ))
+                    })
+                    .collect::<Result<_, JsValue>>()?,
+            }),
+        };
         Ok(options)
     }
 }
 
+pub(crate) fn parse_explicit_code_bias(
+    bias_set: &BiasSet,
+    code_bias: JsValue,
+) -> Result<CodeBiasOptions, JsValue> {
+    reject_unknown_keys(&code_bias, "codeBias options", CODE_BIAS_KEYS)?;
+    validate_code_bias_nested_keys(&code_bias)?;
+    let input: CodeBiasInput = serde_wasm_bindgen::from_value(code_bias)
+        .map_err(|e| type_error(&format!("invalid code-bias options: {e}")))?;
+    input.to_core(bias_set.core())
+}
+
+fn parse_code_bias_option(value: &JsValue) -> Result<CodeBiasOptions, JsValue> {
+    reject_unknown_keys(value, "codeBias options", CODE_BIAS_OPTION_KEYS)?;
+    validate_code_bias_nested_keys(value)?;
+    let bias_set_val = js_sys::Reflect::get(value, &JsValue::from_str("biasSet"))?;
+    let bias_set = clone_bias_set_from_js(&bias_set_val)?;
+    let input: CodeBiasInput = serde_wasm_bindgen::from_value(value.clone())
+        .map_err(|e| type_error(&format!("invalid code-bias options: {e}")))?;
+    input.to_core(bias_set)
+}
+
+#[derive(Copy, Clone, Eq, PartialEq)]
+pub(crate) enum PppOptionsMode {
+    Precompute,
+    PrecomputeWithExplicitCodeBias,
+    BuildLookup,
+    BuildLookupWithExplicitCodeBias,
+    FromCorrections,
+}
+
+pub(crate) struct ParsedPppOptions {
+    pub(crate) core: PppCorrectionsOptions,
+    pub(crate) ut1_validity: Option<String>,
+    pub(crate) station_tide_constants: Option<u32>,
+    pub(crate) code_bias_enabled: Option<bool>,
+}
+
+pub(crate) fn parse_ppp_options(
+    options: &JsValue,
+    mode: PppOptionsMode,
+) -> Result<ParsedPppOptions, JsValue> {
+    if options.is_undefined() || options.is_null() {
+        return Ok(ParsedPppOptions {
+            core: PppCorrectionsOptions::new(),
+            ut1_validity: None,
+            station_tide_constants: None,
+            code_bias_enabled: None,
+        });
+    }
+    let allowed = match mode {
+        PppOptionsMode::Precompute | PppOptionsMode::PrecomputeWithExplicitCodeBias => {
+            PPP_CORRECTION_OPTIONS_KEYS
+        }
+        PppOptionsMode::BuildLookup | PppOptionsMode::BuildLookupWithExplicitCodeBias => {
+            PPP_BUILD_LOOKUP_OPTIONS_KEYS
+        }
+        PppOptionsMode::FromCorrections => PPP_LOOKUP_OPTIONS_KEYS,
+    };
+    reject_unknown_keys(options, "PPP correction options", allowed)?;
+    validate_ppp_nested_option_keys(options)?;
+
+    let code_bias_val = js_sys::Reflect::get(options, &JsValue::from_str("codeBias"))?;
+    let has_code_bias = !(code_bias_val.is_undefined() || code_bias_val.is_null());
+    if has_code_bias
+        && matches!(
+            mode,
+            PppOptionsMode::PrecomputeWithExplicitCodeBias
+                | PppOptionsMode::BuildLookupWithExplicitCodeBias
+        )
+    {
+        return Err(type_error(
+            "pass codeBias either via options.codeBias or via the explicit biasSet and codeBias arguments, not both",
+        ));
+    }
+
+    let code_bias_enabled = if mode == PppOptionsMode::FromCorrections {
+        let enabled_val = js_sys::Reflect::get(options, &JsValue::from_str("codeBiasEnabled"))?;
+        if enabled_val.is_undefined() || enabled_val.is_null() {
+            None
+        } else {
+            let flag = enabled_val
+                .as_bool()
+                .ok_or_else(|| type_error("codeBiasEnabled must be a boolean"))?;
+            Some(flag)
+        }
+    } else {
+        None
+    };
+
+    if has_code_bias && code_bias_enabled.is_some() {
+        return Err(type_error(
+            "specify either codeBias or codeBiasEnabled, not both",
+        ));
+    }
+
+    let code_bias = if has_code_bias {
+        Some(parse_code_bias_option(&code_bias_val)?)
+    } else {
+        None
+    };
+
+    let opts: OptionsInput = serde_wasm_bindgen::from_value(options.clone())
+        .map_err(|e| type_error(&format!("invalid PPP correction options: {e}")))?;
+    if mode == PppOptionsMode::FromCorrections {
+        let _ = crate::error::ut1_validity(opts.ut1_validity.clone())?;
+        let _ = station_tide_constants_from_input(opts.station_tide_constants)?;
+    }
+    let mut core = opts.to_core()?;
+    core.code_bias = code_bias;
+    Ok(ParsedPppOptions {
+        core,
+        ut1_validity: opts.ut1_validity,
+        station_tide_constants: opts.station_tide_constants,
+        code_bias_enabled,
+    })
+}
+
 impl OptionsInput {
-    pub(crate) fn to_core(&self) -> Result<PppCorrectionsOptions, JsValue> {
+    fn to_core(&self) -> Result<PppCorrectionsOptions, JsValue> {
         let mut options = PppCorrectionsOptions::new();
         options.solid_earth_tide = self.solid_earth_tide;
         options.pole_tide = self
@@ -567,27 +836,21 @@ pub fn ppp_corrections(
 ) -> Result<JsValue, JsValue> {
     let epochs: Vec<EpochInput> = serde_wasm_bindgen::from_value(epochs)
         .map_err(|e| type_error(&format!("invalid PPP correction epochs: {e}")))?;
-    let opts: OptionsInput = if options.is_undefined() || options.is_null() {
-        OptionsInput::default()
-    } else {
-        serde_wasm_bindgen::from_value(options)
-            .map_err(|e| type_error(&format!("invalid PPP correction options: {e}")))?
-    };
+    let parsed = parse_ppp_options(&options, PppOptionsMode::Precompute)?;
 
     let receiver = vec3_finite("receiverEcefM", receiver_ecef_m)?;
     let core_epochs: Vec<PppCorrectionEpoch> = epochs
         .iter()
         .map(EpochInput::to_core)
         .collect::<Result<_, _>>()?;
-    let mode = crate::error::ut1_validity(opts.ut1_validity.clone())?;
-    let core_options = opts.to_core()?;
-    let tide_constants = station_tide_constants_from_input(opts.station_tide_constants)?;
+    let mode = crate::error::ut1_validity(parsed.ut1_validity)?;
+    let tide_constants = station_tide_constants_from_input(parsed.station_tide_constants)?;
 
     build_to_js(
         sp3,
         &core_epochs,
         receiver,
-        core_options,
+        parsed.core,
         mode,
         tide_constants,
     )
@@ -604,28 +867,21 @@ pub fn ppp_corrections_with_code_bias(
 ) -> Result<JsValue, JsValue> {
     let epochs: Vec<EpochInput> = serde_wasm_bindgen::from_value(epochs)
         .map_err(|e| type_error(&format!("invalid PPP correction epochs: {e}")))?;
-    let opts: OptionsInput = if options.is_undefined() || options.is_null() {
-        OptionsInput::default()
-    } else {
-        serde_wasm_bindgen::from_value(options)
-            .map_err(|e| type_error(&format!("invalid PPP correction options: {e}")))?
-    };
-    let code_bias: CodeBiasInput = serde_wasm_bindgen::from_value(code_bias)
-        .map_err(|e| type_error(&format!("invalid code-bias options: {e}")))?;
+    let mut parsed = parse_ppp_options(&options, PppOptionsMode::PrecomputeWithExplicitCodeBias)?;
+    let code_bias = parse_explicit_code_bias(bias_set, code_bias)?;
     let receiver = vec3_finite("receiverEcefM", receiver_ecef_m)?;
     let core_epochs: Vec<PppCorrectionEpoch> = epochs
         .iter()
         .map(EpochInput::to_core)
         .collect::<Result<_, _>>()?;
-    let mode = crate::error::ut1_validity(opts.ut1_validity.clone())?;
-    let mut core_options = opts.to_core()?;
-    core_options.code_bias = Some(code_bias.to_core(bias_set)?);
-    let tide_constants = station_tide_constants_from_input(opts.station_tide_constants)?;
+    let mode = crate::error::ut1_validity(parsed.ut1_validity)?;
+    parsed.core.code_bias = Some(code_bias);
+    let tide_constants = station_tide_constants_from_input(parsed.station_tide_constants)?;
     build_to_js(
         sp3,
         &core_epochs,
         receiver,
-        core_options,
+        parsed.core,
         mode,
         tide_constants,
     )

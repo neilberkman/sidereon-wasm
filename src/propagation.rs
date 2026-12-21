@@ -8,7 +8,7 @@ use serde::Deserialize;
 use std::sync::Arc;
 use wasm_bindgen::prelude::*;
 
-use sidereon_core::astro::forces::ForceModel as CoreForceModel;
+use sidereon_core::astro::forces::{ForceModel as CoreForceModel, SpaceWeatherSource};
 use sidereon_core::astro::frames::orientation::TdbEarthOrientationProvider;
 use sidereon_core::astro::propagator::api::PropagationContext;
 use sidereon_core::astro::propagator::StatePropagator as CoreStatePropagator;
@@ -23,7 +23,9 @@ use crate::force_model_input::{
     DragInput, ForceModelInput, IntegratorOptionsInput,
 };
 use crate::force_models::ForceModel;
-use crate::space_weather::SpaceWeatherTable;
+use crate::space_weather::{
+    clone_space_weather_source_and_table_from_js, clone_space_weather_source_from_js,
+};
 
 /// Numerical propagation request:
 /// `{ epochS, positionKm: [x, y, z], velocityKmS: [vx, vy, vz], timesS: [...] }`
@@ -132,7 +134,7 @@ impl PropagateRequest {
 
     fn propagator(
         &self,
-        table: Option<&SpaceWeatherTable>,
+        space_weather: Option<SpaceWeatherSource>,
     ) -> Result<CoreStatePropagator, JsValue> {
         Ok(CoreStatePropagator {
             initial: self.initial_state()?,
@@ -140,17 +142,19 @@ impl PropagateRequest {
             integrator: integrator_kind(self.integrator.as_deref())?,
             options: self.options()?,
             drag: self.drag.as_ref().map(DragInput::to_core).transpose()?,
-            space_weather: table.map(SpaceWeatherTable::source),
+            space_weather,
         })
     }
 }
 
-/// Propagate using a per-epoch space weather table for the configured drag model.
+/// Propagate using a per-epoch space weather source (table, optional policy, or fixed values)
+/// for the configured drag model.
 #[wasm_bindgen(js_name = propagateStateWithSpaceWeather, skip_typescript)]
 pub fn propagate_state_with_space_weather(
     #[wasm_bindgen(unchecked_param_type = "SampledPropagationRequest")] request: JsValue,
-    table: &SpaceWeatherTable,
+    table: JsValue,
     context: &Context,
+    policy: JsValue,
     force_handles: Vec<ForceModel>,
 ) -> Result<Ephemeris, JsValue> {
     reject_unknown_keys(
@@ -177,8 +181,9 @@ pub fn propagate_state_with_space_weather(
         ],
     )?;
     reject_drag_property(&request)?;
+    let (source, _) = clone_space_weather_source_and_table_from_js(&table, policy)?;
     let req = decode_request(request)?;
-    let propagator = req.propagator(Some(table))?;
+    let propagator = req.propagator(Some(source))?;
     sample_ephemeris(req.times_s, propagator, force_handles, &context.inner)
 }
 
@@ -325,16 +330,30 @@ impl StatePropagator {
         #[wasm_bindgen(unchecked_optional_param_type = "StatePropagatorOptions | null")]
         input: JsValue,
     ) -> Result<Self, JsValue> {
-        if !(input.is_null() || input.is_undefined()) {
+        let space_weather = if !(input.is_null() || input.is_undefined()) {
             reject_unknown_keys(
                 &input,
                 "state propagator options",
-                &["forceModel", "integrator", "integratorOptions", "drag"],
+                &[
+                    "forceModel",
+                    "integrator",
+                    "integratorOptions",
+                    "drag",
+                    "spaceWeather",
+                ],
             )?;
             reject_force_model_property(&input, "forceModel")?;
             reject_drag_property(&input)?;
             reject_integrator_options_property(&input)?;
-        }
+            let sw_val = js_sys::Reflect::get(&input, &JsValue::from_str("spaceWeather"))?;
+            if sw_val.is_undefined() || sw_val.is_null() {
+                None
+            } else {
+                Some(clone_space_weather_source_from_js(&sw_val)?)
+            }
+        } else {
+            None
+        };
         let options: Option<StatePropagatorOptions> = serde_wasm_bindgen::from_value(input)
             .map_err(|error| type_error(&format!("invalid state propagator options: {error}")))?;
         let options = options.unwrap_or_default();
@@ -348,6 +367,12 @@ impl StatePropagator {
         .with_options(options.integrator_options.unwrap_or_default().to_core()?);
         if let Some(drag) = options.drag {
             propagator = propagator.with_drag(drag.to_core()?);
+        }
+        if let Some(sw) = space_weather {
+            propagator = propagator.with_space_weather(sw);
+            propagator
+                .force_model_with_drag()
+                .map_err(propagation_error)?;
         }
         Ok(Self(propagator))
     }
@@ -391,11 +416,17 @@ impl StatePropagator {
         )
     }
 
-    /// Set a per-epoch space-weather table for the configured drag.
+    /// Set a per-epoch space-weather source (table, `{ table, policy }`, or fixed
+    /// `{ f107?, f107a?, ap? }` values) for the configured drag.
     #[wasm_bindgen(js_name = setSpaceWeather)]
-    pub fn set_space_weather(&mut self, table: &SpaceWeatherTable) -> Result<(), JsValue> {
-        let source = table.source();
-        let previous = self.0.space_weather.replace(source);
+    pub fn set_space_weather(
+        &mut self,
+        #[wasm_bindgen(unchecked_param_type = "SpaceWeatherSourceInput")] source: JsValue,
+        #[wasm_bindgen(unchecked_optional_param_type = "SpaceWeatherPolicyInput | null")]
+        policy: JsValue,
+    ) -> Result<(), JsValue> {
+        let (core_source, _) = clone_space_weather_source_and_table_from_js(&source, policy)?;
+        let previous = self.0.space_weather.replace(core_source);
         if let Err(error) = self.0.force_model_with_drag() {
             self.0.space_weather = previous;
             return Err(propagation_error(error));
@@ -600,11 +631,12 @@ export interface PropagateStateRequest extends SampledPropagationRequest {
  */
 export function propagateState(request: PropagateStateRequest): Ephemeris;
 
-/** Sample a trajectory using table-driven atmospheric drag. */
+/** Sample a trajectory using table-driven or policy-controlled atmospheric drag. */
 export function propagateStateWithSpaceWeather(
     request: SampledPropagationRequest,
-    table: SpaceWeatherTable,
+    table: SpaceWeatherSourceInput,
     context: PropagationContext,
+    policy?: SpaceWeatherPolicyInput | null,
 ): Ephemeris;
 
 /** Options for a propagation that returns a final state and optional dense output. */
@@ -621,6 +653,7 @@ export interface StatePropagatorOptions {
     integrator?: "rk4" | "dp54";
     integratorOptions?: IntegratorOptions;
     drag?: NumericalDragOptions;
+    spaceWeather?: SpaceWeatherSourceInput | null;
 }
 
 /** Options for transporting an initial state covariance. */

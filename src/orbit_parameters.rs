@@ -699,6 +699,7 @@ impl OrbitParameterFitOptions {
                 "forceModel",
                 "additionalForces",
                 "drag",
+                "spaceWeather",
                 "estimatedParameters",
                 "integrator",
                 "integratorOptions",
@@ -713,6 +714,17 @@ impl OrbitParameterFitOptions {
         reject_force_model_property(&input, "forceModel")?;
         reject_drag_property(&input)?;
         reject_integrator_options_property(&input)?;
+        let sw_val = js_sys::Reflect::get(&input, &JsValue::from_str("spaceWeather"))?;
+        let parsed_sw = if sw_val.is_undefined() || sw_val.is_null() {
+            None
+        } else {
+            Some(
+                crate::space_weather::clone_space_weather_source_and_table_from_js(
+                    &sw_val,
+                    JsValue::UNDEFINED,
+                )?,
+            )
+        };
         let input: FitOptionsInput = serde_wasm_bindgen::from_value(input).map_err(|error| {
             type_error(&format!("invalid orbit parameter fit options: {error}"))
         })?;
@@ -721,6 +733,11 @@ impl OrbitParameterFitOptions {
             defaults.force_model = force_model_kind(Some(force), None)?;
         }
         defaults.drag = input.drag.as_ref().map(DragInput::to_core).transpose()?;
+        if let Some((source, table)) = parsed_sw {
+            defaults.space_weather = Some(source);
+            options.space_weather = table;
+        }
+        let defaults = &mut options.inner;
         defaults.estimated_parameters = input.estimated_parameters.unwrap_or_default();
         defaults.integrator = integrator_kind(input.integrator.as_deref())?;
         if let Some(integrator_options) = input.integrator_options {
@@ -752,11 +769,20 @@ impl OrbitParameterFitOptions {
         Ok(())
     }
 
-    /// Supply a space-weather table for the configured drag model.
+    /// Supply a space-weather source (table, `{ table, policy }`, or fixed
+    /// `{ f107?, f107a?, ap? }` values) for the configured drag model.
     #[wasm_bindgen(js_name = setSpaceWeather)]
-    pub fn set_space_weather(&mut self, table: &SpaceWeatherTable) {
-        self.inner.space_weather = Some(table.source());
-        self.space_weather = Some(table.clone());
+    pub fn set_space_weather(
+        &mut self,
+        #[wasm_bindgen(unchecked_param_type = "SpaceWeatherSourceInput")] source: JsValue,
+        #[wasm_bindgen(unchecked_optional_param_type = "SpaceWeatherPolicyInput | null")]
+        policy: JsValue,
+    ) -> JsResult<()> {
+        let (core_source, table) =
+            crate::space_weather::clone_space_weather_source_and_table_from_js(&source, policy)?;
+        self.inner.space_weather = Some(core_source);
+        self.space_weather = table;
+        Ok(())
     }
 
     /// Set the DE and Earth orientation context for the force models.
@@ -1093,6 +1119,7 @@ export interface OrbitParameterFitInput {
     forceModel?: NumericalForceModel;
     additionalForces?: readonly ForceModel[];
     drag?: NumericalDragOptions;
+    spaceWeather?: SpaceWeatherSourceInput | null;
     estimatedParameters?: string[];
     integrator?: "rk4" | "dp54";
     integratorOptions?: IntegratorOptions;
