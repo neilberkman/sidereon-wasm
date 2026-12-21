@@ -419,9 +419,9 @@
   },
   "araim": {
     "conservative": {
-      "hplM": "4057f8ae26c7ce67",
-      "vplM": "405608632ffc93e8",
-      "emtM": "403f0dd2e2d1807b",
+      "hplM": "4057f7e84972a139",
+      "vplM": "405607e56742d5d0",
+      "emtM": "403f0dd2e2d27400",
       "pUnmonitored": "3e628516b31fefb8",
       "available": true,
       "modeStatuses": [
@@ -441,10 +441,10 @@
       ]
     },
     "addFirstPass": {
-      "hplM": "4057f7e84972a288",
-      "vplM": "405607e56742d714",
-      "emtM": "403f0dd2e2d27599",
-      "pUnmonitored": "3e628516b31ff400",
+      "hplM": "4057f7e84972a138",
+      "vplM": "405607e56742d5d1",
+      "emtM": "403f0dd2e2d27400",
+      "pUnmonitored": "3e628516b31fefb8",
       "available": true,
       "modeStatuses": [
         0,
@@ -465,7 +465,7 @@
     "conservativeOrderZero": {
       "hplM": "7ff0000000000000",
       "vplM": "7ff0000000000000",
-      "emtM": "3cb0000000000000",
+      "emtM": "0000000000000000",
       "pUnmonitored": "3f33a89605670f4c",
       "available": false,
       "modeStatuses": [
@@ -473,9 +473,9 @@
       ]
     },
     "maastAutomatic": {
-      "hplM": "4057f8ae26c7ce67",
-      "vplM": "405608632ffc93e8",
-      "emtM": "403f0dd2e2d1807b",
+      "hplM": "4057f7e84972a139",
+      "vplM": "405607e56742d5d0",
+      "emtM": "403f0dd2e2d27400",
       "pUnmonitored": "3e628516b31fefb8",
       "available": true,
       "modeStatuses": [
@@ -501,7 +501,22 @@
       0,
       0,
       0,
-      0
+      0,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1
     ]
   },
   "chi2": {

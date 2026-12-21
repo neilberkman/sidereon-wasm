@@ -48,8 +48,8 @@ def skyfield_passes(inputs, observations):
     return windows
 
 
-def vallado_anomalies(fixtures):
-    doc = json.loads((fixtures / "astrodynamics" / "vallado.json").read_text())
+def elliptic_anomalies(fixtures):
+    doc = json.loads((fixtures / "astrodynamics" / "anomalies.json").read_text())
     cases = {}
     for method, argument in (("newtonm", "m"), ("newtone", "e0"), ("newtonnu", "nu")):
         rows = [
@@ -94,7 +94,6 @@ def rtklib_msm4(bands):
 def main(fixtures):
     cnav = json.loads((fixtures / "orekit_cnav_oracle.json").read_text())
     bands = fixtures / "rtcm" / "families"
-    vtec = [json.loads(row) for row in (bands / "bnc_vtec.jsonl").read_text().splitlines()]
     geodesic = (fixtures / "geodesic" / "geographiclib.bits").read_text().splitlines()
     passes = json.loads((fixtures / "skyfield_passes" / "skyfield_passes.json").read_text())
     events = json.loads((fixtures / "skyfield_events.json").read_text())
@@ -103,14 +102,6 @@ def main(fixtures):
         "orekit": {
             "source": cnav["source"],
             "cases": [row for row in cnav["cases"] if row["variant"] == "broadcast"],
-        },
-        "bnc": {
-            "version": "2.13.7",
-            "compiler": "GCC 16.2.1",
-            "flags": "-std=c++17 -O2 -ffp-contract=off -fno-fast-math",
-            "math": "portable libm 0.2.16 and BNC newmat",
-            "frames": vtec_frames((bands / "bnc_encoded_ssr.rtcm3").read_bytes()),
-            "cases": vtec[:14],
         },
         "geographiclib": {
             "source": [line.removeprefix("# ") for line in geodesic[:3]],
@@ -127,7 +118,7 @@ def main(fixtures):
             )},
             "windows": skyfield_passes(passes, events),
         },
-        "vallado": vallado_anomalies(fixtures),
+        "ellipticAnomalies": elliptic_anomalies(fixtures),
         "rtklibMsm4": rtklib_msm4(bands),
     }, indent=2))
 

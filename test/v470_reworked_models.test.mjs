@@ -1,0 +1,544 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+
+import * as s from "../pkg-node/sidereon.js";
+import { f64Bits, fixture, fixtureJson } from "./helpers.mjs";
+
+const fx = fixtureJson("v470_goldens.json").reworkedModels;
+
+function assertBits(actual, expectedHex, label) {
+  assert.equal(
+    f64Bits(actual).toString(16).padStart(16, "0"),
+    expectedHex.replace(/^0x/, ""),
+    `${label}: got ${actual} (${f64Bits(actual).toString(16).padStart(16, "0")})`,
+  );
+}
+
+function assertBitsVec(actual, expectedHexes, label) {
+  assert.equal(actual.length, expectedHexes.length, `${label} length`);
+  for (let i = 0; i < expectedHexes.length; i += 1) {
+    assertBits(actual[i], expectedHexes[i], `${label}[${i}]`);
+  }
+}
+
+function araimFixtureGeometry() {
+  const rows = [
+    ["G01", [0.4, 0.2, 0.8944271909999159], 0.9],
+    ["G02", [-0.5, 0.3, 0.812403840463596], 0.8],
+    ["G03", [0.2, -0.6, 0.7745966692414834], 0.75],
+    ["G04", [-0.3, -0.4, 0.8660254037844386], 0.85],
+    ["G05", [0.6, -0.1, 0.7937253933193772], 0.78],
+    ["G06", [-0.2, 0.5, 0.8426149773176359], 0.82],
+    ["E01", [0.3, 0.5, 0.812403840463596], 0.81],
+    ["E02", [-0.4, 0.4, 0.8246211251235321], 0.83],
+    ["E03", [0.5, -0.4, 0.7681145747868608], 0.74],
+    ["E04", [-0.5, -0.2, 0.8426149773176359], 0.82],
+  ].map(([id, los, elevationRad]) => ({
+    id,
+    lineOfSight: los,
+    elevationRad,
+  }));
+  return {
+    rows,
+    receiver: { latRad: 0.7, lonRad: -1.3, heightM: 50.0 },
+    clockSystems: ["GPS", "Galileo"],
+  };
+}
+
+function araimFixtureIsm(overrides = {}) {
+  const defaultSat = {
+    sigmaUraM: 0.75,
+    sigmaUreM: 0.5,
+    bNomM: 0.75,
+    pSat: 1.0e-5,
+    ...overrides.defaultSat,
+  };
+  return {
+    constellations: [
+      { system: "GPS", pConst: overrides.pConstGps ?? 1.0e-8, defaultSat },
+      { system: "Galileo", pConst: overrides.pConstGal ?? 1.0e-4, defaultSat },
+    ],
+    satellites: overrides.satellites ?? [],
+  };
+}
+
+test("Clohessy-Wiltshire cwStm and cwPropagate match reworked engine bits", () => {
+  const n = s.meanMotionCircular(7000.0);
+  assertBits(n, fx.cw.nRadSHex, "meanMotionCircular(7000)");
+  const rel0 = {
+    epochS: 0.0,
+    positionKm: [0.5, -1.25, 0.3],
+    velocityKmS: [1.0e-4, -2.5e-4, 5.0e-5],
+  };
+  for (const row of fx.cw.cases) {
+    const stm = s.cwStm(n, row.dtS);
+    assertBitsVec(stm, row.stmHex, `cwStm(${row.dtS})`);
+    const prop = s.cwPropagate(rel0, n, row.dtS);
+    assertBitsVec(prop.positionKm, row.posHex, `cwPropagate(${row.dtS}).pos`);
+    assertBitsVec(prop.velocityKmS, row.velHex, `cwPropagate(${row.dtS}).vel`);
+    if (row.dtS === 0.0) {
+      assert.deepEqual(prop.positionKm, rel0.positionKm);
+      assert.deepEqual(prop.velocityKmS, rel0.velocityKmS);
+    }
+  }
+  assert.throws(
+    () =>
+      s.cwPropagate(
+        { epochS: 0.0, positionKm: [1e308, 0.0, 0.0], velocityKmS: [0.0, 0.0, 0.0] },
+        n,
+        1000.0,
+      ),
+    Error,
+  );
+});
+
+test("Shapiro-Wilk shapiroWilk matches reworked engine bits including n=3 boundary", () => {
+  for (const row of fx.shapiroWilk) {
+    const out = s.shapiroWilk(Float64Array.from(row.x));
+    assertBits(out.w, row.wHex, `shapiroWilk(${row.name}).w`);
+    assertBits(out.pValue, row.pValueHex, `shapiroWilk(${row.name}).pValue`);
+    if (row.name === "bound3") {
+      assert.equal(out.w, 0.75);
+      assert.equal(out.pValue, 0.0);
+    }
+  }
+});
+
+test("NeQuick-G matches reworked engine bits for mid-latitude, polar, and large-longitude rays", () => {
+  const l1Hz = 1_575_420_000.0;
+  for (const row of fx.nequickG) {
+    const stec = s.nequickGStecTecu(row.eval);
+    const delay = s.nequickGDelayM(row.eval, l1Hz);
+    assertBits(stec, row.stecHex, `nequickG(${row.name}).stec`);
+    assertBits(delay, row.delayL1Hex, `nequickG(${row.name}).delayL1`);
+  }
+  // Modulo-360° wrapping preserves exact agreement for large longitudes.
+  const mid = fx.nequickG.find((r) => r.name === "midLat");
+  const large = fx.nequickG.find((r) => r.name === "largeLon");
+  assert.equal(s.nequickGStecTecu(large.eval), s.nequickGStecTecu(mid.eval));
+});
+
+test("NRLMSISE-00 atmosphereDensity matches reworked engine bits and enforces input limits", () => {
+  for (const row of fx.nrlmsise00) {
+    using out = s.atmosphereDensity(
+      row.latDeg,
+      row.lonDeg,
+      row.altKm,
+      row.year,
+      row.doy,
+      row.sec,
+      row.f107,
+      row.f107a,
+      row.ap,
+    );
+    assertBits(out.densityKgM3, row.densityHex, `atmosphereDensity(${row.name}).density`);
+    assertBits(out.temperatureK, row.temperatureHex, `atmosphereDensity(${row.name}).temperature`);
+  }
+
+  // Out-of-domain limits: doy outside 1..=366, latDeg outside [-90, 90], altKm outside [0, 1000], negative flux/Ap.
+  const outOfDomainCases = [
+    ["doy=0", [40, -75, 400, 2024, 0, 43200, 150, 150, 4], "doy"],
+    ["doy=367", [40, -75, 400, 2024, 367, 43200, 150, 150, 4], "doy"],
+    ["lat=-90.1", [-90.1, 0, 400, 2024, 172, 43200, 150, 150, 4], "g_lat"],
+    ["lat=90.1", [90.1, 0, 400, 2024, 172, 43200, 150, 150, 4], "g_lat"],
+    ["alt=-1", [40, 0, -1, 2024, 172, 43200, 150, 150, 4], "alt"],
+    ["alt=1001", [40, 0, 1001, 2024, 172, 43200, 150, 150, 4], "alt"],
+    ["f107=-1", [40, 0, 400, 2024, 172, 43200, -1, 150, 4], "f107"],
+    ["f107a=-1", [40, 0, 400, 2024, 172, 43200, 150, -1, 4], "f107a"],
+    ["ap=-1", [40, 0, 400, 2024, 172, 43200, 150, 150, -1], "ap"],
+  ];
+  for (const [label, args, field] of outOfDomainCases) {
+    assert.throws(
+      () => s.atmosphereDensity(...args),
+      (err) => {
+        assert.equal(err instanceof Error, true, label);
+        assert.deepEqual(err.detail, { kind: "outOfDomain", field }, label);
+        return true;
+      },
+      label,
+    );
+  }
+
+  // Non-finite numeric inputs surface structured nonFiniteInput.
+  for (const [label, args, field] of [
+    ["lat=NaN", [Number.NaN, 0, 400, 2024, 172, 43200, 150, 150, 4], "g_lat"],
+    ["f107=Inf", [40, 0, 400, 2024, 172, 43200, Number.POSITIVE_INFINITY, 150, 4], "f107"],
+  ]) {
+    assert.throws(
+      () => s.atmosphereDensity(...args),
+      (err) => {
+        assert.equal(err instanceof Error, true, label);
+        assert.deepEqual(err.detail, { kind: "nonFiniteInput", field }, label);
+        return true;
+      },
+      label,
+    );
+  }
+
+  // Fractional or non-finite integer parameters are rejected with RangeError.
+  for (const bad of [1.5, Number.NaN, Number.POSITIVE_INFINITY]) {
+    assert.throws(() => s.atmosphereDensity(40, 0, 400, 2024, bad, 43200, 150, 150, 4), RangeError);
+    assert.throws(() => s.atmosphereDensity(40, 0, 400, bad, 172, 43200, 150, 150, 4), RangeError);
+  }
+});
+
+test("RTCM 1264 and IGS SSR 4076 subtype 201 VTEC match reworked engine bits", () => {
+  const messages = new Map(
+    Object.entries(fx.ssrVtec.frames).map(([type, hex]) => [
+      Number(type),
+      s.decodeRtcmFrame(Buffer.from(hex, "hex")).message,
+    ]),
+  );
+  for (const row of fx.ssrVtec.cases) {
+    const label = `SSR ${row.type} epoch=${row.epoch}`;
+    const message = { ...messages.get(row.type), epochTimeS: row.epoch };
+    const actual = s.evaluateRtcmSsrVtec(message, row.rx, row.tx, row.epoch % 86400, row.hz);
+    assert.equal(actual.layers.length, row.layers.length, label);
+    row.layers.forEach((expected, i) => {
+      const layer = actual.layers[i];
+      assertBits(layer.pierceLatitudeRad, expected.pierceLatitudeRadHex, `${label}[${i}].lat`);
+      assertBits(layer.pierceLongitudeRad, expected.pierceLongitudeRadHex, `${label}[${i}].lon`);
+      assertBits(
+        layer.sunFixedLongitudeRad,
+        expected.sunFixedLongitudeRadHex,
+        `${label}[${i}].sunLon`,
+      );
+      assertBits(layer.mappingFactor, expected.mappingFactorHex, `${label}[${i}].mapping`);
+      assertBits(layer.vtecTecu, expected.vtecTecuHex, `${label}[${i}].vtec`);
+      assertBits(layer.stecTecu, expected.stecTecuHex, `${label}[${i}].stec`);
+    });
+    assertBits(actual.stecTecu, row.stecTecuHex, `${label}.stec`);
+    assertBits(actual.pseudorangeDelayM, row.pseudorangeDelayMHex, `${label}.delay`);
+    assertBits(actual.phaseRangeAdvanceM, row.phaseRangeAdvanceMHex, `${label}.advance`);
+  }
+});
+
+test("ARAIM refuses out-of-range ISM parameters and allocations in documented shape", () => {
+  const geometry = araimFixtureGeometry();
+  const baseIsm = araimFixtureIsm();
+  const baseAlloc = s.araimLpv200Allocation();
+
+  const assertAraimError = (fn, expectedKind, label) => {
+    assert.throws(
+      fn,
+      (err) => {
+        assert.equal(err instanceof Error, true, label);
+        assert.equal(err.detail?.kind, expectedKind, label);
+        return true;
+      },
+      label,
+    );
+  };
+
+  // Both phmiVert and phmiHor zero refused across all ARAIM entry points.
+  const bothZero = { ...baseAlloc, phmiVert: 0.0, phmiHor: 0.0 };
+  assertAraimError(() => s.araim(geometry, baseIsm, bothZero), "invalidAllocation", "araim both 0");
+  assertAraimError(
+    () => s.araimWithAlgorithm(geometry, baseIsm, bothZero, s.AraimAlgorithm.Conservative),
+    "invalidAllocation",
+    "araimWithAlgorithm both 0",
+  );
+  assertAraimError(
+    () => s.araimDetailed(geometry, baseIsm, bothZero, s.AraimAlgorithm.MaastAutomatic),
+    "invalidAllocation",
+    "araimDetailed both 0",
+  );
+
+  // araimFaultModes rejects negative, >= 1, NaN, and sub-1e-100 pThresholdUnmonitored.
+  for (const badThreshold of [-1e-6, 1.0, Number.NaN, 1e-120]) {
+    const alloc = { ...baseAlloc, pThresholdUnmonitored: badThreshold };
+    assertAraimError(
+      () => s.araimFaultModes(geometry, baseIsm, alloc),
+      "invalidAllocation",
+      `araimFaultModes(${badThreshold})`,
+    );
+    assertAraimError(
+      () => s.araim(geometry, baseIsm, alloc),
+      "invalidAllocation",
+      `araim(${badThreshold})`,
+    );
+  }
+
+  // Zero pfaVert / pfaHor accepted when no fault modes are monitored, refused when monitored.
+  const faultFreeIsm = araimFixtureIsm({
+    pConstGps: 0.0,
+    pConstGal: 0.0,
+    defaultSat: { pSat: 0.0 },
+  });
+  const faultFreeZeroPfa = { ...baseAlloc, maxFaultOrder: 0, pfaVert: 0.0, pfaHor: 0.0 };
+  const okZeroPfa = s.araim(geometry, faultFreeIsm, faultFreeZeroPfa);
+  assert.equal(okZeroPfa.available, true);
+  assert.ok(Number.isFinite(okZeroPfa.hplM) && Number.isFinite(okZeroPfa.vplM));
+  assertAraimError(
+    () => s.araim(geometry, baseIsm, { ...baseAlloc, pfaVert: 0.0, pfaHor: 0.0 }),
+    "invalidAllocation",
+    "zero pfa with monitored faults",
+  );
+
+  // Sub-1e-100 nonzero integrity allocation refused.
+  assertAraimError(
+    () =>
+      s.araim(geometry, baseIsm, { ...baseAlloc, phmiTotal: 1e-120, phmiVert: 1e-120, phmiHor: 0 }),
+    "invalidAllocation",
+    "tiny phmiTotal",
+  );
+
+  // ISM range sigma, nominal bias, probability, and sigma-ratio limits refused with invalidIsm.
+  assertAraimError(
+    () => s.araim(geometry, araimFixtureIsm({ defaultSat: { sigmaUraM: 1e31 } }), baseAlloc),
+    "invalidIsm",
+    "sigmaUraM > 1e30",
+  );
+  assertAraimError(
+    () =>
+      s.araim(
+        geometry,
+        araimFixtureIsm({
+          defaultSat: { effectiveSigmaIntM: 1e-31, effectiveSigmaAccM: 1e-31 },
+        }),
+        baseAlloc,
+      ),
+    "invalidIsm",
+    "effectiveSigma < 1e-30",
+  );
+  assertAraimError(
+    () =>
+      s.araim(
+        geometry,
+        araimFixtureIsm({
+          defaultSat: { effectiveSigmaIntM: 1e-5, effectiveSigmaAccM: 1e-5 },
+          satellites: [
+            {
+              id: "G01",
+              sigmaUraM: 1e12,
+              sigmaUreM: 1e12,
+              effectiveSigmaIntM: 1e12,
+              effectiveSigmaAccM: 1e12,
+              bNomM: 0.0,
+              pSat: 1e-5,
+            },
+          ],
+        }),
+        baseAlloc,
+      ),
+    "invalidIsm",
+    "sigma ratio > 1e15",
+  );
+  assertAraimError(
+    () => s.araim(geometry, araimFixtureIsm({ defaultSat: { bNomM: 1e31 } }), baseAlloc),
+    "invalidIsm",
+    "bNomM > 1e30",
+  );
+  assertAraimError(
+    () => s.araim(geometry, araimFixtureIsm({ defaultSat: { pSat: 1e-120 } }), baseAlloc),
+    "invalidIsm",
+    "pSat < 1e-100",
+  );
+  assertAraimError(
+    () => s.araim(geometry, araimFixtureIsm({ pConstGps: 1e-120 }), baseAlloc),
+    "invalidIsm",
+    "pConst < 1e-100",
+  );
+});
+
+test("sp3OrbitEvents gapFit.fit exposes every OrbitFitOptions field and validates geometryThresholds", () => {
+  using day4 = s.loadSp3(fixture("sp3/IGS0OPSFIN_20240040000_01D_15M_ORB_G03_G04_G05.SP3"));
+  using day5 = s.loadSp3(fixture("sp3/IGS0OPSFIN_20240050000_01D_15M_ORB_G03_G04_G05.SP3"));
+  using day6 = s.loadSp3(fixture("sp3/IGS0OPSFIN_20240060000_01D_15M_ORB_G03_G04_G05.SP3"));
+
+  const arcFitRms = (report) => {
+    using tl = report.timeline("G03");
+    const events = tl.events;
+    try {
+      for (const ev of events) {
+        const hit = ev.evidence.find((e) => e.kind === "arcFitResidual");
+        if (hit) return hit.rms3dM;
+      }
+      return undefined;
+    } finally {
+      for (const ev of events) ev.free();
+    }
+  };
+
+  // Setting geometryThresholds alone preserves EarthPhaseA default and matches engine bits.
+  using withThresholds = s.sp3OrbitEvents([day4, day5, day6], {
+    satellites: ["G03"],
+    productDisagreementBoundM: null,
+    holdOutToleranceM: null,
+    gapFit: {
+      fit: { geometryThresholds: { condCutoff: 1e6, gdopCutoff: 5.0 } },
+    },
+  });
+  assertBits(arcFitRms(withThresholds), fx.gapFit.defaultRmsHex, "gapFit default EarthPhaseA");
+
+  // Passing a GeometryQualityThresholds handle also works without consuming it.
+  using gtHandle = new s.GeometryQualityThresholds(1e6, 5.0);
+  using withHandle = s.sp3OrbitEvents([day4, day5, day6], {
+    satellites: ["G03"],
+    productDisagreementBoundM: null,
+    holdOutToleranceM: null,
+    gapFit: { fit: { geometryThresholds: gtHandle } },
+  });
+  assertBits(
+    arcFitRms(withHandle),
+    fx.gapFit.defaultRmsHex,
+    "gapFit GeometryQualityThresholds handle",
+  );
+  assert.equal(gtHandle.condCutoff, 1e6);
+
+  // Overriding GapFitOptions.fit fields changes the arc-fit residual bit-for-bit to engine.
+  using withCustomFit = s.sp3OrbitEvents([day4, day5, day6], {
+    satellites: ["G03"],
+    productDisagreementBoundM: null,
+    holdOutToleranceM: null,
+    gapFit: {
+      fit: {
+        estimator: "trustRegion",
+        forceModel: "two_body",
+        integrator: "rk4",
+        integratorOptions: { initialStepS: 60.0, maxStepS: 60.0 },
+        solverOptions: { maxNfev: 200 },
+        linearSolve: "nalgebraLu",
+        geometryThresholds: { condCutoff: 1e6, gdopCutoff: 5.0 },
+        minLedgerSamples: 3,
+      },
+    },
+  });
+  const customRms = arcFitRms(withCustomFit);
+  assertBits(customRms, fx.gapFit.customTwoBodyRmsHex, "gapFit custom two_body fit");
+  assert.notEqual(f64Bits(customRms), BigInt(`0x${fx.gapFit.defaultRmsHex}`));
+
+  // Non-consuming drag, spaceWeather, and propagationContext handles also work inside gapFit.fit.
+  using table = s.parseSpaceWeather(fixture("space_weather/SW-All-20260702-trim.csv"));
+  using ctx = new s.PropagationContext();
+  using withDragAndCtx = s.sp3OrbitEvents([day4, day5, day6], {
+    satellites: ["G03"],
+    productDisagreementBoundM: null,
+    holdOutToleranceM: null,
+    gapFit: {
+      maxGapS: 3600.0,
+      fit: {
+        drag: { bcFactorM2Kg: 0.02, cutoffAltitudeKm: 100.0 },
+        spaceWeather: { table, policy: "lenient" },
+        propagationContext: ctx,
+      },
+    },
+  });
+  using dragTl = withDragAndCtx.timeline("G03");
+  assert.ok(dragTl !== undefined);
+  assert.equal(ctx.ut1Departure(), undefined);
+
+  // Geometry thresholds change geometryQuality.tier on direct orbit fitting.
+  const samples = s
+    .sp3PreciseEphemerisSamples(day4)
+    .filter((row) => row.sat === "G03")
+    .slice(0, 6);
+  const fitOpts = {
+    forceModel: "two_body",
+    integrator: "rk4",
+    integratorOptions: { initialStepS: 60, maxStepS: 60 },
+  };
+  const looseTier = s.fitPreciseEphemerisSampleOrbit(samples, "G03", {
+    ...fitOpts,
+    geometryThresholds: { condCutoff: 1e12, gdopCutoff: 1e6 },
+  }).fits[0].geometryQuality.tier;
+  const strictTier = s.fitPreciseEphemerisSampleOrbit(samples, "G03", {
+    ...fitOpts,
+    geometryThresholds: { condCutoff: 1.0, gdopCutoff: 1e-6 },
+  }).fits[0].geometryQuality.tier;
+  assert.equal(looseTier, "Nominal");
+  assert.equal(strictTier, "Weak");
+
+  // Invalid geometryThresholds refused with RangeError (non-finite / non-positive) or TypeError.
+  for (const bad of [0, -1, Number.NaN, Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINITY]) {
+    assert.throws(
+      () =>
+        s.sp3OrbitEvents([day4], {
+          gapFit: { fit: { geometryThresholds: { condCutoff: bad } } },
+        }),
+      RangeError,
+    );
+    assert.throws(
+      () =>
+        s.sp3OrbitEvents([day4], {
+          gapFit: { fit: { geometryThresholds: { gdopCutoff: bad } } },
+        }),
+      RangeError,
+    );
+    assert.throws(
+      () =>
+        s.fitPreciseEphemerisSampleOrbit(samples, "G03", {
+          ...fitOpts,
+          geometryThresholds: { condCutoff: bad },
+        }),
+      RangeError,
+    );
+    assert.throws(
+      () =>
+        s.fitPreciseEphemerisSampleOrbit(samples, "G03", {
+          ...fitOpts,
+          geometryThresholds: { gdopCutoff: bad },
+        }),
+      RangeError,
+    );
+  }
+  assert.throws(
+    () =>
+      s.sp3OrbitEvents([day4], {
+        gapFit: { fit: { geometryThresholds: { condCutoff: 100, bogus: 1 } } },
+      }),
+    TypeError,
+  );
+  assert.throws(
+    () =>
+      s.sp3OrbitEvents([day4], {
+        gapFit: { fit: { geometryThresholds: { condCutoff: "100" } } },
+      }),
+    TypeError,
+  );
+  const freedGt = new s.GeometryQualityThresholds(100, 5);
+  freedGt.free();
+  assert.throws(
+    () =>
+      s.sp3OrbitEvents([day4], {
+        gapFit: { fit: { geometryThresholds: freedGt } },
+      }),
+    TypeError,
+  );
+  assert.throws(() => s.sp3OrbitEvents([day4], { gapFit: { fit: { bogusKey: 1 } } }), TypeError);
+  assert.throws(
+    () => s.sp3OrbitEvents([day4], { gapFit: { fit: { solverOptions: { bogusKey: 1 } } } }),
+    TypeError,
+  );
+  assert.throws(
+    () => s.sp3OrbitEvents([day4], { gapFit: { fit: { integratorOptions: { bogusKey: 1 } } } }),
+    TypeError,
+  );
+});
+
+test("time-zone offsets and sub-epsilon negative J2000 bias epochs normalize cleanly to UTC", () => {
+  using utc = s.nextIssueDue("igs_ult", "sp3", new Date("2026-08-04T02:59:59Z"));
+  using pacific = s.nextIssueDue("igs_ult", "sp3", new Date("2026-08-03T19:59:59-07:00"));
+  using india = s.nextIssueDue("igs_ult", "sp3", new Date("2026-08-04T08:29:59+05:30"));
+  assert.equal(pacific.identity.issue, utc.identity.issue);
+  assert.equal(pacific.dueAt.toISOString(), utc.dueAt.toISOString());
+  assert.equal(india.identity.issue, utc.identity.issue);
+  assert.equal(india.dueAt.toISOString(), utc.dueAt.toISOString());
+
+  using isoInstant = s.parseIso8601("2026-08-03T19:59:59-07:00", s.TimeScale.Utc);
+  assert.equal(isoInstant.toIso8601(0), "2026-08-04T02:59:59Z");
+  using isoDt = s.Iso8601DateTime.parse("2026-08-03T19:59:59-07:00", s.TimeScale.Utc);
+  assert.equal(isoDt.year, 2026);
+  assert.equal(isoDt.month, 8);
+  assert.equal(isoDt.day, 4);
+  assert.equal(isoDt.hour, 2);
+  assert.equal(isoDt.minute, 59);
+  assert.equal(isoDt.second, 59);
+  assert.equal(isoDt.offsetMinutes, -420);
+  assert.throws(() => s.parseIso8601("2026-08-03T19:59:59-07:00", s.TimeScale.Gpst), Error);
+
+  // Bias lookup at a sub-epsilon negative J2000 epoch must carry split-JD instead of throwing.
+  using biases = s.loadBiasSinex(fixture("bias/CODE.BIA"));
+  const res = biases.codeOsbSeconds("G01", "C1W", -1e-12);
+  assert.ok(res === null || typeof res === "object");
+});

@@ -1,6 +1,6 @@
 {
-  "source": "sidereon-core 4.6.0 (f0fe72d92fd0541c867093e6a074befef2382126)",
-  "coreRev": "f0fe72d92fd0541c867093e6a074befef2382126",
+  "source": "sidereon-core 4.6.0 (fbb7ffc5ea30b92f75053e7d779f8ed791d51e69)",
+  "coreRev": "fbb7ffc5ea30b92f75053e7d779f8ed791d51e69",
   "velocity": {
     "tRxJ2000S": "0x41c342aa00000000",
     "receiverEcefM": [
@@ -596,8 +596,8 @@
   },
   "ssrVtec": {
     "layer": {
-      "pierceLatitudeRad": "0x3b3790a5a8aef669",
-      "pierceLongitudeRad": "0xbe955cfdfcb6d040",
+      "pierceLatitudeRad": "0x0000000000000000",
+      "pierceLongitudeRad": "0xbe955cfdfcc81a76",
       "sunFixedLongitudeRad": "0x401921fb3ee72f1b",
       "vtecTecu": "0x3fe0000000000000",
       "mappingFactor": "0x3ff000000000b9bb",
