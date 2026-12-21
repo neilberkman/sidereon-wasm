@@ -6,7 +6,7 @@ import { fileURLToPath } from "node:url";
 
 const root = dirname(dirname(fileURLToPath(import.meta.url)));
 const coreVersion = "4.6.0";
-const coreRevision = "92dc295e732180d78f15e8e7bd00233fc646971c";
+const coreRevision = "f0fe72d92fd0541c867093e6a074befef2382126";
 const trlsVersion = "0.13.1";
 const source = `git+https://github.com/neilberkman/sidereon?rev=${coreRevision}`;
 
