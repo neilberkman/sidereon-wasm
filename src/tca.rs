@@ -21,10 +21,13 @@ use sidereon_core::astro::sgp4::{ElementSet, JulianDate, OpsMode};
 use sidereon_core::astro::tca::{
     find_tca_candidates_from_tles, find_tca_conjunctions_from_tles,
     screen_tca_candidates_from_tle_catalog_serial, screen_tca_catalog_serial,
-    screen_tca_conjunctions_from_tle_catalog_serial, TcaCandidate, TcaCatalogEntry, TcaCatalogHit,
-    TcaCatalogSatelliteError, TcaCatalogScreeningOptions, TcaCatalogStageCounts, TcaConjunction,
-    TcaError, TcaFinderOptions, TcaObject, TcaPcOptions, TcaScreeningConjunctionHit,
-    TcaScreeningHit, TcaTle, TcaWindow, DEFAULT_CATALOG_GRID_MEMORY_BYTES,
+    screen_tca_conjunctions_from_tle_catalog_serial,
+    tca_collision_probability as core_tca_collision_probability,
+    teme_to_gcrs_position_covariance as core_teme_to_gcrs_position_covariance, TcaCandidate,
+    TcaCatalogEntry, TcaCatalogHit, TcaCatalogSatelliteError, TcaCatalogScreeningOptions,
+    TcaCatalogStageCounts, TcaConjunction, TcaError, TcaFinderOptions, TcaObject, TcaPcOptions,
+    TcaScreeningConjunctionHit, TcaScreeningHit, TcaTle, TcaWindow,
+    DEFAULT_CATALOG_GRID_MEMORY_BYTES,
 };
 
 use crate::astro_error::event_finder_cause;
@@ -42,11 +45,21 @@ export interface TcaFinderOptions {
   timeToleranceSeconds?: number;
 }
 export type TcaPcMethod = "foster_equal_area" | "foster_numerical" | "alfano_2005";
+/**
+ * Collision-probability options for close-approach evaluation.
+ *
+ * `primaryCovarianceKm2` and `secondaryCovarianceKm2` must be expressed in
+ * **GCRS** (km^2), matching the frame to which collision-probability evaluation
+ * rotates the TEME relative state. Rotate TEME position covariances with
+ * `temeToGcrsPositionCovariance` (or `temeToGcrsMatrix`) before passing them here.
+ */
 export interface TcaPcOptions {
   hardBodyRadiusKm: number;
   method?: TcaPcMethod;
-  primaryCovarianceKm2?: number[];
-  secondaryCovarianceKm2?: number[];
+  /** Primary-object **GCRS** position covariance, flat row-major 3x3, km^2. */
+  primaryCovarianceKm2?: number[] | Float64Array;
+  /** Secondary-object **GCRS** position covariance, flat row-major 3x3, km^2. */
+  secondaryCovarianceKm2?: number[] | Float64Array;
 }
 export interface TcaTle { line1: string; line2: string; }
 export interface TcaCandidate {
@@ -443,11 +456,14 @@ pub fn find_tca_candidates(
 }
 
 /// Find local TCA candidates between two satellites and evaluate collision
-/// probability at each.
+/// probability in **GCRS** at each.
 ///
 /// Like `findTcaCandidates`, plus `pcOptions` (a `TcaPcOptions` object with the
-/// hard-body radius, Pc method, and optional per-object covariances). Returns an
-/// array of `TcaConjunction` objects. Delegates to
+/// hard-body radius, Pc method, and optional per-object **GCRS** position
+/// covariances in km^2). Caller-supplied covariances must be in **GCRS**, not
+/// TEME; rotate TEME position covariances with
+/// [`temeToGcrsPositionCovariance`] before passing them here. Returns an array
+/// of `TcaConjunction` objects. Delegates to
 /// `sidereon_core::astro::tca::find_tca_conjunctions_from_tles`.
 #[wasm_bindgen(
     js_name = findTcaConjunctions,
@@ -523,11 +539,14 @@ pub fn screen_tca_candidates(
 }
 
 /// Screen a primary against a secondary TLE catalog and evaluate collision
-/// probability at each threshold TCA.
+/// probability in **GCRS** at each threshold TCA.
 ///
-/// Like `screenTcaCandidates`, plus `pcOptions`. Returns an array of
-/// `TcaScreeningConjunctionHit` (`{ secondaryIndex, conjunction }`). Delegates to
-/// `sidereon_core::astro::tca::screen_tca_conjunctions_from_tle_catalog_serial`.
+/// Like `screenTcaCandidates`, plus `pcOptions`. Caller-supplied covariances in
+/// `pcOptions` (`primaryCovarianceKm2`, `secondaryCovarianceKm2`) must be in
+/// **GCRS** (km^2), not TEME; rotate TEME position covariances with
+/// [`temeToGcrsPositionCovariance`] before passing them here. Returns an array
+/// of `TcaScreeningConjunctionHit` (`{ secondaryIndex, conjunction }`).
+/// Delegates to `sidereon_core::astro::tca::screen_tca_conjunctions_from_tle_catalog_serial`.
 #[wasm_bindgen(
     js_name = screenTcaConjunctions,
     unchecked_return_type = "TcaScreeningConjunctionHit[]"
@@ -566,6 +585,87 @@ pub fn screen_tca_conjunctions(
     let objects: Vec<ScreeningConjunctionObject> =
         hits.iter().map(ScreeningConjunctionObject::from).collect();
     to_js(&objects)
+}
+
+/// Rotate a 3x3 Cartesian TEME position covariance matrix (km^2, flat row-major
+/// length 9) into **GCRS** at split Julian date `(jdWhole, jdFraction)` via
+/// `P_gcrs = R * P_teme * R^T`.
+///
+/// Uses the same TEME-to-GCRS rotation matrix `R` that close-approach collision
+/// probability applies to the TEME relative state. Call this before supplying
+/// TEME position covariances to `TcaPcOptions`.
+#[wasm_bindgen(js_name = temeToGcrsPositionCovariance)]
+pub fn teme_to_gcrs_position_covariance(
+    covariance_teme_km2: &[f64],
+    jd_whole: f64,
+    jd_fraction: f64,
+) -> Result<Vec<f64>, JsValue> {
+    let cov = mat3_from_flat("covarianceTemeKm2", covariance_teme_km2)?;
+    let rotated = core_teme_to_gcrs_position_covariance(cov, JulianDate(jd_whole, jd_fraction))
+        .map_err(tca_error)?;
+    Ok(crate::marshal::mat3_flat(&rotated))
+}
+
+const TCA_CANDIDATE_KEYS: &[&str] = &[
+    "tcaJdWhole",
+    "tcaJdFraction",
+    "tcaJd",
+    "tcaSecondsSinceWindowStart",
+    "missDistanceKm",
+    "relativePositionKm",
+    "relativeVelocityKmS",
+];
+
+const TCA_PC_OPTIONS_KEYS: &[&str] = &[
+    "hardBodyRadiusKm",
+    "method",
+    "primaryCovarianceKm2",
+    "secondaryCovarianceKm2",
+];
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct CandidateInput {
+    tca_jd_whole: f64,
+    tca_jd_fraction: f64,
+    tca_seconds_since_window_start: f64,
+    miss_distance_km: f64,
+    #[serde(deserialize_with = "crate::exact::vec3")]
+    relative_position_km: [f64; 3],
+    #[serde(deserialize_with = "crate::exact::vec3")]
+    relative_velocity_km_s: [f64; 3],
+}
+
+/// Evaluate collision probability in **GCRS** for a refined TEME TCA candidate.
+///
+/// `pcOptions` (`primaryCovarianceKm2`, `secondaryCovarianceKm2`) must carry
+/// **GCRS** position covariances in km^2, matching the frame to which the
+/// candidate's TEME relative state is rotated. Rotate TEME position covariances
+/// at `(candidate.tcaJdWhole, candidate.tcaJdFraction)` with
+/// [`temeToGcrsPositionCovariance`] before calling this function.
+#[wasm_bindgen(
+    js_name = tcaCollisionProbability,
+    unchecked_return_type = "TcaConjunction"
+)]
+pub fn tca_collision_probability(
+    #[wasm_bindgen(unchecked_param_type = "TcaCandidate")] candidate: JsValue,
+    #[wasm_bindgen(unchecked_param_type = "TcaPcOptions")] pc_options: JsValue,
+) -> Result<JsValue, JsValue> {
+    reject_unknown_keys(&candidate, "TcaCandidate", TCA_CANDIDATE_KEYS)?;
+    reject_unknown_keys(&pc_options, "TcaPcOptions", TCA_PC_OPTIONS_KEYS)?;
+    let cand_in: CandidateInput = serde_wasm_bindgen::from_value(candidate)
+        .map_err(|e| type_error(&format!("invalid TcaCandidate: {e}")))?;
+    let pc_options = parse_pc_options(pc_options)?;
+    let core_candidate = TcaCandidate {
+        tca_time: JulianDate(cand_in.tca_jd_whole, cand_in.tca_jd_fraction),
+        tca_seconds_since_window_start: cand_in.tca_seconds_since_window_start,
+        miss_distance_km: cand_in.miss_distance_km,
+        relative_position_km: cand_in.relative_position_km,
+        relative_velocity_km_s: cand_in.relative_velocity_km_s,
+    };
+    let conj = core_tca_collision_probability(core_candidate, pc_options).map_err(tca_error)?;
+    let conjunction = ConjunctionObject::from(&conj);
+    to_plain_js(&conjunction, "TcaConjunction")
 }
 
 /// Default memory budget in bytes for the shared per-satellite grid in

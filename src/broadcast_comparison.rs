@@ -15,11 +15,9 @@
 use serde::Serialize;
 use wasm_bindgen::prelude::*;
 
-use sidereon_core::astro::time::model::JulianDateSplit;
 use sidereon_core::broadcast_comparison::{
     compare, compare_window, CompareReport as CoreReport, CompareStats, CompareWindow,
 };
-use sidereon_core::constants::{J2000_JD, SECONDS_PER_DAY};
 use sidereon_core::GnssSatelliteId;
 
 use crate::error::{engine_error, range_error, type_error};
@@ -124,19 +122,7 @@ impl From<&CoreReport> for ReportJs {
     }
 }
 
-/// Split a J2000 second into a Julian-date `(whole, fraction)` pair. The
-/// whole-day count is kept separate from the integer `J2000_JD` anchor so the
-/// fraction never absorbs the ~2.45e6 magnitude of the absolute Julian date (a
-/// single combined `J2000_JD + days` would shed the low bits before the floor).
-fn j2000_to_split(t_j2000_s: f64) -> Result<JulianDateSplit, JsValue> {
-    let days = t_j2000_s / SECONDS_PER_DAY;
-    let whole = J2000_JD + days.floor();
-    let fraction = days - days.floor();
-    JulianDateSplit::new(whole, fraction).map_err(|error| {
-        let message = error.to_string();
-        crate::tropo::time_model_error_with(error, "Error", &message)
-    })
-}
+use crate::precise_samples::j2000_to_split;
 
 #[wasm_bindgen]
 impl BroadcastEphemeris {

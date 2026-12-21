@@ -150,6 +150,7 @@ mod terrain;
 mod terrain_horizon;
 mod terrain_store;
 mod tides;
+mod time_formats;
 mod tolerances;
 mod trls;
 mod tropo;
@@ -277,7 +278,7 @@ pub use frames::{
     geodetic_to_ecef, geodetic_to_itrf, gps_utc_offset_s, itrf_to_geodetic, itrs_to_gcrs,
     itrs_to_gcrs_with_tables, itrs_to_gcrs_with_validity, j2000_seconds_to_civil,
     leap_second_table_info, leap_seconds, leap_seconds_batch, second_of_day,
-    split_jd_to_j2000_seconds, tai_to_utc_jd, tai_utc_offset_s, teme_to_gcrs,
+    split_jd_to_j2000_seconds, tai_to_utc_jd, tai_utc_offset_s, teme_to_gcrs, teme_to_gcrs_matrix,
     teme_to_gcrs_with_tables, time_scale_abbrev, timescale_offset_at_s_js, timescale_offset_s_js,
     try_find_leap_seconds, ut1_coverage_info, utc_to_tai_jd, CivilDateTime, ExactEpochQueryValue,
     ExactEpochValue, FrameStates, GnssWeekTow, Instant, ItrfPositionM, ItrfVelocityMS, JulianDate,
@@ -650,7 +651,8 @@ pub use static_positioning::{
 };
 pub use tca::{
     default_catalog_grid_memory_bytes, find_tca_candidates, find_tca_conjunctions,
-    screen_tca_candidates, screen_tca_catalog, screen_tca_conjunctions,
+    screen_tca_candidates, screen_tca_catalog, screen_tca_conjunctions, tca_collision_probability,
+    teme_to_gcrs_position_covariance,
 };
 pub use tdm::{
     parse_tdm_kvn, parse_tdm_kvn_with_policy, Tdm, TdmDataRecord, TdmDataSection, TdmField,
@@ -671,6 +673,17 @@ pub use tides::{
     parse_ocean_loading_blq_block_js, parse_ocean_loading_blq_blocks_js, solid_earth_pole_tide_js,
     solid_earth_tide_js, station_displacement_batch_js, station_displacement_js,
     write_ocean_loading_blq_block_js, write_ocean_loading_blq_blocks_js, StationTideConstants,
+};
+pub use time_formats::{
+    ccsds_agency_1950_epoch_mjd, ccsds_epoch_jd, ccsds_epoch_mjd, cds_day_width_max_days,
+    cds_day_width_octets, cds_submillis_resolution_octets, decode_ccsds_cds, decode_ccsds_cuc,
+    encode_ccsds_cds, encode_ccsds_cuc, format_iso8601, format_iso8601_full_precision,
+    format_iso8601_with_options, gps_epoch_jd, gps_epoch_jdn, gps_epoch_mjd,
+    iso8601_guaranteed_fractional_digits, iso8601_leap_second_guaranteed_fractional_digits,
+    iso8601_max_fixed_fractional_digits, parse_iso8601, CcsdsCdsPField, CcsdsCdsTime,
+    CcsdsCucPField, CcsdsCucTime, CdsDayWidth, CdsSubmillisResolution, GpsCoordDays,
+    GpsCoordSeconds, Iso8601DateFormat, Iso8601DateTime, Iso8601Separator, Iso8601UtcSuffix,
+    ModifiedJulianDateSplit,
 };
 pub use tolerances::{
     doppler_grid_edge_eps_hz, eccentricity_zero_eps, frequency_denominator_eps_hz,

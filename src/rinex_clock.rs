@@ -1986,4 +1986,134 @@ impl ClockInstant {
     pub fn equals(&self, other: &ClockInstant) -> bool {
         self.0 == other.0
     }
+
+    /// Parse a complete ISO 8601 / RFC 3339 timestamp string in `scale`.
+    #[wasm_bindgen(js_name = parseIso8601)]
+    pub fn parse_iso8601(
+        text: &str,
+        #[wasm_bindgen(unchecked_param_type = "TimeScale")] scale: f64,
+        #[wasm_bindgen(unchecked_optional_param_type = "Iso8601ParseOptionsInput | null")]
+        options: JsValue,
+    ) -> Result<ClockInstant, JsValue> {
+        crate::time_formats::parse_iso8601(text, scale, options)
+    }
+
+    /// Format this instant as ISO 8601 text with a fixed fractional-second width (`0..=18`).
+    #[wasm_bindgen(js_name = toIso8601)]
+    pub fn to_iso8601(&self, fractional_digits: f64) -> Result<String, JsValue> {
+        crate::time_formats::format_iso8601(self, fractional_digits)
+    }
+
+    /// Format this instant as shortest bit-exact full-precision ISO 8601 text.
+    #[wasm_bindgen(js_name = toIso8601FullPrecision)]
+    pub fn to_iso8601_full_precision(&self) -> Result<String, JsValue> {
+        crate::time_formats::format_iso8601_full_precision(self)
+    }
+
+    /// Format this instant as ISO 8601 / RFC 3339 text with explicit options.
+    #[wasm_bindgen(js_name = toIso8601WithOptions)]
+    pub fn to_iso8601_with_options(
+        &self,
+        #[wasm_bindgen(unchecked_optional_param_type = "Iso8601FormatOptionsInput | null")]
+        options: JsValue,
+    ) -> Result<String, JsValue> {
+        crate::time_formats::format_iso8601_with_options(self, options)
+    }
+
+    /// Construct from continuous GPS coordinate seconds in `scale`.
+    #[wasm_bindgen(js_name = fromGpsCoordSeconds)]
+    pub fn from_gps_coord_seconds(
+        #[wasm_bindgen(unchecked_param_type = "TimeScale")] scale: f64,
+        seconds: f64,
+    ) -> Result<ClockInstant, JsValue> {
+        crate::time_formats::clock_instant_from_gps_coord_seconds(scale, seconds)
+    }
+
+    /// Continuous coordinate seconds since `1980-01-06T00:00:00` in this instant's scale.
+    #[wasm_bindgen(js_name = gpsCoordSeconds)]
+    pub fn gps_coord_seconds(&self) -> Result<f64, JsValue> {
+        crate::time_formats::clock_instant_gps_coord_seconds(self.0)
+    }
+
+    /// Construct from split [`GpsCoordSeconds`].
+    #[wasm_bindgen(js_name = fromGpsCoordSecondsSplit)]
+    pub fn from_gps_coord_seconds_split(
+        coord: &crate::time_formats::GpsCoordSeconds,
+    ) -> Result<ClockInstant, JsValue> {
+        coord.to_instant()
+    }
+
+    /// Extract scale-dependent split [`GpsCoordSeconds`].
+    #[wasm_bindgen(js_name = gpsCoordSecondsSplit)]
+    pub fn gps_coord_seconds_split(
+        &self,
+    ) -> Result<crate::time_formats::GpsCoordSeconds, JsValue> {
+        crate::time_formats::GpsCoordSeconds::from_instant(self)
+    }
+
+    /// Construct from split [`GpsCoordDays`].
+    #[wasm_bindgen(js_name = fromGpsCoordDays)]
+    pub fn from_gps_coord_days(
+        gps_days: &crate::time_formats::GpsCoordDays,
+    ) -> Result<ClockInstant, JsValue> {
+        gps_days.to_instant()
+    }
+
+    /// Extract scale-dependent split [`GpsCoordDays`].
+    #[wasm_bindgen(js_name = gpsCoordDays)]
+    pub fn gps_coord_days(&self) -> Result<crate::time_formats::GpsCoordDays, JsValue> {
+        crate::time_formats::GpsCoordDays::from_instant(self)
+    }
+
+    /// Construct from a two-part [`ModifiedJulianDateSplit`].
+    #[wasm_bindgen(js_name = fromMjdSplit)]
+    pub fn from_mjd_split(
+        mjd: &crate::time_formats::ModifiedJulianDateSplit,
+    ) -> Result<ClockInstant, JsValue> {
+        mjd.to_instant()
+    }
+
+    /// Extract a two-part [`ModifiedJulianDateSplit`].
+    #[wasm_bindgen(js_name = mjdSplit)]
+    pub fn mjd_split(&self) -> Result<crate::time_formats::ModifiedJulianDateSplit, JsValue> {
+        crate::time_formats::ModifiedJulianDateSplit::from_instant(self)
+    }
+
+    /// Construct a UTC instant from a CCSDS Day Segmented ([`CcsdsCdsTime`]) value.
+    #[wasm_bindgen(js_name = fromCcsdsCds)]
+    pub fn from_ccsds_cds(
+        cds: &crate::time_formats::CcsdsCdsTime,
+    ) -> Result<ClockInstant, JsValue> {
+        cds.to_instant()
+    }
+
+    /// Convert a UTC instant into a CCSDS Day Segmented ([`CcsdsCdsTime`]) value.
+    #[wasm_bindgen(js_name = toCcsdsCds)]
+    pub fn to_ccsds_cds(
+        &self,
+        #[wasm_bindgen(unchecked_param_type = "CdsEpochInput")] epoch: JsValue,
+        #[wasm_bindgen(unchecked_param_type = "CdsDayWidth")] day_width: f64,
+        #[wasm_bindgen(unchecked_param_type = "CdsSubmillisResolution")] resolution: f64,
+    ) -> Result<crate::time_formats::CcsdsCdsTime, JsValue> {
+        crate::time_formats::clock_instant_to_ccsds_cds(self.0, epoch, day_width, resolution)
+    }
+
+    /// Construct a continuous-scale instant from a CCSDS Unsegmented ([`CcsdsCucTime`]) value.
+    #[wasm_bindgen(js_name = fromCcsdsCuc)]
+    pub fn from_ccsds_cuc(
+        cuc: &crate::time_formats::CcsdsCucTime,
+    ) -> Result<ClockInstant, JsValue> {
+        cuc.to_instant()
+    }
+
+    /// Convert a continuous-scale instant into a CCSDS Unsegmented ([`CcsdsCucTime`]) value.
+    #[wasm_bindgen(js_name = toCcsdsCuc)]
+    pub fn to_ccsds_cuc(
+        &self,
+        #[wasm_bindgen(unchecked_param_type = "CucEpochInput")] epoch: JsValue,
+        coarse_octets: f64,
+        fine_octets: f64,
+    ) -> Result<crate::time_formats::CcsdsCucTime, JsValue> {
+        crate::time_formats::clock_instant_to_ccsds_cuc(self.0, epoch, coarse_octets, fine_octets)
+    }
 }
