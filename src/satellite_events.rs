@@ -1400,6 +1400,10 @@ export interface GapFitOptions {
     minSideSamples?: number;
     maxGapS?: number;
     boundM?: number;
+    /**
+     * Options of the fit across each gap. Unknown names are refused, in nested
+     * options too, except `integratorOptions.denseOutput`, which is ignored.
+     */
     fit?: OrbitFitOptions | null;
     validity?: "strict" | "permissive";
 }

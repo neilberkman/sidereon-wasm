@@ -428,6 +428,36 @@ test("sp3OrbitEvents gapFit.fit exposes every OrbitFitOptions field and validate
   assert.ok(dragTl !== undefined);
   assert.equal(ctx.ut1Departure(), undefined);
 
+  // A space-weather source without drag is refused, not reported as a failed fit of every gap.
+  for (const spaceWeather of [{ f107: 150, f107a: 150, ap: 4 }, table, { table }]) {
+    assert.throws(
+      () =>
+        s.sp3OrbitEvents([day4, day5, day6], {
+          satellites: ["G03"],
+          productDisagreementBoundM: null,
+          holdOutToleranceM: null,
+          gapFit: { fit: { spaceWeather } },
+        }),
+      (err) => {
+        assert.equal(err.detail?.family, "propagation");
+        assert.equal(err.detail?.cause?.kind, "invalidInput");
+        assert.match(err.message, /space weather source without drag/);
+        return true;
+      },
+    );
+  }
+
+  // integratorOptions.denseOutput is accepted and ignored, as in the orbit fits.
+  for (const denseOutput of [1, true]) {
+    using withDense = s.sp3OrbitEvents([day4, day5, day6], {
+      satellites: ["G03"],
+      productDisagreementBoundM: null,
+      holdOutToleranceM: null,
+      gapFit: { fit: { integratorOptions: { denseOutput } } },
+    });
+    assertBits(arcFitRms(withDense), fx.gapFit.defaultRmsHex, "gapFit denseOutput");
+  }
+
   // Geometry thresholds change geometryQuality.tier on direct orbit fitting.
   const samples = s
     .sp3PreciseEphemerisSamples(day4)
@@ -496,6 +526,17 @@ test("sp3OrbitEvents gapFit.fit exposes every OrbitFitOptions field and validate
       }),
     TypeError,
   );
+  // The orbit fits refuse the same values and names, handles included.
+  using infiniteGt = new s.GeometryQualityThresholds(Number.POSITIVE_INFINITY, 5);
+  for (const [geometryThresholds, ErrorType] of [
+    [infiniteGt, RangeError],
+    [{ condCutoff: 100, bogus: 1 }, TypeError],
+  ]) {
+    assert.throws(
+      () => s.fitPreciseEphemerisSampleOrbit(samples, "G03", { ...fitOpts, geometryThresholds }),
+      ErrorType,
+    );
+  }
   const freedGt = new s.GeometryQualityThresholds(100, 5);
   freedGt.free();
   assert.throws(
