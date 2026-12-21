@@ -1,6 +1,6 @@
 {
-  "source": "sidereon-core 4.6.0 (fbb7ffc5ea30b92f75053e7d779f8ed791d51e69)",
-  "coreRev": "fbb7ffc5ea30b92f75053e7d779f8ed791d51e69",
+  "source": "sidereon-core 4.6.0 (4ffa8c41f4f44da4548cddd043e8d7d4dcff51f7)",
+  "coreRev": "4ffa8c41f4f44da4548cddd043e8d7d4dcff51f7",
   "velocity": {
     "tRxJ2000S": "0x41c342aa00000000",
     "receiverEcefM": [
@@ -809,14 +809,14 @@
     ],
     "check": {
       "positionKm": [
-        "0x40906700eaa605a6",
-        "0xc0ba29d142e87285",
-        "0x4070aa6b78c98d13"
+        "0x40906700ee9e7555",
+        "0xc0ba29d1445490ca",
+        "0x4070aa6b89201066"
       ],
       "velocityKmS": [
-        "0x4012a8ec1d9755c5",
-        "0x3fef324048c851f4",
-        "0x40180641af205f69"
+        "0x4012a8ec1d29642d",
+        "0x3fef32404dda14fe",
+        "0x40180641aeaf157e"
       ]
     },
     "samples": [
@@ -933,39 +933,39 @@
         ]
       }
     ],
-    "line1": "1 25544U 98067A   18184.80969102  .00000000  00000-0  14218-5 0  9998",
-    "line2": "2 25544  51.6418 277.1225 0003956 231.4631 131.4751 15.54204694120472",
+    "line1": "1 25544U 98067A   18184.80969102  .00000000  00000-0  20224-4 0  9991",
+    "line2": "2 25544  51.6418 277.1225 0003956 231.4634 131.4748 15.54204682120478",
     "elements": {
       "epoch": [
         2458303.0,
         0.30969101982191205
       ],
-      "bstar": 1.4218217819105797e-6,
+      "bstar": 0.0000202239571046222,
       "mean_motion_dot": 0.0,
       "mean_motion_double_dot": 0.0,
-      "eccentricity": 0.00039555702308142197,
-      "argument_of_perigee_deg": 231.46307958226058,
-      "inclination_deg": 51.641799989400106,
-      "mean_anomaly_deg": 131.47509134218933,
-      "mean_motion_rev_per_day": 15.54204694313717,
-      "right_ascension_deg": 277.1224920791637,
+      "eccentricity": 0.00039555134214966446,
+      "argument_of_perigee_deg": 231.46339334313066,
+      "inclination_deg": 51.6417999889303,
+      "mean_anomaly_deg": 131.47477789158825,
+      "mean_motion_rev_per_day": 15.542046815949256,
+      "right_ascension_deg": 277.1224920790811,
       "catalog_number": 25544
     },
     "stats": {
-      "rms_position_km": 0.0000864558220083691,
-      "max_position_km": 0.0001367312705102764,
+      "rms_position_km": 0.00008681271262482826,
+      "max_position_km": 0.0001366370682599068,
       "rms_position_axes_km": [
-        0.00005081016934193513,
-        0.00002041224708825121,
-        0.00006690497753825834
+        0.000050871646405602955,
+        0.00002122891396744734,
+        0.00006706605607180906
       ],
-      "rms_velocity_km_s": 4.336195916600806e-7,
-      "tle_rms_position_km": 0.004407819612249268,
+      "rms_velocity_km_s": 4.134369841484908e-7,
+      "tle_rms_position_km": 0.004427044295525736,
       "status": 3,
-      "nfev": 26,
-      "njev": 23,
-      "cost": 2.8530257045744634e-8,
-      "optimality": 0.12420683353761887,
+      "nfev": 16,
+      "njev": 7,
+      "cost": 2.8531282003640968e-8,
+      "optimality": 0.014676589361165367,
       "bstar_observable": false,
       "seed_refine_passes": 2
     }

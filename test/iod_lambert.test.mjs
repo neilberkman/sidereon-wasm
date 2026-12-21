@@ -122,7 +122,7 @@ test("iodGibbs matches the published three-position Gibbs benchmark at zero ULP"
   );
   assertExactVector(
     out.velocityKmS,
-    [0.0, 5.5311472050176125, -5.191806413494606],
+    [0.0, 5.5311472050176125, -5.191806413494607],
     "Gibbs velocity",
   );
 });
