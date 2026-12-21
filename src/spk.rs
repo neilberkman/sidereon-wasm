@@ -179,6 +179,13 @@ impl Spk {
 
 #[wasm_bindgen]
 impl Spk {
+    #[wasm_bindgen(skip_typescript, js_name = __cloneSpkHandle)]
+    pub fn __clone_spk_handle(&self) -> Spk {
+        Spk {
+            inner: self.inner.clone(),
+        }
+    }
+
     /// Parse an SPK/DAF kernel from its raw bytes (the full, decompressed
     /// `.bsp` file). Throws an `Error` if the bytes are not a supported SPK
     /// kernel.
@@ -255,6 +262,12 @@ pub struct SpkKernels {
     inner: CoreSpkKernels,
 }
 
+impl SpkKernels {
+    pub(crate) fn core(&self) -> &CoreSpkKernels {
+        &self.inner
+    }
+}
+
 impl Default for SpkKernels {
     fn default() -> Self {
         Self::new()
@@ -263,6 +276,13 @@ impl Default for SpkKernels {
 
 #[wasm_bindgen]
 impl SpkKernels {
+    #[wasm_bindgen(skip_typescript, js_name = __cloneSpkKernelsHandle)]
+    pub fn __clone_spk_kernels_handle(&self) -> SpkKernels {
+        SpkKernels {
+            inner: self.inner.clone(),
+        }
+    }
+
     /// An empty kernel set.
     #[wasm_bindgen(constructor)]
     pub fn new() -> SpkKernels {
