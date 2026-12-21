@@ -3772,13 +3772,17 @@ fn option_contracts_section(fixtures: &Path) -> Value {
 }
 
 fn passes_exact_section(fixtures: &Path) -> Value {
+    use sidereon_core::astro::omm::Omm;
     use sidereon_core::astro::passes::{
         find_exact_passes_batch_serial, find_exact_passes_for_satellite,
-        find_exact_passes_for_satellite_with_validity, look_angle_arc_at_instants,
+        find_exact_passes_for_satellite_with_validity, find_passes_for_satellite,
+        find_passes_for_satellite_with_validity, look_angle_arc_at_instants,
         look_angle_at_instant, look_angle_at_instant_with_validity,
-        look_angle_batch_at_instants_serial, pass_instant_to_utc_epoch, GroundStation,
+        look_angle_batch_at_instants_serial, pass_instant_to_utc_epoch, GroundStation, PassError,
         PassFinderOptions, UtcInstant,
     };
+    use sidereon_core::astro::tle::{parse_with_policy as parse_tle_with_policy, TlePolicy};
+    use sidereon_core::astro::time::DegradeReason;
     use sidereon_core::atmosphere::ionosphere::{
         ionex_slant_delay_at_rtklib_epoch, ionex_slant_delay_with_policy_at_rtklib_epoch,
     };
@@ -3819,6 +3823,92 @@ fn passes_exact_section(fixtures: &Path) -> Value {
     )
     .unwrap();
     let utc_pass = first.to_utc_pass().unwrap();
+
+    // OMM-initialized Sgp4Satellite passes (both event-finder and bisection modes,
+    // plus empty/inverted and out-of-coverage UT1 checks).
+    let iss_tle = parse_tle_with_policy(iss.line1(), iss.line2(), TlePolicy::Strict).unwrap();
+    let iss_omm = Omm::from_tle(&iss_tle.elements, Some("ISS".to_owned())).unwrap();
+    let omm_sat = Satellite::from_omm(&iss_omm).unwrap();
+    let sat_passes = find_passes_for_satellite(&omm_sat, station, start, end, opts).unwrap();
+    assert!(!sat_passes.is_empty(), "expected at least one OMM-backed ISS pass");
+    let sat_passes_val = find_passes_for_satellite_with_validity(
+        &omm_sat,
+        station,
+        start,
+        end,
+        opts,
+        ValidityMode::Permissive,
+    )
+    .unwrap();
+    assert_eq!(sat_passes_val.value.len(), sat_passes.len());
+    assert!(sat_passes_val.degraded.is_none());
+    let mut bisect_opts = opts;
+    bisect_opts.time_tolerance_seconds = 0.5;
+    let sat_passes_bisect =
+        find_passes_for_satellite(&omm_sat, station, start, end, bisect_opts).unwrap();
+    assert!(!sat_passes_bisect.is_empty());
+    assert!(find_passes_for_satellite(&omm_sat, station, end, start, opts)
+        .unwrap()
+        .is_empty());
+    assert!(find_passes_for_satellite(&omm_sat, station, start, start, opts)
+        .unwrap()
+        .is_empty());
+    let sat_inverted_val = find_passes_for_satellite_with_validity(
+        &omm_sat,
+        station,
+        end,
+        start,
+        opts,
+        ValidityMode::Permissive,
+    )
+    .unwrap();
+    assert!(sat_inverted_val.value.is_empty());
+    assert!(sat_inverted_val.degraded.is_none());
+    // Out-of-coverage inverted window (2100-01-01T01:00:00Z .. 2100-01-01T00:00:00Z).
+    let after_start_us: i64 = 4_102_444_800_000_000;
+    let after_end_us: i64 = after_start_us + 3_600_000_000;
+    let after_start = UtcInstant::from_unix_microseconds(after_start_us);
+    let after_end = UtcInstant::from_unix_microseconds(after_end_us);
+    assert!(matches!(
+        find_passes_for_satellite(&omm_sat, station, after_end, after_start, opts),
+        Err(PassError::Ut1OutsideCoverage(DegradeReason::AfterCoverage))
+    ));
+    assert!(matches!(
+        find_passes_for_satellite_with_validity(
+            &omm_sat,
+            station,
+            after_end,
+            after_start,
+            opts,
+            ValidityMode::Strict
+        ),
+        Err(PassError::Ut1OutsideCoverage(DegradeReason::AfterCoverage))
+    ));
+    let after_inv_perm = find_passes_for_satellite_with_validity(
+        &omm_sat,
+        station,
+        after_end,
+        after_start,
+        opts,
+        ValidityMode::Permissive,
+    )
+    .unwrap();
+    assert!(after_inv_perm.value.is_empty());
+    assert_eq!(after_inv_perm.degraded, Some(DegradeReason::AfterCoverage));
+
+    let serialize_utc_pass = |p: &sidereon_core::astro::passes::SatellitePass| {
+        json!({
+            "aosUnixUs": p.aos.unix_microseconds(),
+            "culminationUnixUs": p.culmination.unix_microseconds(),
+            "losUnixUs": p.los.unix_microseconds(),
+            "maxElevationDegHex": f64_hex(p.max_elevation_deg),
+        })
+    };
+    let sat_passes_json: Vec<Value> = sat_passes.iter().map(serialize_utc_pass).collect();
+    let sat_passes_val_json: Vec<Value> =
+        sat_passes_val.value.iter().map(serialize_utc_pass).collect();
+    let sat_passes_bisect_json: Vec<Value> =
+        sat_passes_bisect.iter().map(serialize_utc_pass).collect();
 
     let batch_elements = vec![iss.elements().clone(), css.elements().clone()];
     let batch_exact = find_exact_passes_batch_serial(&batch_elements, station, start, end, opts);
@@ -3968,6 +4058,11 @@ fn passes_exact_section(fixtures: &Path) -> Value {
         "ionexSelShiftedEpochWholeS": ionex_sel_ep_whole,
         "ionexSelShiftedEpochFracHex": f64_hex(ionex_sel_ep_frac),
         "ionexSelShiftedDelayHex": f64_hex(ionex_sel_shifted_delay),
+        "satPasses": sat_passes_json,
+        "satPassesVal": sat_passes_val_json,
+        "satPassesBisect": sat_passes_bisect_json,
+        "afterCoverageStartUnixUs": after_start_us,
+        "afterCoverageEndUnixUs": after_end_us,
     })
 }
 

@@ -631,9 +631,6 @@ impl Sgp4Satellite {
         let start_unix_us = i64_bigint(start_unix_us, "startUnixUs")?;
         let end_unix_us = i64_bigint(end_unix_us, "endUnixUs")?;
         let options = pass_options(elevation_mask_deg, step_seconds, time_tolerance_s)?;
-        if end_unix_us <= start_unix_us {
-            return Err(range_error("endUnixUs must be after startUnixUs"));
-        }
         let passes = find_passes_for_satellite(
             &self.satellite,
             station.inner,
@@ -664,9 +661,6 @@ impl Sgp4Satellite {
         let start_unix_us = i64_bigint(start_unix_us, "startUnixUs")?;
         let end_unix_us = i64_bigint(end_unix_us, "endUnixUs")?;
         let options = pass_options(elevation_mask_deg, step_seconds, time_tolerance_s)?;
-        if end_unix_us <= start_unix_us {
-            return Err(range_error("endUnixUs must be after startUnixUs"));
-        }
         let validated = find_passes_for_satellite_with_validity(
             &self.satellite,
             station.inner,
