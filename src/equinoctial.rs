@@ -254,28 +254,64 @@ fn state_to_js(r: [f64; 3], v: [f64; 3]) -> Result<JsValue, JsValue> {
     .map_err(|e| type_error(&e.to_string()))
 }
 
+/// Convert classical elements to equinoctial elements.
+///
+/// Input range: `p` in `[1e-9, 1e15]` km, eccentricity in `[0, 1e6]`,
+/// inclination in `[0, pi]`, angles up to `1e9` rad, and an open-orbit true
+/// anomaly as `trueToEccentric`. Parabolic orbits are refused with
+/// `detail.cause.kind` `"parabolicEquinoctial"`, and the inclination pole of
+/// the retrograde factor with `"retrogradePole"`. Refusals throw an `Error`
+/// with `detail.family` `"equinoctial"`.
 #[wasm_bindgen(js_name = coe2eq)]
 pub fn coe2eq(coe: JsValue, factor: Option<RetrogradeFactor>) -> Result<JsValue, JsValue> {
     let coe = coe_from_js(coe)?;
     eq_to_js(core_coe2eq(&coe, factor_or_default(factor)).map_err(equinoctial_error)?)
 }
 
+/// Convert equinoctial elements to classical elements.
+///
+/// Input range: semi-major axis of magnitude `[1e-9, 1e15]` km, eccentricity up
+/// to `1e6` and not parabolic, and mean longitude up to `1e9` rad for an
+/// ellipse or `1e24` for a hyperbola. Parabolic orbits are refused with
+/// `detail.cause.kind` `"parabolicEquinoctial"`, and the inclination pole of
+/// the retrograde factor with `"retrogradePole"`. Refusals throw an `Error`
+/// with `detail.family` `"equinoctial"`.
 #[wasm_bindgen(js_name = eq2coe)]
 pub fn eq2coe(eq: JsValue) -> Result<JsValue, JsValue> {
     coe_to_js(core_eq2coe(&eq_from_js(eq)?).map_err(equinoctial_error)?)
 }
 
+/// Convert classical elements to modified equinoctial elements.
+///
+/// Input range: `p` in `[1e-9, 1e15]` km, eccentricity in `[0, 1e6]`,
+/// inclination in `[0, pi]`, angles up to `1e9` rad, and an open-orbit true
+/// anomaly as `trueToEccentric`. The inclination pole of the retrograde factor
+/// is refused with `detail.cause.kind` `"retrogradePole"`. Refusals throw an
+/// `Error` with `detail.family` `"equinoctial"`.
 #[wasm_bindgen(js_name = coe2mee)]
 pub fn coe2mee(coe: JsValue, factor: Option<RetrogradeFactor>) -> Result<JsValue, JsValue> {
     let coe = coe_from_js(coe)?;
     mee_to_js(core_coe2mee(&coe, factor_or_default(factor)).map_err(equinoctial_error)?)
 }
 
+/// Convert modified equinoctial elements to classical elements.
+///
+/// Input range: `p` in `[1e-9, 1e15]` km, eccentricity up to `1e6`, true
+/// longitude up to `1e9` rad, and for an open orbit `1 + f cos(l) + g sin(l)`
+/// of `1e-9` or more. The inclination pole of the retrograde factor is refused
+/// with `detail.cause.kind` `"retrogradePole"`. Refusals throw an `Error` with
+/// `detail.family` `"equinoctial"`.
 #[wasm_bindgen(js_name = mee2coe)]
 pub fn mee2coe(mee: JsValue) -> Result<JsValue, JsValue> {
     coe_to_js(core_mee2coe(&mee_from_js(mee)?).map_err(equinoctial_error)?)
 }
 
+/// Convert an inertial Cartesian state (km, km/s) to equinoctial elements.
+///
+/// Input range: as `rv2coe`. Parabolic orbits are refused with
+/// `detail.cause.kind` `"parabolicEquinoctial"`, and the inclination pole of
+/// the retrograde factor with `"retrogradePole"`. Refusals throw an `Error`
+/// with `detail.family` `"equinoctial"`.
 #[wasm_bindgen(js_name = rv2eq)]
 pub fn rv2eq(
     r: &[f64],
@@ -288,12 +324,27 @@ pub fn rv2eq(
     eq_to_js(core_rv2eq(r, v, mu_km3_s2, factor_or_default(factor)).map_err(equinoctial_error)?)
 }
 
+/// Convert equinoctial elements to an inertial Cartesian state.
+///
+/// Input range: semi-major axis of magnitude `[1e-9, 1e15]` km, eccentricity up
+/// to `1e6` and not parabolic, and mean longitude up to `1e9` rad for an
+/// ellipse or `1e24` for a hyperbola, with `mu_km3_s2` in `[1e-9, 1e15]`
+/// km^3/s^2. Parabolic orbits are refused with `detail.cause.kind`
+/// `"parabolicEquinoctial"`, and the inclination pole of the retrograde factor
+/// with `"retrogradePole"`. Refusals throw an `Error` with `detail.family`
+/// `"equinoctial"`.
 #[wasm_bindgen(js_name = eq2rv)]
 pub fn eq2rv(eq: JsValue, mu_km3_s2: f64) -> Result<JsValue, JsValue> {
     let (r, v) = core_eq2rv(&eq_from_js(eq)?, mu_km3_s2).map_err(equinoctial_error)?;
     state_to_js(r, v)
 }
 
+/// Convert an inertial Cartesian state (km, km/s) to modified equinoctial
+/// elements.
+///
+/// Input range: as `rv2coe`. The inclination pole of the retrograde factor is
+/// refused with `detail.cause.kind` `"retrogradePole"`. Refusals throw an
+/// `Error` with `detail.family` `"equinoctial"`.
 #[wasm_bindgen(js_name = rv2mee)]
 pub fn rv2mee(
     r: &[f64],
@@ -306,6 +357,14 @@ pub fn rv2mee(
     mee_to_js(core_rv2mee(r, v, mu_km3_s2, factor_or_default(factor)).map_err(equinoctial_error)?)
 }
 
+/// Convert modified equinoctial elements to an inertial Cartesian state.
+///
+/// Input range: `p` in `[1e-9, 1e15]` km, eccentricity up to `1e6`, true
+/// longitude up to `1e9` rad, and for an open orbit `1 + f cos(l) + g sin(l)`
+/// of `1e-9` or more, with `mu_km3_s2` in `[1e-9, 1e15]` km^3/s^2. The
+/// inclination pole of the retrograde factor is refused with
+/// `detail.cause.kind` `"retrogradePole"`. Refusals throw an `Error` with
+/// `detail.family` `"equinoctial"`.
 #[wasm_bindgen(js_name = mee2rv)]
 pub fn mee2rv(mee: JsValue, mu_km3_s2: f64) -> Result<JsValue, JsValue> {
     let (r, v) = core_mee2rv(&mee_from_js(mee)?, mu_km3_s2).map_err(equinoctial_error)?;

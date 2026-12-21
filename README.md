@@ -452,6 +452,22 @@ and ignores it, in the orbit fits and in `gapFit.fit` of `sp3OrbitEvents`.
 `gdopCutoff` of `OrbitFitOptions.geometryThresholds` must be finite and
 positive (`RangeError`), and unknown names in it are refused (`TypeError`).
 
+`muKm3S2` beside `forceModel`, in the requests of `propagateState` and
+`propagateStateWithSpaceWeather` and in
+`OrbitFitOptions`, applies to `"two_body"`, `"two_body_j2"` and the two-body
+gravity of a composite. The Earth Phase A and Earth Phase B force models have
+their own gravitational parameter; a value given here is ignored with them.
+
+`sp3OrbitEvents` throws `SatelliteEventError` with `detail.kind`
+`"GAP_FIT_OPTIONS"` when no samples can be fitted with `gapFit.fit`, with or
+without a gap in the series; `detail.cause` is the refusal of the orbit fit.
+Earth Phase B, tides and non-zonal harmonics need a body-fixed frame provider
+in `gapFit.fit.propagationContext`. The provider keeps its own UT1 policy, and
+a policy that differs from `gapFit.validity` is refused with
+`UT1_VALIDITY_MISMATCH` as the cause. `gapFit.validity` is `"permissive"` by
+default and a new provider is strict: pass
+`provider.withValidity("permissive")`, or set `validity: "strict"`.
+
 Pass shared `ForceModel` handles in `additionalForces` for either propagation
 or `OrbitParameterFitOptions`. Concrete force classes such as
 `EmpiricalRtnAcceleration` and `SolarRadiationPressure` provide
@@ -922,7 +938,8 @@ The package provides these APIs:
   the daily `ap`. A value that is not finite throws an `Error` with
   `detail.kind = "nonFiniteInput"`; any other violation, a fractional `year`
   or `doy` and a history without exactly seven values included, throws one
-  with `"outOfDomain"`; `detail.field` names the input.
+  with `"outOfDomain"`; `detail.field` names the input. Every finite result of
+  the model is returned, a negative density included.
 - **Ionosphere, troposphere and Earth models:**
   Klobuchar and NeQuick-G ionosphere (Galileo OS SIS ICD Issue 1.2), IONEX
   slant delay (with optional receiver `heightM` across single-query

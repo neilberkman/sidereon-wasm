@@ -154,8 +154,9 @@ impl AtmosphereDensity {
 /// `"nonFiniteInput"` for a value that is not finite and `"outOfDomain"` for
 /// one outside the limits above, for a fractional `year` or `doy`, for an
 /// `apArray` (`field` `"ap_array"`) that does not hold seven values, and for a
-/// non-physical model output. An `apArray` that is not an array of numbers
-/// throws `TypeError`.
+/// result that is not finite. An `apArray` that is not an array of numbers
+/// throws `TypeError`. Every finite result of the model is returned, a negative
+/// density included.
 #[wasm_bindgen(js_name = atmosphereDensity)]
 #[allow(clippy::too_many_arguments)]
 pub fn atmosphere_density(

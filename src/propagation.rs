@@ -610,6 +610,13 @@ interface SampledPropagationRequest extends IntegratorOptions {
     integrator?: "rk4" | "dp54";
     drag?: NumericalDragOptions;
     forceModel?: NumericalForceModel;
+    /**
+     * Gravitational parameter in km^3/s^2 for `"two_body"`, `"two_body_j2"` and
+     * the two-body gravity of a composite. The Earth Phase A and Earth Phase B
+     * force models have their own gravitational parameter; a value given here is
+     * ignored with them. In a composite the other components keep their own
+     * values, and a value in the `forceModel` object wins over this one.
+     */
     muKm3S2?: number;
     /** Forces summed after the configured gravity and drag, in array order. */
     additionalForces?: readonly ForceModel[];
