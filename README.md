@@ -8,9 +8,9 @@ Sidereon 4.6.0 engine.
 The engine is written in Rust and compiled to WebAssembly, so a browser tab or a
 Node process gets the same numbers the native builds produce, with no server
 round-trip and no native add-on to install. Results are reference-validated: the
-SGP4 propagator is a bit-exact port of Vallado's reference implementation, frames
-and time are checked against Skyfield and IERS, and the positioning stack is
-checked against IGS products.
+SGP4 propagator is a port of `python-sgp4` / Vallado's SGP4 implementation,
+frames and time are checked against Skyfield and IERS, and the positioning stack
+is checked against IGS products.
 
 ## Install
 
@@ -671,9 +671,25 @@ relpos.free();
 ARAIM exposes algorithm selection and per-mode status reporting through
 `AraimAlgorithm`, `araimAlgorithmDefault`, `FaultModeStatus`,
 `araimWithAlgorithm`, and `araimDetailed`. The default `Conservative`
-algorithm uses MAAST 0.4 and honors `maxFaultOrder`. `MaastAutomatic`
-derives the order from the event probabilities and the unmonitored-risk
-threshold. `AddFirstPass` uses the ADD v3.0 equations.
+algorithm runs the two-pass EU-US Working Group C Reference ADD v3.1 MHSS
+procedure up to `maxFaultOrder`. `MaastAutomatic` runs the same two-pass
+procedure with the maximum fault order derived from the event probabilities
+and `pThresholdUnmonitored`. `AddFirstPass` runs the single-pass ADD v3.1 /
+v3.0 protection-level equations.
+
+ARAIM input limits: effective integrity and accuracy range sigmas must lie in
+`[1e-30, 1e30]` m (`sigmaUraM <= 1e30` m), with largest-to-smallest integrity
+and accuracy sigma ratios across the geometry each at most `1e15`, nominal
+biases `bNomM` in `[0, 1e30]` m, and fault probabilities (`pSat`, `pConst`)
+equal to `0` or in `[1e-100, 1)` (values outside throw `Error` with
+`detail.kind = "invalidIsm"`). Integrity and continuity allocations
+(`phmiTotal`, `phmiVert`, `phmiHor`, `pfaVert`, `pfaHor`,
+`pThresholdUnmonitored`, `pEmt`) must be `0` where allowed (disabled axis —
+not both `phmiVert` and `phmiHor` zero; zero `pThresholdUnmonitored` or
+`pEmt`; or zero `pfaVert`/`pfaHor` when no fault modes are monitored) or in
+`[1e-100, 1)`, with `phmiTotal > 0` (values outside throw `Error` with
+`detail.kind = "invalidAllocation"`). `araimFaultModes` requires
+`pThresholdUnmonitored` to be `0` or in `[1e-100, 1)`.
 
 `chi2Inv` and `chi2Isf` use the Cephes inverses with a compensated fallback
 for non-finite arithmetic. Explicit implementations are available via
@@ -870,10 +886,10 @@ The package provides these APIs:
   angle, phase angle, beta angle, conjunction screening (pairwise and
   catalog-wide via `screenTcaCatalog` and `defaultCatalogGridMemoryBytes`) with
   GCRS collision probability (`tcaCollisionProbability`), initial orbit
-  determination, Lambert transfer
-  solutions, selective zonal-term Eckstein-Hechler propagation
-  (`EcksteinHechlerTerms`), orbital elements with anomaly conversions and
-  equinoctial / modified equinoctial forms.
+  determination, Lambert transfer solutions, and orbital element / anomaly /
+  equinoctial conversions (evaluated from the published equations and compared
+  with Orekit and high-precision arithmetic), selective zonal-term
+  Eckstein-Hechler propagation (`EcksteinHechlerTerms`).
 - **Observational astronomy:** apparent places (astrometric and apparent
   RA/Dec plus topocentric azimuth/elevation with optional refraction) for the
   Sun, Moon, and any SPK body; Moon rise/set and meridian-transit finding;
@@ -884,7 +900,14 @@ The package provides these APIs:
   `moonPhasesSpkJd`, `moonPhaseDegJd`, `moonPhaseDegSpkJd`,
   `lunarSolarEclipsesJd`, and `lunarSolarEclipsesSpkJd`), planetary
   conjunctions and oppositions, Sun/Moon/planet meridian transits.
-- **Atmosphere and Earth models:** Klobuchar and NeQuick-G ionosphere, IONEX
+- **Atmosphere and Earth models:** NRLMSISE-00 neutral-atmosphere density and
+  temperature (`atmosphereDensity`, `atmosphereSpaceWeatherDefaults`, Picone
+  et al. 2002 / Hedin 1987; requires integer `doy` in `1..=366`, `latDeg` in
+  `[-90, 90]`, `altKm` in `[0, 1000]`, and non-negative finite `f107`,
+  `f107a`, and `ap`, throwing `Error` with `detail.kind = "outOfDomain"` or
+  `"nonFiniteInput"` on violations, while 3-hour `Ap`-history mode in the core
+  requires magnetic history `ap_array` or returns `"missingApArray"`),
+  Klobuchar and NeQuick-G ionosphere (Galileo OS SIS ICD Issue 1.2), IONEX
   slant delay (with optional receiver `heightM` across single-query
   `Ionex.slantDelay` / `ionexSlantDelay` / `IonexSelection.slantDelay`,
   RTKLIB-epoch `ionexSlantDelayAtRtklibEpoch` / `ionexSlantDelayWithPolicyAtRtklibEpoch`,
