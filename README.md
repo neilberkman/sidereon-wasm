@@ -446,8 +446,11 @@ built-in forces and drag.
 `propagateState` ignores extra keys on the request, `drag` and
 `drag.spaceWeather`. Its `forceModel` configuration rejects unknown keys.
 `propagateStateWithSpaceWeather` checks keys throughout the request.
-The released `OrbitFitOptions.integratorOptions` accepts `denseOutput` for
-compatibility and ignores it.
+`OrbitFitOptions.integratorOptions` accepts `denseOutput` for compatibility
+and ignores it, in the orbit fits and in `gapFit.fit` of `sp3OrbitEvents`.
+`gapFit.fit` refuses every other unknown name. The `condCutoff` and
+`gdopCutoff` of `OrbitFitOptions.geometryThresholds` must be finite and
+positive (`RangeError`), and unknown names in it are refused (`TypeError`).
 
 Pass shared `ForceModel` handles in `additionalForces` for either propagation
 or `OrbitParameterFitOptions`. Concrete force classes such as
@@ -907,13 +910,20 @@ The package provides these APIs:
   `moonPhasesSpkJd`, `moonPhaseDegJd`, `moonPhaseDegSpkJd`,
   `lunarSolarEclipsesJd`, and `lunarSolarEclipsesSpkJd`), planetary
   conjunctions and oppositions, Sun/Moon/planet meridian transits.
-- **Atmosphere and Earth models:** NRLMSISE-00 neutral-atmosphere density and
+- **Neutral atmosphere:** NRLMSISE-00 neutral-atmosphere density and
   temperature (`atmosphereDensity`, `atmosphereSpaceWeatherDefaults`, Picone
-  et al. 2002 / Hedin 1987; requires integer `doy` in `1..=366`, `latDeg` in
-  `[-90, 90]`, `altKm` in `[0, 1000]`, and non-negative finite `f107`,
-  `f107a`, and `ap`, throwing `Error` with `detail.kind = "outOfDomain"` or
-  `"nonFiniteInput"` on violations, while 3-hour `Ap`-history mode in the core
-  requires magnetic history `ap_array` or returns `"missingApArray"`),
+  et al. 2002 / Hedin 1987; requires integer `year`, integer `doy` in
+  `1..=366`, `latDeg` in `[-90, 90]`, `altKm` in `[0, 1000]`, and non-negative
+  finite `f107`, `f107a`, and `ap`). The optional last argument `apArray` is
+  the 3-hour magnetic history, seven non-negative finite Ap values as
+  `SpaceWeatherTable.apArrayAt` and `apHistoryAt` return them: daily; current
+  3 hours; 3, 6 and 9 hours before; mean from 12 to 33 hours before; mean from
+  36 to 57 hours before. With it the density follows the history instead of
+  the daily `ap`. A value that is not finite throws an `Error` with
+  `detail.kind = "nonFiniteInput"`; any other violation, a fractional `year`
+  or `doy` and a history without exactly seven values included, throws one
+  with `"outOfDomain"`; `detail.field` names the input.
+- **Ionosphere, troposphere and Earth models:**
   Klobuchar and NeQuick-G ionosphere (Galileo OS SIS ICD Issue 1.2), IONEX
   slant delay (with optional receiver `heightM` across single-query
   `Ionex.slantDelay` / `ionexSlantDelay` / `IonexSelection.slantDelay`,
