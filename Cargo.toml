@@ -18,9 +18,9 @@ crate-type = ["cdylib", "rlib"]
 # binding only ever calls the serial paths (solve_spp, propagate_teme_arc,
 # look_angle_arc), never the rayon `*_parallel` variants, so no thread pool is
 # spawned under wasm32.
-sidereon = { git = "https://github.com/neilberkman/sidereon", rev = "f0fe72d92fd0541c867093e6a074befef2382126" }
-sidereon-core = { git = "https://github.com/neilberkman/sidereon", rev = "f0fe72d92fd0541c867093e6a074befef2382126" }
-trust-region-least-squares = { git = "https://github.com/neilberkman/sidereon", rev = "f0fe72d92fd0541c867093e6a074befef2382126" }
+sidereon = { git = "https://github.com/neilberkman/sidereon", rev = "fbb7ffc5ea30b92f75053e7d779f8ed791d51e69" }
+sidereon-core = { git = "https://github.com/neilberkman/sidereon", rev = "fbb7ffc5ea30b92f75053e7d779f8ed791d51e69" }
+trust-region-least-squares = { git = "https://github.com/neilberkman/sidereon", rev = "fbb7ffc5ea30b92f75053e7d779f8ed791d51e69" }
 wasm-bindgen = "0.2"
 # Typed access to the JS Error / TypeError / RangeError constructors so failures
 # surface as the exception class a JS developer expects.
