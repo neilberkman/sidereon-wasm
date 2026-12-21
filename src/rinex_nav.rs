@@ -459,14 +459,32 @@ impl From<CoreModernNavMessage> for ModernNavMessage {
     }
 }
 
+const GNSS_SYSTEMS: &[GnssSystem] = &[
+    GnssSystem::Gps,
+    GnssSystem::Glonass,
+    GnssSystem::Galileo,
+    GnssSystem::BeiDou,
+    GnssSystem::Qzss,
+    GnssSystem::Navic,
+    GnssSystem::Sbas,
+];
+
+fn parse_gnss_system_arg(value: f64, field: &str) -> Result<GnssSystem, JsValue> {
+    enum_arg(value, field, "GnssSystem", GNSS_SYSTEMS)
+}
+
 fn parse_modern_nav_message(value: f64, field: &str) -> Result<ModernNavMessage, JsValue> {
     enum_arg(value, field, "ModernNavMessage", MODERN_NAV_MESSAGES)
 }
 
 /// Recognize a RINEX 4 modern navigation message from constellation and token (`"CNV1"`, `"CNV2"`, `"CNV3"`, `"L1NV"`).
 #[wasm_bindgen(js_name = modernNavMessageFromRinex)]
-pub fn modern_nav_message_from_rinex(system: GnssSystem, token: &str) -> Option<ModernNavMessage> {
-    CoreModernNavMessage::from_rinex(system.into(), token).map(Into::into)
+pub fn modern_nav_message_from_rinex(
+    #[wasm_bindgen(unchecked_param_type = "GnssSystem")] system: f64,
+    token: &str,
+) -> Result<Option<ModernNavMessage>, JsValue> {
+    let system = parse_gnss_system_arg(system, "system")?;
+    Ok(CoreModernNavMessage::from_rinex(system.into(), token).map(Into::into))
 }
 
 /// RINEX 4 EPH message token (`"CNV1"`, `"CNV2"`, `"CNV3"`, or `"L1NV"`).
