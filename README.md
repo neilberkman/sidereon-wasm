@@ -689,7 +689,14 @@ not both `phmiVert` and `phmiHor` zero; zero `pThresholdUnmonitored` or
 `pEmt`; or zero `pfaVert`/`pfaHor` when no fault modes are monitored) or in
 `[1e-100, 1)`, with `phmiTotal > 0` (values outside throw `Error` with
 `detail.kind = "invalidAllocation"`). `araimFaultModes` requires
-`pThresholdUnmonitored` to be `0` or in `[1e-100, 1)`.
+`pThresholdUnmonitored` to be `0` or in `[1e-100, 1)`. `reliabilityAraim`
+enforces only positive finite `elevationRad`, a matching ISM entry per row, and
+effective integrity and accuracy range sigmas in `[1e-30, 1e30]` m with
+accuracy at most integrity (plus finite positive combined variances when
+effective sigmas are omitted), throwing `Error` with
+`detail.kind = "invalidIsm"`, `"invalidAllocation"`, or
+`"insufficientGeometry"`; it does not enforce `bNomM`, `pSat`/`pConst`, or the
+`1e15` sigma-ratio limit.
 
 `chi2Inv` and `chi2Isf` use the Cephes inverses with a compensated fallback
 for non-finite arithmetic. Explicit implementations are available via
