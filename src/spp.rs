@@ -389,13 +389,15 @@ pub(crate) fn parse_sbas_iono_from_request(
         reject_unknown_keys(&item, &format!("sbasIono.igps[{i}]"), SBAS_IGP_KEYS)?;
         let p: SbasIgpInput = serde_wasm_bindgen::from_value(item)
             .map_err(|e| type_error(&format!("invalid sbasIono.igps[{i}]: {e}")))?;
-        igps.push(SbasIgp {
+        let igp = SbasIgp {
             lat_deg: p.lat_deg,
             lon_deg: p.lon_deg,
             vertical_delay_m: p.vertical_delay_m,
             give_variance_m2: p.give_variance_m2,
             t0_j2000_s: p.t0_j2000_s,
-        });
+        };
+        crate::sbas::validate_sbas_igp(&format!("sbasIono.igps[{i}]"), &igp)?;
+        igps.push(igp);
     }
     let variance_model_val = js_sys::Reflect::get(&raw, &JsValue::from_str("varianceModel"))?;
     let variance_model = crate::sbas::parse_variance_model_js(variance_model_val)?;

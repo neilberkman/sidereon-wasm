@@ -753,14 +753,22 @@ struct ErpValueJs {
     zonal_tides_restored: bool,
 }
 
-impl From<CoreErpValue> for ErpValueJs {
-    fn from(v: CoreErpValue) -> Self {
-        Self {
+impl ErpValueJs {
+    fn try_from_core(v: CoreErpValue) -> Result<Self, CoreErpError> {
+        let xp_arcsec = v.xp_arcsec();
+        let yp_arcsec = v.yp_arcsec();
+        if !xp_arcsec.is_finite() || !yp_arcsec.is_finite() {
+            return Err(CoreErpError::InvalidInput {
+                field: "mjd_utc",
+                reason: "evaluated ERP pole coordinates overflow arcsecond representation",
+            });
+        }
+        Ok(Self {
             mjd_utc: v.mjd_utc,
             xp_rad: v.xp_rad,
             yp_rad: v.yp_rad,
-            xp_arcsec: v.xp_arcsec(),
-            yp_arcsec: v.yp_arcsec(),
+            xp_arcsec,
+            yp_arcsec,
             ut1_minus_utc_s: v.ut1_minus_utc_s,
             ut1_minus_tai_s: v.ut1_minus_tai_s,
             lod_s_d: v.lod_s_d,
@@ -768,7 +776,7 @@ impl From<CoreErpValue> for ErpValueJs {
             ypr_rad_d: v.ypr_rad_d,
             extrapolated: v.extrapolated,
             zonal_tides_restored: v.zonal_tides_restored,
-        }
+        })
     }
 }
 
@@ -904,7 +912,8 @@ impl IgsErpFile {
     ) -> Result<JsValue, JsValue> {
         let epoch = parse_scale_instant(epoch, "epoch")?;
         let val = self.inner.evaluate(epoch).map_err(erp_error)?;
-        to_plain_js(&ErpValueJs::from(val), "ErpValue")
+        let js_val = ErpValueJs::try_from_core(val).map_err(erp_error)?;
+        to_plain_js(&js_val, "ErpValue")
     }
 
     /// Evaluate ERP values at `epoch` under explicit [`ErpEvalOptions`].
@@ -920,7 +929,8 @@ impl IgsErpFile {
             .inner
             .evaluate_with_options(epoch, options)
             .map_err(erp_error)?;
-        to_plain_js(&ErpValueJs::from(val), "ErpValue")
+        let js_val = ErpValueJs::try_from_core(val).map_err(erp_error)?;
+        to_plain_js(&js_val, "ErpValue")
     }
 
     /// Evaluate ERP values at a UTC Modified Julian Date under explicit
@@ -936,7 +946,8 @@ impl IgsErpFile {
             .inner
             .evaluate_at_utc_mjd(mjd_utc, options)
             .map_err(erp_error)?;
-        to_plain_js(&ErpValueJs::from(val), "ErpValue")
+        let js_val = ErpValueJs::try_from_core(val).map_err(erp_error)?;
+        to_plain_js(&js_val, "ErpValue")
     }
 
     /// Convert this ERP file into daily midnight-UTC [`Iers2010EopSample`]
@@ -985,10 +996,12 @@ impl IgsErpFile {
 
 #[cfg(test)]
 mod tests {
-    use super::erp_error_detail;
+    use super::{erp_error_detail, ErpValueJs};
     use sidereon_core::astro::frames::transforms::FrameTransformError;
     use sidereon_core::astro::time::DegradeReason;
-    use sidereon_core::igs_erp::ErpError as CoreErpError;
+    use sidereon_core::igs_erp::{
+        ErpError as CoreErpError, ErpEvalOptions, ErpOutOfRangePolicy, IgsErpFile as CoreIgsErpFile,
+    };
     use sidereon_core::nmea::FieldError;
 
     #[test]
@@ -1033,5 +1046,39 @@ mod tests {
         assert_eq!(detail["cause"]["kind"], "floatParse");
         assert_eq!(detail["cause"]["field"], "MJD");
         assert_eq!(detail["cause"]["value"], "BAD_MJD");
+    }
+
+    #[test]
+    fn erp_value_js_rejects_arcsecond_overflow() {
+        let text = "\
+version 2
+  MJD       Xpole    Ypole   UT1-UTC    LOD   Xsig   Ysig   UTsig LODsig  Nr Nf Nt     Xrt    Yrt  Xrtsig Yrtsig
+               10**-6\"        .1us    .1us/d    10**-6\"     .1us  .1us/d                10**-6\"/d    10**-6\"/d
+60344.50    56729   225125     31770    -29      4      4       0      8   0  0  0 2000000 2000000      15     15
+60345.50    54781   226968     32637  -1523      4      4       0      8   0  0  0 2000000 2000000      15     15
+";
+        let file = CoreIgsErpFile::parse(text).expect("valid ERP v2 file");
+        let opts =
+            ErpEvalOptions::new().with_out_of_range_policy(ErpOutOfRangePolicy::ExtrapolateRtklib);
+        let core_val = file
+            .evaluate_at_utc_mjd(1e308, opts)
+            .expect("core radian extrapolation succeeds");
+        assert!(core_val.xp_rad.is_finite());
+        assert!(!core_val.xp_arcsec().is_finite());
+
+        let err = match ErpValueJs::try_from_core(core_val) {
+            Ok(_) => panic!("arcsecond overflow must be rejected"),
+            Err(err) => err,
+        };
+        let detail = erp_error_detail(&err);
+        assert_eq!(detail["kind"], "INVALID_INPUT");
+        assert_eq!(detail["field"], "mjd_utc");
+
+        let ok_val = file
+            .evaluate_at_utc_mjd(60350.0, opts)
+            .expect("finite extrapolation succeeds");
+        let js_val = ErpValueJs::try_from_core(ok_val).expect("finite arcsec succeeds");
+        assert!(js_val.xp_arcsec.is_finite());
+        assert!(js_val.yp_arcsec.is_finite());
     }
 }
