@@ -2,7 +2,7 @@
 
 `@neilberkman/sidereon` (`sidereon-wasm`) is licensed under the MIT License
 (see `LICENSE`). It compiles `sidereon`, `sidereon-core` (`4.6.0` at commit
-`fbb7ffc5ea30b92f75053e7d779f8ed791d51e69`), and `trust-region-least-squares`
+`4ffa8c41f4f44da4548cddd043e8d7d4dcff51f7`), and `trust-region-least-squares`
 (`0.13.1`), and contains, ports, or derives code and data from the third-party
 sources listed below under their respective licenses, notices, and terms of use
 (including the IERS Conventions Software License, whose source-inclusion and
@@ -164,7 +164,7 @@ by the IERS Conventions Center. The intact official IERS license text is
 reproduced in `licenses/IERS-Conventions-Software-License.txt`.
 
 The exact source files from `sidereon-core` 4.6.0 at commit
-`fbb7ffc5ea30b92f75053e7d779f8ed791d51e69` are included under
+`4ffa8c41f4f44da4548cddd043e8d7d4dcff51f7` are included under
 `third_party_source/sidereon-core-4.6.0/`:
 
 - `third_party_source/sidereon-core-4.6.0/tides/mod.rs`
@@ -182,7 +182,7 @@ Conventions Center.
 `crates/trust-region-least-squares/src/netlib.rs` ports the Reference BLAS and
 LAPACK 3.12.1 thin-SVD (`DGESDD`) and BLAS routines used by trust-region least
 squares, and `crates/sidereon-core/src/astro/math/netlib.rs` (with its `lstsq`
-and `small_matrix` submodules) ports 3-vector `DDOT`, unblocked Householder QR
+and `small_matrix` submodules) ports unblocked Householder QR
 (`DGEQR2`, `DLARFG`, `DLARF1F`), small-system least squares (`DGELSD` /
 `DLALSD`), and small-matrix linear solve, inverse, and 2x2 symmetric
 eigensolver routines (`DGESV`, `DGETRF2`, `DGETRS`, `DLASWP`, `DTRSM`,
