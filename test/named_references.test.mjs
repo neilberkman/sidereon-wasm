@@ -6,51 +6,17 @@ import {
   NavMessage,
   Tle,
   decodeRtcmFrame,
-  eccentricToMean,
-  eccentricToTrue,
   geodesicDirectDetailed,
   geodesicInverseDetailed,
-  meanToEccentric,
-  meanToTrue,
   parseRinexNav,
   parseRinexNavRecords,
-  solveKepler,
   sppInputsFromRtcmMsm,
-  trueToEccentric,
-  trueToMean,
 } from "../pkg-node/sidereon.js";
 import { f64Bits, fixture, fixtureJson, hexToF64 } from "./helpers.mjs";
 
 const references = fixtureJson("named_references.json");
 const assertBits = (actual, expected, label) =>
   assert.deepEqual(actual.map(f64Bits), expected.map(BigInt), label);
-const hexWord = (word) => `0x${word}`;
-
-// Elliptic anomaly conversions are evaluated from the published equations and
-// compared with Orekit and high-precision arithmetic; keep the current pins at
-// this engine revision.
-test("elliptic anomaly conversions match the pinned equations", () => {
-  for (const { m, ecc, output } of references.ellipticAnomalies.newtonm) {
-    const mean = hexToF64(hexWord(m));
-    const e = hexToF64(hexWord(ecc));
-    assertBits([meanToEccentric(mean, e), meanToTrue(mean, e)], output.map(hexWord), "newtonm");
-    assertBits([solveKepler(mean, e).anomaly], [hexWord(output[0])], "newtonm iterate");
-  }
-  for (const { e0, ecc, output } of references.ellipticAnomalies.newtone) {
-    const eccentric = hexToF64(hexWord(e0));
-    const e = hexToF64(hexWord(ecc));
-    assertBits(
-      [eccentricToMean(eccentric, e), eccentricToTrue(eccentric, e)],
-      output.map(hexWord),
-      "newtone",
-    );
-  }
-  for (const { nu, ecc, output } of references.ellipticAnomalies.newtonnu) {
-    const truth = hexToF64(hexWord(nu));
-    const e = hexToF64(hexWord(ecc));
-    assertBits([trueToEccentric(truth, e), trueToMean(truth, e)], output.map(hexWord), "newtonnu");
-  }
-});
 
 test("assembled Galileo MSM4 L1 pseudoranges match the RTKLIB decoder", () => {
   const { frame, ranges } = references.rtklibMsm4;

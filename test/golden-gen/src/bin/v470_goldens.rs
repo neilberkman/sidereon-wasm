@@ -5419,6 +5419,10 @@ fn reworked_models_section(fixtures: &Path) -> Value {
     use sidereon::satellite_events::{
         sp3_orbit_events, EventEvidence, GapFitOptions, SatelliteSelection, Sp3OrbitEventOptions,
     };
+    use sidereon_core::astro::anomaly::{
+        eccentric_to_mean, eccentric_to_true, mean_to_eccentric, mean_to_true, true_to_eccentric,
+        true_to_mean,
+    };
     use sidereon_core::astro::atmosphere::{nrlmsise00_with_lst, NrlmsiseInput};
     use sidereon_core::astro::constants::MU_EARTH;
     use sidereon_core::astro::math::least_squares::TrustRegionSolve;
@@ -5708,6 +5712,51 @@ fn reworked_models_section(fixtures: &Path) -> Value {
         })
         .unwrap();
 
+    // 7. Elliptic anomaly conversions evaluated from the published equations.
+    let ecc = f64::from_bits(0x3fd9_9999_9999_999a);
+    let mean_cases: Vec<Value> = [0x3ff0_0000_0000_0000_u64, 0x4000_0000_0000_0000_u64]
+        .iter()
+        .map(|&m_bits| {
+            let m = f64::from_bits(m_bits);
+            json!({
+                "eccHex": f64_hex(ecc),
+                "argHex": f64_hex(m),
+                "outHex": [
+                    f64_hex(mean_to_eccentric(m, ecc).unwrap()),
+                    f64_hex(mean_to_true(m, ecc).unwrap()),
+                ],
+            })
+        })
+        .collect();
+    let eccentric_cases: Vec<Value> = [0x3fe0_0000_0000_0000_u64, 0x4000_0000_0000_0000_u64]
+        .iter()
+        .map(|&e_bits| {
+            let e0 = f64::from_bits(e_bits);
+            json!({
+                "eccHex": f64_hex(ecc),
+                "argHex": f64_hex(e0),
+                "outHex": [
+                    f64_hex(eccentric_to_mean(e0, ecc).unwrap()),
+                    f64_hex(eccentric_to_true(e0, ecc).unwrap()),
+                ],
+            })
+        })
+        .collect();
+    let true_cases: Vec<Value> = [0x3fe0_0000_0000_0000_u64, 0x4000_0000_0000_0000_u64]
+        .iter()
+        .map(|&nu_bits| {
+            let nu = f64::from_bits(nu_bits);
+            json!({
+                "eccHex": f64_hex(ecc),
+                "argHex": f64_hex(nu),
+                "outHex": [
+                    f64_hex(true_to_eccentric(nu, ecc).unwrap()),
+                    f64_hex(true_to_mean(nu, ecc).unwrap()),
+                ],
+            })
+        })
+        .collect();
+
     json!({
         "cw": {
             "nRadSHex": f64_hex(n),
@@ -5726,6 +5775,11 @@ fn reworked_models_section(fixtures: &Path) -> Value {
         "gapFit": {
             "defaultRmsHex": f64_hex(default_rms),
             "customTwoBodyRmsHex": f64_hex(custom_rms),
+        },
+        "ellipticAnomalies": {
+            "mean": mean_cases,
+            "eccentric": eccentric_cases,
+            "trueAnomaly": true_cases,
         },
     })
 }

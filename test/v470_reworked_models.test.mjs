@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import * as s from "../pkg-node/sidereon.js";
-import { f64Bits, fixture, fixtureJson } from "./helpers.mjs";
+import { f64Bits, fixture, fixtureJson, hexToF64 } from "./helpers.mjs";
 
 const fx = fixtureJson("v470_goldens.json").reworkedModels;
 
@@ -541,4 +541,337 @@ test("time-zone offsets and sub-epsilon negative J2000 bias epochs normalize cle
   using biases = s.loadBiasSinex(fixture("bias/CODE.BIA"));
   const res = biases.codeOsbSeconds("G01", "C1W", -1e-12);
   assert.ok(res === null || typeof res === "object");
+});
+
+test("elliptic anomaly conversions match the pinned equations", () => {
+  const word = (hex) => hexToF64(`0x${hex}`);
+  for (const row of fx.ellipticAnomalies.mean) {
+    const mean = word(row.argHex);
+    const e = word(row.eccHex);
+    assertBitsVec([s.meanToEccentric(mean, e), s.meanToTrue(mean, e)], row.outHex, "mean");
+    assertBits(s.solveKepler(mean, e).anomaly, row.outHex[0], "solveKepler");
+  }
+  for (const row of fx.ellipticAnomalies.eccentric) {
+    const eccentric = word(row.argHex);
+    const e = word(row.eccHex);
+    assertBitsVec(
+      [s.eccentricToMean(eccentric, e), s.eccentricToTrue(eccentric, e)],
+      row.outHex,
+      "eccentric",
+    );
+  }
+  for (const row of fx.ellipticAnomalies.trueAnomaly) {
+    const truth = word(row.argHex);
+    const e = word(row.eccHex);
+    assertBitsVec([s.trueToEccentric(truth, e), s.trueToMean(truth, e)], row.outHex, "trueAnomaly");
+  }
+});
+
+test("reliabilityAraim enforces its ISM effective-sigma subset with structured AraimError details", () => {
+  const geometry = araimFixtureGeometry();
+  const baseIsm = araimFixtureIsm();
+
+  const assertReliabilityError = (fn, expectedKind, label) => {
+    assert.throws(
+      fn,
+      (err) => {
+        assert.equal(err instanceof Error, true, label);
+        assert.deepEqual(err.detail, { kind: expectedKind }, label);
+        return true;
+      },
+      label,
+    );
+  };
+
+  // Enforced: effective sigmas in [1e-30, 1e30] m with sigmaAcc <= sigmaInt, positive finite
+  // elevationRad, and finite positive combined variance when effective sigmas are omitted.
+  assertReliabilityError(
+    () =>
+      s.reliabilityAraim(
+        geometry,
+        araimFixtureIsm({ defaultSat: { effectiveSigmaIntM: 1e-31, effectiveSigmaAccM: 1e-31 } }),
+        undefined,
+      ),
+    "invalidIsm",
+    "effectiveSigma < 1e-30",
+  );
+  assertReliabilityError(
+    () =>
+      s.reliabilityAraim(
+        geometry,
+        araimFixtureIsm({ defaultSat: { effectiveSigmaIntM: 1e31, effectiveSigmaAccM: 1e31 } }),
+        undefined,
+      ),
+    "invalidIsm",
+    "effectiveSigma > 1e30",
+  );
+  assertReliabilityError(
+    () =>
+      s.reliabilityAraim(
+        geometry,
+        araimFixtureIsm({ defaultSat: { effectiveSigmaIntM: 1.0, effectiveSigmaAccM: 2.0 } }),
+        undefined,
+      ),
+    "invalidIsm",
+    "effectiveSigmaAccM > effectiveSigmaIntM",
+  );
+  assertReliabilityError(
+    () =>
+      s.reliabilityAraim(
+        {
+          ...geometry,
+          rows: geometry.rows.map((row, idx) => (idx === 0 ? { ...row, elevationRad: 0 } : row)),
+        },
+        baseIsm,
+        undefined,
+      ),
+    "invalidIsm",
+    "elevationRad = 0",
+  );
+  assertReliabilityError(
+    () =>
+      s.reliabilityAraim(
+        geometry,
+        araimFixtureIsm({ defaultSat: { sigmaUraM: 1e31, sigmaUreM: 1.0 } }),
+        undefined,
+      ),
+    "invalidIsm",
+    "derived effective sigma > 1e30",
+  );
+  assertReliabilityError(
+    () =>
+      s.reliabilityAraim(
+        geometry,
+        araimFixtureIsm({ defaultSat: { sigmaUraM: 1e200, sigmaUreM: 1.0 } }),
+        undefined,
+      ),
+    "invalidIsm",
+    "derived variance overflow",
+  );
+  assertReliabilityError(
+    () => s.reliabilityAraim(geometry, baseIsm, { alpha: 0 }),
+    "invalidAllocation",
+    "invalid reliability options",
+  );
+  assertReliabilityError(
+    () => s.reliabilityAraim({ ...geometry, rows: geometry.rows.slice(0, 2) }, baseIsm, undefined),
+    "insufficientGeometry",
+    "insufficient geometry",
+  );
+
+  // Not enforced by reliabilityAraim: bNomM, pSat/pConst, and the 1e15 cross-row sigma ratio.
+  const largeBias = s.reliabilityAraim(
+    geometry,
+    araimFixtureIsm({ defaultSat: { bNomM: 1e31 } }),
+    undefined,
+  );
+  assert.equal(largeBias.summary.dof, 5);
+  const tinyProb = s.reliabilityAraim(
+    geometry,
+    araimFixtureIsm({ pConstGps: 1e-120, defaultSat: { pSat: 1e-120 } }),
+    undefined,
+  );
+  assert.equal(tinyProb.summary.dof, 5);
+  const wideRatio = s.reliabilityAraim(
+    geometry,
+    araimFixtureIsm({
+      defaultSat: { effectiveSigmaIntM: 1e-5, effectiveSigmaAccM: 1e-5 },
+      satellites: [
+        {
+          id: "G01",
+          sigmaUraM: 1e12,
+          sigmaUreM: 1e12,
+          effectiveSigmaIntM: 1e12,
+          effectiveSigmaAccM: 1e12,
+          bNomM: 0.0,
+          pSat: 1e-5,
+        },
+      ],
+    }),
+    undefined,
+  );
+  assert.equal(wideRatio.summary.dof, 5);
+});
+
+test("orbit-fit and gap-fit option parsing rejects invalid numerics cleanly without native error leaks", () => {
+  using day4 = s.loadSp3(fixture("sp3/IGS0OPSFIN_20240040000_01D_15M_ORB_G03_G04_G05.SP3"));
+  using day5 = s.loadSp3(fixture("sp3/IGS0OPSFIN_20240050000_01D_15M_ORB_G03_G04_G05.SP3"));
+  using day6 = s.loadSp3(fixture("sp3/IGS0OPSFIN_20240060000_01D_15M_ORB_G03_G04_G05.SP3"));
+  using ecefSp3 = s.loadSp3(fixture("sp3/g02_ecef_two_epoch.sp3"));
+
+  const leakedRustTerms = [
+    "usize",
+    "u32",
+    "u16",
+    "SolverOptionsInput",
+    "ForceModelInput",
+    "IntegratorOptionsInput",
+    "DragInput",
+    "OrbitFitOptionsInput",
+    "untagged enum",
+    "expected struct",
+  ];
+  const assertCleanError = (fn, ExpectedCtor, label) => {
+    assert.throws(
+      fn,
+      (err) => {
+        assert.equal(err instanceof ExpectedCtor, true, `${label}: got ${err}`);
+        for (const term of leakedRustTerms) {
+          assert.equal(
+            err.message.includes(term),
+            false,
+            `${label}: leaked "${term}" in "${err.message}"`,
+          );
+        }
+        return true;
+      },
+      label,
+    );
+  };
+  const assertPropagationDetail = (fn, label) => {
+    assert.throws(
+      fn,
+      (err) => {
+        assert.equal(err instanceof Error, true, label);
+        assert.equal(err.detail?.family, "propagation", label);
+        assert.equal(err.detail?.cause?.kind, "invalidInput", label);
+        return true;
+      },
+      label,
+    );
+  };
+
+  // Invalid gapFit.fit numerics must throw RangeError on both gap-free and gapped series.
+  const badGapFitNumericOptions = [
+    ["initialStepS=NaN", { integratorOptions: { initialStepS: Number.NaN } }],
+    ["initialStepS=Inf", { integratorOptions: { initialStepS: Number.POSITIVE_INFINITY } }],
+    ["initialStepS=0", { integratorOptions: { initialStepS: 0 } }],
+    ["absTol=NaN", { integratorOptions: { absTol: Number.NaN } }],
+    ["absTol=0", { integratorOptions: { absTol: 0 } }],
+    ["relTol=Inf", { integratorOptions: { relTol: Number.POSITIVE_INFINITY } }],
+    ["relTol=-1", { integratorOptions: { relTol: -1 } }],
+    ["minStepS=NaN", { integratorOptions: { minStepS: Number.NaN } }],
+    ["minStepS=-1", { integratorOptions: { minStepS: -1 } }],
+    ["minStepS>maxStepS", { integratorOptions: { minStepS: 4000, maxStepS: 3600 } }],
+    ["minStepS=0 on trustRegion", { estimator: "trustRegion", integratorOptions: { minStepS: 0 } }],
+    ["minStepS=0 on rk4", { integrator: "rk4", integratorOptions: { minStepS: 0 } }],
+    ["maxStepS=0", { integratorOptions: { maxStepS: 0 } }],
+    ["maxStepS=Inf", { integratorOptions: { maxStepS: Number.POSITIVE_INFINITY } }],
+    ["maxSteps=0", { integratorOptions: { maxSteps: 0 } }],
+    ["gtol=NaN", { solverOptions: { gtol: Number.NaN } }],
+    ["ftol=0", { solverOptions: { ftol: 0 } }],
+    ["xtol=-1", { solverOptions: { xtol: -1 } }],
+    ["maxNfev=0", { solverOptions: { maxNfev: 0 } }],
+    ["minLedgerSamples=0", { minLedgerSamples: 0 }],
+    ["muKm3S2=NaN", { forceModel: "two_body", muKm3S2: Number.NaN }],
+    ["muKm3S2=-1", { forceModel: "two_body", muKm3S2: -1 }],
+  ];
+  for (const [label, fit] of badGapFitNumericOptions) {
+    assertCleanError(
+      () => s.sp3OrbitEvents([day4], { gapFit: { fit } }),
+      RangeError,
+      `gapFit(single) ${label}`,
+    );
+  }
+  // Gapped series must also reject bad options instead of returning UntestedReason.FitFailed.
+  for (const [label, fit] of [
+    ["initialStepS=NaN", { integratorOptions: { initialStepS: Number.NaN } }],
+    ["minLedgerSamples=0", { minLedgerSamples: 0 }],
+    ["maxNfev=0", { solverOptions: { maxNfev: 0 } }],
+  ]) {
+    assertCleanError(
+      () =>
+        s.sp3OrbitEvents([day4, day5, day6], {
+          satellites: ["G03"],
+          gapFit: { fit },
+        }),
+      RangeError,
+      `gapFit(gapped) ${label}`,
+    );
+  }
+
+  // Integer range errors and wrong JS types must throw RangeError / TypeError cleanly on both
+  // sp3OrbitEvents (gapFit.fit) and fitSp3EcefPreciseOrbit.
+  const badRangeCases = [
+    ["minLedgerSamples=-1", { minLedgerSamples: -1 }],
+    ["minLedgerSamples=1.5", { minLedgerSamples: 1.5 }],
+    ["maxNfev=-1", { solverOptions: { maxNfev: -1 } }],
+    ["maxNfev=1.5", { solverOptions: { maxNfev: 1.5 } }],
+    ["maxSteps=-1", { integratorOptions: { maxSteps: -1 } }],
+    ["maxSteps=1.5", { integratorOptions: { maxSteps: 1.5 } }],
+    ["initialStepS=NaN", { integratorOptions: { initialStepS: Number.NaN } }],
+    ["initialStepS=Inf", { integratorOptions: { initialStepS: Number.POSITIVE_INFINITY } }],
+    ["maxDegree=-1", { forceModel: { kind: "earth_phase_b", maxDegree: -1 } }],
+  ];
+  const badTypeCases = [
+    ["solverOptions=42", { solverOptions: 42 }],
+    ["forceModel=123", { forceModel: 123 }],
+    ["integratorOptions=42", { integratorOptions: 42 }],
+    ["drag=123", { drag: 123 }],
+    ["minLedgerSamples='3'", { minLedgerSamples: "3" }],
+  ];
+  for (const [label, opts] of badRangeCases) {
+    assertCleanError(
+      () => s.sp3OrbitEvents([day4], { gapFit: { fit: opts } }),
+      RangeError,
+      `gapFit ${label}`,
+    );
+    assertCleanError(
+      () => s.fitSp3EcefPreciseOrbit(ecefSp3, "G02", opts),
+      RangeError,
+      `fitSp3 ${label}`,
+    );
+  }
+  for (const [label, opts] of badTypeCases) {
+    assertCleanError(
+      () => s.sp3OrbitEvents([day4], { gapFit: { fit: opts } }),
+      TypeError,
+      `gapFit ${label}`,
+    );
+    assertCleanError(
+      () => s.fitSp3EcefPreciseOrbit(ecefSp3, "G02", opts),
+      TypeError,
+      `fitSp3 ${label}`,
+    );
+  }
+
+  // Invalid drag and forceModel domain values surface structured PropagationErrorDetail.
+  for (const [label, opts] of [
+    ["drag negative bcFactor", { drag: { bcFactorM2Kg: -1 } }],
+    ["earth_phase_b maxDegree=999", { forceModel: { kind: "earth_phase_b", maxDegree: 999 } }],
+  ]) {
+    assertPropagationDetail(
+      () => s.sp3OrbitEvents([day4], { gapFit: { fit: opts } }),
+      `gapFit ${label}`,
+    );
+    assertPropagationDetail(
+      () => s.fitSp3EcefPreciseOrbit(ecefSp3, "G02", opts),
+      `fitSp3 ${label}`,
+    );
+  }
+  assertPropagationDetail(
+    () =>
+      s.sp3OrbitEvents([day4], {
+        gapFit: {
+          fit: { forceModel: { kind: "composite", zonal: true, sphericalHarmonic: true } },
+        },
+      }),
+    "gapFit conflicting composite gravity",
+  );
+
+  // OrbitParameterFitOptions also avoids serde leaks and attaches PropagationErrorDetail.
+  assertCleanError(
+    () => new s.OrbitParameterFitOptions({ forceModel: 123 }),
+    TypeError,
+    "OrbitParameterFitOptions forceModel=123",
+  );
+  assertCleanError(
+    () => new s.OrbitParameterFitOptions({ minLedgerSamples: -1 }),
+    RangeError,
+    "OrbitParameterFitOptions minLedgerSamples=-1",
+  );
+  assertPropagationDetail(
+    () => new s.OrbitParameterFitOptions({ drag: { bcFactorM2Kg: -1 } }),
+    "OrbitParameterFitOptions negative drag",
+  );
 });

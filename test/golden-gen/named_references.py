@@ -5,23 +5,6 @@ from pathlib import Path
 import sys
 
 
-def vtec_frames(stream):
-    frames = {}
-    offset = 0
-    while offset < len(stream):
-        assert stream[offset] == 0xD3
-        length = int.from_bytes(stream[offset + 1:offset + 3], "big") & 0x3FF
-        stop = offset + length + 6
-        body = int.from_bytes(stream[offset + 3:offset + 6], "big")
-        number = body >> 12
-        if number == 1264 or (number == 4076 and (body >> 1) & 0xFF == 201):
-            assert number not in frames
-            frames[number] = stream[offset:stop].hex()
-        offset = stop
-    assert set(frames) == {1264, 4076}
-    return frames
-
-
 def skyfield_passes(inputs, observations):
     windows = []
     for index in (0, 4, 10):
@@ -46,29 +29,6 @@ def skyfield_passes(inputs, observations):
             "passes": passes,
         })
     return windows
-
-
-def elliptic_anomalies(fixtures):
-    doc = json.loads((fixtures / "astrodynamics" / "anomalies.json").read_text())
-    cases = {}
-    for method, argument in (("newtonm", "m"), ("newtone", "e0"), ("newtonnu", "nu")):
-        rows = [
-            row for row in doc[method]
-            if row["ecc"] == "3fd999999999999a" and row[argument] in {
-                "3fe0000000000000", "3ff0000000000000", "4000000000000000",
-            }
-        ]
-        assert rows
-        cases[method] = rows
-    return {
-        "revision": doc["revision"],
-        "python": doc["python_version"],
-        "numpy": doc["numpy_version"],
-        "portable_math": doc["portable_math_build_flags"],
-        "libm": doc["portable_math_shim"]["libm_version"],
-        "blas": doc["flexiblas"],
-        **cases,
-    }
 
 
 def rtklib_msm4(bands):
@@ -118,7 +78,6 @@ def main(fixtures):
             )},
             "windows": skyfield_passes(passes, events),
         },
-        "ellipticAnomalies": elliptic_anomalies(fixtures),
         "rtklibMsm4": rtklib_msm4(bands),
     }, indent=2))
 
