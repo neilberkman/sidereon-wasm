@@ -1,6 +1,6 @@
 {
-  "source": "sidereon-core 4.6.0 (92dc295e732180d78f15e8e7bd00233fc646971c)",
-  "coreRev": "92dc295e732180d78f15e8e7bd00233fc646971c",
+  "source": "sidereon-core 4.6.0 (f0fe72d92fd0541c867093e6a074befef2382126)",
+  "coreRev": "f0fe72d92fd0541c867093e6a074befef2382126",
   "velocity": {
     "tRxJ2000S": "0x41c342aa00000000",
     "receiverEcefM": [
