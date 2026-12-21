@@ -2620,6 +2620,11 @@ pub fn observe_from_body_surface(
     let inner = match kind.as_str() {
         "spk" => {
             reject_unknown_keys(&target, "BodyTarget", &["kind", "naifId"])?;
+            if spk_kernels.is_some() {
+                return Err(type_error(
+                    "target kind \"spk\" does not accept an SpkKernels handle",
+                ));
+            }
             let kernel = spk.as_ref().ok_or_else(|| {
                 type_error("target kind \"spk\" requires a live Spk handle in target.kernel")
             })?;
@@ -2640,6 +2645,11 @@ pub fn observe_from_body_surface(
         }
         "spkKernels" => {
             reject_unknown_keys(&target, "BodyTarget", &["kind", "naifId"])?;
+            if spk.is_some() {
+                return Err(type_error(
+                    "target kind \"spkKernels\" does not accept an Spk handle",
+                ));
+            }
             let kernels = spk_kernels.as_ref().ok_or_else(|| {
                 type_error(
                     "target kind \"spkKernels\" requires a live SpkKernels handle in target.kernels",
@@ -2666,6 +2676,11 @@ pub fn observe_from_body_surface(
                 "BodyTarget",
                 &["kind", "positionKm", "velocityKmS"],
             )?;
+            if spk_kernels.is_some() {
+                return Err(type_error(
+                    "target kind \"barycentricState\" does not accept an SpkKernels handle",
+                ));
+            }
             let kernel = spk.as_ref().ok_or_else(|| {
                 type_error(
                     "target kind \"barycentricState\" requires a live Spk handle in target.kernel",
@@ -2698,6 +2713,11 @@ pub fn observe_from_body_surface(
                     "sunPositionKm",
                 ],
             )?;
+            if spk.is_some() || spk_kernels.is_some() {
+                return Err(type_error(
+                    "target kind \"directBarycentricStates\" does not accept Spk or SpkKernels handles",
+                ));
+            }
             let observer_body_position_km =
                 read_vec3_prop(&target, "observerBodyPositionKm", "target")?;
             let observer_body_velocity_km_s =

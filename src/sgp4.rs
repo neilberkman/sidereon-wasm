@@ -37,7 +37,9 @@ use sidereon_core::astro::passes::{
 use sidereon_core::frame::Wgs84Geodetic;
 use sidereon_core::geometry::visible_at_elevation_mask;
 
-use crate::error::{range_error, to_plain_js, type_error, ut1_validity, validated_object};
+use crate::error::{
+    i64_bigint, range_error, to_plain_js, type_error, ut1_validity, validated_object,
+};
 use crate::frames::RtklibEpoch;
 use crate::marshal::{instants, unix_us_to_sgp4_jd, utc_instant, utc_instants, vec3_finite};
 use crate::ndm_error::omm_error;
@@ -620,12 +622,14 @@ impl Sgp4Satellite {
     pub fn find_passes(
         &self,
         station: &GroundStation,
-        start_unix_us: i64,
-        end_unix_us: i64,
+        #[wasm_bindgen(unchecked_param_type = "bigint")] start_unix_us: JsValue,
+        #[wasm_bindgen(unchecked_param_type = "bigint")] end_unix_us: JsValue,
         elevation_mask_deg: Option<f64>,
         step_seconds: Option<f64>,
         time_tolerance_s: Option<f64>,
     ) -> Result<Vec<SatellitePass>, JsValue> {
+        let start_unix_us = i64_bigint(start_unix_us, "startUnixUs")?;
+        let end_unix_us = i64_bigint(end_unix_us, "endUnixUs")?;
         let options = pass_options(elevation_mask_deg, step_seconds, time_tolerance_s)?;
         if end_unix_us <= start_unix_us {
             return Err(range_error("endUnixUs must be after startUnixUs"));
@@ -650,13 +654,15 @@ impl Sgp4Satellite {
     pub fn find_passes_with_validity(
         &self,
         station: &GroundStation,
-        start_unix_us: i64,
-        end_unix_us: i64,
+        #[wasm_bindgen(unchecked_param_type = "bigint")] start_unix_us: JsValue,
+        #[wasm_bindgen(unchecked_param_type = "bigint")] end_unix_us: JsValue,
         elevation_mask_deg: Option<f64>,
         step_seconds: Option<f64>,
         time_tolerance_s: Option<f64>,
         ut1: Option<String>,
     ) -> Result<JsValue, JsValue> {
+        let start_unix_us = i64_bigint(start_unix_us, "startUnixUs")?;
+        let end_unix_us = i64_bigint(end_unix_us, "endUnixUs")?;
         let options = pass_options(elevation_mask_deg, step_seconds, time_tolerance_s)?;
         if end_unix_us <= start_unix_us {
             return Err(range_error("endUnixUs must be after startUnixUs"));
@@ -681,12 +687,14 @@ impl Sgp4Satellite {
     pub fn find_exact_passes(
         &self,
         station: &GroundStation,
-        start_unix_us: i64,
-        end_unix_us: i64,
+        #[wasm_bindgen(unchecked_param_type = "bigint")] start_unix_us: JsValue,
+        #[wasm_bindgen(unchecked_param_type = "bigint")] end_unix_us: JsValue,
         elevation_mask_deg: Option<f64>,
         step_seconds: Option<f64>,
         time_tolerance_s: Option<f64>,
     ) -> Result<Vec<ExactSatellitePass>, JsValue> {
+        let start_unix_us = i64_bigint(start_unix_us, "startUnixUs")?;
+        let end_unix_us = i64_bigint(end_unix_us, "endUnixUs")?;
         let options = pass_options(elevation_mask_deg, step_seconds, time_tolerance_s)?;
         let passes = find_exact_passes_for_satellite(
             &self.satellite,
@@ -708,13 +716,15 @@ impl Sgp4Satellite {
     pub fn find_exact_passes_with_validity(
         &self,
         station: &GroundStation,
-        start_unix_us: i64,
-        end_unix_us: i64,
+        #[wasm_bindgen(unchecked_param_type = "bigint")] start_unix_us: JsValue,
+        #[wasm_bindgen(unchecked_param_type = "bigint")] end_unix_us: JsValue,
         elevation_mask_deg: Option<f64>,
         step_seconds: Option<f64>,
         time_tolerance_s: Option<f64>,
         ut1: Option<String>,
     ) -> Result<JsValue, JsValue> {
+        let start_unix_us = i64_bigint(start_unix_us, "startUnixUs")?;
+        let end_unix_us = i64_bigint(end_unix_us, "endUnixUs")?;
         let options = pass_options(elevation_mask_deg, step_seconds, time_tolerance_s)?;
         let validated = find_exact_passes_for_satellite_with_validity(
             &self.satellite,
@@ -1342,12 +1352,14 @@ impl Tle {
     pub fn find_exact_passes(
         &self,
         station: &GroundStation,
-        start_unix_us: i64,
-        end_unix_us: i64,
+        #[wasm_bindgen(unchecked_param_type = "bigint")] start_unix_us: JsValue,
+        #[wasm_bindgen(unchecked_param_type = "bigint")] end_unix_us: JsValue,
         elevation_mask_deg: Option<f64>,
         step_seconds: Option<f64>,
         time_tolerance_s: Option<f64>,
     ) -> Result<Vec<ExactSatellitePass>, JsValue> {
+        let start_unix_us = i64_bigint(start_unix_us, "startUnixUs")?;
+        let end_unix_us = i64_bigint(end_unix_us, "endUnixUs")?;
         let options = pass_options(elevation_mask_deg, step_seconds, time_tolerance_s)?;
         let passes = find_exact_passes_for_satellite(
             &self.satellite,
@@ -1369,13 +1381,15 @@ impl Tle {
     pub fn find_exact_passes_with_validity(
         &self,
         station: &GroundStation,
-        start_unix_us: i64,
-        end_unix_us: i64,
+        #[wasm_bindgen(unchecked_param_type = "bigint")] start_unix_us: JsValue,
+        #[wasm_bindgen(unchecked_param_type = "bigint")] end_unix_us: JsValue,
         elevation_mask_deg: Option<f64>,
         step_seconds: Option<f64>,
         time_tolerance_s: Option<f64>,
         ut1: Option<String>,
     ) -> Result<JsValue, JsValue> {
+        let start_unix_us = i64_bigint(start_unix_us, "startUnixUs")?;
+        let end_unix_us = i64_bigint(end_unix_us, "endUnixUs")?;
         let options = pass_options(elevation_mask_deg, step_seconds, time_tolerance_s)?;
         let validated = find_exact_passes_for_satellite_with_validity(
             &self.satellite,
@@ -2591,16 +2605,15 @@ impl Constellation {
     pub fn exact_passes(
         &self,
         station: &GroundStation,
-        start_unix_us: i64,
-        end_unix_us: i64,
+        #[wasm_bindgen(unchecked_param_type = "bigint")] start_unix_us: JsValue,
+        #[wasm_bindgen(unchecked_param_type = "bigint")] end_unix_us: JsValue,
         elevation_mask_deg: Option<f64>,
         step_seconds: Option<f64>,
         time_tolerance_s: Option<f64>,
     ) -> Result<Vec<FleetExactPass>, JsValue> {
+        let start_unix_us = i64_bigint(start_unix_us, "startUnixUs")?;
+        let end_unix_us = i64_bigint(end_unix_us, "endUnixUs")?;
         let options = pass_options(elevation_mask_deg, step_seconds, time_tolerance_s)?;
-        if end_unix_us <= start_unix_us {
-            return Err(range_error("endUnixUs must be after startUnixUs"));
-        }
         let start = utc_instant("startUnixUs", start_unix_us)?;
         let end = utc_instant("endUnixUs", end_unix_us)?;
         let mut out = Vec::new();
@@ -2633,12 +2646,14 @@ impl Constellation {
     pub fn exact_pass_outcomes(
         &self,
         station: &GroundStation,
-        start_unix_us: i64,
-        end_unix_us: i64,
+        #[wasm_bindgen(unchecked_param_type = "bigint")] start_unix_us: JsValue,
+        #[wasm_bindgen(unchecked_param_type = "bigint")] end_unix_us: JsValue,
         elevation_mask_deg: Option<f64>,
         step_seconds: Option<f64>,
         time_tolerance_s: Option<f64>,
     ) -> Result<js_sys::Array, JsValue> {
+        let start_unix_us = i64_bigint(start_unix_us, "startUnixUs")?;
+        let end_unix_us = i64_bigint(end_unix_us, "endUnixUs")?;
         let options = pass_options(elevation_mask_deg, step_seconds, time_tolerance_s)?;
         let start = utc_instant("startUnixUs", start_unix_us)?;
         let end = utc_instant("endUnixUs", end_unix_us)?;
@@ -2683,13 +2698,15 @@ impl Constellation {
     pub fn exact_pass_outcomes_with_validity(
         &self,
         station: &GroundStation,
-        start_unix_us: i64,
-        end_unix_us: i64,
+        #[wasm_bindgen(unchecked_param_type = "bigint")] start_unix_us: JsValue,
+        #[wasm_bindgen(unchecked_param_type = "bigint")] end_unix_us: JsValue,
         elevation_mask_deg: Option<f64>,
         step_seconds: Option<f64>,
         time_tolerance_s: Option<f64>,
         ut1: Option<String>,
     ) -> Result<js_sys::Array, JsValue> {
+        let start_unix_us = i64_bigint(start_unix_us, "startUnixUs")?;
+        let end_unix_us = i64_bigint(end_unix_us, "endUnixUs")?;
         let options = pass_options(elevation_mask_deg, step_seconds, time_tolerance_s)?;
         let start = utc_instant("startUnixUs", start_unix_us)?;
         let end = utc_instant("endUnixUs", end_unix_us)?;
@@ -2958,14 +2975,16 @@ fn parse_element_set_list(
 pub fn find_exact_passes(
     #[wasm_bindgen(unchecked_param_type = "ElementSet")] elements: JsValue,
     station: &GroundStation,
-    start_unix_us: i64,
-    end_unix_us: i64,
+    #[wasm_bindgen(unchecked_param_type = "bigint")] start_unix_us: JsValue,
+    #[wasm_bindgen(unchecked_param_type = "bigint")] end_unix_us: JsValue,
     elevation_mask_deg: Option<f64>,
     step_seconds: Option<f64>,
     time_tolerance_s: Option<f64>,
     ops_mode_label: Option<String>,
 ) -> Result<Vec<ExactSatellitePass>, JsValue> {
     let elements = crate::tca::parse_element_set(elements, "elements")?;
+    let start_unix_us = i64_bigint(start_unix_us, "startUnixUs")?;
+    let end_unix_us = i64_bigint(end_unix_us, "endUnixUs")?;
     let options = pass_options(elevation_mask_deg, step_seconds, time_tolerance_s)?;
     let mode = ops_mode(ops_mode_label)?;
     let passes = find_exact_passes_with_opsmode(
@@ -2989,8 +3008,8 @@ pub fn find_exact_passes(
 pub fn find_exact_passes_with_validity_js(
     #[wasm_bindgen(unchecked_param_type = "ElementSet")] elements: JsValue,
     station: &GroundStation,
-    start_unix_us: i64,
-    end_unix_us: i64,
+    #[wasm_bindgen(unchecked_param_type = "bigint")] start_unix_us: JsValue,
+    #[wasm_bindgen(unchecked_param_type = "bigint")] end_unix_us: JsValue,
     elevation_mask_deg: Option<f64>,
     step_seconds: Option<f64>,
     time_tolerance_s: Option<f64>,
@@ -2998,6 +3017,8 @@ pub fn find_exact_passes_with_validity_js(
     ut1: Option<String>,
 ) -> Result<JsValue, JsValue> {
     let elements = crate::tca::parse_element_set(elements, "elements")?;
+    let start_unix_us = i64_bigint(start_unix_us, "startUnixUs")?;
+    let end_unix_us = i64_bigint(end_unix_us, "endUnixUs")?;
     let options = pass_options(elevation_mask_deg, step_seconds, time_tolerance_s)?;
     let mode = ops_mode(ops_mode_label)?;
     let validated = find_exact_passes_with_validity(
@@ -3025,14 +3046,16 @@ pub fn find_exact_passes_with_validity_js(
 pub fn find_exact_passes_batch(
     #[wasm_bindgen(unchecked_param_type = "ElementSet[]")] elements_list: JsValue,
     station: &GroundStation,
-    start_unix_us: i64,
-    end_unix_us: i64,
+    #[wasm_bindgen(unchecked_param_type = "bigint")] start_unix_us: JsValue,
+    #[wasm_bindgen(unchecked_param_type = "bigint")] end_unix_us: JsValue,
     elevation_mask_deg: Option<f64>,
     step_seconds: Option<f64>,
     time_tolerance_s: Option<f64>,
     ops_mode_label: Option<String>,
 ) -> Result<js_sys::Array, JsValue> {
     let elements = parse_element_set_list(elements_list)?;
+    let start_unix_us = i64_bigint(start_unix_us, "startUnixUs")?;
+    let end_unix_us = i64_bigint(end_unix_us, "endUnixUs")?;
     let options = pass_options(elevation_mask_deg, step_seconds, time_tolerance_s)?;
     let mode = ops_mode(ops_mode_label)?;
     let results = find_exact_passes_batch_serial_with_opsmode(
@@ -3079,8 +3102,8 @@ pub fn find_exact_passes_batch(
 pub fn find_exact_passes_batch_with_validity(
     #[wasm_bindgen(unchecked_param_type = "ElementSet[]")] elements_list: JsValue,
     station: &GroundStation,
-    start_unix_us: i64,
-    end_unix_us: i64,
+    #[wasm_bindgen(unchecked_param_type = "bigint")] start_unix_us: JsValue,
+    #[wasm_bindgen(unchecked_param_type = "bigint")] end_unix_us: JsValue,
     elevation_mask_deg: Option<f64>,
     step_seconds: Option<f64>,
     time_tolerance_s: Option<f64>,
@@ -3088,6 +3111,8 @@ pub fn find_exact_passes_batch_with_validity(
     ut1: Option<String>,
 ) -> Result<js_sys::Array, JsValue> {
     let elements = parse_element_set_list(elements_list)?;
+    let start_unix_us = i64_bigint(start_unix_us, "startUnixUs")?;
+    let end_unix_us = i64_bigint(end_unix_us, "endUnixUs")?;
     let options = pass_options(elevation_mask_deg, step_seconds, time_tolerance_s)?;
     let mode = ops_mode(ops_mode_label)?;
     let results = find_exact_passes_batch_serial_with_validity(
