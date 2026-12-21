@@ -145,7 +145,7 @@ pub(crate) fn event_finder_error(error: EventFinderError) -> JsValue {
     detail("eventFinder", &error.to_string(), event_finder_cause(error))
 }
 
-fn spk_cause(error: &SpkError) -> serde_json::Value {
+pub(crate) fn spk_cause(error: &SpkError) -> serde_json::Value {
     use SpkError as E;
     match error {
         E::Io { path, message } => {
