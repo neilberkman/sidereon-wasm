@@ -5899,7 +5899,7 @@ export function optionContractDeclarations(
 }
 void optionContractDeclarations;
 
-function v470SecondStepDeclarations(
+function v470PassTimeBodyNavDeclarations(
   tle: NodeBindings.Tle,
   sat: NodeBindings.Sgp4Satellite,
   fleet: NodeBindings.Constellation,
@@ -5921,7 +5921,7 @@ function v470SecondStepDeclarations(
   webIonex: WebBindings.Ionex,
   webSpk: WebBindings.Spk,
 ) {
-  // 2.1: Exact passes, look angles at instants, RTKLIB-epoch atmosphere
+  // Exact passes, look angles at instants, RTKLIB-epoch atmosphere
   const exactPasses: NodeBindings.ExactSatellitePass[] = tle.findExactPasses(station, 0n, 1000n);
   const exactPassesSat: NodeBindings.ExactSatellitePass[] = sat.findExactPasses(station, 0n, 1000n);
   const fleetExact: NodeBindings.FleetExactPass[] = fleet.exactPasses(station, 0n, 1000n);
@@ -5967,7 +5967,7 @@ function v470SecondStepDeclarations(
     3000,
   );
 
-  // 2.2: Split-TT TimeScales, TEME->GCRS matrix & covariance, tcaCollisionProbability
+  // Split-TT TimeScales, TEME->GCRS matrix & covariance, tcaCollisionProbability
   const tsTt: NodeBindings.TimeScales = NodeBindings.TimeScales.fromTtSplit(2460000.5, 0.25);
   const tsTtVal = NodeBindings.TimeScales.fromTtSplitValidated(2460000.5, 0.25, "permissive");
   const rotM: Float64Array = tsTt.temeToGcrsMatrix();
@@ -5983,7 +5983,7 @@ function v470SecondStepDeclarations(
     primaryCovarianceKm2: covGcrs,
   });
 
-  // 2.3: ISO 8601, GPS coord, MJD split, CCSDS CDS & CUC
+  // ISO 8601, GPS coord, MJD split, CCSDS CDS & CUC
   const parsedIso: NodeBindings.ClockInstant = NodeBindings.parseIso8601(
     "2026-01-01T00:00:00Z",
     NodeBindings.TimeScale.Utc,
@@ -6009,7 +6009,7 @@ function v470SecondStepDeclarations(
     epochMjd: 44244,
   });
 
-  // 2.4: Batch predictions & media predictions (both NodeBindings and WebBindings)
+  // Batch predictions & media predictions (both NodeBindings and WebBindings)
   const pbNode: NodeBindings.PredictBatch = NodeBindings.predictBatch(
     sp3,
     ["G01"],
@@ -6045,7 +6045,7 @@ function v470SecondStepDeclarations(
   );
   const dtedEntry: NodeBindings.DtedTileListEntryInput = { latIndex: 0, lonIndex: 0, path: "tile" };
 
-  // 2.6: Body-fixed frames, PCK, Moon PA/ME, ellipsoid, surface observers
+  // Body-fixed frames, PCK, Moon PA/ME, ellipsoid, surface observers
   const iauOrient: NodeBindings.BodyOrientation = NodeBindings.iauOrientation(
     NodeBindings.IauBody.Mars,
     0,
@@ -6096,7 +6096,9 @@ function v470SecondStepDeclarations(
   );
   void spk;
 
-  // 2.7: Modern RINEX 4 navigation (BeiDou-3 CNAV & NavIC L1)
+  // Modern RINEX 4 navigation (BeiDou-3 CNAV & NavIC L1)
+  const modernMsg: NodeBindings.ModernNavMessage | undefined =
+    NodeBindings.modernNavMessageFromRinex(NodeBindings.GnssSystem.BeiDou, "CNV1");
   nav.setMessagePreference(NodeBindings.NavMessagePreference.PreferModern);
   nav.setBeidouSppSignals(
     NodeBindings.BeidouSppSignal.B1cPilot,
@@ -6147,13 +6149,14 @@ function v470SecondStepDeclarations(
     moonMePool,
     bodyObsNode,
     bodyObsWeb,
+    modernMsg,
     modernList,
     modernFile,
     modernEval,
     missingDelayErr,
   };
 }
-void v470SecondStepDeclarations;
+void v470PassTimeBodyNavDeclarations;
 
 type _ExactPassNotAny = Assert<Equal<IsAny<NodeBindings.ExactSatellitePass>, false>>;
 type _MediaPredNotAny = Assert<Equal<IsAny<NodeBindings.MediaPredictedObservables>, false>>;

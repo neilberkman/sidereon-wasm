@@ -2646,7 +2646,10 @@
     "ionexDelayHex": "4011351221290e28",
     "ionexHoldEpochWholeS": 646225200,
     "ionexHoldEpochFracHex": "0000000000000000",
-    "ionexHoldDelayHex": "400c4e71da281eee"
+    "ionexHoldDelayHex": "400c4e71da281eee",
+    "ionexSelShiftedEpochWholeS": 646317000,
+    "ionexSelShiftedEpochFracHex": "3fd0000000000000",
+    "ionexSelShiftedDelayHex": "4011351221290e28"
   },
   "covarianceFrame": {
     "ttWholeHex": "4142c6e7c0000000",
@@ -2713,6 +2716,8 @@
       "fromSecJdFracHex": "3eb845c8a0ce5129",
       "fromSplitJdWholeHex": "4142c6ba40000000",
       "fromSplitJdFracHex": "3eb845c8a0ce5129",
+      "fromDaysJdWholeHex": "4142c6ba40000000",
+      "fromDaysJdFracHex": "3eb845c8a0ce5129",
       "fromMjdJdWholeHex": "4142c6ba40000000",
       "fromMjdJdFracHex": "3eb845c8a0ce5129"
     },
@@ -2746,7 +2751,24 @@
         64
       ],
       "instJdWholeHex": "4142c04d40000001",
-      "instJdFracHex": "3ec844c969e776b5"
+      "instJdFracHex": "3ec844c969e776b5",
+      "toCdsDays": 21549,
+      "toCdsMsOfDay": 86400250,
+      "toCdsSubmillisPicos": 0,
+      "toCdsEncodedWithPField": [
+        70,
+        0,
+        84,
+        45,
+        5,
+        38,
+        92,
+        250,
+        0,
+        0,
+        0,
+        0
+      ]
     },
     "ccsdsCuc": {
       "pFieldBytes": [
@@ -2778,7 +2800,22 @@
         120
       ],
       "instJdWholeHex": "414316f140000000",
-      "instJdFracHex": "3fd7cb7c6f90f747"
+      "instJdFracHex": "3fd7cb7c6f90f747",
+      "toCucCoarse": 1451520000,
+      "toCucFine": "536870912",
+      "toCucEncodedWithPField": [
+        175,
+        36,
+        0,
+        86,
+        132,
+        112,
+        0,
+        32,
+        0,
+        0,
+        0
+      ]
     }
   },
   "batchMedia": {
@@ -2855,11 +2892,86 @@
       "3d1c4bed2dfe1d68",
       "bd2fbe7a72f241ff"
     ],
+    "marsStateTransform6x6Hex": [
+      "3fd9f107b230723a",
+      "bfe67a7ea692e59e",
+      "bfe2b894c803d91a",
+      "0000000000000000",
+      "0000000000000000",
+      "0000000000000000",
+      "3fe9888aa3d42331",
+      "3fe2b17ed43222ca",
+      "bfc304b62065b751",
+      "0000000000000000",
+      "0000000000000000",
+      "0000000000000000",
+      "3fdc8d5aeddc2ade",
+      "bfda05700ae5708e",
+      "3fe983591bae2c40",
+      "0000000000000000",
+      "0000000000000000",
+      "0000000000000000",
+      "3f0da71b0a61be73",
+      "3f05b58e8d501f9d",
+      "bee61632cb6889c0",
+      "3fd9f107b230723a",
+      "bfe67a7ea692e59e",
+      "bfe2b894c803d91a",
+      "befe20739fc37ecb",
+      "3f0a1ae36a34cb94",
+      "3f05bdc926d78ad3",
+      "3fe9888aa3d42331",
+      "3fe2b17ed43222ca",
+      "bfc304b62065b751",
+      "3d4167f974770912",
+      "3d1c4bed2dfe1d68",
+      "bd2fbe7a72f241ff",
+      "3fdc8d5aeddc2ade",
+      "bfda05700ae5708e",
+      "3fe983591bae2c40"
+    ],
     "marsAvIcrfHex": [
       "3f00944cd0171ebb",
       "befe3826d23ae0a9",
       "3f0da113037d0704"
     ],
+    "marsAvFixedHex": [
+      "bd412251b0000000",
+      "3d326d54e0000000",
+      "3f1294d29644c015"
+    ],
+    "marsStateTransforms": {
+      "icrfPosKm": [
+        4000.0,
+        2000.0,
+        -1000.0
+      ],
+      "icrfVelKmS": [
+        -0.5,
+        2.5,
+        1.2
+      ],
+      "fixedPosHex": [
+        "40890bc4f60378a5",
+        "40b19c95f7a9ed55",
+        "4065c204a3977264"
+      ],
+      "fixedVelHex": [
+        "c002bae6c17320e1",
+        "3fea7177755294c2",
+        "bfd219094f1790db"
+      ],
+      "backIcrfPosHex": [
+        "40af3ffffffffffd",
+        "409f3ffffffffffe",
+        "c08f3ffffffffffe"
+      ],
+      "backIcrfVelHex": [
+        "bfdffffffffffffa",
+        "4004000000000000",
+        "3ff3333333333331"
+      ]
+    },
     "venusRotHex": [
       "bfe76c890378be0a",
       "3fe3ec0905222ce9",
@@ -2935,6 +3047,93 @@
         "bfd85b1fc9294e4e",
         "3fed95fb5b8676ee"
       ],
+      "poolPaRotHex": [
+        "3fdf1ea4081f6bc0",
+        "3fe9bf695827466d",
+        "3fd5d004e1140f93",
+        "bfebf4ad62df2688",
+        "3fdd303e235e21c7",
+        "3fc5b8305f3abb10",
+        "bf935cb118f609fa",
+        "bfd8561b2ae20ec6",
+        "3fed970baacb74b0"
+      ],
+      "poolPaRateHex": [
+        "bec381530eb12c75",
+        "3eb45f2a5b4c1c71",
+        "3e9e3f20434e7873",
+        "beb5b687a5990e6d",
+        "bec1f7555c805fe4",
+        "beae6c9c6c2921d2",
+        "3e0e15c9e41d89d0",
+        "3e047511dcb8ed0c",
+        "3df20e3622838d8e"
+      ],
+      "moon440FromEclipRotHex": [
+        "3fdf1ea4081f6bc0",
+        "3febf619740034db",
+        "bf7e25aa4f655a40",
+        "bfebf4ad62df2688",
+        "3fdf1981b9b17cc6",
+        "bf9a599c40680fd0",
+        "bf935cb118f609fa",
+        "3f936597c9016f50",
+        "3feffd10bcdae620"
+      ],
+      "moon440FromEclipRateHex": [
+        "bec381530eb12c75",
+        "3eb5b2d4964e4d7d",
+        "be72a6dcab18100c",
+        "beb5b687a5990e6d",
+        "bec38256bcb1c238",
+        "3e55841a369582e0",
+        "3e0e15c9e41d89d0",
+        "3e065c38fefcc890",
+        "3d929b0cf1a87440"
+      ],
+      "moon440FromEclipState6x6Hex": [
+        "3fdf1ea4081f6bc0",
+        "3febf619740034db",
+        "bf7e25aa4f655a40",
+        "0000000000000000",
+        "0000000000000000",
+        "0000000000000000",
+        "bfebf4ad62df2688",
+        "3fdf1981b9b17cc6",
+        "bf9a599c40680fd0",
+        "0000000000000000",
+        "0000000000000000",
+        "0000000000000000",
+        "bf935cb118f609fa",
+        "3f936597c9016f50",
+        "3feffd10bcdae620",
+        "0000000000000000",
+        "0000000000000000",
+        "0000000000000000",
+        "bec381530eb12c75",
+        "3eb5b2d4964e4d7d",
+        "be72a6dcab18100c",
+        "3fdf1ea4081f6bc0",
+        "3febf619740034db",
+        "bf7e25aa4f655a40",
+        "beb5b687a5990e6d",
+        "bec38256bcb1c238",
+        "3e55841a369582e0",
+        "bfebf4ad62df2688",
+        "3fdf1981b9b17cc6",
+        "bf9a599c40680fd0",
+        "3e0e15c9e41d89d0",
+        "3e065c38fefcc890",
+        "3d929b0cf1a87440",
+        "bf935cb118f609fa",
+        "3f936597c9016f50",
+        "3feffd10bcdae620"
+      ],
+      "moon440FromEclipAvBaseHex": [
+        "be6b5e2cc6f9942e",
+        "3e6b89819e4f1bfc",
+        "3ec6519f2a789dfd"
+      ],
       "earthRotHex": [
         "3fdd3e74f447a262",
         "bfec76c56c8c8d01",
@@ -3006,6 +3205,60 @@
         "3fb99f293b7e7191",
         "bfc998861fe36fa4",
         "3fa9948f67442b51"
+      ],
+      "backToPaStatePosHex": [
+        "4097700000000001",
+        "4082c00000000001",
+        "c07f400000000002"
+      ],
+      "backToPaStateVelHex": [
+        "3fb999999999999b",
+        "bfc999999999999c",
+        "3fa999999999999a"
+      ],
+      "paToMeOrientRotHex": [
+        "3fdf233ae4616858",
+        "3fe9bcfe40d48018",
+        "3fd5d4e246ff1b74",
+        "bfebf35dc8b2cabb",
+        "3fdd34965c48efe5",
+        "3fc5bbd252629c78",
+        "bf938da91034afac",
+        "bfd85b1fc9294e4e",
+        "3fed95fb5b8676ee"
+      ],
+      "paToMeOrientRateHex": [
+        "bec38068a8ff7d88",
+        "3eb462311690e375",
+        "3e9e4440436b132a",
+        "beb5b9d095164934",
+        "bec1f679b44a37c9",
+        "beae6b5646fe1f64",
+        "3e1e400d02e26dac",
+        "3de1b980c880b238",
+        "3dd8966f73a3fbec"
+      ],
+      "meToPaOrientRotHex": [
+        "3fdf1ea4081f6bc0",
+        "3fe9bf695827466d",
+        "3fd5d004e1140f93",
+        "bfebf4ad62df2689",
+        "3fdd303e235e21c8",
+        "3fc5b8305f3abb12",
+        "bf935cb118f609fa",
+        "bfd8561b2ae20ec6",
+        "3fed970baacb74b1"
+      ],
+      "meToPaOrientRateHex": [
+        "bec381530eb12c75",
+        "3eb45f2a5b4c1c71",
+        "3e9e3f20434e7873",
+        "beb5b687a5990e6e",
+        "bec1f7555c805fe4",
+        "beae6c9c6c2921d4",
+        "3e0e15c9e41d89d2",
+        "3e047511dcb8ed0c",
+        "3df20e3622838d8e"
       ]
     },
     "surface": {
@@ -3092,7 +3345,35 @@
       "geomAzHex": "4070cfaa721a0f1d",
       "geomElHex": "c040967c0823bf47",
       "baryStateAzHex": "4070cfaa721a0f1d",
-      "directAzHex": "4070cfaa721a0f1d"
+      "directAzHex": "4070cfaa721a0f1d",
+      "localEnuEastHex": [
+        "bfd97e060ad54207",
+        "3fed5a183920c604",
+        "8000000000000000"
+      ],
+      "localEnuNorthHex": [
+        "bf8618f856df1f26",
+        "bf73311a59053e17",
+        "3fefff6ee63a2651"
+      ],
+      "localEnuUpHex": [
+        "3fed5993213f25ea",
+        "3fd97d927341cef9",
+        "3f881754669b981a"
+      ],
+      "fixedTargetKm": [
+        1800.0,
+        900.0,
+        400.0
+      ],
+      "lookFromFixedAzHex": "40301710fb1197e0",
+      "lookFromFixedElHex": "40419e9943d5a680",
+      "lookFromFixedRangeHex": "407df8de6db076fe",
+      "lookFromFixedEnuHex": [
+        "405b235fd582f80d",
+        "40778556def6d5db",
+        "40714b2979891808"
+      ]
     }
   },
   "modernNav": {
@@ -3128,6 +3409,45 @@
     "c19B1cDataSHex": "3e427fffffffff96",
     "c19B1cPilotSHex": "3e445fffffffff8f",
     "c19IfB1cB2aOk": true,
+    "c19IfB1cPilotB3iSHex": "3e5cf839f3f7a5fc",
+    "legacyTryB1iMHex": "400bd21c05fa52dd",
+    "legacyTryB3iMHex": "0000000000000000",
+    "rtRinexText": "     4.02           N: GNSS NAV DATA    M                   RINEX VERSION / TYPE\n                                                            END OF HEADER\n> EPH C19 CNV1\nC19 2026 01 04 00 00 00-9.595870506018e-04-3.493205724681e-12 0.000000000000e+00\n    -1.262426376343e-02-1.987148437500e+02 3.107093708639e-09 2.879243314167e+00\n    -9.863637387753e-06 8.638512226753e-04 5.790032446384e-06 5.282642873460e+03\n     0.000000000000e+00-8.381903171539e-09-6.122534422877e-01-9.313225746155e-10\n     9.871732043892e-01 2.558437500000e+02-8.308638366995e-01-6.654562903541e-09\n    -4.319822795102e-10 1.169089922176e-13 3.000000000000e+00 0.000000000000e+00\n     0.000000000000e+00-5.000000000000e+00 0.000000000000e+00-1.000000000000e+00\n    -8.731149137020e-10                    9.487848728895e-09 1.222360879183e-09\n     2.000000000000e+00 0.000000000000e+00 0.000000000000e+00 0.000000000000e+00\n     0.000000000000e+00                                       0.000000000000e+00\n> EPH I10 L1NV\nI10 2026 01 04 00 00 00 1.500000000000e-07 1.350000000000e-12 0.000000000000e+00\n     9.765625000000e-04-2.593125000000e+02 7.028864208979e-09 2.300305834983e+00\n    -8.691102266312e-06 4.531537415460e-04-3.855675458908e-06 6.493495117188e+03\n     7.000000000000e+00 1.341104507446e-07 1.359342162629e-01-7.078051567078e-08\n     8.594830530333e-02 1.214375000000e+02-5.136403830694e-02-5.858815471753e-09\n    -4.846630453041e-10 1.000000000000e-14                    1.000000000000e+00\n     3.000000000000e+00 0.000000000000e+00                   -3.608874976635e-09\n                                           6.984919309616e-09 5.995389074087e-09\n     0.000000000000e+00                                                         \n",
+    "storeModernRecords": [
+      [
+        "C19",
+        "CNV1"
+      ],
+      [
+        "C19",
+        "CNV2"
+      ],
+      [
+        "C19",
+        "CNV3"
+      ],
+      [
+        "C38",
+        "CNV1"
+      ],
+      [
+        "C38",
+        "CNV2"
+      ],
+      [
+        "C38",
+        "CNV3"
+      ]
+    ],
+    "c19Issue": 0,
+    "c19ByIssuePosHex": [
+      "c1444d3c3f9f3cf8",
+      "4171b50b63a2731b",
+      "4173bc367e3c5a8d"
+    ],
+    "c19ByIssueClockHex": "bf4f719aa0d469d2",
+    "c19SfGroupDelayLegacySHex": "3e48e92add6b83f1",
+    "c19SfGroupDelayModernSHex": "3e445fffffffff8f",
     "navicState0": {
       "posHex": [
         "c17d4008e0c22366",
@@ -3166,6 +3486,31 @@
         "414bda6e0a3ac001"
       ],
       "rxClockHex": "3e594f9d2972e291",
+      "usedSats": [
+        "C19",
+        "C21",
+        "C22",
+        "C34",
+        "C35",
+        "C36",
+        "C39",
+        "C44"
+      ]
+    },
+    "stationRtklibSpp": {
+      "posHex": [
+        "4150a13e65837b75",
+        "4145ed838a4526f9",
+        "414bda6e0a3ac001"
+      ],
+      "gpsClockHex": "bb6ca726eb25f9db",
+      "interSystemClockHex": [
+        "0000000000000000",
+        "0000000000000000",
+        "3e594f9d2972e2ca",
+        "0000000000000000",
+        "0000000000000000"
+      ],
       "usedSats": [
         "C19",
         "C21",
