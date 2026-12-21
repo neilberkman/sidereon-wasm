@@ -6190,7 +6190,10 @@ function v470GapFitAndAtmosphereDeclarations(
         estimator: NodeBindings.OrbitFitEstimator.Auto,
         forceModel: "earthPhaseA",
         integrator: "dp54",
-        integratorOptions: { method: NodeBindings.IntegrationMethod.DormandPrince54 },
+        integratorOptions: {
+          method: NodeBindings.IntegrationMethod.DormandPrince54,
+          denseOutput: 1,
+        },
         solverOptions: { maxNfev: 100 },
         linearSolve: "nalgebraLu",
         geometryThresholds: gt,

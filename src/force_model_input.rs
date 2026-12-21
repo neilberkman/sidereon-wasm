@@ -601,7 +601,7 @@ pub(crate) fn opt_usize_prop(
 pub(crate) fn parse_integrator_options_js(
     value: &JsValue,
     defaults: IntegratorOptions,
-    strict_keys: bool,
+    known_keys: Option<&[&str]>,
 ) -> Result<IntegratorOptions, JsValue> {
     if value.is_undefined() || value.is_null() {
         return Ok(defaults);
@@ -609,8 +609,8 @@ pub(crate) fn parse_integrator_options_js(
     if !is_plain_js_object(value) {
         return Err(type_error("integratorOptions must be an object"));
     }
-    if strict_keys {
-        reject_unknown_keys(value, "integrator options", INTEGRATOR_OPTION_KEYS)?;
+    if let Some(known_keys) = known_keys {
+        reject_unknown_keys(value, "integrator options", known_keys)?;
     }
     let method_val = get_js_prop(value, "method", "integratorOptions")?;
     let method = if method_val.is_undefined() {
@@ -940,7 +940,7 @@ pub(crate) fn parse_force_model_js(value: &JsValue) -> Result<Option<ForceModelI
     }))))
 }
 
-const INTEGRATOR_OPTION_KEYS: &[&str] = &[
+pub(crate) const INTEGRATOR_OPTION_KEYS: &[&str] = &[
     "absTol",
     "relTol",
     "initialStepS",
