@@ -98,6 +98,10 @@ test("batchMedia: predictBatch, predictWithMedia*, predictBatchWithMedia*, and M
     fx.sp3MediaScalar.geomRangeHex,
     "scalarMedia.prediction.geometricRangeM",
   );
+  const scalarMediaObj = scalarMedia.media;
+  assertBits(scalarMediaObj.troposphereM, fx.sp3MediaScalar.tropoHex, "scalarMedia.media.tropo");
+  assertBits(scalarMediaObj.ionosphereM, fx.sp3MediaScalar.ionoHex, "scalarMedia.media.iono");
+  assertBits(scalarMediaObj.totalM, fx.sp3MediaScalar.totalHex, "scalarMedia.media.total");
 
   // Trailing explicit ionex arg works too, and ionex handle stays live across both calls!
   const scalarSp3 = s.predictWithMediaSp3(
@@ -116,10 +120,87 @@ test("batchMedia: predictBatch, predictWithMedia*, predictBatchWithMedia*, and M
   const batchMedia = s.predictBatchWithMedia(sp3, sats, rxFlat3, epochs3, mediaOptsIonex);
   assert.equal(batchMedia.count, 3);
   for (let i = 0; i < 3; i += 1) {
+    assert.equal(batchMedia.isOk(i), true);
+    assert.equal(batchMedia.error(i), undefined);
+    assert.equal(batchMedia.errorDetail(i), undefined);
+    assert.equal(batchMedia.detail(i), undefined);
     assertBits(batchMedia.observables(i).rangeM, fx.sp3MediaBatchRangesHex[i], `batchMedia[${i}]`);
   }
   const batchMediaSp3 = s.predictBatchWithMediaSp3(sp3, sats, rxFlat3, epochs3, mediaOptsIonex);
   assertBits(batchMediaSp3.observables(0).rangeM, fx.sp3MediaScalar.rangeHex, "batchMediaSp3[0]");
+
+  // PredictMediaBatch per-item failure marshaling (out-of-coverage SP3, missing sat, strict IONEX)
+  const mixedBatch = s.predictBatchWithMedia(
+    sp3,
+    [sats[0], sats[0], "G04"],
+    rxFlat3,
+    Float64Array.of(tSp3, tSp3 - 10_000_000.0, tSp3),
+    mediaOptsIonex,
+  );
+  assert.equal(mixedBatch.count, 3);
+  assert.equal(mixedBatch.isOk(0), true);
+  assert.equal(mixedBatch.error(0), undefined);
+  assert.equal(mixedBatch.errorDetail(0), undefined);
+  assert.equal(mixedBatch.detail(0), undefined);
+  assertBits(mixedBatch.observables(0).rangeM, fx.sp3MediaScalar.rangeHex, "mixedBatch[0]");
+
+  assert.equal(mixedBatch.isOk(1), false);
+  assert.equal(mixedBatch.error(1), fx.sp3MediaFailBatch.row1Error);
+  const row1Detail = mixedBatch.errorDetail(1);
+  assert.equal(row1Detail.kind, fx.sp3MediaFailBatch.row1Kind);
+  assert.equal(row1Detail.message, fx.sp3MediaFailBatch.row1Error);
+  assert.deepEqual(mixedBatch.detail(1), row1Detail);
+  assert.throws(
+    () => mixedBatch.observables(1),
+    (err) => {
+      assert.deepEqual(err.detail, row1Detail);
+      assert.deepEqual(err.cause, row1Detail);
+      return err instanceof Error;
+    },
+  );
+
+  assert.equal(mixedBatch.isOk(2), false);
+  assert.equal(mixedBatch.error(2), fx.sp3MediaFailBatch.row2Error);
+  const row2Detail = mixedBatch.errorDetail(2);
+  assert.equal(row2Detail.kind, fx.sp3MediaFailBatch.row2Kind);
+  assert.equal(row2Detail.message, fx.sp3MediaFailBatch.row2Error);
+  assert.deepEqual(mixedBatch.detail(2), row2Detail);
+  assert.throws(
+    () => mixedBatch.observables(2),
+    (err) => {
+      assert.deepEqual(err.detail, row2Detail);
+      return err instanceof Error;
+    },
+  );
+
+  // Non-finite batch epoch is rejected at the boundary with RangeError
+  assert.throws(
+    () => s.predictBatchWithMedia(sp3, [sats[0]], rx, Float64Array.of(Number.NaN), mediaOptsIonex),
+    RangeError,
+  );
+
+  const strictIonexBatch = s.predictBatchWithMedia(sp3, [sats[0]], rx, Float64Array.of(tSp3), {
+    troposphere: mediaOptsIonex.troposphere,
+    ionosphere: { kind: "ionex", ionex, policy: { coverage: "strict" } },
+  });
+  assert.equal(strictIonexBatch.isOk(0), false);
+  assert.equal(strictIonexBatch.error(0), fx.sp3MediaFailBatch.strictIonexError);
+  const strictDetail = strictIonexBatch.errorDetail(0);
+  assert.equal(strictDetail.kind, fx.sp3MediaFailBatch.strictIonexKind);
+  assert.deepEqual(strictIonexBatch.detail(0), strictDetail);
+  assert.throws(
+    () => strictIonexBatch.observables(0),
+    (err) => err instanceof Error && err.detail?.kind === fx.sp3MediaFailBatch.strictIonexKind,
+  );
+
+  // PredictMediaBatch invalid / out-of-range index rejection
+  for (const badIdx of [-1, 3, 0.5, Number.NaN, Number.POSITIVE_INFINITY]) {
+    assert.throws(() => mixedBatch.isOk(badIdx), RangeError);
+    assert.throws(() => mixedBatch.observables(badIdx), RangeError);
+    assert.throws(() => mixedBatch.error(badIdx), RangeError);
+    assert.throws(() => mixedBatch.errorDetail(badIdx), RangeError);
+    assert.throws(() => mixedBatch.detail(badIdx), RangeError);
+  }
 
   // Broadcast with Niell + Klobuchar
   const rxFlat2 = Float64Array.from([...rx, ...rx]);
@@ -250,6 +331,13 @@ test("modernNav: BeiDou-3 CNAV and NavIC L1 parsing, construction, writing, pref
   assert.equal(s.navMessagePreferenceLabel(s.NavMessagePreference.PreferModern), "preferModern");
   assert.equal(s.modernNavMessageRinexToken(s.ModernNavMessage.BeidouCnav1), "CNV1");
   assert.equal(s.modernNavMessageRinexToken(s.ModernNavMessage.NavicL1), "L1NV");
+  assert.equal(s.modernNavMessageLabel(s.ModernNavMessage.BeidouCnav1), "beidouCnav1");
+  assert.equal(s.modernNavMessageLabel(s.ModernNavMessage.BeidouCnav2), "beidouCnav2");
+  assert.equal(s.modernNavMessageLabel(s.ModernNavMessage.BeidouCnav3), "beidouCnav3");
+  assert.equal(s.modernNavMessageLabel(s.ModernNavMessage.NavicL1), "navicL1");
+  for (const invalidMsg of [-1, 1.5, 99, Number.NaN]) {
+    assert.throws(() => s.modernNavMessageLabel(invalidMsg), RangeError);
+  }
   assert.equal(
     s.modernNavMessageFromRinex(s.GnssSystem.BeiDou, "CNV2"),
     s.ModernNavMessage.BeidouCnav2,
@@ -264,6 +352,28 @@ test("modernNav: BeiDou-3 CNAV and NavIC L1 parsing, construction, writing, pref
   }
   assert.equal(s.beidouSatelliteTypeCode(s.BeidouSatelliteType.Meo), 3);
   assert.equal(s.beidouSatelliteTypeFromCode(2), s.BeidouSatelliteType.Igso);
+  assert.equal(s.beidouSatelliteTypeLabel(s.BeidouSatelliteType.Geo), "geo");
+  assert.equal(s.beidouSatelliteTypeLabel(s.BeidouSatelliteType.Igso), "igso");
+  assert.equal(s.beidouSatelliteTypeLabel(s.BeidouSatelliteType.Meo), "meo");
+  assertBits(
+    s.beidouSatelliteTypeReferenceAxisM(s.BeidouSatelliteType.Geo),
+    fx.beidouRefAxesHex[0],
+    "beidouRefAxis(Geo)",
+  );
+  assertBits(
+    s.beidouSatelliteTypeReferenceAxisM(s.BeidouSatelliteType.Igso),
+    fx.beidouRefAxesHex[1],
+    "beidouRefAxis(Igso)",
+  );
+  assertBits(
+    s.beidouSatelliteTypeReferenceAxisM(s.BeidouSatelliteType.Meo),
+    fx.beidouRefAxesHex[2],
+    "beidouRefAxis(Meo)",
+  );
+  for (const invalidSatType of [-1, 1.5, 99, Number.NaN]) {
+    assert.throws(() => s.beidouSatelliteTypeLabel(invalidSatType), RangeError);
+    assert.throws(() => s.beidouSatelliteTypeReferenceAxisM(invalidSatType), RangeError);
+  }
   assert.equal(s.beidouSppSignalLabel(s.BeidouSppSignal.B1cPilot), "b1cPilot");
   assert.equal(s.beidouSppSignalLabel(s.BeidouSppSignal.B2bI), "b2bI");
 
@@ -279,7 +389,14 @@ test("modernNav: BeiDou-3 CNAV and NavIC L1 parsing, construction, writing, pref
   assertBitsArray(ev0.positionM, fx.c19State0.posHex, "c19.ev0.pos");
   assertBitsArray(ev0.velocityMS, fx.c19State0.velHex, "c19.ev0.vel");
   assertBits(ev0.clockS, fx.c19State0.clockHex, "c19.ev0.clock");
+  assertBits(ev0.clockPolyS, fx.c19ClockPoly0Hex, "c19.ev0.clockPolyS");
   assertBits(ev0.relativityS, fx.c19State0.relHex, "c19.ev0.rel");
+  assert.equal(c19.validityLimitS, fx.c19ValidityLimitS);
+  assert.equal(c19.isUsable, fx.c19IsUsable);
+  assert.equal(c19.transmissionTimeSow ?? null, fx.c19TransmissionTimeSow);
+  if (fx.c19DeltaAMHex !== null) {
+    assertBits(c19.deltaAM, fx.c19DeltaAMHex, "c19.deltaAM");
+  }
   const ev600 = c19.evaluate(600.0, 600.0);
   assertBitsArray(ev600.positionM, fx.c19State600.posHex, "c19.ev600.pos");
   assertBitsArray(ev600.velocityMS, fx.c19State600.velHex, "c19.ev600.vel");
@@ -287,6 +404,8 @@ test("modernNav: BeiDou-3 CNAV and NavIC L1 parsing, construction, writing, pref
 
   assertBits(c19.beidouCodeDelayS(s.BeidouSppSignal.B1cData), fx.c19B1cDataSHex, "c19 B1cData");
   assertBits(c19.beidouCodeDelayS(s.BeidouSppSignal.B1cPilot), fx.c19B1cPilotSHex, "c19 B1cPilot");
+  assertBits(c19.beidouCodeDelayM(s.BeidouSppSignal.B1cData), fx.c19B1cDataMHex, "c19 B1cDataM");
+  assertBits(c19.beidouCodeDelayM(s.BeidouSppSignal.B1cPilot), fx.c19B1cPilotMHex, "c19 B1cPilotM");
   assertBits(
     c19.beidouIonosphereFreeDelayS(s.BeidouSppSignal.B1cPilot, s.BeidouSppSignal.B3i),
     fx.c19IfB1cPilotB3iSHex,
@@ -310,7 +429,7 @@ test("modernNav: BeiDou-3 CNAV and NavIC L1 parsing, construction, writing, pref
   // Programmatic construction with every field + toRinex / fromRinex + non-consuming fromModernEphemerides / extendModernRecords
   const els = c19.elements;
   const clk = c19.clock;
-  const rebuilt = new s.ModernBroadcastRecord({
+  const rebuiltInput = {
     satellite: c19.satellite,
     message: c19.message,
     clockEpoch: c19.clockEpoch,
@@ -345,8 +464,22 @@ test("modernNav: BeiDou-3 CNAV and NavIC L1 parsing, construction, writing, pref
     health: c19.health ?? null,
     statedTransmissionTimeSow: c19.statedTransmissionTimeSow ?? null,
     parameters: c19.parameters,
-  });
+  };
+  const rebuilt = new s.ModernBroadcastRecord(rebuiltInput);
   assert.ok(rebuilt.equals(c19));
+  assert.deepEqual(rebuilt.clockEpoch, c19.clockEpoch);
+  // Non-finite clockEpoch.second must be rejected with RangeError instead of producing second: null
+  for (const badSecond of [Number.NaN, Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINITY]) {
+    assert.throws(
+      () =>
+        new s.ModernBroadcastRecord({
+          ...rebuiltInput,
+          clockEpoch: { ...c19.clockEpoch, second: badSecond },
+        }),
+      RangeError,
+      `ModernBroadcastRecord must reject clockEpoch.second=${badSecond}`,
+    );
+  }
   const frameText = rebuilt.toRinex();
   const parsedFrame = s.ModernBroadcastRecord.fromRinex(frameText);
   assert.equal(parsedFrame.satellite, c19.satellite);

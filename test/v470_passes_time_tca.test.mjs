@@ -160,12 +160,29 @@ test("passesExact: exact pass search, look angles at instants, non-consuming han
   );
   assert.equal(satPasses.length, fx.passCount);
   assert.ok(satPasses[0].equals(satStandalone[0]));
+  const satPassesVal = sat.findExactPassesWithValidity(
+    station,
+    startUs,
+    endUs,
+    10.0,
+    60.0,
+    0.0,
+    "permissive",
+  );
+  assert.equal(satPassesVal.value.length, fx.validatedPassCount);
+  assert.ok(satPassesVal.value[0].equals(satPasses[0]));
 
   // Constellation.exactPasses / exactPassOutcomes / lookAngleArcsAtInstants
   const fleetTles = parseStationsTles();
   const fleet = new s.Constellation([fleetTles[0], fleetTles[2]]);
   const fleetExact = fleet.exactPasses(station, startUs, endUs, 10.0, 60.0, 0.0);
   assert.equal(fleetExact.length, fx.batchCounts[0] + fx.batchCounts[1]);
+  assert.equal(typeof fleetExact[0].satelliteIndex, "number");
+  assert.ok(fleetExact[0].aos.jdWhole > 0);
+  assert.ok(fleetExact[0].los.jdWhole > 0);
+  assert.ok(fleetExact[0].culmination.jdWhole > 0);
+  assert.ok(fleetExact[0].maxElevationDeg >= 10.0);
+  assert.ok(fleetExact[0].toUtcPass() != null);
   const fleetOutcomes = fleet.exactPassOutcomes(station, startUs, endUs, 10.0, 60.0, 0.0);
   assert.deepEqual(
     fleetOutcomes.map((o) => o.value.length),
@@ -197,9 +214,13 @@ test("passesExact: exact pass search, look angles at instants, non-consuming han
 
   const tleLook = iss.lookAngleAtInstant(station, first.culmination);
   assert.ok(tleLook.equals(lookSingle));
+  const tleLookVal = iss.lookAngleAtInstantWithValidity(station, first.culmination, "permissive");
+  assert.ok(tleLookVal.value.equals(lookSingle));
   const satLook = sat.lookAngleAtInstant(station, first.culmination);
   const satLookStandalone = s.lookAngleAtInstant(satEl, station, first.culmination);
   assert.ok(satLook.equals(satLookStandalone));
+  const satLookVal = sat.lookAngleAtInstantWithValidity(station, first.culmination, "permissive");
+  assert.ok(satLookVal.value.equals(satLookStandalone));
 
   const arcTle = iss.lookAngleArcAtInstants(station, instants);
   assertBitsArray(arcTle.azimuthDeg, fx.arcAzHex, "arcTle.azimuthDeg");
@@ -571,7 +592,7 @@ test("timeFormats: ISO 8601/RFC 3339, GPS coord, MJD split, CCSDS CDS & CUC matc
   const eod = s.parseIso8601("2025-12-31T24:00:00Z", s.TimeScale.Utc);
   assert.equal(s.formatIso8601(eod, 0), fx.endOfDayFmt);
 
-  // Iso8601DateTime parsed components (converted to UTC from +08:30) + Iso8601Error with exact byte position
+  // Iso8601DateTime parsed components (converted to UTC from +08:30), toTimeScales, & Iso8601Error
   const dt = s.Iso8601DateTime.parse("2026-07-04T15:30:45.125+08:30", s.TimeScale.Utc);
   assert.equal(dt.year, 2026);
   assert.equal(dt.month, 7);
@@ -579,7 +600,27 @@ test("timeFormats: ISO 8601/RFC 3339, GPS coord, MJD split, CCSDS CDS & CUC matc
   assert.equal(dt.hour, 7);
   assert.equal(dt.minute, 0);
   assert.equal(dt.second, 45);
+  assert.equal(dt.attosecond, BigInt(fx.dtToTimeScales.attosecond));
   assert.equal(dt.offsetMinutes, 510);
+  assert.equal(dt.wasOrdinal, false);
+  assert.equal(dt.wasEndOfDay, false);
+  assert.equal(dt.dayOfYear(), fx.dtToTimeScales.dayOfYear);
+  assert.ok(dt.toInstant().equals(utcOffset));
+  const dtScales = dt.toTimeScales();
+  assertBits(dtScales.ut1JdSplit.whole, fx.dtToTimeScales.jdWholeHex, "dt.toTimeScales.whole");
+  assertBits(dtScales.ut1JdSplit.fraction, fx.dtToTimeScales.ut1FracHex, "dt.toTimeScales.ut1");
+  assertBits(dtScales.ttJdSplit.fraction, fx.dtToTimeScales.ttFracHex, "dt.toTimeScales.tt");
+  assertBits(dtScales.tdbJdSplit.fraction, fx.dtToTimeScales.tdbFracHex, "dt.toTimeScales.tdb");
+  const dtOrdinal = s.Iso8601DateTime.parse("2024-060T12:00:00Z", s.TimeScale.Utc);
+  assert.equal(dtOrdinal.wasOrdinal, true);
+  assert.equal(dtOrdinal.dayOfYear(), 60);
+  const dtEod = s.Iso8601DateTime.parse("2025-12-31T24:00:00Z", s.TimeScale.Utc);
+  assert.equal(dtEod.wasEndOfDay, true);
+  // Out-of-coverage date -> CoverageError from Iso8601DateTime.toTimeScales
+  assert.throws(
+    () => s.Iso8601DateTime.parse("1950-01-01T00:00:00Z", s.TimeScale.Utc).toTimeScales(),
+    (err) => err.name === "CoverageError",
+  );
 
   // Non-UTC scale with explicit UTC offset must fail with Iso8601Error and exact byte position
   assert.throws(
@@ -605,6 +646,85 @@ test("timeFormats: ISO 8601/RFC 3339, GPS coord, MJD split, CCSDS CDS & CUC matc
   assertBits(mjd.mjdWhole, fx.gpsCoord.mjdWholeHex, "mjd.mjdWhole");
   assertBits(mjd.fraction, fx.gpsCoord.mjdFracHex, "mjd.fraction");
 
+  // Direct constructors, fromSeconds, fromInstant, and toSeconds / toDays / toMjd + error paths
+  const gpsSplitCtor = new s.GpsCoordSeconds(
+    s.TimeScale.Gpst,
+    BigInt(fx.gpsCoord.splitWholeS),
+    hexToF64(fx.gpsCoord.splitFracHex),
+  );
+  assert.ok(gpsSplitCtor.equals(gpsSplit));
+  assert.equal(gpsSplitCtor.scale, s.TimeScale.Gpst);
+  assertBits(gpsSplitCtor.toSeconds(), fx.gpsCoord.splitToSecondsHex, "gpsSplit.toSeconds");
+  assert.ok(gpsSplitCtor.toInstant().equals(s.ClockInstant.fromGpsCoordSecondsSplit(gpsSplit)));
+  const gpsFromInstant = s.GpsCoordSeconds.fromInstant(gpst);
+  assert.ok(gpsFromInstant.equals(gpsSplit));
+  assertBits(gpsFromInstant.toSeconds(), fx.gpsCoord.splitToSecondsHex, "gpsFromInst.toSeconds");
+  const gpsFromSec = s.GpsCoordSeconds.fromSeconds(s.TimeScale.Gpst, gpsSec);
+  assert.equal(gpsFromSec.wholeS, BigInt(fx.gpsCoord.fromSecondsDirectWholeS));
+  assertBits(gpsFromSec.fracS, fx.gpsCoord.fromSecondsDirectFracHex, "gpsFromSec.fracS");
+  assertBits(
+    gpsFromSec.toSeconds(),
+    fx.gpsCoord.fromSecondsDirectToSecondsHex,
+    "gpsFromSec.toSeconds",
+  );
+  for (const badSec of [Number.NaN, Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINITY]) {
+    assert.throws(
+      () => s.GpsCoordSeconds.fromSeconds(s.TimeScale.Gpst, badSec),
+      (err) => err instanceof RangeError && err.detail?.family === "TimeModelError",
+    );
+  }
+  assert.throws(() => s.GpsCoordSeconds.fromSeconds(99, 0.0), RangeError);
+  assert.throws(
+    () => new s.GpsCoordSeconds(s.TimeScale.Gpst, 0n, 1.5),
+    (err) => err instanceof RangeError && err.detail?.family === "TimeModelError",
+  );
+  assert.throws(() => new s.GpsCoordSeconds(s.TimeScale.Gpst, 1n << 80n, 0.0), RangeError);
+  assert.throws(
+    () => s.GpsCoordSeconds.fromInstant(leap),
+    (err) => err instanceof RangeError && err.detail?.family === "TimeModelError",
+  );
+
+  const gpsDaysCtor = new s.GpsCoordDays(
+    s.TimeScale.Gpst,
+    BigInt(fx.gpsCoord.days),
+    hexToF64(fx.gpsCoord.daysFracHex),
+  );
+  assert.ok(gpsDaysCtor.equals(gpsDays));
+  assertBits(gpsDaysCtor.toDays(), fx.gpsCoord.daysToDaysHex, "gpsDays.toDays");
+  assert.ok(gpsDaysCtor.toInstant().equals(s.ClockInstant.fromGpsCoordDays(gpsDays)));
+  const gpsDaysFromInst = s.GpsCoordDays.fromInstant(gpst);
+  assert.ok(gpsDaysFromInst.equals(gpsDays));
+  assertBits(gpsDaysFromInst.toDays(), fx.gpsCoord.daysToDaysHex, "gpsDaysFromInst.toDays");
+  assert.throws(
+    () => new s.GpsCoordDays(s.TimeScale.Gpst, 0n, -0.1),
+    (err) => err instanceof RangeError && err.detail?.family === "TimeModelError",
+  );
+  assert.throws(() => new s.GpsCoordDays(s.TimeScale.Gpst, 1n << 80n, 0.0), RangeError);
+  assert.throws(
+    () => s.GpsCoordDays.fromInstant(leap),
+    (err) => err instanceof RangeError && err.detail?.family === "TimeModelError",
+  );
+
+  const mjdCtor = new s.ModifiedJulianDateSplit(
+    s.TimeScale.Gpst,
+    hexToF64(fx.gpsCoord.mjdWholeHex),
+    hexToF64(fx.gpsCoord.mjdFracHex),
+  );
+  assert.ok(mjdCtor.equals(mjd));
+  assertBits(mjdCtor.toMjd(), fx.gpsCoord.mjdToMjdHex, "mjd.toMjd");
+  assert.ok(mjdCtor.toInstant().equals(s.ClockInstant.fromMjdSplit(mjd)));
+  const mjdFromInst = s.ModifiedJulianDateSplit.fromInstant(gpst);
+  assert.ok(mjdFromInst.equals(mjd));
+  assertBits(mjdFromInst.toMjd(), fx.gpsCoord.mjdToMjdHex, "mjdFromInst.toMjd");
+  assert.throws(
+    () => new s.ModifiedJulianDateSplit(s.TimeScale.Gpst, Number.NaN, 0.0),
+    (err) => err instanceof RangeError && err.detail?.family === "TimeModelError",
+  );
+  assert.throws(
+    () => s.ModifiedJulianDateSplit.fromInstant(leap),
+    (err) => err instanceof RangeError && err.detail?.family === "TimeModelError",
+  );
+
   const rebuiltFromSec = s.ClockInstant.fromGpsCoordSeconds(s.TimeScale.Gpst, gpsSec);
   assertBits(rebuiltFromSec.jdWhole, fx.gpsCoord.fromSecJdWholeHex, "rebuiltFromSec.jdWhole");
   assertBits(rebuiltFromSec.fraction, fx.gpsCoord.fromSecJdFracHex, "rebuiltFromSec.fraction");
@@ -628,7 +748,27 @@ test("timeFormats: ISO 8601/RFC 3339, GPS coord, MJD split, CCSDS CDS & CUC matc
     (err) => err.name === "TimeModelError" || err.name === "RangeError",
   );
 
-  // CCSDS CDS (24-bit, picoseconds, leap second) + non-consuming CcsdsCdsPField
+  // CCSDS CDS helper functions + (24-bit, picoseconds, leap second) + non-consuming CcsdsCdsPField
+  assert.equal(s.cdsDayWidthMaxDays(s.CdsDayWidth.Bits16), fx.ccsdsCds.dayWidth16MaxDays);
+  assert.equal(s.cdsDayWidthMaxDays(s.CdsDayWidth.Bits24), fx.ccsdsCds.dayWidth24MaxDays);
+  assert.equal(s.cdsDayWidthOctets(s.CdsDayWidth.Bits16), fx.ccsdsCds.dayWidth16Octets);
+  assert.equal(s.cdsDayWidthOctets(s.CdsDayWidth.Bits24), fx.ccsdsCds.dayWidth24Octets);
+  assert.equal(
+    s.cdsSubmillisResolutionOctets(s.CdsSubmillisResolution.None),
+    fx.ccsdsCds.resNoneOctets,
+  );
+  assert.equal(
+    s.cdsSubmillisResolutionOctets(s.CdsSubmillisResolution.Microseconds),
+    fx.ccsdsCds.resMicrosOctets,
+  );
+  assert.equal(
+    s.cdsSubmillisResolutionOctets(s.CdsSubmillisResolution.Picoseconds),
+    fx.ccsdsCds.resPicosOctets,
+  );
+  assert.throws(() => s.cdsDayWidthMaxDays(99), RangeError);
+  assert.throws(() => s.cdsDayWidthOctets(99), RangeError);
+  assert.throws(() => s.cdsSubmillisResolutionOctets(99), RangeError);
+
   const cds = new s.CcsdsCdsTime(
     { kind: "standard1958" },
     s.CdsDayWidth.Bits24,
@@ -646,6 +786,30 @@ test("timeFormats: ISO 8601/RFC 3339, GPS coord, MJD split, CCSDS CDS & CUC matc
     s.CdsSubmillisResolution.Picoseconds,
   );
   assert.equal(cdsPf.toByte(), fx.ccsdsCds.pFieldByte);
+  assert.equal(cdsPf.tFieldLen(), fx.ccsdsCds.tFieldLen);
+  assert.equal(cdsPf.agencyEpoch, false);
+  assert.equal(cdsPf.dayWidth, s.CdsDayWidth.Bits24);
+  assert.equal(cdsPf.submillisResolution, s.CdsSubmillisResolution.Picoseconds);
+  const cdsPfDecoded = s.CcsdsCdsPField.fromByte(fx.ccsdsCds.pFieldByte);
+  assert.ok(cdsPfDecoded.equals(cdsPf));
+  assert.equal(cdsPfDecoded.tFieldLen(), fx.ccsdsCds.tFieldLen);
+  // CcsdsCdsPField.fromByte error paths (reserved submillis bits, extension bit, wrong code ID, non-u8)
+  assert.throws(
+    () => s.CcsdsCdsPField.fromByte(0x43),
+    (err) => err.name === "CcsdsTimeError" && err.detail.kind === "RESERVED_SUBMILLIS_CODE",
+  );
+  assert.throws(
+    () => s.CcsdsCdsPField.fromByte(0xc0),
+    (err) => err.name === "CcsdsTimeError" && err.detail.kind === "UNSUPPORTED_EXTENSION",
+  );
+  assert.throws(
+    () => s.CcsdsCdsPField.fromByte(0x10),
+    (err) => err.name === "CcsdsTimeError" && err.detail.kind === "UNSUPPORTED_CODE_ID",
+  );
+  for (const badByte of [-1, 256, 1.5, Number.NaN]) {
+    assert.throws(() => s.CcsdsCdsPField.fromByte(badByte), RangeError);
+  }
+
   const cdsDec = s.decodeCcsdsCds(cdsRaw, cdsPf);
   // cdsPf must remain live after decodeCcsdsCds!
   assert.equal(cdsPf.toByte(), fx.ccsdsCds.pFieldByte);
@@ -659,6 +823,30 @@ test("timeFormats: ISO 8601/RFC 3339, GPS coord, MJD split, CCSDS CDS & CUC matc
     { kind: "standard1958" },
     s.CdsDayWidth.Bits24,
     s.CdsSubmillisResolution.Picoseconds,
+  );
+  const cdsFromInstant = s.CcsdsCdsTime.fromInstant(
+    leap,
+    { kind: "standard1958" },
+    s.CdsDayWidth.Bits24,
+    s.CdsSubmillisResolution.Picoseconds,
+  );
+  assert.ok(cdsFromInstant.equals(leapToCds));
+  assert.ok(cdsFromInstant.pField().equals(cdsPf));
+  assert.equal(cdsFromInstant.pFieldByte(), fx.ccsdsCds.pFieldByte);
+  assert.equal(cdsFromInstant.isAgencyEpoch, false);
+  assert.equal(cdsFromInstant.dayWidth, s.CdsDayWidth.Bits24);
+  assert.equal(cdsFromInstant.submillisResolution, s.CdsSubmillisResolution.Picoseconds);
+  assert.equal(cdsFromInstant.epochMjd, 36204);
+  assert.deepEqual(cdsFromInstant.epoch, { kind: "standard1958" });
+  assert.throws(
+    () =>
+      s.CcsdsCdsTime.fromInstant(
+        gpst,
+        { kind: "standard1958" },
+        s.CdsDayWidth.Bits24,
+        s.CdsSubmillisResolution.Picoseconds,
+      ),
+    (err) => err.name === "CcsdsTimeError" && err.detail.kind === "UNSUPPORTED_SCALE",
   );
   assert.equal(leapToCds.days, fx.ccsdsCds.toCdsDays);
   assert.equal(leapToCds.millisOfDay, fx.ccsdsCds.toCdsMsOfDay);
@@ -683,7 +871,23 @@ test("timeFormats: ISO 8601/RFC 3339, GPS coord, MJD split, CCSDS CDS & CUC matc
   // CCSDS CUC (2-octet P-field with agencyReservedBits = 2) + non-consuming CcsdsCucPField
   const cucPf = new s.CcsdsCucPField(true, 5, 4, 2);
   assert.equal(cucPf.agencyReservedBits, 2);
+  assert.equal(cucPf.agencyEpoch, true);
+  assert.equal(cucPf.coarseOctets, 5);
+  assert.equal(cucPf.fineOctets, 4);
+  assert.equal(cucPf.tFieldLen(), fx.ccsdsCuc.tFieldLen);
   assert.deepEqual(Array.from(cucPf.toBytes()), fx.ccsdsCuc.pFieldBytes);
+  const cucPfDecoded = s.CcsdsCucPField.fromBytes(new Uint8Array(fx.ccsdsCuc.pFieldBytes));
+  assert.equal(cucPfDecoded.length, 2);
+  assert.ok(cucPfDecoded.pField.equals(cucPf));
+  assert.equal(cucPfDecoded.pField.tFieldLen(), fx.ccsdsCuc.tFieldLen);
+  assert.throws(
+    () => s.CcsdsCucPField.fromBytes(new Uint8Array()),
+    (err) => err.name === "CcsdsTimeError" && err.detail.kind === "EMPTY_INPUT",
+  );
+  assert.throws(
+    () => s.CcsdsCucPField.fromBytes(new Uint8Array([0x40])),
+    (err) => err.name === "CcsdsTimeError" && err.detail.kind === "UNSUPPORTED_CODE_ID",
+  );
   const cuc = new s.CcsdsCucTime(
     { kind: "agency", scale: s.TimeScale.Gpst, epochMjd: 44244 },
     5,
@@ -708,6 +912,46 @@ test("timeFormats: ISO 8601/RFC 3339, GPS coord, MJD split, CCSDS CDS & CUC matc
     { kind: "agency", scale: s.TimeScale.Gpst, epochMjd: 44244 },
     5,
     4,
+  );
+  const cucFromInstant = s.CcsdsCucTime.fromInstant(
+    gpst,
+    { kind: "agency", scale: s.TimeScale.Gpst, epochMjd: 44244 },
+    5,
+    4,
+  );
+  assert.ok(cucFromInstant.equals(gpstToCuc));
+  assert.equal(cucFromInstant.isAgencyEpoch, true);
+  assert.equal(cucFromInstant.coarseOctets, 5);
+  assert.equal(cucFromInstant.fineOctets, 4);
+  assert.equal(cucFromInstant.scale, s.TimeScale.Gpst);
+  assert.equal(cucFromInstant.epochMjd, 44244);
+  assert.deepEqual(cucFromInstant.epoch, {
+    kind: "agency",
+    scale: s.TimeScale.Gpst,
+    epochMjd: 44244,
+  });
+  const cucFromInstantPf = cucFromInstant.pField();
+  assert.equal(cucFromInstantPf.tFieldLen(), fx.ccsdsCuc.tFieldLen);
+  assert.deepEqual(Array.from(cucFromInstantPf.toBytes()), fx.ccsdsCuc.toCucPFieldBytes);
+  assert.throws(
+    () =>
+      s.CcsdsCucTime.fromInstant(
+        utcOffset,
+        { kind: "agency", scale: s.TimeScale.Gpst, epochMjd: 44244 },
+        5,
+        4,
+      ),
+    (err) => err.name === "CcsdsTimeError" && err.detail.kind === "UNSUPPORTED_SCALE",
+  );
+  assert.throws(
+    () =>
+      s.CcsdsCucTime.fromInstant(
+        gpst,
+        { kind: "agency", scale: s.TimeScale.Gpst, epochMjd: 44244 },
+        0,
+        0,
+      ),
+    (err) => err.name === "CcsdsTimeError" && err.detail.kind === "INVALID_FORMAT",
   );
   assert.equal(gpstToCuc.coarseSeconds, BigInt(fx.ccsdsCuc.toCucCoarse));
   assert.equal(gpstToCuc.fineFraction, BigInt(fx.ccsdsCuc.toCucFine));
