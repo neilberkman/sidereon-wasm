@@ -133,7 +133,7 @@ impl DragForce {
             self.inner.space_weather(),
             self.inner.cutoff_altitude_km(),
         )
-        .map_err(engine_error)
+        .map_err(crate::domain_error::propagation_error)
     }
 
     #[wasm_bindgen(js_name = fromAreaMass)]
@@ -153,7 +153,7 @@ impl DragForce {
                 space_weather.core(),
                 cutoff,
             )
-            .map_err(engine_error)?,
+            .map_err(crate::domain_error::propagation_error)?,
         })
     }
 
@@ -170,7 +170,7 @@ impl DragForce {
                 space_weather.core(),
                 cutoff,
             )
-            .map_err(engine_error)?,
+            .map_err(crate::domain_error::propagation_error)?,
         })
     }
 
@@ -187,7 +187,7 @@ impl DragForce {
                 space_weather.core(),
                 cutoff,
             )
-            .map_err(engine_error)?,
+            .map_err(crate::domain_error::propagation_error)?,
         })
     }
 
@@ -220,7 +220,7 @@ impl DragForce {
         let a = self
             .inner
             .acceleration(&state, &PropagationContext::default())
-            .map_err(engine_error)?;
+            .map_err(crate::domain_error::propagation_error)?;
         Ok(vec![a.x, a.y, a.z])
     }
 }

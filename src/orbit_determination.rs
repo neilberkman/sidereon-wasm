@@ -8,7 +8,9 @@ use wasm_bindgen::prelude::*;
 
 use sidereon_core::astro::frames::orientation::TdbEarthOrientationProvider;
 use sidereon_core::astro::math::least_squares::{SolveOptions, TrustRegionSolve};
-use sidereon_core::astro::propagator::IntegratorOptions;
+use sidereon_core::astro::propagator::{
+    ForceModelKind, IntegrationMethod as CoreIntegrationMethod, IntegratorKind, IntegratorOptions,
+};
 use sidereon_core::astro::time::model::{Instant as CoreInstant, InstantRepr, TimeScale};
 use sidereon_core::ephemeris::{
     fit_all_sp3_ecef_precise_orbits as core_fit_all_sp3_ecef_precise_orbits,
@@ -26,15 +28,16 @@ use sidereon_core::orbit_determination::{
 };
 use sidereon_core::{GnssSatelliteId, GnssSystem};
 
+use crate::domain_error::propagation_error;
 use crate::earth_orientation::EarthOrientation;
 use crate::error::{
     engine_error, index_arg, range_error, reject_unknown_keys, type_error, ut1_validity,
     validated_object,
 };
 use crate::force_model_input::{
-    force_model_kind, integrator_kind, reject_drag_property, reject_force_model_property,
-    reject_integrator_options_property, reject_object_property_keys, DragInput, ForceModelInput,
-    IntegratorOptionsInput,
+    force_model_kind, get_js_prop, integrator_kind, is_plain_js_object, opt_f64_prop,
+    opt_string_prop, opt_usize_prop, parse_drag_js, parse_force_model_js,
+    parse_integrator_options_js,
 };
 use crate::geometry_quality::GeometryQualityJs;
 use crate::orbit_state::CartesianState;
@@ -160,72 +163,71 @@ fn parse_satellites(value: JsValue) -> Result<Vec<GnssSatelliteId>, JsValue> {
     tokens.iter().map(|token| parse_satellite(token)).collect()
 }
 
-#[derive(Deserialize)]
-#[serde(untagged)]
-enum OrbitFitEstimatorInput {
-    Enum(f64),
-    Label(String),
-}
-
-#[derive(Deserialize, Default)]
-#[serde(rename_all = "camelCase", default)]
-struct OrbitFitOptionsInput {
-    estimator: Option<OrbitFitEstimatorInput>,
-    force_model: Option<ForceModelInput>,
-    mu_km3_s2: Option<f64>,
-    integrator: Option<String>,
-    integrator_options: Option<IntegratorOptionsInput>,
-    solver_options: Option<SolverOptionsInput>,
-    linear_solve: Option<String>,
-    min_ledger_samples: Option<usize>,
-    drag: Option<DragInput>,
-}
-
-#[derive(Deserialize, Default)]
-#[serde(rename_all = "camelCase", default)]
-struct SolverOptionsInput {
-    gtol: Option<f64>,
-    ftol: Option<f64>,
-    xtol: Option<f64>,
-    max_nfev: Option<usize>,
-}
-
-fn estimator_option(
-    input: Option<OrbitFitEstimatorInput>,
+fn parse_estimator_js(
+    value: &JsValue,
     default: CoreOrbitFitEstimator,
 ) -> Result<CoreOrbitFitEstimator, JsValue> {
-    match input {
-        None => Ok(default),
-        Some(OrbitFitEstimatorInput::Enum(value)) => {
-            const VALUES: [CoreOrbitFitEstimator; 3] = [
-                CoreOrbitFitEstimator::Auto,
-                CoreOrbitFitEstimator::NormalizedQr,
-                CoreOrbitFitEstimator::TrustRegion,
-            ];
-            VALUES
-                .get(index_arg(value, "estimator")?)
-                .copied()
-                .ok_or_else(|| range_error("estimator must be an OrbitFitEstimator value"))
-        }
-        Some(OrbitFitEstimatorInput::Label(label)) => match label.as_str() {
+    if value.is_undefined() || value.is_null() {
+        return Ok(default);
+    }
+    if let Some(number) = value.as_f64() {
+        const VALUES: [CoreOrbitFitEstimator; 3] = [
+            CoreOrbitFitEstimator::Auto,
+            CoreOrbitFitEstimator::NormalizedQr,
+            CoreOrbitFitEstimator::TrustRegion,
+        ];
+        return VALUES
+            .get(index_arg(number, "estimator")?)
+            .copied()
+            .ok_or_else(|| range_error("estimator must be an OrbitFitEstimator value"));
+    }
+    if let Some(label) = value.as_string() {
+        return match label.as_str() {
             "auto" => Ok(CoreOrbitFitEstimator::Auto),
             "normalizedQr" | "normalized_qr" => Ok(CoreOrbitFitEstimator::NormalizedQr),
             "trustRegion" | "trust_region" => Ok(CoreOrbitFitEstimator::TrustRegion),
             other => Err(type_error(&format!(
                 "invalid orbit estimator {other:?}: expected \"auto\", \"normalizedQr\", or \"trustRegion\""
             ))),
-        },
+        };
     }
+    Err(type_error(
+        "estimator must be an OrbitFitEstimator value or string label",
+    ))
 }
 
-fn solver_options(input: Option<SolverOptionsInput>, defaults: SolveOptions) -> SolveOptions {
-    let input = input.unwrap_or_default();
+fn parse_solver_options_js(
+    value: &JsValue,
+    defaults: SolveOptions,
+    strict_keys: bool,
+) -> Result<SolveOptions, JsValue> {
+    if value.is_undefined() || value.is_null() {
+        return Ok(defaults);
+    }
+    if !is_plain_js_object(value) {
+        return Err(type_error("solverOptions must be an object"));
+    }
+    if strict_keys {
+        reject_unknown_keys(
+            value,
+            "solver options",
+            &["gtol", "ftol", "xtol", "maxNfev"],
+        )?;
+    }
     let mut options = defaults;
-    options.gtol = input.gtol.unwrap_or(defaults.gtol);
-    options.ftol = input.ftol.unwrap_or(defaults.ftol);
-    options.xtol = input.xtol.unwrap_or(defaults.xtol);
-    options.max_nfev = input.max_nfev.unwrap_or(defaults.max_nfev);
-    options
+    if let Some(gtol) = opt_f64_prop(value, "gtol", "solverOptions.gtol")? {
+        options.gtol = gtol;
+    }
+    if let Some(ftol) = opt_f64_prop(value, "ftol", "solverOptions.ftol")? {
+        options.ftol = ftol;
+    }
+    if let Some(xtol) = opt_f64_prop(value, "xtol", "solverOptions.xtol")? {
+        options.xtol = xtol;
+    }
+    if let Some(max_nfev) = opt_usize_prop(value, "maxNfev", "solverOptions.maxNfev")? {
+        options.max_nfev = max_nfev;
+    }
+    Ok(options)
 }
 
 fn linear_solve(
@@ -306,88 +308,230 @@ fn parse_geometry_thresholds(
     })
 }
 
+fn require_pos_finite(value: f64, path: &str) -> Result<(), JsValue> {
+    if value.is_finite() && value > 0.0 {
+        Ok(())
+    } else {
+        Err(range_error(&format!(
+            "{path} must be a finite positive number"
+        )))
+    }
+}
+
+fn require_finite_val(value: f64, path: &str) -> Result<(), JsValue> {
+    if value.is_finite() {
+        Ok(())
+    } else {
+        Err(range_error(&format!("{path} must be a finite number")))
+    }
+}
+
+fn validate_gap_fit_force_model(force_model: &ForceModelKind) -> Result<(), JsValue> {
+    match force_model {
+        ForceModelKind::TwoBody { mu_km3_s2 } => {
+            require_pos_finite(*mu_km3_s2, "gapFit.fit.forceModel.muKm3S2")?;
+        }
+        ForceModelKind::TwoBodyJ2 {
+            mu_km3_s2,
+            re_km,
+            j2,
+        } => {
+            require_pos_finite(*mu_km3_s2, "gapFit.fit.forceModel.muKm3S2")?;
+            require_pos_finite(*re_km, "gapFit.fit.forceModel.reKm")?;
+            require_finite_val(*j2, "gapFit.fit.forceModel.j2")?;
+        }
+        ForceModelKind::Composite { components } => {
+            if let Some(mu) = components.two_body_mu_km3_s2 {
+                require_pos_finite(mu, "gapFit.fit.forceModel.twoBodyMuKm3S2")?;
+            }
+            if let Some(zonal) = &components.zonal {
+                require_pos_finite(zonal.mu_km3_s2, "gapFit.fit.forceModel.zonal.muKm3S2")?;
+                require_pos_finite(zonal.re_km, "gapFit.fit.forceModel.zonal.reKm")?;
+                require_finite_val(zonal.coefficients.j2, "gapFit.fit.forceModel.zonal.j2")?;
+                require_finite_val(zonal.coefficients.j3, "gapFit.fit.forceModel.zonal.j3")?;
+                require_finite_val(zonal.coefficients.j4, "gapFit.fit.forceModel.zonal.j4")?;
+                require_finite_val(zonal.coefficients.j5, "gapFit.fit.forceModel.zonal.j5")?;
+                require_finite_val(zonal.coefficients.j6, "gapFit.fit.forceModel.zonal.j6")?;
+            }
+            if let Some(tb) = &components.third_body {
+                require_pos_finite(
+                    tb.gm_sun_km3_s2,
+                    "gapFit.fit.forceModel.thirdBody.gmSunKm3S2",
+                )?;
+                require_pos_finite(
+                    tb.gm_moon_km3_s2,
+                    "gapFit.fit.forceModel.thirdBody.gmMoonKm3S2",
+                )?;
+            }
+            if let Some(rel) = &components.relativity {
+                require_pos_finite(rel.mu_km3_s2, "gapFit.fit.forceModel.relativity.muKm3S2")?;
+                require_pos_finite(rel.c_km_s, "gapFit.fit.forceModel.relativity.cKmS")?;
+            }
+        }
+    }
+    Ok(())
+}
+
+fn validate_gap_fit_options(options: &OrbitFitOptions) -> Result<(), JsValue> {
+    if options.min_ledger_samples == 0 {
+        return Err(range_error("gapFit.fit.minLedgerSamples must be positive"));
+    }
+    let solver = &options.solver_options;
+    require_pos_finite(solver.gtol, "gapFit.fit.solverOptions.gtol")?;
+    require_pos_finite(solver.ftol, "gapFit.fit.solverOptions.ftol")?;
+    require_pos_finite(solver.xtol, "gapFit.fit.solverOptions.xtol")?;
+    if solver.max_nfev == 0 {
+        return Err(range_error(
+            "gapFit.fit.solverOptions.maxNfev must be positive",
+        ));
+    }
+
+    let integ = &options.integrator_options;
+    require_pos_finite(
+        integ.initial_step,
+        "gapFit.fit.integratorOptions.initialStepS",
+    )?;
+    require_pos_finite(integ.max_step, "gapFit.fit.integratorOptions.maxStepS")?;
+    if integ.max_steps == 0 {
+        return Err(range_error(
+            "gapFit.fit.integratorOptions.maxSteps must be positive",
+        ));
+    }
+
+    let defaults = OrbitFitOptions::default();
+    let custom_tr = options.linear_solve != defaults.linear_solve
+        || solver.gtol != defaults.solver_options.gtol
+        || solver.ftol != defaults.solver_options.ftol
+        || solver.xtol != defaults.solver_options.xtol;
+    let explicit_method = integ
+        .method
+        .filter(|&method| method != CoreIntegrationMethod::Automatic);
+    let is_rk4 = match explicit_method {
+        Some(CoreIntegrationMethod::RungeKutta4) => true,
+        Some(_) => false,
+        None => options.integrator == IntegratorKind::Rk4,
+    };
+    let allows_zero_min_step = match explicit_method {
+        Some(CoreIntegrationMethod::DormandPrince853) => true,
+        Some(_) => false,
+        None => {
+            options.integrator == IntegratorKind::Dp54
+                && (options.estimator == CoreOrbitFitEstimator::NormalizedQr
+                    || (options.estimator == CoreOrbitFitEstimator::Auto && !custom_tr))
+        }
+    };
+    if allows_zero_min_step {
+        if !(integ.min_step.is_finite() && integ.min_step >= 0.0) {
+            return Err(range_error(
+                "gapFit.fit.integratorOptions.minStepS must be a finite non-negative number",
+            ));
+        }
+        if integ.min_step > integ.max_step {
+            return Err(range_error(
+                "gapFit.fit.integratorOptions.minStepS must not exceed maxStepS",
+            ));
+        }
+    } else {
+        require_pos_finite(integ.min_step, "gapFit.fit.integratorOptions.minStepS")?;
+    }
+    if !is_rk4 {
+        require_pos_finite(integ.abs_tol, "gapFit.fit.integratorOptions.absTol")?;
+        require_pos_finite(integ.rel_tol, "gapFit.fit.integratorOptions.relTol")?;
+    }
+
+    validate_gap_fit_force_model(&options.force_model)?;
+    options.force_model.build().map_err(propagation_error)?;
+    Ok(())
+}
+
 fn orbit_options_impl(
     input: JsValue,
     strict_keys: bool,
     default_earth_phase_a: bool,
 ) -> Result<OrbitFitOptions, JsValue> {
     let defaults = OrbitFitOptions::default();
-    let (space_weather, propagation_context, geometry_thresholds, input): (
-        Option<sidereon_core::astro::forces::SpaceWeatherSource>,
-        Option<sidereon_core::astro::propagator::PropagationContext>,
-        GeometryQualityThresholds,
-        OrbitFitOptionsInput,
-    ) = if input.is_undefined() || input.is_null() {
-        (
-            None,
-            None,
-            defaults.geometry_thresholds,
-            OrbitFitOptionsInput::default(),
-        )
+    let mut options = OrbitFitOptions::default();
+    if input.is_undefined() || input.is_null() {
+        if !default_earth_phase_a {
+            options.force_model = force_model_kind(None, None)?;
+        }
+        return Ok(options);
+    }
+    if !is_plain_js_object(&input) {
+        return Err(type_error(if strict_keys {
+            "gapFit.fit must be an object"
+        } else {
+            "orbit-fit options must be an object"
+        }));
+    }
+    let ctx_name = if strict_keys {
+        "gapFit.fit"
     } else {
-        if !input.is_object() || js_sys::Array::is_array(&input) {
-            return Err(type_error("invalid orbit-fit options: expected an object"));
-        }
-        if strict_keys {
-            reject_unknown_keys(&input, "gapFit.fit", ORBIT_FIT_OPTION_KEYS)?;
-            reject_integrator_options_property(&input)?;
-            reject_drag_property(&input)?;
-            reject_object_property_keys(
-                &input,
-                "solverOptions",
-                "solver options",
-                &["gtol", "ftol", "xtol", "maxNfev"],
-            )?;
-        }
-        let sw_val = js_sys::Reflect::get(&input, &JsValue::from_str("spaceWeather"))?;
-        let sw = if sw_val.is_undefined() || sw_val.is_null() {
-            None
-        } else {
-            Some(crate::space_weather::clone_space_weather_source_from_js(
-                &sw_val,
-            )?)
-        };
-        let ctx_val = js_sys::Reflect::get(&input, &JsValue::from_str("propagationContext"))?;
-        let ctx = if ctx_val.is_undefined() || ctx_val.is_null() {
-            None
-        } else {
-            Some(crate::earth_orientation::clone_propagation_context_from_js(
-                &ctx_val,
-            )?)
-        };
-        let gt_val = js_sys::Reflect::get(&input, &JsValue::from_str("geometryThresholds"))?;
-        let gt = parse_geometry_thresholds(&gt_val, defaults.geometry_thresholds)?;
-        reject_force_model_property(&input, "forceModel")?;
-        let parsed: OrbitFitOptionsInput = serde_wasm_bindgen::from_value(input)
-            .map_err(|e| type_error(&format!("invalid orbit-fit options: {e}")))?;
-        (sw, ctx, gt, parsed)
+        "orbit-fit options"
     };
-    let integrator_options: IntegratorOptions = input
-        .integrator_options
-        .unwrap_or_default()
-        .apply_to(defaults.integrator_options)?;
-    if integrator_options.initial_step <= 0.0 {
+    if strict_keys {
+        reject_unknown_keys(&input, "gapFit.fit", ORBIT_FIT_OPTION_KEYS)?;
+    }
+
+    let sw_val = get_js_prop(&input, "spaceWeather", ctx_name)?;
+    let space_weather = if sw_val.is_undefined() || sw_val.is_null() {
+        None
+    } else {
+        Some(crate::space_weather::clone_space_weather_source_from_js(
+            &sw_val,
+        )?)
+    };
+    let ctx_val = get_js_prop(&input, "propagationContext", ctx_name)?;
+    let propagation_context = if ctx_val.is_undefined() || ctx_val.is_null() {
+        None
+    } else {
+        Some(crate::earth_orientation::clone_propagation_context_from_js(
+            &ctx_val,
+        )?)
+    };
+    let gt_val = get_js_prop(&input, "geometryThresholds", ctx_name)?;
+    let geometry_thresholds = parse_geometry_thresholds(&gt_val, defaults.geometry_thresholds)?;
+
+    let estimator = parse_estimator_js(
+        &get_js_prop(&input, "estimator", ctx_name)?,
+        defaults.estimator,
+    )?;
+    let mu_km3_s2 = opt_f64_prop(&input, "muKm3S2", "muKm3S2")?;
+    let force_model_input = parse_force_model_js(&get_js_prop(&input, "forceModel", ctx_name)?)?;
+    let integrator_label = opt_string_prop(&input, "integrator", "integrator")?;
+    let integrator_options: IntegratorOptions = parse_integrator_options_js(
+        &get_js_prop(&input, "integratorOptions", ctx_name)?,
+        defaults.integrator_options,
+        strict_keys,
+    )?;
+    if !(integrator_options.initial_step.is_finite() && integrator_options.initial_step > 0.0) {
         return Err(range_error(
-            "integratorOptions.initialStepS must be positive",
+            "integratorOptions.initialStepS must be a finite positive number",
         ));
     }
-    let mut options = OrbitFitOptions::default();
-    options.estimator = estimator_option(input.estimator, defaults.estimator)?;
+    let solver_opts = parse_solver_options_js(
+        &get_js_prop(&input, "solverOptions", ctx_name)?,
+        defaults.solver_options,
+        strict_keys,
+    )?;
+    let linear_solve_label = opt_string_prop(&input, "linearSolve", "linearSolve")?;
+    let min_ledger_samples = opt_usize_prop(&input, "minLedgerSamples", "minLedgerSamples")?;
+    let drag = parse_drag_js(&get_js_prop(&input, "drag", ctx_name)?, strict_keys)?;
+
+    options.estimator = estimator;
     options.force_model =
-        if default_earth_phase_a && input.force_model.is_none() && input.mu_km3_s2.is_none() {
+        if default_earth_phase_a && force_model_input.is_none() && mu_km3_s2.is_none() {
             defaults.force_model
         } else {
-            force_model_kind(input.force_model.as_ref(), input.mu_km3_s2)?
+            force_model_kind(force_model_input.as_ref(), mu_km3_s2)?
         };
-    options.integrator = integrator_kind(input.integrator.as_deref())?;
+    options.integrator = integrator_kind(integrator_label.as_deref())?;
     options.integrator_options = integrator_options;
-    options.solver_options = solver_options(input.solver_options, defaults.solver_options);
-    options.linear_solve = linear_solve(input.linear_solve, defaults.linear_solve)?;
+    options.solver_options = solver_opts;
+    options.linear_solve = linear_solve(linear_solve_label, defaults.linear_solve)?;
     options.geometry_thresholds = geometry_thresholds;
-    options.min_ledger_samples = input
-        .min_ledger_samples
-        .unwrap_or(defaults.min_ledger_samples);
-    options.drag = input.drag.as_ref().map(DragInput::to_core).transpose()?;
+    options.min_ledger_samples = min_ledger_samples.unwrap_or(defaults.min_ledger_samples);
+    options.drag = drag;
     options.space_weather = space_weather;
     options.propagation_context = propagation_context.unwrap_or(defaults.propagation_context);
     Ok(options)
@@ -398,7 +542,9 @@ pub(crate) fn orbit_options(input: JsValue) -> Result<OrbitFitOptions, JsValue> 
 }
 
 pub(crate) fn orbit_options_for_gap_fit(input: JsValue) -> Result<OrbitFitOptions, JsValue> {
-    orbit_options_impl(input, true, true)
+    let options = orbit_options_impl(input, true, true)?;
+    validate_gap_fit_options(&options)?;
+    Ok(options)
 }
 
 /// Build `OrbitFitOptions` matching core `OrbitFitOptions::trust_region(linearSolve)`.

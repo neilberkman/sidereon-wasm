@@ -19,7 +19,10 @@ use sidereon_core::astro::propagator::{
     IntegratorKind, IntegratorOptions,
 };
 
-use crate::error::{engine_error, index_arg, range_error, reject_unknown_keys, type_error};
+use crate::domain_error::propagation_error;
+use crate::error::{
+    index_arg, range_error, reject_unknown_keys, type_error, u16_arg, u32_arg, u8_arg,
+};
 
 /// Explicit integration methods.
 #[wasm_bindgen]
@@ -143,8 +146,8 @@ struct EarthRadiationPressureInput {
 
 impl EarthRadiationPressureInput {
     fn to_core(&self) -> Result<EarthRadiationPressure, JsValue> {
-        let mut model =
-            EarthRadiationPressure::new(self.cr, self.area_to_mass_m2_kg).map_err(engine_error)?;
+        let mut model = EarthRadiationPressure::new(self.cr, self.area_to_mass_m2_kg)
+            .map_err(propagation_error)?;
         if let Some(enabled) = self.moon_eclipse {
             model = model.with_moon_eclipse(enabled);
         }
@@ -483,22 +486,458 @@ impl DragInput {
         let sw = self.space_weather.to_core();
         if let Some(bc_factor) = self.bc_factor_m2_kg {
             return DragParameters::from_bc_factor_m2_kg(bc_factor, sw, cutoff)
-                .map_err(engine_error);
+                .map_err(propagation_error);
         }
         if let Some(bc) = self.ballistic_coefficient_kg_m2 {
             return DragParameters::from_ballistic_coefficient(bc, sw, cutoff)
-                .map_err(engine_error);
+                .map_err(propagation_error);
         }
         match (self.cd, self.area_m2, self.mass_kg) {
             (Some(cd), Some(area_m2), Some(mass_kg)) => {
                 DragParameters::from_area_mass(cd, area_m2, mass_kg, sw, cutoff)
-                    .map_err(engine_error)
+                    .map_err(propagation_error)
             }
             _ => Err(type_error(
                 "drag requires bcFactorM2Kg, ballisticCoefficientKgM2, or cd/areaM2/massKg",
             )),
         }
     }
+}
+
+pub(crate) fn is_plain_js_object(value: &JsValue) -> bool {
+    value.is_object() && !value.is_null() && !js_sys::Array::is_array(value)
+}
+
+pub(crate) fn get_js_prop(object: &JsValue, key: &str, context: &str) -> Result<JsValue, JsValue> {
+    js_sys::Reflect::get(object, &JsValue::from_str(key))
+        .map_err(|_| type_error(&format!("could not read {context}.{key}")))
+}
+
+pub(crate) fn opt_f64_prop(
+    object: &JsValue,
+    key: &str,
+    path: &str,
+) -> Result<Option<f64>, JsValue> {
+    let value = get_js_prop(object, key, path)?;
+    if value.is_undefined() || value.is_null() {
+        return Ok(None);
+    }
+    value
+        .as_f64()
+        .map(Some)
+        .ok_or_else(|| type_error(&format!("{path} must be a number")))
+}
+
+pub(crate) fn opt_bool_prop(
+    object: &JsValue,
+    key: &str,
+    path: &str,
+) -> Result<Option<bool>, JsValue> {
+    let value = get_js_prop(object, key, path)?;
+    if value.is_undefined() || value.is_null() {
+        return Ok(None);
+    }
+    value
+        .as_bool()
+        .map(Some)
+        .ok_or_else(|| type_error(&format!("{path} must be a boolean")))
+}
+
+pub(crate) fn opt_string_prop(
+    object: &JsValue,
+    key: &str,
+    path: &str,
+) -> Result<Option<String>, JsValue> {
+    let value = get_js_prop(object, key, path)?;
+    if value.is_undefined() || value.is_null() {
+        return Ok(None);
+    }
+    value
+        .as_string()
+        .map(Some)
+        .ok_or_else(|| type_error(&format!("{path} must be a string")))
+}
+
+pub(crate) fn opt_u8_prop(object: &JsValue, key: &str, path: &str) -> Result<Option<u8>, JsValue> {
+    let Some(number) = opt_f64_prop(object, key, path)? else {
+        return Ok(None);
+    };
+    u8_arg(number, path).map(Some)
+}
+
+pub(crate) fn opt_u16_prop(
+    object: &JsValue,
+    key: &str,
+    path: &str,
+) -> Result<Option<u16>, JsValue> {
+    let Some(number) = opt_f64_prop(object, key, path)? else {
+        return Ok(None);
+    };
+    u16_arg(number, path).map(Some)
+}
+
+pub(crate) fn opt_u32_prop(
+    object: &JsValue,
+    key: &str,
+    path: &str,
+) -> Result<Option<u32>, JsValue> {
+    let Some(number) = opt_f64_prop(object, key, path)? else {
+        return Ok(None);
+    };
+    u32_arg(number, path).map(Some)
+}
+
+pub(crate) fn opt_usize_prop(
+    object: &JsValue,
+    key: &str,
+    path: &str,
+) -> Result<Option<usize>, JsValue> {
+    let Some(number) = opt_f64_prop(object, key, path)? else {
+        return Ok(None);
+    };
+    index_arg(number, path).map(Some)
+}
+
+pub(crate) fn parse_integrator_options_js(
+    value: &JsValue,
+    defaults: IntegratorOptions,
+    strict_keys: bool,
+) -> Result<IntegratorOptions, JsValue> {
+    if value.is_undefined() || value.is_null() {
+        return Ok(defaults);
+    }
+    if !is_plain_js_object(value) {
+        return Err(type_error("integratorOptions must be an object"));
+    }
+    if strict_keys {
+        reject_unknown_keys(value, "integrator options", INTEGRATOR_OPTION_KEYS)?;
+    }
+    let method_val = get_js_prop(value, "method", "integratorOptions")?;
+    let method = if method_val.is_undefined() {
+        None
+    } else if method_val.is_null() {
+        Some(None)
+    } else if let Some(number) = method_val.as_f64() {
+        Some(Some(number))
+    } else {
+        return Err(type_error(
+            "integratorOptions.method must be an IntegrationMethod value or null",
+        ));
+    };
+    let input = IntegratorOptionsInput {
+        abs_tol: opt_f64_prop(value, "absTol", "integratorOptions.absTol")?,
+        rel_tol: opt_f64_prop(value, "relTol", "integratorOptions.relTol")?,
+        initial_step_s: opt_f64_prop(value, "initialStepS", "integratorOptions.initialStepS")?,
+        min_step_s: opt_f64_prop(value, "minStepS", "integratorOptions.minStepS")?,
+        max_step_s: opt_f64_prop(value, "maxStepS", "integratorOptions.maxStepS")?,
+        max_steps: opt_u32_prop(value, "maxSteps", "integratorOptions.maxSteps")?,
+        method,
+        integration_selector: opt_f64_prop(
+            value,
+            "integrationSelector",
+            "integratorOptions.integrationSelector",
+        )?,
+    };
+    input.apply_to(defaults)
+}
+
+pub(crate) fn parse_drag_js(
+    value: &JsValue,
+    strict_keys: bool,
+) -> Result<Option<DragParameters>, JsValue> {
+    if value.is_undefined() || value.is_null() {
+        return Ok(None);
+    }
+    if !is_plain_js_object(value) {
+        return Err(type_error("drag must be an object"));
+    }
+    if strict_keys {
+        reject_unknown_keys(
+            value,
+            "drag",
+            &[
+                "bcFactorM2Kg",
+                "ballisticCoefficientKgM2",
+                "cd",
+                "areaM2",
+                "massKg",
+                "cutoffAltitudeKm",
+                "spaceWeather",
+            ],
+        )?;
+        reject_object_property_keys(
+            value,
+            "spaceWeather",
+            "space weather",
+            &["f107", "f107a", "ap"],
+        )?;
+    }
+    let sw_val = get_js_prop(value, "spaceWeather", "drag")?;
+    let space_weather = if sw_val.is_undefined() || sw_val.is_null() {
+        SpaceWeatherInput::default()
+    } else if is_plain_js_object(&sw_val) {
+        SpaceWeatherInput {
+            f107: opt_f64_prop(&sw_val, "f107", "drag.spaceWeather.f107")?,
+            f107a: opt_f64_prop(&sw_val, "f107a", "drag.spaceWeather.f107a")?,
+            ap: opt_f64_prop(&sw_val, "ap", "drag.spaceWeather.ap")?,
+        }
+    } else {
+        return Err(type_error("drag.spaceWeather must be an object"));
+    };
+    let input = DragInput {
+        bc_factor_m2_kg: opt_f64_prop(value, "bcFactorM2Kg", "drag.bcFactorM2Kg")?,
+        ballistic_coefficient_kg_m2: opt_f64_prop(
+            value,
+            "ballisticCoefficientKgM2",
+            "drag.ballisticCoefficientKgM2",
+        )?,
+        cd: opt_f64_prop(value, "cd", "drag.cd")?,
+        area_m2: opt_f64_prop(value, "areaM2", "drag.areaM2")?,
+        mass_kg: opt_f64_prop(value, "massKg", "drag.massKg")?,
+        cutoff_altitude_km: opt_f64_prop(value, "cutoffAltitudeKm", "drag.cutoffAltitudeKm")?,
+        space_weather,
+    };
+    input.to_core().map(Some)
+}
+
+fn parse_component_js<T>(
+    value: &JsValue,
+    path: &str,
+    parse_obj: impl FnOnce(&JsValue, &str) -> Result<T, JsValue>,
+) -> Result<Option<ComponentInput<T>>, JsValue> {
+    if value.is_undefined() || value.is_null() {
+        return Ok(None);
+    }
+    if let Some(enabled) = value.as_bool() {
+        return Ok(Some(ComponentInput::Enabled(enabled)));
+    }
+    if let Some(label) = value.as_string() {
+        return Ok(Some(ComponentInput::Label(label)));
+    }
+    if is_plain_js_object(value) {
+        return Ok(Some(ComponentInput::Object(parse_obj(value, path)?)));
+    }
+    Err(type_error(&format!(
+        "{path} must be a boolean, string, or object"
+    )))
+}
+
+fn parse_tide_system_js(value: &JsValue, path: &str) -> Result<Option<TideSystemInput>, JsValue> {
+    if value.is_undefined() || value.is_null() {
+        return Ok(None);
+    }
+    let label = value
+        .as_string()
+        .ok_or_else(|| type_error(&format!("{path} must be a string")))?;
+    match label.as_str() {
+        "tideFree" => Ok(Some(TideSystemInput::TideFree)),
+        "zeroTide" => Ok(Some(TideSystemInput::ZeroTide)),
+        "meanTide" => Ok(Some(TideSystemInput::MeanTide)),
+        other => Err(type_error(&format!(
+            "invalid {path} {other:?}: expected \"tideFree\", \"zeroTide\", or \"meanTide\""
+        ))),
+    }
+}
+
+fn parse_zonal_js(value: &JsValue, path: &str) -> Result<ZonalInput, JsValue> {
+    let coeff_val = get_js_prop(value, "coefficients", path)?;
+    let coefficients = if coeff_val.is_undefined() || coeff_val.is_null() {
+        None
+    } else if is_plain_js_object(&coeff_val) {
+        let cpath = format!("{path}.coefficients");
+        Some(ZonalCoefficientsInput {
+            j2: opt_f64_prop(&coeff_val, "j2", &format!("{cpath}.j2"))?,
+            j3: opt_f64_prop(&coeff_val, "j3", &format!("{cpath}.j3"))?,
+            j4: opt_f64_prop(&coeff_val, "j4", &format!("{cpath}.j4"))?,
+            j5: opt_f64_prop(&coeff_val, "j5", &format!("{cpath}.j5"))?,
+            j6: opt_f64_prop(&coeff_val, "j6", &format!("{cpath}.j6"))?,
+            tide_system: parse_tide_system_js(
+                &get_js_prop(&coeff_val, "tideSystem", &cpath)?,
+                &format!("{cpath}.tideSystem"),
+            )?,
+        })
+    } else {
+        return Err(type_error(&format!(
+            "{path}.coefficients must be an object"
+        )));
+    };
+    Ok(ZonalInput {
+        max_degree: opt_u8_prop(value, "maxDegree", &format!("{path}.maxDegree"))?,
+        j2: opt_bool_prop(value, "j2", &format!("{path}.j2"))?,
+        j3: opt_bool_prop(value, "j3", &format!("{path}.j3"))?,
+        j4: opt_bool_prop(value, "j4", &format!("{path}.j4"))?,
+        j5: opt_bool_prop(value, "j5", &format!("{path}.j5"))?,
+        j6: opt_bool_prop(value, "j6", &format!("{path}.j6"))?,
+        mu_km3_s2: opt_f64_prop(value, "muKm3S2", &format!("{path}.muKm3S2"))?,
+        re_km: opt_f64_prop(value, "reKm", &format!("{path}.reKm"))?,
+        coefficients,
+    })
+}
+
+fn parse_spherical_harmonic_js(
+    value: &JsValue,
+    path: &str,
+) -> Result<SphericalHarmonicInput, JsValue> {
+    Ok(SphericalHarmonicInput {
+        model: opt_string_prop(value, "model", &format!("{path}.model"))?,
+        max_degree: opt_u16_prop(value, "maxDegree", &format!("{path}.maxDegree"))?,
+        max_order: opt_u16_prop(value, "maxOrder", &format!("{path}.maxOrder"))?,
+        degree: opt_u16_prop(value, "degree", &format!("{path}.degree"))?,
+        order: opt_u16_prop(value, "order", &format!("{path}.order"))?,
+    })
+}
+
+fn parse_third_body_js(value: &JsValue, path: &str) -> Result<ThirdBodyInput, JsValue> {
+    Ok(ThirdBodyInput {
+        sun: opt_bool_prop(value, "sun", &format!("{path}.sun"))?,
+        moon: opt_bool_prop(value, "moon", &format!("{path}.moon"))?,
+        gm_sun_km3_s2: opt_f64_prop(value, "gmSunKm3S2", &format!("{path}.gmSunKm3S2"))?,
+        gm_moon_km3_s2: opt_f64_prop(value, "gmMoonKm3S2", &format!("{path}.gmMoonKm3S2"))?,
+    })
+}
+
+fn parse_tide_js(value: &JsValue, path: &str) -> Result<TideInput, JsValue> {
+    Ok(TideInput {
+        tide_system: parse_tide_system_js(
+            &get_js_prop(value, "tideSystem", path)?,
+            &format!("{path}.tideSystem"),
+        )?,
+    })
+}
+
+fn parse_srp_js(value: &JsValue, path: &str) -> Result<SolarRadiationPressureInput, JsValue> {
+    Ok(SolarRadiationPressureInput {
+        cr: opt_f64_prop(value, "cr", &format!("{path}.cr"))?,
+        area_to_mass_m2_kg: opt_f64_prop(
+            value,
+            "areaToMassM2Kg",
+            &format!("{path}.areaToMassM2Kg"),
+        )?,
+        area_m2: opt_f64_prop(value, "areaM2", &format!("{path}.areaM2"))?,
+        mass_kg: opt_f64_prop(value, "massKg", &format!("{path}.massKg"))?,
+        pressure_n_m2: opt_f64_prop(value, "pressureNM2", &format!("{path}.pressureNM2"))?,
+        au_km: opt_f64_prop(value, "auKm", &format!("{path}.auKm"))?,
+        shadow_function: opt_f64_prop(value, "shadowFunction", &format!("{path}.shadowFunction"))?,
+        earth_shadow_model: opt_f64_prop(
+            value,
+            "earthShadowModel",
+            &format!("{path}.earthShadowModel"),
+        )?,
+        moon_eclipse: opt_bool_prop(value, "moonEclipse", &format!("{path}.moonEclipse"))?,
+    })
+}
+
+fn parse_relativity_js(value: &JsValue, path: &str) -> Result<RelativityInput, JsValue> {
+    Ok(RelativityInput {
+        mu_km3_s2: opt_f64_prop(value, "muKm3S2", &format!("{path}.muKm3S2"))?,
+        c_km_s: opt_f64_prop(value, "cKmS", &format!("{path}.cKmS"))?,
+    })
+}
+
+fn parse_erp_js(value: &JsValue) -> Result<Option<EarthRadiationPressureInput>, JsValue> {
+    if value.is_undefined() || value.is_null() {
+        return Ok(None);
+    }
+    if !is_plain_js_object(value) {
+        return Err(type_error(
+            "forceModel.earthRadiationPressure must be an object",
+        ));
+    }
+    let cr = opt_f64_prop(value, "cr", "forceModel.earthRadiationPressure.cr")?
+        .ok_or_else(|| type_error("forceModel.earthRadiationPressure requires cr"))?;
+    let area_to_mass_m2_kg = opt_f64_prop(
+        value,
+        "areaToMassM2Kg",
+        "forceModel.earthRadiationPressure.areaToMassM2Kg",
+    )?
+    .ok_or_else(|| type_error("forceModel.earthRadiationPressure requires areaToMassM2Kg"))?;
+    let moon_eclipse = opt_bool_prop(
+        value,
+        "moonEclipse",
+        "forceModel.earthRadiationPressure.moonEclipse",
+    )?;
+    Ok(Some(EarthRadiationPressureInput {
+        cr,
+        area_to_mass_m2_kg,
+        moon_eclipse,
+    }))
+}
+
+pub(crate) fn parse_force_model_js(value: &JsValue) -> Result<Option<ForceModelInput>, JsValue> {
+    if value.is_undefined() || value.is_null() {
+        return Ok(None);
+    }
+    if let Some(label) = value.as_string() {
+        return Ok(Some(ForceModelInput::Label(label)));
+    }
+    if !is_plain_js_object(value) {
+        return Err(type_error(
+            "forceModel must be a force-model name or object",
+        ));
+    }
+    reject_force_model_object(value)?;
+    Ok(Some(ForceModelInput::Object(Box::new(ForceModelObject {
+        kind: opt_string_prop(value, "kind", "forceModel.kind")?,
+        two_body: opt_bool_prop(value, "twoBody", "forceModel.twoBody")?,
+        two_body_mu_km3_s2: opt_f64_prop(value, "twoBodyMuKm3S2", "forceModel.twoBodyMuKm3S2")?,
+        mu_km3_s2: opt_f64_prop(value, "muKm3S2", "forceModel.muKm3S2")?,
+        re_km: opt_f64_prop(value, "reKm", "forceModel.reKm")?,
+        j2: opt_f64_prop(value, "j2", "forceModel.j2")?,
+        max_degree: opt_u16_prop(value, "maxDegree", "forceModel.maxDegree")?,
+        max_order: opt_u16_prop(value, "maxOrder", "forceModel.maxOrder")?,
+        degree: opt_u16_prop(value, "degree", "forceModel.degree")?,
+        order: opt_u16_prop(value, "order", "forceModel.order")?,
+        zonal: parse_component_js(
+            &get_js_prop(value, "zonal", "forceModel")?,
+            "forceModel.zonal",
+            parse_zonal_js,
+        )?,
+        spherical_harmonic: parse_component_js(
+            &get_js_prop(value, "sphericalHarmonic", "forceModel")?,
+            "forceModel.sphericalHarmonic",
+            parse_spherical_harmonic_js,
+        )?,
+        geopotential: parse_component_js(
+            &get_js_prop(value, "geopotential", "forceModel")?,
+            "forceModel.geopotential",
+            parse_spherical_harmonic_js,
+        )?,
+        third_body: parse_component_js(
+            &get_js_prop(value, "thirdBody", "forceModel")?,
+            "forceModel.thirdBody",
+            parse_third_body_js,
+        )?,
+        solid_earth_tide: parse_component_js(
+            &get_js_prop(value, "solidEarthTide", "forceModel")?,
+            "forceModel.solidEarthTide",
+            parse_tide_js,
+        )?,
+        solid_earth_pole_tide: parse_component_js(
+            &get_js_prop(value, "solidEarthPoleTide", "forceModel")?,
+            "forceModel.solidEarthPoleTide",
+            parse_tide_js,
+        )?,
+        solar_radiation_pressure: parse_component_js(
+            &get_js_prop(value, "solarRadiationPressure", "forceModel")?,
+            "forceModel.solarRadiationPressure",
+            parse_srp_js,
+        )?,
+        srp: parse_component_js(
+            &get_js_prop(value, "srp", "forceModel")?,
+            "forceModel.srp",
+            parse_srp_js,
+        )?,
+        relativity: parse_component_js(
+            &get_js_prop(value, "relativity", "forceModel")?,
+            "forceModel.relativity",
+            parse_relativity_js,
+        )?,
+        earth_radiation_pressure: parse_erp_js(&get_js_prop(
+            value,
+            "earthRadiationPressure",
+            "forceModel",
+        )?)?,
+    }))))
 }
 
 const INTEGRATOR_OPTION_KEYS: &[&str] = &[
@@ -683,7 +1122,7 @@ fn force_model_label(
             DEFAULT_SPHERICAL_HARMONIC_DEGREE,
             None,
         )
-        .map_err(engine_error),
+        .map_err(propagation_error),
         "composite" => Ok(ForceModelKind::composite(
             ForceModelComponents::earth_two_body().with_two_body_mu(mu),
         )),
@@ -741,7 +1180,7 @@ fn force_model_object(
                 None => None,
                 Some(input) => component_srp(input)?,
             };
-            ForceModelKind::earth_phase_b(max_degree, max_order, srp).map_err(engine_error)
+            ForceModelKind::earth_phase_b(max_degree, max_order, srp).map_err(propagation_error)
         }
         "composite" => composite_object(object, mu),
         other => Err(type_error(&format!(
@@ -919,7 +1358,7 @@ fn spherical_harmonic_config(
             )));
         }
     }
-    .map_err(engine_error)
+    .map_err(propagation_error)
 }
 
 fn is_default_j2_only(zonal: &ZonalGravity, mu: f64) -> bool {
@@ -969,7 +1408,7 @@ fn zonal_from_object(input: &ZonalInput) -> Result<ZonalGravity, JsValue> {
             j6: input.j6.unwrap_or(false),
         }
     } else if let Some(max_degree) = input.max_degree {
-        ZonalDegrees::through(max_degree).map_err(engine_error)?
+        ZonalDegrees::through(max_degree).map_err(propagation_error)?
     } else {
         ZonalDegrees::J2_THROUGH_J6
     };
@@ -1107,7 +1546,7 @@ pub(crate) fn srp_from_object(
         }
     };
     let mut model = match (input.pressure_n_m2, input.au_km) {
-        (None, None) => SolarRadiationPressure::new(cr, area_to_mass).map_err(engine_error),
+        (None, None) => SolarRadiationPressure::new(cr, area_to_mass).map_err(propagation_error),
         _ => SolarRadiationPressure::with_pressure(
             cr,
             area_to_mass,
@@ -1116,7 +1555,7 @@ pub(crate) fn srp_from_object(
                 .au_km
                 .unwrap_or(sidereon_core::astro::constants::astro::AU_KM),
         )
-        .map_err(engine_error),
+        .map_err(propagation_error),
     }?;
     if let Some(function) = input.shadow_function {
         model = model.with_shadow_function(crate::events::shadow_function(function)?);

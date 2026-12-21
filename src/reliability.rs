@@ -15,7 +15,9 @@ use sidereon_core::quality::{
     ReliabilityReport as CoreReliabilityReport, ReliabilitySummary as CoreReliabilitySummary,
 };
 
-use crate::araim::{parse_geometry as parse_araim_geometry, parse_ism as parse_araim_ism};
+use crate::araim::{
+    araim_error, parse_geometry as parse_araim_geometry, parse_ism as parse_araim_ism,
+};
 use crate::error::{engine_error, type_error};
 
 fn serializer() -> serde_wasm_bindgen::Serializer {
@@ -240,6 +242,17 @@ pub fn reliability_design(rows: JsValue, options: JsValue) -> Result<JsValue, Js
 /// `geometry` and `ism` use the same plain objects accepted by `araim`.
 /// `options` follows `reliabilityDesign`. External effects are returned in local
 /// east, north, up metres. Uncheckable rows return `null` for optional fields.
+///
+/// Input limits: each row requires a positive finite `elevationRad`, a matching
+/// ISM model, and effective integrity and accuracy range sigmas in
+/// `[1e-30, 1e30]` m with `effectiveSigmaAccM <= effectiveSigmaIntM` (and finite
+/// positive `sigmaUraM^2 + localVariance` and `sigmaUreM^2 + localVariance`
+/// when effective sigmas are omitted); violations throw `Error` with
+/// `detail.kind = "invalidIsm"`. Invalid reliability options throw `Error` with
+/// `detail.kind = "invalidAllocation"`, and insufficient or singular geometry
+/// throws `Error` with `detail.kind = "insufficientGeometry"`. Unlike `araim`,
+/// `reliabilityAraim` does not check `bNomM`, `pSat`/`pConst`, or the `1e15`
+/// cross-row sigma-ratio limit.
 #[wasm_bindgen(js_name = reliabilityAraim)]
 pub fn reliability_araim(
     geometry: JsValue,
@@ -249,6 +262,6 @@ pub fn reliability_araim(
     let geometry = parse_araim_geometry(geometry)?;
     let ism = parse_araim_ism(ism)?;
     let options = parse_options(options)?;
-    let report = core_reliability_araim(&geometry, &ism, &options).map_err(engine_error)?;
+    let report = core_reliability_araim(&geometry, &ism, &options).map_err(araim_error)?;
     to_js(&ReliabilityReportJs::from(report))
 }
