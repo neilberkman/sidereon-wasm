@@ -705,20 +705,44 @@ fn validate_nested_validation_keys(container: &JsValue) -> Result<(), JsValue> {
     Ok(())
 }
 
+fn merge_validation_bound(
+    field: &str,
+    top: Option<f64>,
+    nested: Option<f64>,
+) -> Result<Option<f64>, JsValue> {
+    match (top, nested) {
+        (Some(_), Some(_)) => Err(type_error(&format!(
+            "specify {field} either at top level or inside validation.{field}, not both"
+        ))),
+        (Some(v), None) | (None, Some(v)) => Ok(Some(v)),
+        (None, None) => Ok(None),
+    }
+}
+
 /// Build the SP3-path [`SolvePolicy`] from a parsed request: validation bounds
 /// and the optional coarse-search seed count. Out-of-domain values are rejected
-/// at the boundary with a `RangeError`.
+/// at the boundary with a `RangeError`; specifying the same bound both at top
+/// level and inside `validation` is rejected with a `TypeError`.
 fn build_policy(req: &SppRequest) -> Result<SolvePolicy, JsValue> {
     let nested = req.validation.as_ref();
     make_policy(
-        req.max_pdop.or_else(|| nested.and_then(|v| v.max_pdop)),
-        req.max_gdop.or_else(|| nested.and_then(|v| v.max_gdop)),
-        req.min_plausible_radius_m
-            .or_else(|| nested.and_then(|v| v.min_plausible_radius_m)),
-        req.max_plausible_radius_m
-            .or_else(|| nested.and_then(|v| v.max_plausible_radius_m)),
-        req.max_converged_residual_rms_m
-            .or_else(|| nested.and_then(|v| v.max_converged_residual_rms_m)),
+        merge_validation_bound("maxPdop", req.max_pdop, nested.and_then(|v| v.max_pdop))?,
+        merge_validation_bound("maxGdop", req.max_gdop, nested.and_then(|v| v.max_gdop))?,
+        merge_validation_bound(
+            "minPlausibleRadiusM",
+            req.min_plausible_radius_m,
+            nested.and_then(|v| v.min_plausible_radius_m),
+        )?,
+        merge_validation_bound(
+            "maxPlausibleRadiusM",
+            req.max_plausible_radius_m,
+            nested.and_then(|v| v.max_plausible_radius_m),
+        )?,
+        merge_validation_bound(
+            "maxConvergedResidualRmsM",
+            req.max_converged_residual_rms_m,
+            nested.and_then(|v| v.max_converged_residual_rms_m),
+        )?,
         req.coarse_search_seeds,
     )
 }
@@ -1298,14 +1322,23 @@ impl SppBatchOptions {
     fn to_policy(&self) -> Result<SolvePolicy, JsValue> {
         let nested = self.validation.as_ref();
         make_policy(
-            self.max_pdop.or_else(|| nested.and_then(|v| v.max_pdop)),
-            self.max_gdop.or_else(|| nested.and_then(|v| v.max_gdop)),
-            self.min_plausible_radius_m
-                .or_else(|| nested.and_then(|v| v.min_plausible_radius_m)),
-            self.max_plausible_radius_m
-                .or_else(|| nested.and_then(|v| v.max_plausible_radius_m)),
-            self.max_converged_residual_rms_m
-                .or_else(|| nested.and_then(|v| v.max_converged_residual_rms_m)),
+            merge_validation_bound("maxPdop", self.max_pdop, nested.and_then(|v| v.max_pdop))?,
+            merge_validation_bound("maxGdop", self.max_gdop, nested.and_then(|v| v.max_gdop))?,
+            merge_validation_bound(
+                "minPlausibleRadiusM",
+                self.min_plausible_radius_m,
+                nested.and_then(|v| v.min_plausible_radius_m),
+            )?,
+            merge_validation_bound(
+                "maxPlausibleRadiusM",
+                self.max_plausible_radius_m,
+                nested.and_then(|v| v.max_plausible_radius_m),
+            )?,
+            merge_validation_bound(
+                "maxConvergedResidualRmsM",
+                self.max_converged_residual_rms_m,
+                nested.and_then(|v| v.max_converged_residual_rms_m),
+            )?,
             self.coarse_search_seeds,
         )
     }

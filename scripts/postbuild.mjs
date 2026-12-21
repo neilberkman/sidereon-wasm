@@ -529,6 +529,10 @@ export interface StaticSolveOptions {
     troposphereModel?: TroposphereModel;
 }
 
+export interface PppCodeBiasOption extends CodeBiasOptions {
+    biasSet: BiasSet;
+}
+
 export interface PppCorrectionOptions {
     solidEarthTide?: boolean;
     phaseWindup?: boolean;
@@ -552,6 +556,11 @@ export interface PppCorrectionOptions {
     };
     poleTide?: { xpArcsec: number; ypArcsec: number };
     oceanLoading?: { amplitudeM: number[][]; phaseDeg: number[][] };
+    codeBias?: PppCodeBiasOption | null;
+}
+
+export interface PppCorrectionLookupOptions extends PppCorrectionOptions {
+    codeBiasEnabled?: boolean;
 }
 
 export interface PppCorrectionEpochVector {
@@ -1841,6 +1850,15 @@ export type SpaceWeatherPolicyInput =
           requireGeomagnetic?: boolean;
       };
 
+/**
+ * A space-weather source for atmospheric drag: a parsed table, a table paired
+ * with a lookup policy, or fixed solar/geomagnetic indices.
+ */
+export type SpaceWeatherSourceInput =
+    | SpaceWeatherTable
+    | { table: SpaceWeatherTable; policy?: SpaceWeatherPolicyInput | null }
+    | { f107?: number; f107a?: number; ap?: number };
+
 /** The seven-element NRLMSISE-00 Ap history at an epoch. */
 export interface SpaceWeatherApHistory {
     ap: number[];
@@ -2813,9 +2831,8 @@ function patchOrbitAdapters(text, path) {
     }`,
     ],
     [
-      "function propagateStateWithSpaceWeather(request, table, context, force_handles) {",
-      `function propagateStateWithSpaceWeather(request, table, context) {
-    _assertClass(table, SpaceWeatherTable);
+      "function propagateStateWithSpaceWeather(request, table, context, policy, force_handles) {",
+      `function propagateStateWithSpaceWeather(request, table, context, policy) {
     _assertClass(context, PropagationContext);
     const force_handles = __cloneAdditionalForces(request?.additionalForces);`,
     ],

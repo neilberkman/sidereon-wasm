@@ -246,9 +246,11 @@ fn parse_policy(policy: JsValue) -> Result<SpaceWeatherPolicy, JsValue> {
     Ok(input.to_core())
 }
 
+type SpaceWeatherRegistryEntry = (Weak<CoreSpaceWeatherTable>, Weak<Diagnostics>);
+
 thread_local! {
     static NEXT_SPACE_WEATHER_TABLE_ID: Cell<u64> = const { Cell::new(1) };
-    static SPACE_WEATHER_TABLE_REGISTRY: RefCell<HashMap<u64, Weak<CoreSpaceWeatherTable>>> =
+    static SPACE_WEATHER_TABLE_REGISTRY: RefCell<HashMap<u64, SpaceWeatherRegistryEntry>> =
         RefCell::new(HashMap::new());
 }
 
@@ -257,17 +259,17 @@ thread_local! {
 pub struct SpaceWeatherTable {
     id: u64,
     inner: Arc<CoreSpaceWeatherTable>,
-    diagnostics: Diagnostics,
+    diagnostics: Arc<Diagnostics>,
 }
 
 impl SpaceWeatherTable {
-    fn from_arc(inner: Arc<CoreSpaceWeatherTable>, diagnostics: Diagnostics) -> Self {
+    fn from_arc(inner: Arc<CoreSpaceWeatherTable>, diagnostics: Arc<Diagnostics>) -> Self {
         let id = NEXT_SPACE_WEATHER_TABLE_ID.with(|next| {
             let current = next.get();
             next.set(current.wrapping_add(1).max(1));
             current
         });
-        let weak = Arc::downgrade(&inner);
+        let weak = (Arc::downgrade(&inner), Arc::downgrade(&diagnostics));
         SPACE_WEATHER_TABLE_REGISTRY.with(|reg| {
             reg.borrow_mut().insert(id, weak);
         });
@@ -278,12 +280,8 @@ impl SpaceWeatherTable {
         }
     }
 
-    pub(crate) fn source(&self) -> SpaceWeatherSource {
-        SpaceWeatherSource::Table(self.inner.clone())
-    }
-
     fn new(inner: CoreSpaceWeatherTable, diagnostics: Diagnostics) -> Self {
-        Self::from_arc(Arc::new(inner), diagnostics)
+        Self::from_arc(Arc::new(inner), Arc::new(diagnostics))
     }
 }
 
@@ -301,7 +299,7 @@ impl Drop for SpaceWeatherTable {
     }
 }
 
-fn clone_table_handle_from_js(value: &JsValue) -> Result<Arc<CoreSpaceWeatherTable>, JsValue> {
+fn clone_table_handle_from_js(value: &JsValue) -> Result<SpaceWeatherTable, JsValue> {
     if !value.is_object() || value.is_null() {
         return Err(type_error("expected a SpaceWeatherTable handle"));
     }
@@ -323,38 +321,63 @@ fn clone_table_handle_from_js(value: &JsValue) -> Result<Arc<CoreSpaceWeatherTab
         ));
     };
     let id = token_num as u64;
-    SPACE_WEATHER_TABLE_REGISTRY
-        .with(|reg| reg.borrow().get(&id).and_then(Weak::upgrade))
-        .ok_or_else(|| type_error("SpaceWeatherTable handle has been freed"))
+    let (table, diag) = SPACE_WEATHER_TABLE_REGISTRY
+        .with(|reg| {
+            reg.borrow()
+                .get(&id)
+                .and_then(|(table, diag)| Some((table.upgrade()?, diag.upgrade()?)))
+        })
+        .ok_or_else(|| type_error("SpaceWeatherTable handle has been freed"))?;
+    Ok(SpaceWeatherTable::from_arc(table, diag))
 }
 
-/// Extract a [`SpaceWeatherSource`] from a live [`SpaceWeatherTable`] handle,
-/// `{ table: SpaceWeatherTable, policy?: SpaceWeatherPolicyInput }`, or a fixed
-/// `{ f107?, f107a?, ap? }` object, without consuming the caller's handle.
-pub(crate) fn clone_space_weather_source_from_js(
+/// Extract a [`SpaceWeatherSource`] (and optional cloned [`SpaceWeatherTable`])
+/// from a live [`SpaceWeatherTable`] handle, `{ table, policy? }`, or a fixed
+/// `{ f107?, f107a?, ap? }` object, optionally paired with an explicit `policy`
+/// argument, without consuming the caller's handle.
+pub(crate) fn clone_space_weather_source_and_table_from_js(
     value: &JsValue,
-) -> Result<SpaceWeatherSource, JsValue> {
+    explicit_policy: JsValue,
+) -> Result<(SpaceWeatherSource, Option<SpaceWeatherTable>), JsValue> {
     if !value.is_object() || value.is_null() || js_sys::Array::is_array(value) {
         return Err(type_error(
             "spaceWeather must be a SpaceWeatherTable, { table, policy? }, or { f107?, f107a?, ap? }",
         ));
     }
+    let has_explicit_policy = !(explicit_policy.is_undefined() || explicit_policy.is_null());
     let ptr = js_sys::Reflect::get(value, &JsValue::from_str("__wbg_ptr"))?;
     if ptr.as_f64().is_some() {
         let table = clone_table_handle_from_js(value)?;
-        return Ok(SpaceWeatherSource::Table(table));
+        let source = if has_explicit_policy {
+            SpaceWeatherSource::TableWithPolicy(table.inner.clone(), parse_policy(explicit_policy)?)
+        } else {
+            SpaceWeatherSource::Table(table.inner.clone())
+        };
+        return Ok((source, Some(table)));
     }
     if js_sys::Reflect::has(value, &JsValue::from_str("table")).unwrap_or(false) {
         reject_unknown_keys(value, "spaceWeather", &["table", "policy"])?;
         let table_val = js_sys::Reflect::get(value, &JsValue::from_str("table"))?;
         let table = clone_table_handle_from_js(&table_val)?;
         let policy_val = js_sys::Reflect::get(value, &JsValue::from_str("policy"))?;
-        if policy_val.is_undefined() || policy_val.is_null() {
-            return Ok(SpaceWeatherSource::Table(table));
+        let has_nested_policy = !(policy_val.is_undefined() || policy_val.is_null());
+        if has_nested_policy && has_explicit_policy {
+            return Err(type_error(
+                "specify space-weather policy either inside { table, policy } or as the policy argument, not both",
+            ));
         }
-        return Ok(SpaceWeatherSource::TableWithPolicy(
-            table,
-            parse_policy(policy_val)?,
+        let source = if has_nested_policy {
+            SpaceWeatherSource::TableWithPolicy(table.inner.clone(), parse_policy(policy_val)?)
+        } else if has_explicit_policy {
+            SpaceWeatherSource::TableWithPolicy(table.inner.clone(), parse_policy(explicit_policy)?)
+        } else {
+            SpaceWeatherSource::Table(table.inner.clone())
+        };
+        return Ok((source, Some(table)));
+    }
+    if has_explicit_policy {
+        return Err(type_error(
+            "space-weather policy is only valid with a SpaceWeatherTable source",
         ));
     }
     reject_unknown_keys(value, "spaceWeather", &["f107", "f107a", "ap"])?;
@@ -380,7 +403,17 @@ pub(crate) fn clone_space_weather_source_from_js(
             )));
         }
     }
-    Ok(SpaceWeatherSource::Fixed(sw))
+    Ok((SpaceWeatherSource::Fixed(sw), None))
+}
+
+/// Extract a [`SpaceWeatherSource`] from a live [`SpaceWeatherTable`] handle,
+/// `{ table: SpaceWeatherTable, policy?: SpaceWeatherPolicyInput }`, or a fixed
+/// `{ f107?, f107a?, ap? }` object, without consuming the caller's handle.
+pub(crate) fn clone_space_weather_source_from_js(
+    value: &JsValue,
+) -> Result<SpaceWeatherSource, JsValue> {
+    clone_space_weather_source_and_table_from_js(value, JsValue::UNDEFINED)
+        .map(|(source, _)| source)
 }
 
 #[wasm_bindgen]

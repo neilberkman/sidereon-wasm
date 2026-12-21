@@ -1,5 +1,8 @@
+use std::cell::{Cell, RefCell};
+use std::collections::HashMap;
 use std::io::Read;
 use std::str::FromStr;
+use std::sync::{Arc, Weak};
 
 use flate2::read::GzDecoder;
 use serde::{Deserialize, Serialize};
@@ -401,19 +404,90 @@ fn bias_error(error: CoreBiasError) -> JsValue {
     error_with_detail("BiasError", &error.to_string(), &detail)
 }
 
+thread_local! {
+    static NEXT_BIAS_SET_ID: Cell<u64> = const { Cell::new(1) };
+    static BIAS_SET_REGISTRY: RefCell<HashMap<u64, Weak<CoreBiasSet>>> =
+        RefCell::new(HashMap::new());
+}
+
 #[wasm_bindgen]
 pub struct BiasSet {
-    inner: CoreBiasSet,
+    id: u64,
+    inner: Arc<CoreBiasSet>,
 }
 
 impl BiasSet {
+    fn from_arc(inner: Arc<CoreBiasSet>) -> Self {
+        let id = NEXT_BIAS_SET_ID.with(|next| {
+            let current = next.get();
+            next.set(current.wrapping_add(1).max(1));
+            current
+        });
+        let weak = Arc::downgrade(&inner);
+        BIAS_SET_REGISTRY.with(|reg| {
+            reg.borrow_mut().insert(id, weak);
+        });
+        Self { id, inner }
+    }
+
+    fn new(inner: CoreBiasSet) -> Self {
+        Self::from_arc(Arc::new(inner))
+    }
+
     pub(crate) fn core(&self) -> CoreBiasSet {
-        self.inner.clone()
+        (*self.inner).clone()
     }
 }
 
+impl Clone for BiasSet {
+    fn clone(&self) -> Self {
+        Self::from_arc(self.inner.clone())
+    }
+}
+
+impl Drop for BiasSet {
+    fn drop(&mut self) {
+        BIAS_SET_REGISTRY.with(|reg| {
+            reg.borrow_mut().remove(&self.id);
+        });
+    }
+}
+
+/// Extract a cloned core [`CoreBiasSet`] from a live JS [`BiasSet`] handle
+/// without consuming the caller's handle.
+pub(crate) fn clone_bias_set_from_js(value: &JsValue) -> Result<CoreBiasSet, JsValue> {
+    if !value.is_object() || value.is_null() {
+        return Err(type_error("expected a BiasSet handle"));
+    }
+    let ptr = js_sys::Reflect::get(value, &JsValue::from_str("__wbg_ptr"))?;
+    let Some(raw_ptr) = ptr.as_f64() else {
+        return Err(type_error("expected a BiasSet handle"));
+    };
+    if raw_ptr == 0.0 {
+        return Err(type_error("BiasSet handle has been freed"));
+    }
+    let token_fn = js_sys::Reflect::get(value, &JsValue::from_str("__biasSetToken"))?;
+    let func = token_fn
+        .dyn_into::<js_sys::Function>()
+        .map_err(|_| type_error("biasSet wasm handle is not a BiasSet"))?;
+    let token_val = func.call0(value)?;
+    let Some(token_num) = token_val.as_f64() else {
+        return Err(type_error("biasSet wasm handle is not a BiasSet"));
+    };
+    let id = token_num as u64;
+    BIAS_SET_REGISTRY
+        .with(|reg| reg.borrow().get(&id).and_then(Weak::upgrade))
+        .map(|arc| (*arc).clone())
+        .ok_or_else(|| type_error("BiasSet handle has been freed"))
+}
+
 #[wasm_bindgen]
 impl BiasSet {
+    #[wasm_bindgen(js_name = __biasSetToken, skip_typescript)]
+    pub fn __bias_set_token(&self) -> f64 {
+        self.id as f64
+    }
+
     #[wasm_bindgen(getter, js_name = recordCount)]
     pub fn record_count(&self) -> usize {
         self.inner.records().len()
@@ -635,9 +709,7 @@ fn parse_sinex(bytes: &[u8], policy: Option<String>) -> Result<BiasSet, JsValue>
     let policy = read_policy(policy)?;
     let bytes = maybe_gzip(bytes)?;
     let parsed = CoreBiasSet::parse_bias_sinex_with_policy(&bytes, policy).map_err(bias_error)?;
-    Ok(BiasSet {
-        inner: parsed.value,
-    })
+    Ok(BiasSet::new(parsed.value))
 }
 
 /// Read a Bias-SINEX product (gzip or plain). `policy` is `"strict"` (the
@@ -667,9 +739,7 @@ fn parse_dcb(bytes: &[u8], options: JsValue, policy: Option<String>) -> Result<B
     };
     let parsed =
         CoreBiasSet::parse_code_dcb_with_policy(&bytes, options, policy).map_err(bias_error)?;
-    Ok(BiasSet {
-        inner: parsed.value,
-    })
+    Ok(BiasSet::new(parsed.value))
 }
 
 /// Read a CODE DCB product (gzip or plain). `policy` is `"strict"` (the

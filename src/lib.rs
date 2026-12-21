@@ -476,7 +476,8 @@ pub use ppp_raim::{
     PppRaimConfig, PppRaimFdeResult, PppRaimIdentification, PppRaimResult,
 };
 pub use ppp_range::{
-    build_ppp_lookup, build_ppp_lookup_with_validity, PppCorrectionLookup, PppPcvSample,
+    build_ppp_lookup, build_ppp_lookup_with_code_bias, build_ppp_lookup_with_validity,
+    build_ppp_lookup_with_validity_and_code_bias, PppCorrectionLookup, PppPcvSample,
     PppRangeCorrections, PppReceiverAntennaFrequency, PppReceiverAntennaOptions,
     PppSatelliteClockCorrections,
 };

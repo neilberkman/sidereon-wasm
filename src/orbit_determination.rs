@@ -91,10 +91,7 @@ export type OrbitFitEstimatorInput =
   | "normalized_qr"
   | "trustRegion"
   | "trust_region";
-export type OrbitFitSpaceWeatherInput =
-  | SpaceWeatherTable
-  | { table: SpaceWeatherTable; policy?: SpaceWeatherPolicyInput | null }
-  | { f107?: number; f107a?: number; ap?: number };
+export type OrbitFitSpaceWeatherInput = SpaceWeatherSourceInput;
 export interface OrbitFitOptions {
   estimator?: OrbitFitEstimatorInput;
   forceModel?: unknown;

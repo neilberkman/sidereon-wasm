@@ -686,7 +686,7 @@ test("state propagator and single-epoch options reject unknown keys", () => {
     const options = Object.defineProperty({ forceModel: "earth_phase_b" }, key, { value });
     assert.throws(() => new orbit.StatePropagator(initial, options), {
       name: "TypeError",
-      message: `unknown state propagator options property '${key}'; expected one of forceModel, integrator, integratorOptions, drag`,
+      message: `unknown state propagator options property '${key}'; expected one of forceModel, integrator, integratorOptions, drag, spaceWeather`,
     });
   }
   assert.throws(
@@ -732,7 +732,7 @@ test("orbit parameter fit options reject unknown keys at each level", () => {
   assert.throws(() => new orbit.OrbitParameterFitOptions({ estimatedParameter: ["Cr"] }), {
     name: "TypeError",
     message:
-      "unknown orbit parameter fit options property 'estimatedParameter'; expected one of forceModel, additionalForces, drag, estimatedParameters, integrator, integratorOptions, observationSigmaM, maxIterations, convergenceThreshold, maxConditionNumber, minLedgerSamples, estimator",
+      "unknown orbit parameter fit options property 'estimatedParameter'; expected one of forceModel, additionalForces, drag, spaceWeather, estimatedParameters, integrator, integratorOptions, observationSigmaM, maxIterations, convergenceThreshold, maxConditionNumber, minLedgerSamples, estimator",
   });
   assert.throws(() => new orbit.OrbitParameterFitOptions({ drag: { bcFactor: 0.02 } }), {
     name: "TypeError",
