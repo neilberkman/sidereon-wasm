@@ -738,6 +738,43 @@ impl TimeScales {
         })
     }
 
+    pub(crate) fn from_core(inner: CoreTimeScales) -> Self {
+        Self { inner }
+    }
+
+    /// Resolve time scales directly from a split Terrestrial Time Julian date
+    /// `(jdWhole, ttFraction)` using the embedded delta-T table.
+    #[wasm_bindgen(js_name = fromTtSplit)]
+    pub fn from_tt_split(jd_whole: f64, tt_fraction: f64) -> Result<TimeScales, JsValue> {
+        let inner = CoreTimeScales::from_tt_split(jd_whole, tt_fraction).map_err(coverage_error)?;
+        Ok(Self { inner })
+    }
+
+    /// Coverage-policy-enforced variant of [`TimeScales.fromTtSplit`].
+    /// Returns `{ value, ut1Degraded }` with `value` the `TimeScales`.
+    #[wasm_bindgen(js_name = fromTtSplitValidated, unchecked_return_type = "Ut1Validated<TimeScales>")]
+    pub fn from_tt_split_validated(
+        jd_whole: f64,
+        tt_fraction: f64,
+        #[wasm_bindgen(unchecked_optional_param_type = "Ut1Validity | null")] ut1: Option<String>,
+    ) -> Result<JsValue, JsValue> {
+        let mode = ut1_validity(ut1)?;
+        let validated = CoreTimeScales::from_tt_split_validated(jd_whole, tt_fraction, mode)
+            .map_err(coverage_error)?;
+        validated_object(&JsValue::from(Self { inner: validated.value }), validated.degraded)
+    }
+
+    /// Build the 3x3 TEME-to-GCRS rotation matrix `R` for this epoch as a
+    /// length-9 row-major `Float64Array`, mapping TEME positions via
+    /// `r_gcrs = R * r_teme` and TEME position covariances via
+    /// `P_gcrs = R * P_teme * R^T`.
+    #[wasm_bindgen(js_name = temeToGcrsMatrix)]
+    pub fn teme_to_gcrs_matrix(&self) -> Result<Vec<f64>, JsValue> {
+        sidereon_core::astro::frames::transforms::teme_to_gcrs_matrix(&self.inner)
+            .map(|matrix| mat3_flat(&matrix))
+            .map_err(frame_error)
+    }
+
     /// Resolve time scales from a calendar instant labelled in `scale` using
     /// the embedded tables.
     #[wasm_bindgen(js_name = fromScale)]
@@ -1809,6 +1846,17 @@ pub fn leap_seconds_batch(dates: &[i32]) -> Result<Vec<f64>, JsValue> {
         .iter()
         .map(|d| leap_seconds(d[0], d[1], d[2]))
         .collect())
+}
+
+/// Build the 3x3 TEME-to-GCRS rotation matrix `R` for a resolved [`TimeScales`]
+/// epoch, as a length-9 row-major `Float64Array`.
+///
+/// Maps a TEME position via `r_gcrs = R * r_teme` and rotates a 3x3 TEME
+/// position covariance into GCRS via `P_gcrs = R * P_teme * R^T`, matching the
+/// GCRS frame expected by close-approach collision probability.
+#[wasm_bindgen(js_name = temeToGcrsMatrix)]
+pub fn teme_to_gcrs_matrix(time_scales: &TimeScales) -> Result<Vec<f64>, JsValue> {
+    time_scales.teme_to_gcrs_matrix()
 }
 
 /// GCRS to mean equator and equinox of date rotation, flat row-major.

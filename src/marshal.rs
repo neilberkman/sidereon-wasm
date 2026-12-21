@@ -338,3 +338,72 @@ pub fn lower_triangle21_to_full(values: &[f64; 21]) -> Vec<f64> {
     }
     out
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use sidereon_core::astro::sgp4::JulianDate as CoreSgp4Jd;
+
+    #[test]
+    fn unix_us_to_sgp4_jd_difference_from_core_from_unix_microseconds_is_documented() {
+        // Core `JulianDate::from_unix_microseconds` anchors `whole` on TAI noon
+        // (`tai_whole`) and subtracts the TAI-UTC offset from the fraction,
+        // yielding negative fractions during the 37 s before UTC noon and
+        // 1-ULP rounding differences relative to the 4.6.0 UTC split helper.
+        // Verify the helper preserves its 4.6.0 UTC noon-centered split across
+        // a full day, Jan 1, and a leap-second day, and record where the bits
+        // differ from `CoreSgp4Jd::from_unix_microseconds`.
+        let samples: &[(&str, i64)] = &[
+            // 2024-01-01T00:00:00Z (Jan 1 midnight)
+            ("jan1_midnight", 1_704_067_200_000_000),
+            // 2024-01-01T11:59:30Z (within 37 s before UTC noon)
+            ("jan1_pre_noon", 1_704_110_370_000_000),
+            // 2024-01-01T12:00:00Z (Jan 1 noon)
+            ("jan1_noon", 1_704_110_400_000_000),
+            // 2016-12-31T23:59:59Z (leap-second day, just before 23:59:60)
+            ("leap_day_end", 1_483_228_799_000_000),
+            // 2017-01-01T00:00:00Z (immediately after leap second)
+            ("post_leap_jan1", 1_483_228_800_000_000),
+        ];
+
+        let mut differing_bits = 0usize;
+        for &(_label, us) in samples {
+            let helper = unix_us_to_sgp4_jd(us);
+            let core = CoreSgp4Jd::from_unix_microseconds(us);
+            assert!(
+                helper.fraction() >= 0.0 && helper.fraction() < 1.0,
+                "helper fraction out of [0, 1): {}",
+                helper.fraction()
+            );
+            let sum_diff =
+                ((helper.whole() - core.whole()) + (helper.fraction() - core.fraction())).abs();
+            assert!(sum_diff < 1e-12, "combined JD mismatch: {sum_diff}");
+            if helper.whole().to_bits() != core.whole().to_bits()
+                || helper.fraction().to_bits() != core.fraction().to_bits()
+            {
+                differing_bits += 1;
+            }
+        }
+        // Pre-noon sample always differs in `whole` (TAI noon already crossed),
+        // confirming that replacing `unix_us_to_sgp4_jd` would change 4.6.0 bits.
+        assert!(differing_bits > 0);
+
+        // Sweep every 60 s across a full 24-hour day (2024-06-15).
+        let day_start_us: i64 = 1_718_409_600_000_000;
+        let mut day_diffs = 0usize;
+        for m in 0..1440 {
+            let us = day_start_us + m * 60_000_000;
+            let helper = unix_us_to_sgp4_jd(us);
+            let core = CoreSgp4Jd::from_unix_microseconds(us);
+            let sum_diff =
+                ((helper.whole() - core.whole()) + (helper.fraction() - core.fraction())).abs();
+            assert!(sum_diff < 1e-12);
+            if helper.whole().to_bits() != core.whole().to_bits()
+                || helper.fraction().to_bits() != core.fraction().to_bits()
+            {
+                day_diffs += 1;
+            }
+        }
+        assert!(day_diffs > 0);
+    }
+}

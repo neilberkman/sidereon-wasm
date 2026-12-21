@@ -40,6 +40,34 @@ pub fn u64_bigint(value: JsValue, field: &str) -> Result<u64, JsValue> {
     })
 }
 
+/// Read an exact signed 64-bit integer from a JavaScript `bigint`.
+pub fn i64_bigint(value: JsValue, field: &str) -> Result<i64, JsValue> {
+    use wasm_bindgen::JsCast;
+    if !value.is_bigint() {
+        return Err(type_error(&format!("{field} must be a bigint")));
+    }
+    let bi: js_sys::BigInt = value.unchecked_into();
+    i64::try_from(bi).map_err(|_| {
+        range_error(&format!(
+            "{field} must be between -9223372036854775808n and 9223372036854775807n"
+        ))
+    })
+}
+
+/// Read an exact unsigned 128-bit integer from a JavaScript `bigint`.
+pub fn u128_bigint(value: JsValue, field: &str) -> Result<u128, JsValue> {
+    use wasm_bindgen::JsCast;
+    if !value.is_bigint() {
+        return Err(type_error(&format!("{field} must be a bigint")));
+    }
+    let bi: js_sys::BigInt = value.unchecked_into();
+    u128::try_from(bi).map_err(|_| {
+        range_error(&format!(
+            "{field} must be between 0n and 340282366920938463463374607431768211455n"
+        ))
+    })
+}
+
 /// Decode a caller byte buffer as UTF-8 text, or a `TypeError`. Every RINEX
 /// surface parses text, so the bytes the JS side hands in (a file read as a
 /// `Uint8Array`) must be valid UTF-8.
