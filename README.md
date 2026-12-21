@@ -748,7 +748,12 @@ The package provides these APIs:
   and order, Sun/Moon third-body, solar radiation pressure, relativistic
   correction, space-weather-driven atmospheric drag) and orbital decay
   estimation with a post-decay validity latch, Kepler two-body propagation,
-  batch constellation propagation, pass prediction, look angles, coverage, and
+  batch constellation propagation, pass prediction (including full-precision
+  `ExactSatellitePass` search via `findExactPasses`, `findExactPassesBatch`,
+  `Tle.findExactPasses`, `Sgp4Satellite.findExactPasses`, and
+  `Constellation.exactPasses`), look angles (including full-precision
+  `ClockInstant` queries via `lookAngleAtInstant`, `lookAngleBatchAtInstants`,
+  `lookAngleArcAtInstants`, and `lookAngleArcsAtInstants`), coverage, and
   batch least-squares orbit fitting against precise ephemerides (including
   terrestrial-frame SP3 through the Earth-orientation chain) with a
   per-satellite residual ledger.
@@ -828,8 +833,15 @@ The package provides these APIs:
   `postEventBroadcastSeed`, `SatelliteEventReport`, `SatelliteTimeline`,
   `SatelliteEvent`, `PostEventSeed`), IGS SINEX satellite metadata (`parseSatMetadata`,
   `SatelliteMetadata`, `fromSatMetadataAt`, `mergeSatMetadataAt`,
-  `datedRecords`), JPL SPK (DAF/.bsp) kernels, scale-aware time
-  (`Instant` with GMST/GAST and resolved TT/UT1/TDB), Earth orientation
+  `datedRecords`), JPL SPK (DAF/.bsp) kernels (evaluating SPK segment types 1,
+  2, 3, 5, 8, 9, 12, 13, 14, 15, 17, 18 subtypes 0–1, 19 subtypes 0–2, and 21
+  in both DAF byte orders), scale-aware time (`Instant` with GMST/GAST and
+  resolved TT/UT1/TDB, `TimeScales.fromTtSplit`, ISO 8601 / RFC 3339 codecs
+  `parseIso8601` / `formatIso8601` / `Iso8601DateTime`, GPS coordinate
+  seconds/days `GpsCoordSeconds` / `GpsCoordDays`, two-part MJD
+  `ModifiedJulianDateSplit`, and CCSDS 301.0-B-4 CDS/CUC codecs
+  `CcsdsCdsTime` / `CcsdsCucTime` / `decodeCcsdsCds` / `encodeCcsdsCds` /
+  `decodeCcsdsCuc` / `encodeCcsdsCuc`), Earth orientation
   parameters and leap-second file parsers (`parseFinals2000a`,
   `parseFinalsIau1980`, `parseEop20C04`, `parseEop14C04`,
   `parseLeapSecondsList`, `parseIersLeapSecondDat`, `parseTaiUtcDat`,
@@ -841,14 +853,24 @@ The package provides these APIs:
   1960 onward. `utcToTaiJd(part1, part2)` and `taiToUtcJd(part1, part2)`
   preserve the order of the two Julian date parts. UTC uses a quasi-Julian date.
 - **Geometry and events:** reference frames (TEME, GCRS, ITRS, geodetic, ECEF,
-  geocentric NEU basis, `ItrfPositionM`, `ItrfVelocityMS`),
+  geocentric NEU basis, `ItrfPositionM`, `ItrfVelocityMS`, `temeToGcrsMatrix`,
+  and `temeToGcrsPositionCovariance`), frame-tagged planetary and lunar
+  body-fixed frames (`BodyFixedFrame`, `BodyFixedPositionKm`,
+  `BodyFixedStateKm`, `BodyOrientation`, IAU WGCCRE 2015 `iauOrientation` /
+  `iauOrientationAngles`, NAIF binary PCK Types 2/3/20 `BinaryPck` /
+  `BinaryPckKernels` / `parseDafPck`, lunar PA/ME DE421 & DE440 frames
+  `moonPaToMePosition` / `moonMeOrientationFromPck`, `BodyEllipsoid`,
+  planetocentric/planetographic coordinates, `subObserverPointOnBody`,
+  `surfaceIlluminationAngles`, and `BodySurfaceObserver` /
+  `observeFromBodySurface`),
   relative motion in RIC/RTN/LVLH frames with Clohessy-Wiltshire propagation,
   look angles, eclipse and shadow geometry, eclipse and GNSS yaw-turn season
   planning (`eclipseSeasons`, `gnssTurnSeasons`, `gnssTurnLimits`,
   `constellationSeasonsSerial`, `seasonGeometry`), angular separation, position
   angle, phase angle, beta angle, conjunction screening (pairwise and
   catalog-wide via `screenTcaCatalog` and `defaultCatalogGridMemoryBytes`) with
-  collision probability, initial orbit determination, Lambert transfer
+  GCRS collision probability (`tcaCollisionProbability`), initial orbit
+  determination, Lambert transfer
   solutions, selective zonal-term Eckstein-Hechler propagation
   (`EcksteinHechlerTerms`), orbital elements with anomaly conversions and
   equinoctial / modified equinoctial forms.
@@ -864,15 +886,21 @@ The package provides these APIs:
   conjunctions and oppositions, Sun/Moon/planet meridian transits.
 - **Atmosphere and Earth models:** Klobuchar and NeQuick-G ionosphere, IONEX
   slant delay (with optional receiver `heightM` across single-query
-  `Ionex.slantDelay` / `ionexSlantDelay` / `IonexSelection.slantDelay` and batch
-  `slantDelaysBatchResults` / `ionexSlantDelayResults`),
+  `Ionex.slantDelay` / `ionexSlantDelay` / `IonexSelection.slantDelay`,
+  RTKLIB-epoch `ionexSlantDelayAtRtklibEpoch` / `ionexSlantDelayWithPolicyAtRtklibEpoch`,
+  and batch `slantDelaysBatchResults` / `ionexSlantDelayResults`),
   troposphere models (`tropoZenithDelay` supporting Saastamoinen and
-  altitude-scaled ZWD, `tropoMappingFactors` supporting Niell and VMF1,
-  `tropoSlantDelay`, `zwdZenithWetDelay`, and `tropoZwdDelayXyz`), geoid
+  altitude-scaled ZWD, `tropoMappingFactors` / `tropoMappingFactorsAtRtklibEpoch`
+  supporting Niell and VMF1, `tropoSlantDelay` / `tropoSlantDelayAtRtklibEpoch`,
+  `zwdZenithWetDelay`, and `tropoZwdDelayXyz`), batch and media-corrected
+  observable prediction (`predictBatch`, `predictWithMedia`,
+  `predictBatchWithMedia`, `PredictBatch`, `MediaPredictedObservables`,
+  `PredictMediaBatch`), geoid
   undulation (`GeoidGrid`, `egm96Grid`), PROJ EGM96
   GTX interpolation with explicit fused/separate arithmetic and typed
   coordinate errors, solid Earth and pole tides, ocean tide loading, DTED
-  terrain elevation lookup with batch queries, memory-mappable terrain stores,
+  terrain elevation lookup with batch queries, memory-mappable terrain stores
+  (including `MmapTerrain.fromDtedTileList` and `MmapTerrain.fromDtedTree`),
   and terrain horizon masks (`horizonMask`, `HorizonMask`, `HorizonStation`,
   `HorizonEarthModel`).
   Terrain lookups interpolate bilinearly on GDAL posting coordinates, so a
@@ -895,7 +923,10 @@ The package provides these APIs:
   constants, plus GPS C/A correlation helpers.
 - **Format parsing and serialization:** TLE/OMM, CCSDS (OEM/OPM/CDM/TDM),
   RINEX observation/navigation/clock (including `BroadcastSelectionPolicy`,
-  `BeidouSppSignal`, `parseRinexSbasRecords`, `solveSppWithPlacementPseudoranges`,
+  `BeidouSppSignal`, `ModernBroadcastRecord`, `ModernNavMessage`,
+  `NavMessagePreference`, `BeidouSatelliteType`,
+  `RinexNavFile.modernEphemerides`, `parseRinexSbasRecords`,
+  `solveSppWithPlacementPseudoranges`,
   `DopplerEarthRotation`, `solveSppWithDopplerVelocityWithOptions`,
   `SbasIonoGrid`, `SbasIonoVarianceModel`, `lambdaIlsSearchWithOptions`, and
   `RelposOptions.hydrostaticTroposphere`), CRINEX (Hatanaka), SP3, IONEX,
