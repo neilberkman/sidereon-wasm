@@ -569,7 +569,7 @@ type ExpectedStencilExtent = { beforeS: number; afterS: number };
 type ExpectedContinuityVerdict = (
   fromJ2000S: number,
   throughJ2000S: number,
-  orbitClass?: string | null,
+  orbitClass?: WebBindings.Sp3SpeedBoundInput | null,
   residualToleranceM?: number | null,
   gapThresholdFactor?: number | null,
 ) => WebBindings.WindowContinuityVerdict;
@@ -5626,3 +5626,190 @@ type _WebErpMalformedFieldCause = Assert<
     WebBindings.NmeaFieldError
   >
 >;
+
+export function optionContractDeclarations(
+  ionex: NodeBindings.Ionex,
+  ionexSel: NodeBindings.IonexSelection,
+  sp3: NodeBindings.Sp3,
+  drag: NodeBindings.DragForce,
+  swTable: NodeBindings.SpaceWeatherTable,
+  propCtx: NodeBindings.PropagationContext,
+) {
+  // Single-query IONEX receiver heightM (optional trailing argument).
+  const d1: number = ionex.slantDelay(40, 0, 0, 10, 0, 1575.42e6, 3000);
+  const d2: number = NodeBindings.ionexSlantDelay(ionex, 40, 0, 0, 10, 0, 1575.42e6, 3000);
+  const d3: number = ionexSel.slantDelay(40, 0, 0, 10, 0, 1575.42e6, 3000);
+  const e1: NodeBindings.IonexSlantDelayEvaluation = ionex.slantDelayWithPolicy(
+    40,
+    0,
+    0,
+    10,
+    0,
+    1575.42e6,
+    { coverage: "hold" },
+    3000,
+  );
+  const e2: NodeBindings.IonexSlantDelayEvaluation = NodeBindings.ionexSlantDelayWithPolicy(
+    ionex,
+    40,
+    0,
+    0,
+    10,
+    0,
+    1575.42e6,
+    null,
+    3000,
+  );
+
+  // EmissionMediaOptions full troposphere + ionosphere models.
+  const emOpts: NodeBindings.EmissionMediaOptions = {
+    carrierHz: 1575.42e6,
+    minElevationRad: 0.1,
+    troposphere: {
+      met: { pressureHpa: 795, temperatureK: 275, relativeHumidity: 0.2 },
+      mapping: { kind: "vmf1", ah: 0.00123, aw: 0.00055 },
+    },
+    ionosphere: { kind: "galileoNequickG", ai0: 63.7, ai1: 0.52, ai2: 0.001 },
+  };
+  const emBatch = sp3.emissionMediaBatch(
+    ["G01"],
+    new Float64Array([0]),
+    new Float64Array([0, 0, 0]),
+    emOpts,
+  );
+  const emIonex = sp3.emissionMediaBatchIonex(
+    ionex,
+    ["G01"],
+    new Float64Array([0]),
+    new Float64Array([0, 0, 0]),
+    { ionosphere: { kind: "ionex", policy: { coverage: "hold" } } },
+  );
+
+  // DgnssSolveRequest with robust and qzssClock.
+  const dgnssReq: NodeBindings.DgnssSolveRequest = {
+    basePositionM: [0, 0, 0],
+    baseObservations: [{ satelliteId: "G01", pseudorangeM: 2.2e7 }],
+    roverObservations: [{ satelliteId: "G01", pseudorangeM: 2.2e7 }],
+    tRxJ2000S: 0,
+    tRxSecondOfDayS: 0,
+    dayOfYear: 1,
+    robust: { huberK: 1.345, scaleFloorM: 1.0, maxOuter: 40, outerTolM: 1e-4 },
+    qzssClock: "separate",
+  };
+  const dgnssSol: NodeBindings.DgnssSolution = sp3.dgnssSolve(dgnssReq);
+
+  // SppRequest & SppBatchOptions validation bounds.
+  const sppReq: NodeBindings.SppRequest = {
+    observations: [{ satelliteId: "G01", pseudorangeM: 2.2e7 }],
+    tRxJ2000S: 0,
+    tRxSecondOfDayS: 0,
+    dayOfYear: 1,
+    minPlausibleRadiusM: 6_300_000,
+    maxPlausibleRadiusM: 10_000_000,
+    maxConvergedResidualRmsM: 5000,
+    validation: { maxPlausibleRadiusM: 10_000_000 },
+  };
+  const sppBatchOpts: NodeBindings.SppBatchOptions = {
+    maxPlausibleRadiusM: 10_000_000,
+    minPlausibleRadiusM: 6_300_000,
+    maxConvergedResidualRmsM: 5000,
+    validation: { maxPdop: 20 },
+  };
+
+  // Troposphere ZWD & VMF1 models.
+  const met = { pressureHpa: 1013.25, temperatureK: 288.15, relativeHumidity: 0.5 };
+  const tz: NodeBindings.ZenithDelay = NodeBindings.tropoZenithDelay(45, 1500, met, {
+    kind: "zwdAltitudeScaled",
+    profile: {
+      altitudeClamp: { minM: -200, maxM: 8000 },
+      seaLevelZenithWetDelayM: 0.3,
+      wetScaleHeightM: 2200,
+    },
+  });
+  const tm: NodeBindings.MappingFactors = NodeBindings.tropoMappingFactors(
+    5,
+    45,
+    500,
+    2459242.5,
+    0,
+    {
+      kind: "vmf1",
+      ah: 0.00123,
+      aw: 0.00055,
+    },
+  );
+  const zwdWet: number = NodeBindings.zwdZenithWetDelay(1500, { seaLevelZenithWetDelayM: 0.3 });
+  const zwdXyz: number = NodeBindings.tropoZwdDelayXyz([2e7, 0, 0], [6.37e6, 0, 0], {
+    epoch: { dayOfYear: 180, unixNanos: 0n },
+    profile: { wetScaleHeightM: 2200 },
+  });
+
+  // CovariancePropagationRequest method & integrationSelector.
+  const covReq: NodeBindings.CovariancePropagationRequest = {
+    epochS: 0,
+    positionKm: [7000, 0, 0],
+    velocityKmS: [0, 7.5, 0],
+    covariance: new Float64Array(36),
+    timesS: [0, 60],
+    integrator: "dp54",
+    method: NodeBindings.IntegrationMethod.DormandPrince853,
+  };
+  const covRes = NodeBindings.propagateCovariance(covReq);
+
+  // NumericalDecayRequest muKm3S2 & integratorOptions.
+  const decayReq: NodeBindings.NumericalDecayRequest = {
+    epochS: 0,
+    positionKm: [6478, 0, 0],
+    velocityKmS: [0, 7.85, 0],
+    muKm3S2: 398600.0,
+    integrator: "dp54",
+    integratorOptions: { relTol: 1e-10, initialStepS: 5.0 },
+  };
+  const decayRes: NodeBindings.NumericalDecayEstimate = NodeBindings.estimateDecayWithContext(
+    drag,
+    decayReq,
+    propCtx,
+  );
+
+  // OrbitFitOptions spaceWeather & propagationContext.
+  const fitOpts: NodeBindings.OrbitFitOptions = {
+    spaceWeather: { table: swTable, policy: "lenient" },
+    propagationContext: propCtx,
+  };
+  const fitOptsHandle: NodeBindings.OrbitFitOptions = {
+    spaceWeather: swTable,
+    propagationContext: propCtx,
+  };
+
+  // SP3 ContinuityOptions explicitMaxSpeedMS.
+  const contRep = sp3.checkContinuity({ explicitMaxSpeedMS: 1500 }, null);
+  const contVerd = sp3.continuityVerdict(0, 900, { explicitMaxSpeedMS: 1500 }, null);
+  const mergeOpts: NodeBindings.Sp3MergeOptions = {
+    verifyContinuity: { explicitMaxSpeedMS: 1500, residualToleranceM: null },
+  };
+
+  return {
+    d1,
+    d2,
+    d3,
+    e1,
+    e2,
+    emBatch,
+    emIonex,
+    dgnssSol,
+    sppReq,
+    sppBatchOpts,
+    tz,
+    tm,
+    zwdWet,
+    zwdXyz,
+    covRes,
+    decayRes,
+    fitOpts,
+    fitOptsHandle,
+    contRep,
+    contVerd,
+    mergeOpts,
+  };
+}
+void optionContractDeclarations;

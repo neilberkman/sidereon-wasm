@@ -1953,5 +1953,444 @@
         "3feffffd2d3ff287"
       ]
     }
+  },
+  "optionContracts": {
+    "ionexSingleHeight": {
+      "epochJ2000Hex": "41c3425ca8000000",
+      "afterEpochJ2000Hex": "41c3426ab8000000",
+      "h0Hex": "4019e6e727dc2efb",
+      "h3000Hex": "4019f97c62a7f690",
+      "h10000Hex": "401a2572bbaebdbc",
+      "holdH3000Hex": "40212313e56cb83c"
+    },
+    "emissionMedia": {
+      "epochJ2000Hex": "41c3429bf0000000",
+      "rx2kEcefHex": [
+        "415253b7ae24b572",
+        "412c7fd1ea96ddb3",
+        "414f1f5392dea67b"
+      ],
+      "stdTropoHex": [
+        "401ef95125e40cd5",
+        "4005c111dd2d1e37"
+      ],
+      "localMetTropoHex": [
+        "40179daa27221726",
+        "400096ca409a48f1"
+      ],
+      "vmf1TropoHex": [
+        "40179d154e2b2033",
+        "400096c7099b18ca"
+      ],
+      "klobIonoHex": [
+        "4016baec546ee64e",
+        "400a8fe675bbe3b9"
+      ],
+      "nequickIonoHex": [
+        "4015d80ceeb380ba",
+        "4006490bbc932bd3"
+      ],
+      "ionexHoldIonoHex": [
+        "401de72378ea37cb",
+        "400ec9f8e1678a10"
+      ]
+    },
+    "dgnss": {
+      "tRxHex": "41c34352c0000000",
+      "baseEcefHex": [
+        "c14e35260f028ce8",
+        "41499046e6e31fc0",
+        "414c39857c134819"
+      ],
+      "roverEcefHex": [
+        "c14e32380f028ce8",
+        "41498deee6e31fc0",
+        "414c3b477c134819"
+      ],
+      "baseObs": [
+        {
+          "satelliteId": "G02",
+          "pseudorangeMHex": "4175ce06896c0568"
+        },
+        {
+          "satelliteId": "G05",
+          "pseudorangeMHex": "4173d9fcef1b37ed"
+        },
+        {
+          "satelliteId": "G13",
+          "pseudorangeMHex": "4173496421eb8a9e"
+        },
+        {
+          "satelliteId": "G15",
+          "pseudorangeMHex": "4173fe9502af0cca"
+        },
+        {
+          "satelliteId": "G18",
+          "pseudorangeMHex": "417614d74c438511"
+        },
+        {
+          "satelliteId": "G24",
+          "pseudorangeMHex": "41773fb58b862af9"
+        },
+        {
+          "satelliteId": "G29",
+          "pseudorangeMHex": "4176efcf9b3b0807"
+        },
+        {
+          "satelliteId": "G30",
+          "pseudorangeMHex": "4175ab6fc37a3d9e"
+        },
+        {
+          "satelliteId": "J01",
+          "pseudorangeMHex": "4182a71141abf58b"
+        },
+        {
+          "satelliteId": "J02",
+          "pseudorangeMHex": "4181d8f31a3bd85e"
+        },
+        {
+          "satelliteId": "J03",
+          "pseudorangeMHex": "4181d8f8bdab012f"
+        }
+      ],
+      "roverFaultObs": [
+        {
+          "satelliteId": "G02",
+          "pseudorangeMHex": "4175ce6476aec474"
+        },
+        {
+          "satelliteId": "G05",
+          "pseudorangeMHex": "4173d9f2363ce69f"
+        },
+        {
+          "satelliteId": "G13",
+          "pseudorangeMHex": "4173494f7d302011"
+        },
+        {
+          "satelliteId": "G15",
+          "pseudorangeMHex": "4173fe897281f993"
+        },
+        {
+          "satelliteId": "G18",
+          "pseudorangeMHex": "4176146dafeedc94"
+        },
+        {
+          "satelliteId": "G24",
+          "pseudorangeMHex": "41773ff31f61f77f"
+        },
+        {
+          "satelliteId": "G29",
+          "pseudorangeMHex": "4176efc4f31c515a"
+        },
+        {
+          "satelliteId": "G30",
+          "pseudorangeMHex": "4175ab23b6828417"
+        },
+        {
+          "satelliteId": "J01",
+          "pseudorangeMHex": "4182a70e446f7bf9"
+        },
+        {
+          "satelliteId": "J02",
+          "pseudorangeMHex": "4181d91702a463ab"
+        },
+        {
+          "satelliteId": "J03",
+          "pseudorangeMHex": "4181d91b33b9739e"
+        }
+      ],
+      "roverQzssBiasObs": [
+        {
+          "satelliteId": "G02",
+          "pseudorangeMHex": "4175ce51b6aec474"
+        },
+        {
+          "satelliteId": "G05",
+          "pseudorangeMHex": "4173d9f2363ce69f"
+        },
+        {
+          "satelliteId": "G13",
+          "pseudorangeMHex": "4173494f7d302011"
+        },
+        {
+          "satelliteId": "G15",
+          "pseudorangeMHex": "4173fe897281f993"
+        },
+        {
+          "satelliteId": "G18",
+          "pseudorangeMHex": "4176146dafeedc94"
+        },
+        {
+          "satelliteId": "G24",
+          "pseudorangeMHex": "41773ff31f61f77f"
+        },
+        {
+          "satelliteId": "G29",
+          "pseudorangeMHex": "4176efc4f31c515a"
+        },
+        {
+          "satelliteId": "G30",
+          "pseudorangeMHex": "4175ab23b6828417"
+        },
+        {
+          "satelliteId": "J01",
+          "pseudorangeMHex": "4182a712f39af615"
+        },
+        {
+          "satelliteId": "J02",
+          "pseudorangeMHex": "4181d91bb1cfddc7"
+        },
+        {
+          "satelliteId": "J03",
+          "pseudorangeMHex": "4181d91fe2e4edba"
+        }
+      ],
+      "robustPosHex": [
+        "c14e3237e53ffa27",
+        "41498deee37e30d7",
+        "414c3b479f041f0e"
+      ],
+      "robustClockHex": "bec929d7af899670",
+      "qzssGpsPosHex": [
+        "c14e320f695b0f0c",
+        "41498dd2924fece0",
+        "414c3b4bd29c9125"
+      ],
+      "qzssSeparatePosHex": [
+        "c14e323811aad9af",
+        "41498deee5ee188d",
+        "414c3b477cc90590"
+      ],
+      "qzssSeparateClockHex": "bec92a677adef8a0"
+    },
+    "sppValidation": {
+      "tRxHex": "41c342aa00000000",
+      "rxHex": [
+        "4160366400000000",
+        "0000000000000000",
+        "0000000000000000"
+      ],
+      "obs": [
+        {
+          "satelliteId": "G10",
+          "pseudorangeMHex": "4172a8b56545f688"
+        },
+        {
+          "satelliteId": "G14",
+          "pseudorangeMHex": "417578f8c614e651"
+        },
+        {
+          "satelliteId": "G16",
+          "pseudorangeMHex": "41747245c5271943"
+        },
+        {
+          "satelliteId": "G20",
+          "pseudorangeMHex": "4174a8502ff92db6"
+        },
+        {
+          "satelliteId": "G21",
+          "pseudorangeMHex": "4175aca3bfd875fc"
+        },
+        {
+          "satelliteId": "G26",
+          "pseudorangeMHex": "4171f0cc85488cf6"
+        },
+        {
+          "satelliteId": "G27",
+          "pseudorangeMHex": "417680e967347776"
+        },
+        {
+          "satelliteId": "G31",
+          "pseudorangeMHex": "41733dd4d0b62344"
+        },
+        {
+          "satelliteId": "G32",
+          "pseudorangeMHex": "4175b76a372a9d47"
+        }
+      ],
+      "posHex": [
+        "416036666b2c1913",
+        "c054f000b64f85fd",
+        "400e523450401d4e"
+      ],
+      "clockHex": "3e59715e55c672e1"
+    },
+    "troposphere": {
+      "zwdZenithDryHex": "3ffefa3cd207585c",
+      "zwdZenithWetHex": "3fc36b336f0554b3",
+      "vmf1DryHex": "402447cfa1e86342",
+      "vmf1WetHex": "40258f40397131b6",
+      "niellDryHex": "40245353acfa52bb",
+      "niellWetHex": "40258073e52d7054",
+      "zwdWet1500Hex": "3fc36b336f0554b3",
+      "zwdRxXyzHex": [
+        "415253b7ae24b572",
+        "412c7fd1ea96ddb3",
+        "414f1f5392dea67b"
+      ],
+      "zwdSatXyzHex": [
+        "4170069deb892d5c",
+        "41610a3d1ea96ddb",
+        "41723206725bd4cf"
+      ],
+      "zwdXyzDelayHex": "4000376978c0fe79",
+      "slantSubHorizonHex": "0000000000000000"
+    },
+    "covarianceMethod": {
+      "dp54CoarsePosHex": [
+        "409dea771e88907a",
+        "40ba4bc1093872d2",
+        "0000000000000000"
+      ],
+      "dp54CoarseCov00Hex": "3f9c36bf55618330",
+      "dp54FinePosHex": [
+        "409dee3ac519592a",
+        "40ba4ccc2322a5b0",
+        "0000000000000000"
+      ],
+      "dp54FineCov00Hex": "3f9c37a5761cd77f",
+      "dp853PosHex": [
+        "409dee3ac51a080c",
+        "40ba4ccc2322b0be",
+        "0000000000000000"
+      ],
+      "dp853Cov00Hex": "3f9c37a57b3e08d1"
+    },
+    "decayConfig": {
+      "epochHex": "419ccc4400000000",
+      "muTimeHex": "405d2e0000000000",
+      "muPosHex": [
+        "40b90dd85d8a35d4",
+        "408c732803bf734a",
+        "3ff49c86b8105325"
+      ],
+      "dp54ATimeHex": "407fd2b876480000",
+      "dp54APosHex": [
+        "40b4b31c432e025a",
+        "40ad202bc46d5013",
+        "40136a36cafac57b"
+      ],
+      "dp54BTimeHex": "407fd2b872880000",
+      "dp54BPosHex": [
+        "40b4b31c443d738b",
+        "40ad202bc16a3780",
+        "40136a36c9095ce9"
+      ],
+      "dp853TimeHex": "407fd2b871980000",
+      "dp853PosHex": [
+        "40b4b31c44813416",
+        "40ad202bc0aa3727",
+        "40136a36c88d8a17"
+      ],
+      "ctxMuTimeHex": "405d2e0000000000",
+      "swMuTimeHex": "4062390000000000",
+      "swCtxMuTimeHex": "4062390000000000"
+    },
+    "orbitFitOptions": {
+      "samples": [
+        {
+          "sat": "G01",
+          "epochHex": "419ccc4400000000",
+          "positionEcefMHex": [
+            "c1540d99c7b834ea",
+            "414f6bdaa5f40f5e",
+            "40a20e27befc26b6"
+          ]
+        },
+        {
+          "sat": "G01",
+          "epochHex": "419ccc44f0000000",
+          "positionEcefMHex": [
+            "c1550817ec7951f0",
+            "414cbf975a533728",
+            "40c61788405469b2"
+          ]
+        },
+        {
+          "sat": "G01",
+          "epochHex": "419ccc45e0000000",
+          "positionEcefMHex": [
+            "c155ebc77c015504",
+            "4149f426e7d193a5",
+            "40d3c814d36587c8"
+          ]
+        },
+        {
+          "sat": "G01",
+          "epochHex": "419ccc46d0000000",
+          "positionEcefMHex": [
+            "c156b7b16b37aee6",
+            "41470c90c2fe040d",
+            "40dc6be2f3ddfa6e"
+          ]
+        },
+        {
+          "sat": "G01",
+          "epochHex": "419ccc47c0000000",
+          "positionEcefMHex": [
+            "c1576af8516155a3",
+            "41440bfad0714b5e",
+            "40e2763c2dc2e54c"
+          ]
+        },
+        {
+          "sat": "G01",
+          "epochHex": "419ccc48b0000000",
+          "positionEcefMHex": [
+            "c15804d9560377f7",
+            "4140f5a608b1e1cb",
+            "40e69fa506fd793b"
+          ]
+        },
+        {
+          "sat": "G01",
+          "epochHex": "419ccc49a0000000",
+          "positionEcefMHex": [
+            "c15884ad0300f325",
+            "413b99d5fec3fd09",
+            "40eaad029b6482a5"
+          ]
+        }
+      ],
+      "swNonePosHex": [
+        "40ba1611fddb8c68",
+        "4038efaa35b18105",
+        "3f8cf7fd5278d35a"
+      ],
+      "swTablePosHex": [
+        "40ba1611ff93c350",
+        "4038efa1043febd6",
+        "3f8cf676ef82b92a"
+      ],
+      "swPolicyPosHex": [
+        "40ba1611ff93c350",
+        "4038efa1043febd6",
+        "3f8cf676ef82b92a"
+      ],
+      "swFixedPosHex": [
+        "40ba1611ff5c1401",
+        "4038efa222f415b6",
+        "3f8cf6a67eb28857"
+      ],
+      "ctxCustomPosHex": [
+        "40ba15f41891e454",
+        "4038ea0fc6cdb7d0",
+        "3f89e9b2f43bdf94"
+      ],
+      "dragCtxCustomPosHex": [
+        "40ba1611fddb8c66",
+        "4038efaa35b18384",
+        "3f8cf7fd52794386"
+      ]
+    },
+    "sp3Continuity": {
+      "defectCount": 7125,
+      "firstImpliedSpeedHex": "40a803848587ba9a",
+      "firstBoundHex": "4097700000000000",
+      "winFromHex": "41c3426734000000",
+      "winToHex": "41c3426e3c000000",
+      "verdictInfluencingCount": 1950,
+      "mergeContinuityDefectCount": 7125
+    }
   }
 }
