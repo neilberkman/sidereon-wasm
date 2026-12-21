@@ -1867,7 +1867,10 @@ fn parse_nav_epoch_js(val: &JsValue, container: &str) -> Result<CoreNavEpoch, Js
             req_f64_prop(val, "minute", container)?,
             &format!("{container}.minute"),
         )?,
-        second: req_f64_prop(val, "second", container)?,
+        second: crate::error::require_finite(
+            req_f64_prop(val, "second", container)?,
+            &format!("{container}.second"),
+        )?,
     })
 }
 
