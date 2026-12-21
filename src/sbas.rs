@@ -1372,6 +1372,7 @@ impl SbasCorrectionStore {
         };
         Ok(self.inner.iono_grid(geo).and_then(|grid| {
             grid.slant_delay_m(receiver, elevation_rad, azimuth_rad, frequency_hz)
+                .filter(|v| v.is_finite())
         }))
     }
 }
@@ -1728,6 +1729,32 @@ pub fn solve_spp_sbas(
     Ok(SppSolution { inner: solution })
 }
 
+/// Validate that every numeric field of an SBAS IGP entry is finite.
+pub(crate) fn validate_sbas_igp(context: &str, igp: &SbasIgp) -> Result<(), JsValue> {
+    if !igp.lat_deg.is_finite() {
+        return Err(range_error(&format!("{context}.latDeg must be finite")));
+    }
+    if !igp.lon_deg.is_finite() {
+        return Err(range_error(&format!("{context}.lonDeg must be finite")));
+    }
+    if !igp.vertical_delay_m.is_finite() {
+        return Err(range_error(&format!(
+            "{context}.verticalDelayM must be finite"
+        )));
+    }
+    if !igp.t0_j2000_s.is_finite() {
+        return Err(range_error(&format!("{context}.t0J2000S must be finite")));
+    }
+    if let Some(give_variance_m2) = igp.give_variance_m2 {
+        if !give_variance_m2.is_finite() {
+            return Err(range_error(&format!(
+                "{context}.giveVarianceM2 must be finite"
+            )));
+        }
+    }
+    Ok(())
+}
+
 #[derive(serde::Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct SbasIgpCtorInput {
@@ -1862,13 +1889,15 @@ impl SbasIonoGrid {
             )?;
             let row: SbasIgpCtorInput = serde_wasm_bindgen::from_value(item)
                 .map_err(|e| type_error(&format!("invalid igps[{i}]: {e}")))?;
-            parsed.push(SbasIgp {
+            let igp = SbasIgp {
                 lat_deg: row.lat_deg,
                 lon_deg: row.lon_deg,
                 vertical_delay_m: row.vertical_delay_m,
                 give_variance_m2: row.give_variance_m2,
                 t0_j2000_s: row.t0_j2000_s,
-            });
+            };
+            validate_sbas_igp(&format!("igps[{i}]"), &igp)?;
+            parsed.push(igp);
         }
         let mut grid = CoreSbasIonoGrid::new(parsed, iodi);
         if let Some(model) = parse_variance_model_js(variance_model)? {
@@ -1955,7 +1984,8 @@ impl SbasIonoGrid {
         Ok(self
             .inner
             .borrow()
-            .slant_delay_m(rx, elevation_rad, azimuth_rad, frequency_hz))
+            .slant_delay_m(rx, elevation_rad, azimuth_rad, frequency_hz)
+            .filter(|v| v.is_finite()))
     }
 
     /// Slant ionospheric delay variance (m^2) at `tJ2000S` using `varianceModel`.

@@ -2728,3 +2728,140 @@ test("extended surface: remaining constructors, helpers, and getters", () => {
   assert.equal(sec0.azimuthDeg, 0);
   assert.equal(mask.verdictRad(0, Math.PI / 4), s.HorizonVerdict.Clear);
 });
+
+test("SbasIonoGrid: rejects non-finite IGP fields and guards slantDelayM overflow", () => {
+  using rx = new s.Wgs84Geodetic((32.5 * Math.PI) / 180, (-102.5 * Math.PI) / 180, 0);
+  const fL1 = 1575.42e6;
+  const makeCorners = (verticalDelayM) => [
+    { latDeg: 30, lonDeg: -105, verticalDelayM, giveVarianceM2: 0.5, t0J2000S: 100 },
+    { latDeg: 30, lonDeg: -100, verticalDelayM, giveVarianceM2: 0.5, t0J2000S: 100 },
+    { latDeg: 35, lonDeg: -105, verticalDelayM, giveVarianceM2: 0.5, t0J2000S: 100 },
+    { latDeg: 35, lonDeg: -100, verticalDelayM, giveVarianceM2: 0.5, t0J2000S: 100 },
+  ];
+
+  using zeroGrid = new s.SbasIonoGrid(makeCorners(0.0), 1);
+  assert.equal(zeroGrid.slantDelayM(rx, Math.PI / 2, 0, fL1), 0.0);
+  assert.equal(zeroGrid.slantDelayM(rx, Math.PI / 2, 0, 1e-200), undefined);
+  assert.equal(zeroGrid.slantVarianceM2(rx, Math.PI / 2, 0, 1e-200, 160), undefined);
+  assert.equal(zeroGrid.slantVarianceDo229M2(rx, Math.PI / 2, 0, 1e-200), undefined);
+
+  using normalGrid = new s.SbasIonoGrid(makeCorners(1.0), 1);
+  const l1Delay = normalGrid.slantDelayM(rx, Math.PI / 2, 0, fL1);
+  assert.ok(typeof l1Delay === "number" && Number.isFinite(l1Delay) && l1Delay > 0);
+  assert.equal(normalGrid.slantDelayM(rx, Math.PI / 2, 0, 1e-200), undefined);
+
+  using hugeDelayGrid = new s.SbasIonoGrid(makeCorners(1e308), 1);
+  assert.equal(hugeDelayGrid.slantDelayM(rx, (10 * Math.PI) / 180, 0, fL1), undefined);
+
+  // Store-backed SbasCorrectionStore.ionoSlantDelayM also guards frequency overflow.
+  const fx = fixtureJson("v470_goldens.json").extendedSurface.sbasStoreHandle;
+  using store = new s.SbasCorrectionStore();
+  for (const hex of fx.framesHex) {
+    store.ingest(hexToBytes(hex), "framed250", "S20", fx.week, fx.towS);
+  }
+  const degToRad = Math.PI / 180;
+  const storeNominal = store.ionoSlantDelayM(
+    "S20",
+    40 * degToRad,
+    0,
+    50,
+    40 * degToRad,
+    150 * degToRad,
+    fL1,
+  );
+  assert.ok(typeof storeNominal === "number" && Number.isFinite(storeNominal));
+  assert.equal(
+    store.ionoSlantDelayM("S20", 40 * degToRad, 0, 50, 40 * degToRad, 150 * degToRad, 1e-200),
+    undefined,
+  );
+
+  // Non-finite numeric IGP fields are rejected with RangeError in SbasIonoGrid, SPP, and FDE.
+  const { req } = makeSppFixture();
+  using sp3 = s.loadSp3(readFixtureBytes("GRG0MGXFIN_20201760000_01D_15M_ORB.SP3"));
+  const badValues = [Number.NaN, Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINITY];
+  const fields = ["latDeg", "lonDeg", "verticalDelayM", "giveVarianceM2", "t0J2000S"];
+  for (const field of fields) {
+    for (const bad of badValues) {
+      const igps = makeCorners(1.0);
+      igps[0] = { ...igps[0], [field]: bad };
+      assert.throws(
+        () => new s.SbasIonoGrid(igps, 1),
+        (err) => err instanceof RangeError && err.message.includes(field),
+        `expected RangeError from SbasIonoGrid for ${field}=${bad}`,
+      );
+      assert.throws(
+        () =>
+          sp3.solveSpp({
+            ...req,
+            corrections: { ionosphere: true, troposphere: false },
+            sbasIono: { iodi: 1, igps },
+          }),
+        (err) => err instanceof RangeError && err.message.includes(field),
+        `expected RangeError from SppRequest.sbasIono for ${field}=${bad}`,
+      );
+      assert.throws(
+        () =>
+          sp3.fde({
+            ...req,
+            corrections: { ionosphere: true, troposphere: false },
+            sbasIono: { iodi: 1, igps },
+          }),
+        (err) => err instanceof RangeError && err.message.includes(field),
+        `expected RangeError from FdeRequest.sbasIono for ${field}=${bad}`,
+      );
+    }
+  }
+});
+
+test("IgsErpFile: rejects extrapolated pole coordinates that overflow arcsecond conversion", () => {
+  const erpText = [
+    "version 2",
+    "  MJD       Xpole    Ypole   UT1-UTC    LOD   Xsig   Ysig   UTsig LODsig  Nr Nf Nt     Xrt    Yrt  Xrtsig Yrtsig",
+    '               10**-6"        .1us    .1us/d    10**-6"     .1us  .1us/d                10**-6"/d    10**-6"/d',
+    "60344.50    56729   225125     31770    -29      4      4       0      8   0  0  0 2000000 2000000      15     15",
+    "60345.50    54781   226968     32637  -1523      4      4       0      8   0  0  0 2000000 2000000      15     15",
+    "",
+  ].join("\n");
+  using erp = s.IgsErpFile.parse(erpText);
+  const opts = { outOfRangePolicy: "extrapolateRtklib" };
+
+  const finiteVal = erp.evaluateAtUtcMjd(60350.0, opts);
+  assert.equal(finiteVal.extrapolated, true);
+  assert.ok(Number.isFinite(finiteVal.xpRad) && Number.isFinite(finiteVal.xpArcsec));
+  assert.ok(Number.isFinite(finiteVal.ypRad) && Number.isFinite(finiteVal.ypArcsec));
+
+  for (const mjd of [1e308, -1e308]) {
+    assert.throws(
+      () => erp.evaluateAtUtcMjd(mjd, opts),
+      (err) =>
+        err.name === "ErpError" &&
+        err.detail?.kind === "INVALID_INPUT" &&
+        err.detail?.field === "mjd_utc" &&
+        /arcsecond/.test(err.detail?.reason ?? ""),
+      `expected ErpError(INVALID_INPUT) from evaluateAtUtcMjd(${mjd})`,
+    );
+  }
+
+  const highRateErpText = [
+    "version 2",
+    "  MJD       Xpole    Ypole   UT1-UTC    LOD   Xsig   Ysig   UTsig LODsig  Nr Nf Nt     Xrt    Yrt  Xrtsig Yrtsig",
+    '               10**-6"        .1us    .1us/d    10**-6"     .1us  .1us/d                10**-6"/d    10**-6"/d',
+    "60344.50    56729   225125     31770    -29      4      4       0      8   0  0  0   1e301  1e301      15     15",
+    "60345.50    54781   226968     32637  -1523      4      4       0      8   0  0  0   1e301  1e301      15     15",
+    "",
+  ].join("\n");
+  using highRateErp = s.IgsErpFile.parse(highRateErpText);
+  assert.throws(
+    () =>
+      highRateErp.evaluateWithOptions(
+        { scale: "UTC", representation: { kind: "julianDate", jdWhole: 5e13, fraction: 0 } },
+        opts,
+      ),
+    (err) =>
+      err.name === "ErpError" &&
+      err.detail?.kind === "INVALID_INPUT" &&
+      err.detail?.field === "mjd_utc" &&
+      /arcsecond/.test(err.detail?.reason ?? ""),
+    "expected ErpError(INVALID_INPUT) from evaluateWithOptions on arcsecond overflow",
+  );
+});
