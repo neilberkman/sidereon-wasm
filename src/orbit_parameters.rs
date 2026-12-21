@@ -2,7 +2,6 @@
 
 use std::collections::BTreeMap;
 
-use serde::Deserialize;
 use serde_json::json;
 use sidereon_core::orbit_determination as core;
 use wasm_bindgen::prelude::*;
@@ -13,8 +12,9 @@ use crate::error::{
     validated_object,
 };
 use crate::force_model_input::{
-    force_model_kind, get_js_prop, integrator_kind, opt_f64_prop, opt_string_prop, opt_u32_prop,
-    parse_drag_js, parse_force_model_js, parse_integrator_options_js, IntegrationMethod,
+    force_model_kind, get_js_prop, integrator_kind, is_plain_js_object, opt_f64_prop,
+    opt_string_prop, opt_u32_prop, opt_usize_prop, parse_drag_js, parse_force_model_js,
+    parse_integrator_options_js, IntegrationMethod,
 };
 use crate::force_models::ForceModel;
 use crate::forces::DragForce;
@@ -314,15 +314,26 @@ impl OrbitParameterCovariance {
     }
 }
 
-#[derive(Default, Deserialize)]
-#[serde(default, rename_all = "camelCase")]
-struct NormalizedQrOptionsInput {
-    position_scale_m: Option<f64>,
-    position_tolerance_m: Option<f64>,
-    qr_threshold: Option<f64>,
-    covariance_threshold: Option<f64>,
-    max_evaluations: Option<usize>,
-    force_parameter_scales: Option<BTreeMap<String, f64>>,
+fn parse_force_parameter_scales_js(value: &JsValue) -> Result<BTreeMap<String, f64>, JsValue> {
+    if !is_plain_js_object(value) {
+        return Err(type_error("forceParameterScales must be an object"));
+    }
+    let obj = js_sys::Object::from(value.clone());
+    let keys = js_sys::Object::keys(&obj);
+    let mut out = BTreeMap::new();
+    for idx in 0..keys.length() {
+        let key_js = keys.get(idx);
+        let key = key_js
+            .as_string()
+            .ok_or_else(|| type_error("forceParameterScales keys must be strings"))?;
+        let val = js_sys::Reflect::get(value, &key_js)
+            .map_err(|_| type_error(&format!("could not read forceParameterScales.{key}")))?;
+        let scale = val
+            .as_f64()
+            .ok_or_else(|| type_error(&format!("forceParameterScales.{key} must be a number")))?;
+        out.insert(key, scale);
+    }
+    Ok(out)
 }
 
 /// Driver scales and factorization thresholds for normalized Gauss-Newton.
@@ -352,6 +363,9 @@ impl NormalizedQrOptions {
         if input.is_null() || input.is_undefined() {
             return Ok(Self(inner));
         }
+        if !is_plain_js_object(&input) {
+            return Err(type_error("normalized QR options must be an object"));
+        }
         reject_unknown_keys(
             &input,
             "normalized QR options",
@@ -364,25 +378,24 @@ impl NormalizedQrOptions {
                 "forceParameterScales",
             ],
         )?;
-        let input: NormalizedQrOptionsInput = serde_wasm_bindgen::from_value(input)
-            .map_err(|error| type_error(&format!("invalid normalized QR options: {error}")))?;
-        if let Some(value) = input.position_scale_m {
+        if let Some(value) = opt_f64_prop(&input, "positionScaleM", "positionScaleM")? {
             inner.position_scale_m = value;
         }
-        if let Some(value) = input.position_tolerance_m {
+        if let Some(value) = opt_f64_prop(&input, "positionToleranceM", "positionToleranceM")? {
             inner.position_tolerance_m = Some(value);
         }
-        if let Some(value) = input.qr_threshold {
+        if let Some(value) = opt_f64_prop(&input, "qrThreshold", "qrThreshold")? {
             inner.qr_threshold = value;
         }
-        if let Some(value) = input.covariance_threshold {
+        if let Some(value) = opt_f64_prop(&input, "covarianceThreshold", "covarianceThreshold")? {
             inner.covariance_threshold = value;
         }
-        if let Some(value) = input.max_evaluations {
+        if let Some(value) = opt_usize_prop(&input, "maxEvaluations", "maxEvaluations")? {
             inner.max_evaluations = value;
         }
-        if let Some(value) = input.force_parameter_scales {
-            inner.force_parameter_scales = value;
+        let scales_val = get_js_prop(&input, "forceParameterScales", "normalized QR options")?;
+        if !scales_val.is_undefined() && !scales_val.is_null() {
+            inner.force_parameter_scales = parse_force_parameter_scales_js(&scales_val)?;
         }
         Ok(Self(inner))
     }
