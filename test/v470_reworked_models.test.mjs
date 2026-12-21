@@ -195,6 +195,87 @@ test("NRLMSISE-00 atmosphereDensity matches reworked engine bits and enforces in
   }
 });
 
+test("atmosphereDensity evaluates the 3-hour Ap history as the engine does", () => {
+  const scalars = (row) => [
+    row.latDeg,
+    row.lonDeg,
+    row.altKm,
+    row.year,
+    row.doy,
+    row.sec,
+    row.f107,
+    row.f107a,
+    row.ap,
+  ];
+  const { cases, tableEpochJ2000S } = fx.nrlmsise00ApHistory;
+  for (const row of cases) {
+    for (const history of [row.apArray, Float64Array.from(row.apArray)]) {
+      using out = s.atmosphereDensity(...scalars(row), history);
+      assertBits(out.densityKgM3, row.densityHex, `${row.name} density`);
+      assertBits(out.temperatureK, row.temperatureHex, `${row.name} temperature`);
+    }
+    for (const absent of [[], [undefined], [null]]) {
+      using daily = s.atmosphereDensity(...scalars(row), ...absent);
+      assertBits(daily.densityKgM3, row.dailyDensityHex, `${row.name} daily density`);
+      assertBits(daily.temperatureK, row.dailyTemperatureHex, `${row.name} daily temperature`);
+    }
+    assert.notEqual(row.densityHex, row.dailyDensityHex, row.name);
+  }
+
+  // Both table lookups return the history in the accepted shape.
+  using table = s.parseSpaceWeather(fixture("space_weather/SW-All-20260702-trim.csv"));
+  const tableRow = cases.find((row) => row.name === "table400");
+  for (const history of [table.apArrayAt(tableEpochJ2000S), table.apHistoryAt(tableEpochJ2000S)]) {
+    assert.deepEqual(Array.from(history.ap ?? history), tableRow.apArray);
+    using out = s.atmosphereDensity(...scalars(tableRow), history);
+    assertBits(out.densityKgM3, tableRow.densityHex, "table density");
+    assertBits(out.temperatureK, tableRow.temperatureHex, "table temperature");
+  }
+
+  const valid = cases[0].apArray;
+  for (const [label, history, kind] of [
+    ["empty", [], "outOfDomain"],
+    ["six values", valid.slice(0, 6), "outOfDomain"],
+    ["eight values", Float64Array.from([...valid, 4]), "outOfDomain"],
+    ["negative", valid.with(3, -1), "outOfDomain"],
+    ["NaN", valid.with(6, Number.NaN), "nonFiniteInput"],
+    ["infinite", Float64Array.from(valid.with(0, Number.POSITIVE_INFINITY)), "nonFiniteInput"],
+    ["six values in ap", { ap: valid.slice(1) }, "outOfDomain"],
+  ]) {
+    assert.throws(
+      () => s.atmosphereDensity(...scalars(cases[0]), history),
+      (err) => {
+        assert.equal(err.name, "Error", label);
+        assert.deepEqual(err.detail, { kind, field: "ap_array" }, label);
+        return true;
+      },
+      label,
+    );
+  }
+  for (const [label, history] of [
+    ["number", 4],
+    ["string", "4,4,4,4,4,4,4"],
+    ["string entry", valid.with(2, "4")],
+    ["object without ap", {}],
+    ["daily sample", table.sampleAt(tableEpochJ2000S)],
+  ]) {
+    assert.throws(() => s.atmosphereDensity(...scalars(cases[0]), history), TypeError, label);
+  }
+  // Beside a history the daily values are checked but do not enter the density.
+  using otherDaily = s.atmosphereDensity(
+    ...scalars(cases[1]).with(8, 50),
+    cases[1].apArray.with(0, 9),
+  );
+  assertBits(otherDaily.densityKgM3, cases[1].densityHex, "density with other daily values");
+  assert.throws(
+    () => s.atmosphereDensity(40, 0, 400, 2024, 172, 43200, 150, 150, -1, valid),
+    (err) => {
+      assert.deepEqual(err.detail, { kind: "outOfDomain", field: "ap" });
+      return true;
+    },
+  );
+});
+
 test("RTCM 1264 and IGS SSR 4076 subtype 201 VTEC match reworked engine bits", () => {
   const messages = new Map(
     Object.entries(fx.ssrVtec.frames).map(([type, hex]) => [

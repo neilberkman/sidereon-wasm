@@ -674,7 +674,7 @@ fn parse_broadcast_options(options: JsValue) -> Result<CoreBroadcastEventOptions
     Ok(out)
 }
 
-fn read_f64_series(value: JsValue, field: &str) -> Result<Vec<f64>, JsValue> {
+pub(crate) fn read_f64_series(value: JsValue, field: &str) -> Result<Vec<f64>, JsValue> {
     if let Some(typed) = value.dyn_ref::<Float64Array>() {
         return Ok(typed.to_vec());
     }

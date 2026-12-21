@@ -5423,7 +5423,9 @@ fn reworked_models_section(fixtures: &Path) -> Value {
         eccentric_to_mean, eccentric_to_true, mean_to_eccentric, mean_to_true, true_to_eccentric,
         true_to_mean,
     };
-    use sidereon_core::astro::atmosphere::{nrlmsise00_with_lst, NrlmsiseInput};
+    use sidereon_core::astro::atmosphere::{
+        gtd7d, local_solar_time, nrlmsise00_with_lst, ApArray, Flags, NrlmsiseInput,
+    };
     use sidereon_core::astro::constants::MU_EARTH;
     use sidereon_core::astro::math::least_squares::TrustRegionSolve;
     use sidereon_core::astro::relative::{cw_propagate, cw_stm, mean_motion_circular};
@@ -5578,6 +5580,63 @@ fn reworked_models_section(fixtures: &Path) -> Value {
                 "f107": f107, "f107a": f107a, "ap": ap,
                 "densityHex": f64_hex(out.density()),
                 "temperatureHex": f64_hex(out.temperature_alt()),
+            })
+        })
+        .collect();
+
+    // NRLMSISE-00 with the 3-hour Ap history (gtd7d, metric output, switch 9 at -1).
+    let weather = parse_space_weather(
+        &std::fs::read(fixtures.join("space_weather/SW-All-20260702-trim.csv")).unwrap(),
+    )
+    .unwrap()
+    .value;
+    // 2003-10-30 12:00:00 UTC.
+    let table_epoch_j2000_s = 1398.0 * 86_400.0;
+    let table_sw = weather.space_weather_at(table_epoch_j2000_s).unwrap();
+    let table_ap = weather.ap_array_at(table_epoch_j2000_s).unwrap();
+    let quiet_ap: ApArray = [6.0, 5.0, 4.0, 7.0, 9.0, 6.0, 5.0];
+    let storm_ap: ApArray = [150.0, 200.0, 180.0, 120.0, 80.0, 45.0, 20.0];
+    let history_inputs: [(&str, f64, f64, f64, i32, i32, f64, f64, f64, f64, ApArray); 4] = [
+        ("quiet400", 60.0, -70.0, 400.0, 2003, 172, 29000.0, 150.0, 150.0, 4.0, quiet_ap),
+        ("storm400", 60.0, -70.0, 400.0, 2003, 172, 29000.0, 150.0, 150.0, 4.0, storm_ap),
+        ("storm800", -45.0, 200.0, 800.0, 2003, 303, 72000.0, 270.0, 170.0, 150.0, storm_ap),
+        (
+            "table400", 45.0, 15.0, 400.0, 2003, 303, 43200.0, table_sw.f107, table_sw.f107a,
+            table_sw.ap, table_ap,
+        ),
+    ];
+    let mut history_switches = Flags::metric().switches;
+    history_switches[9] = -1;
+    let history_flags = Flags::new(history_switches);
+    let history_cases: Vec<Value> = history_inputs
+        .iter()
+        .map(|&(name, lat, lon, alt, year, doy, sec, f107, f107a, ap, ap_array)| {
+            let input = NrlmsiseInput {
+                year,
+                doy,
+                sec,
+                alt,
+                g_lat: lat,
+                g_long: lon,
+                lst: local_solar_time(sec, lon),
+                f107a,
+                f107,
+                ap,
+                ap_array: Some(ap_array),
+            };
+            let out = gtd7d(&input, &history_flags).unwrap();
+            let daily = nrlmsise00_with_lst(&input, None).unwrap();
+            assert_ne!(out.density().to_bits(), daily.density().to_bits(), "{name}");
+            json!({
+                "name": name,
+                "latDeg": lat, "lonDeg": lon, "altKm": alt,
+                "year": year, "doy": doy, "sec": sec,
+                "f107": f107, "f107a": f107a, "ap": ap,
+                "apArray": ap_array,
+                "densityHex": f64_hex(out.density()),
+                "temperatureHex": f64_hex(out.temperature_alt()),
+                "dailyDensityHex": f64_hex(daily.density()),
+                "dailyTemperatureHex": f64_hex(daily.temperature_alt()),
             })
         })
         .collect();
@@ -5765,6 +5824,10 @@ fn reworked_models_section(fixtures: &Path) -> Value {
         "shapiroWilk": sw_cases,
         "nequickG": neq_cases,
         "nrlmsise00": atmo_cases,
+        "nrlmsise00ApHistory": {
+            "tableEpochJ2000S": table_epoch_j2000_s,
+            "cases": history_cases,
+        },
         "ssrVtec": {
             "frames": {
                 "1264": frame_1264_hex,
