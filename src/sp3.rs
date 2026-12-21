@@ -619,22 +619,22 @@ pub(crate) fn instant_to_j2000_seconds(epoch: &Instant) -> f64 {
     }
 }
 
-pub(crate) fn continuity_options(
-    orbit_class: Option<&str>,
+pub(crate) fn parse_orbit_class(label: &str) -> Result<OrbitClass, JsValue> {
+    match label {
+        "meo_gnss" => Ok(OrbitClass::MeoGnss),
+        "geosynchronous" => Ok(OrbitClass::Geosynchronous),
+        "leo" => Ok(OrbitClass::Leo),
+        other => Err(type_error(&format!(
+            "unknown orbit class {other:?}: expected \"meo_gnss\", \"geosynchronous\", or \"leo\""
+        ))),
+    }
+}
+
+pub(crate) fn continuity_options_from_bound(
+    speed_bound: Option<SpeedBound>,
     residual_tolerance_m: Option<f64>,
     gap_threshold_factor: Option<f64>,
 ) -> Result<ContinuityOptions, JsValue> {
-    let speed_bound = match orbit_class {
-        None => None,
-        Some("meo_gnss") => Some(SpeedBound::OrbitClass(OrbitClass::MeoGnss)),
-        Some("geosynchronous") => Some(SpeedBound::OrbitClass(OrbitClass::Geosynchronous)),
-        Some("leo") => Some(SpeedBound::OrbitClass(OrbitClass::Leo)),
-        Some(other) => {
-            return Err(type_error(&format!(
-                "unknown orbit class {other:?}: expected \"meo_gnss\", \"geosynchronous\", or \"leo\""
-            )));
-        }
-    };
     let mut options = ContinuityOptions::new(speed_bound, residual_tolerance_m)
         .map_err(continuity_options_error_js)?;
     if let Some(factor) = gap_threshold_factor {
@@ -644,22 +644,41 @@ pub(crate) fn continuity_options(
     Ok(options)
 }
 
+fn parse_speed_bound_js(
+    value: JsValue,
+    default_if_undefined: Option<SpeedBound>,
+) -> Result<Option<SpeedBound>, JsValue> {
+    if value.is_undefined() {
+        return Ok(default_if_undefined);
+    }
+    if value.is_null() {
+        return Ok(None);
+    }
+    if let Some(label) = value.as_string() {
+        return Ok(Some(SpeedBound::OrbitClass(parse_orbit_class(&label)?)));
+    }
+    if value.is_object() && !js_sys::Array::is_array(&value) {
+        crate::error::reject_unknown_keys(&value, "speedBound", &["explicitMaxSpeedMS"])?;
+        let speed_val = js_sys::Reflect::get(&value, &JsValue::from_str("explicitMaxSpeedMS"))?;
+        let speed = speed_val
+            .as_f64()
+            .ok_or_else(|| type_error("speedBound.explicitMaxSpeedMS must be a number"))?;
+        return Ok(Some(SpeedBound::ExplicitMaxSpeed(speed)));
+    }
+    Err(type_error(
+        "orbitClass must be a string, { explicitMaxSpeedMS }, or null",
+    ))
+}
+
 fn continuity_verdict_options(
     orbit_class: JsValue,
     residual_tolerance_m: JsValue,
     gap_threshold_factor: JsValue,
 ) -> Result<ContinuityOptions, JsValue> {
-    let orbit_class = if orbit_class.is_undefined() {
-        Some("meo_gnss".to_string())
-    } else if orbit_class.is_null() {
-        None
-    } else {
-        Some(
-            orbit_class
-                .as_string()
-                .ok_or_else(|| type_error("orbitClass must be a string or null"))?,
-        )
-    };
+    let speed_bound = parse_speed_bound_js(
+        orbit_class,
+        Some(SpeedBound::OrbitClass(OrbitClass::MeoGnss)),
+    )?;
     let residual_tolerance_m = if residual_tolerance_m.is_undefined() {
         Some(1.0)
     } else if residual_tolerance_m.is_null() {
@@ -681,11 +700,7 @@ fn continuity_verdict_options(
                     .ok_or_else(|| type_error("gapThresholdFactor must be a number or null"))?,
             )
         };
-    continuity_options(
-        orbit_class.as_deref(),
-        residual_tolerance_m,
-        gap_threshold_factor,
-    )
+    continuity_options_from_bound(speed_bound, residual_tolerance_m, gap_threshold_factor)
 }
 
 fn attach_detail<T: Serialize>(value: &JsValue, detail: &T) {
@@ -1371,14 +1386,15 @@ impl Sp3 {
     #[wasm_bindgen(js_name = checkContinuity)]
     pub fn check_continuity(
         &self,
-        orbit_class: Option<String>,
+        orbit_class: JsValue,
         residual_tolerance_m: Option<f64>,
         gap_threshold_factor: Option<f64>,
     ) -> Result<JsValue, JsValue> {
+        let speed_bound = parse_speed_bound_js(orbit_class, None)?;
         let report = check_continuity(
             &self.inner.precise_ephemeris_samples(),
-            &continuity_options(
-                orbit_class.as_deref(),
+            &continuity_options_from_bound(
+                speed_bound,
                 residual_tolerance_m,
                 gap_threshold_factor,
             )?,
@@ -1827,7 +1843,10 @@ impl Sp3 {
     /// observations and the receive-time scalars; see the `DgnssSolveRequest`
     /// TypeScript type. Returns the corrected solution and the base baseline.
     #[wasm_bindgen(js_name = dgnssSolve)]
-    pub fn dgnss_solve(&self, request: JsValue) -> Result<crate::dgnss::DgnssSolution, JsValue> {
+    pub fn dgnss_solve(
+        &self,
+        #[wasm_bindgen(unchecked_param_type = "DgnssSolveRequest")] request: JsValue,
+    ) -> Result<crate::dgnss::DgnssSolution, JsValue> {
         crate::dgnss::solve(&self.inner, request)
     }
 
@@ -2007,6 +2026,7 @@ impl Sp3 {
         satellites: Vec<String>,
         emission_epochs_j2000_s: &[f64],
         receiver_ecef_m: &[f64],
+        #[wasm_bindgen(unchecked_optional_param_type = "EmissionMediaOptions | null")]
         options: JsValue,
     ) -> Result<crate::emission_media::EmissionMediaBatch, JsValue> {
         crate::emission_media::emission_media_batch_sp3(
@@ -2029,6 +2049,7 @@ impl Sp3 {
         satellites: Vec<String>,
         emission_epochs_j2000_s: &[f64],
         receiver_ecef_m: &[f64],
+        #[wasm_bindgen(unchecked_optional_param_type = "EmissionMediaOptions | null")]
         options: JsValue,
     ) -> Result<crate::emission_media::EmissionMediaBatch, JsValue> {
         crate::emission_media::emission_media_batch_sp3_ionex(

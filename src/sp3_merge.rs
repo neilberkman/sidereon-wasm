@@ -13,21 +13,22 @@ use sidereon_core::data::{
     ProductFormat, ProductIdentity, ProductPublisher, ProductType, SolutionClass,
 };
 use sidereon_core::ephemeris::{
-    merge, AgreementMetric, CellProvenance, ClockOmission, ClockOmissionReason,
+    merge, AgreementMetric, CellProvenance, ClockOmission, ClockOmissionReason, ContinuityOptions,
     ContributorCoverage, DroppedEpochReason, DroppedInputEpoch, EpochAgreement, EpochWindow,
     MergeCombine, MergeContinuityReport, MergeFlag, MergeOptions, MergePrecedenceScope,
-    MergeProvenance, MergeReport, OutlierRejectOptions, PrecedenceTransition, ProvenanceMode,
-    Sp3ArtifactIdentity, Sp3FrameLabelSet, Sp3FrameReconciliation,
-    Sp3MergeInputIdentity as CoreSp3MergeInputIdentity, Sp3MergeInputIdentityError,
+    MergeProvenance, MergeReport, OrbitClass, OutlierRejectOptions, PrecedenceTransition,
+    ProvenanceMode, Sp3ArtifactIdentity, Sp3FrameLabelSet, Sp3FrameReconciliation,
+    Sp3MergeInputIdentity as CoreSp3MergeInputIdentity, Sp3MergeInputIdentityError, SpeedBound,
     TransitionReason,
 };
 use sidereon_core::GnssSystem;
 
-use crate::error::{engine_error, range_error, type_error};
+use crate::error::{engine_error, range_error, reject_unknown_keys, type_error};
 use crate::sp3::{
-    continuity_options, continuity_options_error_js, continuity_verdict_to_js,
-    instant_to_j2000_seconds, merge_continuity_report_to_js, merge_tolerance_error_js, parse_sat,
-    sp3_core_error_js, sp3_epoch_interval_error_js, CellSelectionJs, Sp3,
+    continuity_options_error_js, continuity_options_from_bound, continuity_verdict_to_js,
+    instant_to_j2000_seconds, merge_continuity_report_to_js, merge_tolerance_error_js,
+    parse_orbit_class, parse_sat, sp3_core_error_js, sp3_epoch_interval_error_js, CellSelectionJs,
+    Sp3,
 };
 
 /// Merge controls. All fields optional; defaults match the core `MergeOptions`
@@ -46,7 +47,8 @@ struct MergeOptionsInput {
     systems: Option<Vec<String>>,
     asserted_frame_label_sets: Option<Vec<Vec<String>>>,
     helmert: Option<bool>,
-    verify_continuity: Option<ContinuityOptionsInput>,
+    #[serde(skip)]
+    verify_continuity: Option<ContinuityOptions>,
     provenance: Option<String>,
 }
 
@@ -57,22 +59,75 @@ struct OutlierRejectInput {
     clock_tolerance_s: f64,
 }
 
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-struct ContinuityOptionsInput {
-    #[serde(default = "default_continuity_orbit_class")]
-    orbit_class: Option<String>,
-    #[serde(default = "default_residual_tolerance_m")]
-    residual_tolerance_m: Option<f64>,
-    gap_threshold_factor: Option<f64>,
-}
+const VERIFY_CONTINUITY_KEYS: &[&str] = &[
+    "orbitClass",
+    "explicitMaxSpeedMS",
+    "residualToleranceM",
+    "gapThresholdFactor",
+];
 
-fn default_continuity_orbit_class() -> Option<String> {
-    Some("meo_gnss".to_string())
-}
+fn parse_verify_continuity_js(value: JsValue) -> Result<Option<ContinuityOptions>, JsValue> {
+    if value.is_undefined() || value.is_null() {
+        return Ok(None);
+    }
+    reject_unknown_keys(&value, "verifyContinuity", VERIFY_CONTINUITY_KEYS)?;
 
-fn default_residual_tolerance_m() -> Option<f64> {
-    Some(1.0)
+    let orbit_val = js_sys::Reflect::get(&value, &JsValue::from_str("orbitClass"))?;
+    let speed_val = js_sys::Reflect::get(&value, &JsValue::from_str("explicitMaxSpeedMS"))?;
+
+    let explicit_speed = if speed_val.is_undefined() || speed_val.is_null() {
+        None
+    } else {
+        Some(speed_val.as_f64().ok_or_else(|| {
+            type_error("verifyContinuity.explicitMaxSpeedMS must be a number or null")
+        })?)
+    };
+
+    let speed_bound = if orbit_val.is_undefined() {
+        match explicit_speed {
+            Some(speed) => Some(SpeedBound::ExplicitMaxSpeed(speed)),
+            None => Some(SpeedBound::OrbitClass(OrbitClass::MeoGnss)),
+        }
+    } else if orbit_val.is_null() {
+        explicit_speed.map(SpeedBound::ExplicitMaxSpeed)
+    } else if let Some(label) = orbit_val.as_string() {
+        if explicit_speed.is_some() {
+            return Err(type_error(
+                "verifyContinuity: specify either orbitClass or explicitMaxSpeedMS, not both",
+            ));
+        }
+        Some(SpeedBound::OrbitClass(parse_orbit_class(&label)?))
+    } else {
+        return Err(type_error(
+            "verifyContinuity.orbitClass must be a string or null",
+        ));
+    };
+
+    let tol_val = js_sys::Reflect::get(&value, &JsValue::from_str("residualToleranceM"))?;
+    let residual_tolerance_m = if tol_val.is_undefined() {
+        Some(1.0)
+    } else if tol_val.is_null() {
+        None
+    } else {
+        Some(tol_val.as_f64().ok_or_else(|| {
+            type_error("verifyContinuity.residualToleranceM must be a number or null")
+        })?)
+    };
+
+    let gap_val = js_sys::Reflect::get(&value, &JsValue::from_str("gapThresholdFactor"))?;
+    let gap_threshold_factor = if gap_val.is_undefined() || gap_val.is_null() {
+        None
+    } else {
+        Some(gap_val.as_f64().ok_or_else(|| {
+            type_error("verifyContinuity.gapThresholdFactor must be a number or null")
+        })?)
+    };
+
+    Ok(Some(continuity_options_from_bound(
+        speed_bound,
+        residual_tolerance_m,
+        gap_threshold_factor,
+    )?))
 }
 
 /// Complete exact product identity accepted from a plain JavaScript object.
@@ -445,7 +500,7 @@ fn validate_merge_option_fields(options: &JsValue) -> Result<(), JsValue> {
     if !continuity.is_null() && !continuity.is_undefined() {
         reject_unknown_object_fields(
             &continuity,
-            &["orbitClass", "residualToleranceM", "gapThresholdFactor"],
+            VERIFY_CONTINUITY_KEYS,
             "options.verifyContinuity",
         )?;
     }
@@ -553,11 +608,7 @@ impl MergeOptionsInput {
         }
         opts.frame_reconciliation.helmert = self.helmert.unwrap_or(false);
         if let Some(continuity) = &self.verify_continuity {
-            opts.verify_continuity = Some(continuity_options(
-                continuity.orbit_class.as_deref(),
-                continuity.residual_tolerance_m,
-                continuity.gap_threshold_factor,
-            )?);
+            opts.verify_continuity = Some(continuity.clone());
         }
         if let Some(label) = &self.provenance {
             opts.provenance = Some(provenance_mode(label)?);
@@ -600,8 +651,16 @@ fn merge_options_from_js(options: JsValue) -> Result<MergeOptions, JsValue> {
     let input: MergeOptionsInput = if options.is_undefined() || options.is_null() {
         MergeOptionsInput::default()
     } else {
-        serde_wasm_bindgen::from_value(options)
-            .map_err(|error| type_error(&format!("invalid SP3 merge options: {error}")))?
+        let verify_val = if options.is_object() && !js_sys::Array::is_array(&options) {
+            js_sys::Reflect::get(&options, &JsValue::from_str("verifyContinuity"))?
+        } else {
+            JsValue::UNDEFINED
+        };
+        let verify_continuity = parse_verify_continuity_js(verify_val)?;
+        let mut parsed: MergeOptionsInput = serde_wasm_bindgen::from_value(options)
+            .map_err(|error| type_error(&format!("invalid SP3 merge options: {error}")))?;
+        parsed.verify_continuity = verify_continuity;
+        parsed
     };
     input.to_core()
 }

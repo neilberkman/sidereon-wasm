@@ -170,8 +170,16 @@ export interface Sp3MergeIdentityOptions {
 
 export type Sp3MergeOptions = Sp3MergeIdentityOptions;
 
+export type Sp3SpeedBoundInput =
+    | "meo_gnss"
+    | "geosynchronous"
+    | "leo"
+    | (string & {})
+    | { explicitMaxSpeedMS: number };
+
 export interface Sp3ContinuityOptions {
     orbitClass?: "meo_gnss" | "geosynchronous" | "leo" | null;
+    explicitMaxSpeedMS?: number | null;
     residualToleranceM?: number | null;
     gapThresholdFactor?: number | null;
 }
@@ -347,6 +355,10 @@ export interface SppRequest {
     coarseSearchSeeds?: number;
     maxPdop?: number;
     maxGdop?: number;
+    minPlausibleRadiusM?: number;
+    maxPlausibleRadiusM?: number;
+    maxConvergedResidualRmsM?: number;
+    validation?: SolutionValidationOptionsInput;
     /** Defaults to "singleFrequency"; the broadcast group delay applies to single-frequency code only. */
     pseudorangeCode?: PseudorangeCode;
     qzssClock?: QzssClock;
@@ -403,17 +415,33 @@ export interface FdeSolution {
     readonly raim: FdeRaimResult;
 }
 
-/** Inputs for paths that do not apply an individual GDOP policy. */
-export type SppInputRequest = Omit<SppRequest, "maxGdop">;
+/** Inputs for paths that do not apply an individual GDOP or solution-validation policy. */
+export type SppInputRequest = Omit<
+    SppRequest,
+    "maxGdop" | "minPlausibleRadiusM" | "maxPlausibleRadiusM" | "maxConvergedResidualRmsM" | "validation"
+>;
 
-/** Inputs for paths that apply no per-solve policy (no coarseSearchSeeds, maxPdop, or maxGdop). */
-export type SppNoPolicyRequest = Omit<SppRequest, "coarseSearchSeeds" | "maxPdop" | "maxGdop">;
+/** Inputs for paths that apply no per-solve policy. */
+export type SppNoPolicyRequest = Omit<
+    SppRequest,
+    | "coarseSearchSeeds"
+    | "maxPdop"
+    | "maxGdop"
+    | "minPlausibleRadiusM"
+    | "maxPlausibleRadiusM"
+    | "maxConvergedResidualRmsM"
+    | "validation"
+>;
 
 export interface SppBatchOptions {
     withGeodetic?: boolean;
     coarseSearchSeeds?: number;
     maxPdop?: number;
     maxGdop?: number;
+    minPlausibleRadiusM?: number;
+    maxPlausibleRadiusM?: number;
+    maxConvergedResidualRmsM?: number;
+    validation?: SolutionValidationOptionsInput;
 }
 
 export interface CoverageError extends Error {
@@ -2416,12 +2444,12 @@ const classMemberReplacements = [
     "Sp3",
     [
       [
-        "checkContinuity(orbit_class?: string | null, residual_tolerance_m?: number | null, gap_threshold_factor?: number | null): any;",
-        "checkContinuity(orbitClass?: string | null, residualToleranceM?: number | null, gapThresholdFactor?: number | null): ContinuityReport;",
+        "checkContinuity(orbit_class: any, residual_tolerance_m?: number | null, gap_threshold_factor?: number | null): any;",
+        "checkContinuity(orbitClass?: Sp3SpeedBoundInput | null, residualToleranceM?: number | null, gapThresholdFactor?: number | null): ContinuityReport;",
       ],
       [
         "continuityVerdict(from_j2000_s: number, through_j2000_s: number, orbit_class: any, residual_tolerance_m: any, gap_threshold_factor: any): any;",
-        "continuityVerdict(fromJ2000S: number, throughJ2000S: number, orbitClass?: string | null, residualToleranceM?: number | null, gapThresholdFactor?: number | null): WindowContinuityVerdict;",
+        "continuityVerdict(fromJ2000S: number, throughJ2000S: number, orbitClass?: Sp3SpeedBoundInput | null, residualToleranceM?: number | null, gapThresholdFactor?: number | null): WindowContinuityVerdict;",
       ],
       [
         "withInterpolationOptions(gap_threshold_factor: number): Sp3;",
