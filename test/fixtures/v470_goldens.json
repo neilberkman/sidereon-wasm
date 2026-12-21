@@ -2391,6 +2391,195 @@
       "winToHex": "41c3426e3c000000",
       "verdictInfluencingCount": 1950,
       "mergeContinuityDefectCount": 7125
+    },
+    "pppCodeBias": {
+      "t2026Hex": "41c8ea8d60000000",
+      "g01Bias2026MHex": "bfe72d329d734f25",
+      "esbcCodeBiasCount": 1282,
+      "firstSat": "G05",
+      "firstEpochIndex": 0,
+      "firstValueMHex": "bfe15dd59ea8d05f",
+      "esbcSolNoCbPosHex": [
+        "414b544ca76eb715",
+        "412040dc72d79328",
+        "4153f61cea459ac3"
+      ],
+      "esbcSolWithCbPosHex": [
+        "414b544ca754243d",
+        "412040dc744e7844",
+        "4153f61cea49030f"
+      ],
+      "esbcSolWithCbClock0Hex": "4101999372049f63"
+    },
+    "spaceWeatherPolicy": {
+      "prmEpoch0Hex": "41c91da380000000",
+      "prmEpochsHex": [
+        "41c91da380000000",
+        "41c91da39e000000",
+        "41c91da3bc000000",
+        "41c91da3da000000",
+        "41c91da3f8000000",
+        "41c91da416000000",
+        "41c91da434000000"
+      ],
+      "propLenientFinalPosHex": [
+        "40b7db23ad091e95",
+        "40a51a973fb550c9",
+        "404a39e630b51d09"
+      ],
+      "propLenientFinalVelHex": [
+        "c00900ec2b0b33de",
+        "401c423206578e3f",
+        "3fc18f08af3a7b71"
+      ],
+      "propFixedFinalPosHex": [
+        "40b7db23b613ad6e",
+        "40a51a96b7376780",
+        "404a39e57be496bd"
+      ],
+      "fitSamples": [
+        {
+          "sat": "G01",
+          "epochHex": "41c91da380000000",
+          "positionEcefMHex": [
+            "c15953bae3bf9188",
+            "c125e412857c0c1c",
+            "40d10a04290636ec"
+          ]
+        },
+        {
+          "sat": "G01",
+          "epochHex": "41c91da39e000000",
+          "positionEcefMHex": [
+            "c15918799af07446",
+            "c1318182eb429cac",
+            "40d9cb44ff6e7a90"
+          ]
+        },
+        {
+          "sat": "G01",
+          "epochHex": "41c91da3bc000000",
+          "positionEcefMHex": [
+            "c158c20d8ffb8072",
+            "c137fe09650190da",
+            "40e1365c103bf118"
+          ]
+        },
+        {
+          "sat": "G01",
+          "epochHex": "41c91da3da000000",
+          "positionEcefMHex": [
+            "c15850d458ac2a2e",
+            "c13e60972fb81d3e",
+            "40e571dca475d22b"
+          ]
+        },
+        {
+          "sat": "G01",
+          "epochHex": "41c91da3f8000000",
+          "positionEcefMHex": [
+            "c157c5489294be45",
+            "c14251217886f08b",
+            "40e992ec4bef208a"
+          ]
+        },
+        {
+          "sat": "G01",
+          "epochHex": "41c91da416000000",
+          "positionEcefMHex": [
+            "c15720015de348ed",
+            "c1455e2379822a80",
+            "40ed9473b8b7438b"
+          ]
+        },
+        {
+          "sat": "G01",
+          "epochHex": "41c91da434000000",
+          "positionEcefMHex": [
+            "c15661b1b93b1609",
+            "c14854043dc447af",
+            "40f0b8c144260ed9"
+          ]
+        }
+      ],
+      "inertialSamples": [
+        {
+          "tdbNanosStr": "842745600000000000",
+          "positionGcrfMHex": [
+            "4159797c00000000",
+            "0000000000000000",
+            "0000000000000000"
+          ]
+        },
+        {
+          "tdbNanosStr": "842745660000000000",
+          "positionGcrfMHex": [
+            "415969c77919e11a",
+            "411c445f6b97485d",
+            "40c190630e05e9d1"
+          ]
+        },
+        {
+          "tdbNanosStr": "842745720000000000",
+          "positionGcrfMHex": [
+            "41593abd443421fc",
+            "412c32f21bc97cb7",
+            "40d1858ef9a1e741"
+          ]
+        },
+        {
+          "tdbNanosStr": "842745780000000000",
+          "positionGcrfMHex": [
+            "4158ec97689a3255",
+            "41351077bb1364ae",
+            "40da2d51ac7de3de"
+          ]
+        },
+        {
+          "tdbNanosStr": "842745840000000000",
+          "positionGcrfMHex": [
+            "41587fb64d406bee",
+            "413bed7d7bdc892a",
+            "40e15a66d0af8c20"
+          ]
+        },
+        {
+          "tdbNanosStr": "842745900000000000",
+          "positionGcrfMHex": [
+            "4157f4a04181bcab",
+            "41415409fda3bf58",
+            "40e588bf5a25d58d"
+          ]
+        },
+        {
+          "tdbNanosStr": "842745960000000000",
+          "positionGcrfMHex": [
+            "41574c00d6fae7de",
+            "41449bf7b43710e4",
+            "40e99c8acb90de5b"
+          ]
+        }
+      ],
+      "orbitFitLenientPosHex": [
+        "40ba15f40e91b976",
+        "4038f63e6bcbd5d2",
+        "3f792396c76e3930"
+      ],
+      "orbitFitFixedPosHex": [
+        "40ba15f410590977",
+        "4038f634cd96415f",
+        "3f792066ac6c5f46"
+      ],
+      "paramFitLenientPosHex": [
+        "40ba160000004892",
+        "3e2a9edafc56954c",
+        "3dd08a7ab0de7ec1"
+      ],
+      "paramFitFixedPosHex": [
+        "40ba160001be7c6c",
+        "bf2340c18ca1ca39",
+        "bec97fadde41a5a5"
+      ]
     }
   }
 }

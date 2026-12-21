@@ -103,7 +103,19 @@ use sidereon_core::observables::{
     emission_media_batch_at_j2000_s, EmissionMediaBatchOptions, ObservableIonosphereCorrection,
     ObservableTroposphereCorrection,
 };
-use sidereon_core::orbit_determination::{fit_precise_ephemeris_sample_orbit, OrbitFitOptions};
+use sidereon_core::orbit_determination::{
+    fit_inertial_orbit_parameters, fit_precise_ephemeris_sample_orbit, InertialPositionSample,
+    OrbitFitOptions, OrbitParameterFitOptions,
+};
+use sidereon_core::bias::{BiasReadPolicy, BiasSet, ClockReferenceObservables};
+use sidereon_core::ppp_corrections::{
+    CivilDateTime as PppCivilDateTime, CodeBiasOptions, PppCorrectionsOptions,
+};
+use sidereon_core::precise_positioning::{
+    build_ppp_lookup, build_ppp_lookup_with_validity, FloatEpoch, FloatObservation,
+    FloatSolveConfig, FloatSolveOptions, FloatState, MeasurementWeights, RangeCorrections,
+    TropoMapping, TroposphereOptions,
+};
 use sidereon_core::positioning::{RobustConfig, SolvePolicy};
 use sidereon_core::quality::SolutionValidationOptions;
 use sidereon_core::frame::{ItrfPositionM, Wgs84Geodetic};
@@ -3181,6 +3193,465 @@ fn option_contracts_section(fixtures: &Path) -> Value {
     let combined = merge_sp3(&[sp3.clone()], &merge_opts).unwrap();
     let merge_cont = combined.1.continuity.as_ref().unwrap();
 
+    // --- 10. PPP PppCorrectionsOptions.code_bias & PppCorrectionLookup.code_bias_enabled ---
+    let code_bia_bytes = std::fs::read(fixtures.join("bias/CODE.BIA")).unwrap();
+    let code_bia_2026 =
+        BiasSet::parse_bias_sinex_with_policy(&code_bia_bytes, BiasReadPolicy::Strict)
+            .unwrap()
+            .value;
+    let t_2026_06_30 = j2000_seconds(2026, 6, 30, 0, 0, 0.0);
+    let single_ppp_epoch = FloatEpoch {
+        epoch: PppCivilDateTime {
+            year: 2026,
+            month: 6,
+            day: 30,
+            hour: 0,
+            minute: 0,
+            second: 0.0,
+        },
+        jd_whole: 2_461_221.5,
+        jd_fraction: 0.0,
+        t_rx_j2000_s: t_2026_06_30,
+        observations: vec![FloatObservation {
+            sat: GnssSatelliteId::from_str("G01").unwrap(),
+            satellite_id: "G01".to_string(),
+            ambiguity_id: "G01-0".to_string(),
+            code_m: 22_000_000.0,
+            phase_m: 22_000_000.0,
+            freq1_hz: 1_575.42e6,
+            freq2_hz: 1_227.6e6,
+            glonass_channel: None,
+            signals: None,
+        }],
+    };
+    let mut cb_2026_default_ref = CodeBiasOptions::new(code_bia_2026.clone());
+    cb_2026_default_ref.used_observables_default.insert(
+        sidereon_core::GnssSystem::Gps,
+        ("C1C".to_string(), "C2W".to_string()),
+    );
+    let mut opts_2026 = PppCorrectionsOptions::new();
+    opts_2026.code_bias = Some(cb_2026_default_ref);
+    let lookup_2026 = build_ppp_lookup(
+        &sp3,
+        &[single_ppp_epoch.clone()],
+        [3_512_900.0, 780_500.0, 5_248_700.0],
+        &opts_2026,
+    )
+    .unwrap();
+    assert!(lookup_2026.code_bias_enabled);
+    let g01_2026_bias_m = lookup_2026
+        .code_bias_m
+        .get(&(GnssSatelliteId::from_str("G01").unwrap(), 0))
+        .copied()
+        .unwrap();
+    assert!(g01_2026_bias_m != 0.0);
+    let lookup_2026_val = build_ppp_lookup_with_validity(
+        &sp3,
+        &[single_ppp_epoch],
+        [3_512_900.0, 780_500.0, 5_248_700.0],
+        &opts_2026,
+        ValidityMode::Permissive,
+    )
+    .unwrap();
+    assert_eq!(lookup_2026_val.value, lookup_2026);
+
+    // End-to-end PPP float solve on ppp_esbc.json with active code biases.
+    let esbc_doc: Value =
+        serde_json::from_str(&std::fs::read_to_string(fixtures.join("ppp_esbc.json")).unwrap())
+            .unwrap();
+    let esbc_sp3 = Sp3::parse(
+        &std::fs::read(
+            fixtures.join(format!("sp3/{}", esbc_doc["sp3_file"].as_str().unwrap())),
+        )
+        .unwrap(),
+    )
+    .unwrap();
+    let esbc_epochs: Vec<FloatEpoch> = esbc_doc["epochs"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|ep| {
+            let civil = &ep["civil"];
+            FloatEpoch {
+                epoch: PppCivilDateTime {
+                    year: civil["year"].as_i64().unwrap() as i32,
+                    month: civil["month"].as_u64().unwrap() as u8,
+                    day: civil["day"].as_u64().unwrap() as u8,
+                    hour: civil["hour"].as_u64().unwrap() as u8,
+                    minute: civil["minute"].as_u64().unwrap() as u8,
+                    second: civil["second"].as_f64().unwrap(),
+                },
+                jd_whole: ep["jd_whole"].as_f64().unwrap(),
+                jd_fraction: ep["jd_fraction"].as_f64().unwrap(),
+                t_rx_j2000_s: ep["t_rx_j2000_s"].as_f64().unwrap(),
+                observations: ep["observations"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .map(|obs| {
+                        let tok = obs["satellite_id"].as_str().unwrap();
+                        FloatObservation {
+                            sat: GnssSatelliteId::from_str(tok).unwrap(),
+                            satellite_id: tok.to_string(),
+                            ambiguity_id: obs["ambiguity_id"].as_str().unwrap().to_string(),
+                            code_m: obs["code_m"].as_f64().unwrap(),
+                            phase_m: obs["phase_m"].as_f64().unwrap(),
+                            freq1_hz: 1_575.42e6,
+                            freq2_hz: 1_227.6e6,
+                            glonass_channel: None,
+                            signals: None,
+                        }
+                    })
+                    .collect(),
+            }
+        })
+        .collect();
+    let st_json = &esbc_doc["initial_state"];
+    let pos_arr: Vec<f64> = st_json["position_m"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|v| v.as_f64().unwrap())
+        .collect();
+    let esbc_rx = [pos_arr[0], pos_arr[1], pos_arr[2]];
+    let esbc_init_state = FloatState {
+        position_m: esbc_rx,
+        clocks_m: st_json["clocks_m"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|v| v.as_f64().unwrap())
+            .collect(),
+        ambiguities_m: match &st_json["ambiguities_m"] {
+            Value::Object(m) => m
+                .iter()
+                .map(|(k, v)| (k.clone(), v.as_f64().unwrap()))
+                .collect(),
+            Value::Array(pairs) => pairs
+                .iter()
+                .map(|p| (p[0].as_str().unwrap().to_string(), p[1].as_f64().unwrap()))
+                .collect(),
+            other => panic!("unexpected ambiguities_m: {other}"),
+        },
+        ztd_m: st_json["ztd_m"].as_f64().unwrap(),
+        tropo_gradient_north_m: 0.0,
+        tropo_gradient_east_m: 0.0,
+        residual_ionosphere_m: BTreeMap::new(),
+    };
+    let esbc_cfg = &esbc_doc["config"];
+    let esbc_weights = MeasurementWeights {
+        code: esbc_cfg["weights"]["code"].as_f64().unwrap(),
+        phase: esbc_cfg["weights"]["phase"].as_f64().unwrap(),
+        elevation_weighting: esbc_cfg["weights"]["elevation_weighting"].as_bool().unwrap(),
+    };
+    let esbc_tropo = {
+        let t = &esbc_cfg["tropo"];
+        let met = Met::new(
+            t["pressure_hpa"].as_f64().unwrap(),
+            t["temperature_k"].as_f64().unwrap(),
+            t["relative_humidity"].as_f64().unwrap(),
+        )
+        .unwrap();
+        let mut to = TroposphereOptions::new(met);
+        to.enabled = t["enabled"].as_bool().unwrap();
+        to.estimate_ztd = t["estimate_ztd"].as_bool().unwrap();
+        to.mapping = TropoMapping::Niell;
+        to
+    };
+    let esbc_solve_opts = {
+        let o = &esbc_cfg["opts"];
+        let mut so = FloatSolveOptions::default();
+        so.max_iterations = o["max_iterations"].as_u64().unwrap() as usize;
+        so.position_tolerance_m = o["position_tolerance_m"].as_f64().unwrap();
+        so.clock_tolerance_m = o["clock_tolerance_m"].as_f64().unwrap();
+        so.ambiguity_tolerance_m = o["ambiguity_tolerance_m"].as_f64().unwrap();
+        so.ztd_tolerance_m = o["ztd_tolerance_m"].as_f64().unwrap();
+        so
+    };
+    let esbc_screen = esbc_cfg["residual_screen"].as_bool().unwrap();
+
+    let code_bia_2020_text = String::from_utf8_lossy(&code_bia_bytes).replace("2026:", "2020:");
+    let code_bia_2020 = BiasSet::parse_bias_sinex_with_policy(
+        code_bia_2020_text.as_bytes(),
+        BiasReadPolicy::Strict,
+    )
+    .unwrap()
+    .value;
+    let mut cb_2020 = CodeBiasOptions::new(code_bia_2020);
+    cb_2020.used_observables_default.insert(
+        sidereon_core::GnssSystem::Gps,
+        ("C1C".to_string(), "C2W".to_string()),
+    );
+    let mut cb_clock_ref = BTreeMap::new();
+    cb_clock_ref.insert(
+        sidereon_core::GnssSystem::Gps,
+        ("C1W".to_string(), "C2W".to_string()),
+    );
+    cb_2020.clock_reference = Some(ClockReferenceObservables {
+        per_system: cb_clock_ref,
+    });
+    let mut esbc_ppp_opts_with_cb = PppCorrectionsOptions::new();
+    esbc_ppp_opts_with_cb.solid_earth_tide = true;
+    esbc_ppp_opts_with_cb.code_bias = Some(cb_2020);
+    let esbc_lookup_with_cb =
+        build_ppp_lookup(&esbc_sp3, &esbc_epochs, esbc_rx, &esbc_ppp_opts_with_cb).unwrap();
+    assert!(esbc_lookup_with_cb.code_bias_enabled);
+    assert!(!esbc_lookup_with_cb.code_bias_m.is_empty());
+
+    let mut esbc_ppp_opts_no_cb = PppCorrectionsOptions::new();
+    esbc_ppp_opts_no_cb.solid_earth_tide = true;
+    let esbc_lookup_no_cb =
+        build_ppp_lookup(&esbc_sp3, &esbc_epochs, esbc_rx, &esbc_ppp_opts_no_cb).unwrap();
+    assert!(!esbc_lookup_no_cb.code_bias_enabled);
+
+    let esbc_rc_no_cb = RangeCorrections {
+        receiver_antenna: None,
+        sat_clock_relativity: true,
+        satellite_clock: None,
+        ppp: esbc_lookup_no_cb,
+    };
+    let esbc_rc_with_cb = RangeCorrections {
+        receiver_antenna: None,
+        sat_clock_relativity: true,
+        satellite_clock: None,
+        ppp: esbc_lookup_with_cb.clone(),
+    };
+    let esbc_sol_no_cb = sidereon::solve_ppp_float(
+        &esbc_sp3,
+        &esbc_epochs,
+        esbc_init_state.clone(),
+        FloatSolveConfig::new(
+            esbc_weights.clone(),
+            esbc_tropo.clone(),
+            esbc_rc_no_cb,
+            esbc_solve_opts.clone(),
+            None,
+            esbc_screen,
+            false,
+        ),
+    )
+    .unwrap();
+    let esbc_sol_with_cb = sidereon::solve_ppp_float(
+        &esbc_sp3,
+        &esbc_epochs,
+        esbc_init_state,
+        FloatSolveConfig::new(
+            esbc_weights,
+            esbc_tropo,
+            esbc_rc_with_cb,
+            esbc_solve_opts,
+            None,
+            esbc_screen,
+            false,
+        ),
+    )
+    .unwrap();
+    assert_ne!(
+        esbc_sol_with_cb.position_m[0].to_bits(),
+        esbc_sol_no_cb.position_m[0].to_bits(),
+        "active PPP code bias must change float PPP position"
+    );
+    let ((first_cb_sat, first_cb_epoch), first_cb_val) =
+        esbc_lookup_with_cb.code_bias_m.iter().next().unwrap();
+
+    // --- 11. SpaceWeatherSource::TableWithPolicy on policy-sensitive monthly-predicted epoch ---
+    let prm_epoch0 = j2000_seconds(2026, 9, 15, 12, 0, 0.0);
+    let prm_epochs: Vec<f64> = (0..7).map(|i| prm_epoch0 + (i as f64) * 60.0).collect();
+    let prm_eop_samples = [61296, 61297, 61298, 61299, 61300]
+        .map(|mjd_utc| Iers2010EopSample {
+            mjd_utc,
+            xp_arcsec: 0.25,
+            yp_arcsec: 0.35,
+            ut1_minus_utc_s: -0.05,
+            lod_s: 0.001,
+            dx_arcsec: 0.0,
+            dy_arcsec: 0.0,
+            pole_rates_rad_s: None,
+        })
+        .to_vec();
+    let prm_eop_provider =
+        Arc::new(Iers2010EarthOrientationProvider::new(prm_eop_samples).unwrap());
+    let prm_eop_dyn: Arc<dyn EarthOrientationProvider> = prm_eop_provider.clone();
+    let prm_ctx = PropagationContext::new().with_body_fixed_frame_provider(prm_eop_dyn);
+
+    let prm_drag = DragParameters::from_bc_factor_m2_kg(0.02, decay_sw, 100.0).unwrap();
+    let prm_init_pos = [6678.0, 0.0, 0.0];
+    let prm_init_vel = [0.0, 7.725, 0.15];
+    let mut prm_rk4_opts = IntegratorOptions::default();
+    prm_rk4_opts.initial_step = 10.0;
+    prm_rk4_opts.max_step = 10.0;
+
+    let prm_prop_default = StatePropagator::new(
+        prm_epoch0,
+        prm_init_pos,
+        prm_init_vel,
+        ForceModelKind::two_body(),
+        IntegratorKind::Rk4,
+    )
+    .with_options(prm_rk4_opts)
+    .with_drag(prm_drag)
+    .with_space_weather(SpaceWeatherSource::Table(Arc::clone(&sw_table)));
+    assert!(
+        prm_prop_default
+            .ephemeris_with_context(&prm_epochs, &prm_ctx)
+            .is_err(),
+        "default policy must reject monthly-predicted blank Ap row"
+    );
+
+    let prm_prop_lenient = StatePropagator::new(
+        prm_epoch0,
+        prm_init_pos,
+        prm_init_vel,
+        ForceModelKind::two_body(),
+        IntegratorKind::Rk4,
+    )
+    .with_options(prm_rk4_opts)
+    .with_drag(prm_drag)
+    .with_space_weather(SpaceWeatherSource::TableWithPolicy(
+        Arc::clone(&sw_table),
+        SpaceWeatherPolicy::lenient(),
+    ));
+    let prm_lenient_states = prm_prop_lenient
+        .ephemeris_with_context(&prm_epochs, &prm_ctx)
+        .unwrap();
+
+    let prm_fixed_sw = SpaceWeather {
+        f107: 220.0,
+        f107a: 200.0,
+        ap: 80.0,
+    };
+    let prm_prop_fixed = StatePropagator::new(
+        prm_epoch0,
+        prm_init_pos,
+        prm_init_vel,
+        ForceModelKind::two_body(),
+        IntegratorKind::Rk4,
+    )
+    .with_options(prm_rk4_opts)
+    .with_drag(prm_drag)
+    .with_space_weather(SpaceWeatherSource::Fixed(prm_fixed_sw));
+    let prm_fixed_states = prm_prop_fixed
+        .ephemeris_with_context(&prm_epochs, &prm_ctx)
+        .unwrap();
+    assert_ne!(
+        prm_lenient_states.last().unwrap().position_array()[0].to_bits(),
+        prm_fixed_states.last().unwrap().position_array()[0].to_bits()
+    );
+
+    let mut prm_fit_samples = Vec::new();
+    let mut prm_fit_samples_json = Vec::new();
+    let mut prm_inertial_samples = Vec::new();
+    let mut prm_inertial_samples_json = Vec::new();
+    for state in &prm_lenient_states {
+        let orient = prm_eop_provider
+            .orientation_at_tdb_seconds(state.epoch_tdb_seconds)
+            .unwrap();
+        let r = orient.gcrf_to_itrf_matrix();
+        let p = state.position_array();
+        let ecef_m = [
+            (r[0][0] * p[0] + r[0][1] * p[1] + r[0][2] * p[2]) * 1000.0,
+            (r[1][0] * p[0] + r[1][1] * p[1] + r[1][2] * p[2]) * 1000.0,
+            (r[2][0] * p[0] + r[2][1] * p[1] + r[2][2] * p[2]) * 1000.0,
+        ];
+        let inst = Instant::from_julian_date(
+            TimeScale::Gpst,
+            carry_jd_split(2_451_545.0, state.epoch_tdb_seconds / 86_400.0),
+        );
+        prm_fit_samples.push(PreciseEphemerisSample::new(fit_sat, inst, ecef_m, None));
+        prm_fit_samples_json.push(json!({
+            "sat": "G01",
+            "epochHex": f64_hex(state.epoch_tdb_seconds),
+            "positionEcefMHex": hex_slice(&ecef_m),
+        }));
+        let tdb_nanos = (state.epoch_tdb_seconds.round() as i128) * 1_000_000_000_i128;
+        let gcrf_m = [p[0] * 1000.0, p[1] * 1000.0, p[2] * 1000.0];
+        prm_inertial_samples.push(InertialPositionSample {
+            epoch: Instant::from_nanos(TimeScale::Tdb, tdb_nanos),
+            position_gcrf_m: gcrf_m,
+        });
+        prm_inertial_samples_json.push(json!({
+            "tdbNanosStr": tdb_nanos.to_string(),
+            "positionGcrfMHex": hex_slice(&gcrf_m),
+        }));
+    }
+
+    // OrbitFitOptions on policy-sensitive epoch: default Table fails, lenient succeeds, Fixed differs.
+    let mut prm_of_opts_default = OrbitFitOptions::default();
+    prm_of_opts_default.force_model = ForceModelKind::two_body();
+    prm_of_opts_default.integrator = IntegratorKind::Rk4;
+    prm_of_opts_default.integrator_options = prm_rk4_opts;
+    prm_of_opts_default.drag = Some(prm_drag);
+    prm_of_opts_default.propagation_context = prm_ctx.clone();
+    prm_of_opts_default.space_weather = Some(SpaceWeatherSource::Table(Arc::clone(&sw_table)));
+    assert!(
+        fit_precise_ephemeris_sample_orbit(&prm_fit_samples, fit_sat, &prm_of_opts_default)
+            .is_err()
+    );
+
+    let mut prm_of_opts_lenient = prm_of_opts_default.clone();
+    prm_of_opts_lenient.space_weather = Some(SpaceWeatherSource::TableWithPolicy(
+        Arc::clone(&sw_table),
+        SpaceWeatherPolicy::lenient(),
+    ));
+    let prm_of_lenient =
+        fit_precise_ephemeris_sample_orbit(&prm_fit_samples, fit_sat, &prm_of_opts_lenient)
+            .unwrap();
+
+    let mut prm_of_opts_fixed = prm_of_opts_default.clone();
+    prm_of_opts_fixed.space_weather = Some(SpaceWeatherSource::Fixed(prm_fixed_sw));
+    let prm_of_fixed =
+        fit_precise_ephemeris_sample_orbit(&prm_fit_samples, fit_sat, &prm_of_opts_fixed).unwrap();
+    assert_ne!(
+        prm_of_lenient.fits[&fit_sat].initial_state.position_array()[0].to_bits(),
+        prm_of_fixed.fits[&fit_sat].initial_state.position_array()[0].to_bits()
+    );
+
+    // OrbitParameterFitOptions on policy-sensitive epoch: default Table fails, lenient succeeds, Fixed differs.
+    let mut prm_pf_opts_default = OrbitParameterFitOptions::default();
+    prm_pf_opts_default.force_model = ForceModelKind::two_body();
+    prm_pf_opts_default.integrator = IntegratorKind::Rk4;
+    prm_pf_opts_default.integrator_options = prm_rk4_opts;
+    prm_pf_opts_default.drag = Some(prm_drag);
+    prm_pf_opts_default.propagation_context = prm_ctx.clone();
+    prm_pf_opts_default.space_weather = Some(SpaceWeatherSource::Table(Arc::clone(&sw_table)));
+    let prm_seed = CartesianState::new(prm_epoch0, prm_init_pos, prm_init_vel);
+    assert!(
+        fit_inertial_orbit_parameters(
+            &prm_inertial_samples,
+            fit_sat,
+            Some(prm_seed),
+            &prm_pf_opts_default,
+        )
+        .is_err()
+    );
+
+    let mut prm_pf_opts_lenient = prm_pf_opts_default.clone();
+    prm_pf_opts_lenient.space_weather = Some(SpaceWeatherSource::TableWithPolicy(
+        Arc::clone(&sw_table),
+        SpaceWeatherPolicy::lenient(),
+    ));
+    let prm_pf_lenient = fit_inertial_orbit_parameters(
+        &prm_inertial_samples,
+        fit_sat,
+        Some(prm_seed),
+        &prm_pf_opts_lenient,
+    )
+    .unwrap();
+
+    let mut prm_pf_opts_fixed = prm_pf_opts_default.clone();
+    prm_pf_opts_fixed.space_weather = Some(SpaceWeatherSource::Fixed(prm_fixed_sw));
+    let prm_pf_fixed = fit_inertial_orbit_parameters(
+        &prm_inertial_samples,
+        fit_sat,
+        Some(prm_seed),
+        &prm_pf_opts_fixed,
+    )
+    .unwrap();
+    assert_ne!(
+        prm_pf_lenient.initial_state.position_array()[0].to_bits(),
+        prm_pf_fixed.initial_state.position_array()[0].to_bits()
+    );
+
     json!({
         "ionexSingleHeight": {
             "epochJ2000Hex": f64_hex(map0_j2000),
@@ -3272,6 +3743,30 @@ fn option_contracts_section(fixtures: &Path) -> Value {
             "winToHex": f64_hex(win_to),
             "verdictInfluencingCount": cont_verdict.influencing_defects.len(),
             "mergeContinuityDefectCount": merge_cont.report.defects.len(),
+        },
+        "pppCodeBias": {
+            "t2026Hex": f64_hex(t_2026_06_30),
+            "g01Bias2026MHex": f64_hex(g01_2026_bias_m),
+            "esbcCodeBiasCount": esbc_lookup_with_cb.code_bias_m.len(),
+            "firstSat": first_cb_sat.to_string(),
+            "firstEpochIndex": first_cb_epoch,
+            "firstValueMHex": f64_hex(*first_cb_val),
+            "esbcSolNoCbPosHex": hex_slice(&esbc_sol_no_cb.position_m),
+            "esbcSolWithCbPosHex": hex_slice(&esbc_sol_with_cb.position_m),
+            "esbcSolWithCbClock0Hex": f64_hex(esbc_sol_with_cb.epoch_clocks_m[0]),
+        },
+        "spaceWeatherPolicy": {
+            "prmEpoch0Hex": f64_hex(prm_epoch0),
+            "prmEpochsHex": hex_slice(&prm_epochs),
+            "propLenientFinalPosHex": hex_slice(&prm_lenient_states.last().unwrap().position_array()),
+            "propLenientFinalVelHex": hex_slice(&prm_lenient_states.last().unwrap().velocity_array()),
+            "propFixedFinalPosHex": hex_slice(&prm_fixed_states.last().unwrap().position_array()),
+            "fitSamples": prm_fit_samples_json,
+            "inertialSamples": prm_inertial_samples_json,
+            "orbitFitLenientPosHex": hex_slice(&prm_of_lenient.fits[&fit_sat].initial_state.position_array()),
+            "orbitFitFixedPosHex": hex_slice(&prm_of_fixed.fits[&fit_sat].initial_state.position_array()),
+            "paramFitLenientPosHex": hex_slice(&prm_pf_lenient.initial_state.position_array()),
+            "paramFitFixedPosHex": hex_slice(&prm_pf_fixed.initial_state.position_array()),
         },
     })
 }

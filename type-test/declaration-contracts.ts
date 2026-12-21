@@ -5634,6 +5634,8 @@ export function optionContractDeclarations(
   drag: NodeBindings.DragForce,
   swTable: NodeBindings.SpaceWeatherTable,
   propCtx: NodeBindings.PropagationContext,
+  biasSet: NodeBindings.BiasSet,
+  state: NodeBindings.CartesianState,
 ) {
   // Single-query IONEX receiver heightM (optional trailing argument).
   const d1: number = ionex.slantDelay(40, 0, 0, 10, 0, 1575.42e6, 3000);
@@ -5788,6 +5790,80 @@ export function optionContractDeclarations(
     verifyContinuity: { explicitMaxSpeedMS: 1500, residualToleranceM: null },
   };
 
+  // PPP codeBias options and PppCorrectionLookup codeBiasEnabled.
+  const pppCodeBiasOpt: NodeBindings.PppCodeBiasOption = {
+    biasSet,
+    usedObservablesDefault: [{ system: "gps", obs1: "C1C", obs2: "C2W" }],
+  };
+  const pppOptWithCb: NodeBindings.PppCorrectionOptions = {
+    solidEarthTide: true,
+    codeBias: pppCodeBiasOpt,
+  };
+  const pppLookup1: NodeBindings.PppCorrectionLookup = NodeBindings.buildPppLookup(
+    sp3,
+    [],
+    new Float64Array(3),
+    pppOptWithCb,
+  );
+  const pppLookup2: NodeBindings.PppCorrectionLookup = NodeBindings.buildPppLookupWithValidity(
+    sp3,
+    [],
+    new Float64Array(3),
+    pppOptWithCb,
+    "permissive",
+  );
+  const pppLookup3: NodeBindings.PppCorrectionLookup = NodeBindings.buildPppLookupWithCodeBias(
+    sp3,
+    [],
+    new Float64Array(3),
+    {},
+    biasSet,
+    { usedObservablesDefault: [{ system: "gps", obs1: "C1C", obs2: "C2W" }] },
+  );
+  const pppLookup4: NodeBindings.PppCorrectionLookup =
+    NodeBindings.buildPppLookupWithValidityAndCodeBias(
+      sp3,
+      [],
+      new Float64Array(3),
+      null,
+      biasSet,
+      {},
+      "strict",
+    );
+  const pppCorr = NodeBindings.pppCorrections(sp3, [], new Float64Array(3), pppOptWithCb);
+  const pppLookup5: NodeBindings.PppCorrectionLookup =
+    NodeBindings.PppCorrectionLookup.fromCorrections(pppCorr, { codeBiasEnabled: true });
+
+  // SpaceWeatherSourceInput across OrbitParameterFitOptions, StatePropagator, propagateStateWithSpaceWeather.
+  const swSource: NodeBindings.SpaceWeatherSourceInput = { table: swTable, policy: "lenient" };
+  const paramFitOpts = new NodeBindings.OrbitParameterFitOptions({ spaceWeather: swSource });
+  paramFitOpts.setSpaceWeather(swTable, "lenient");
+  paramFitOpts.setSpaceWeather({ f107: 220, f107a: 200, ap: 80 });
+  const stateProp = new NodeBindings.StatePropagator(state, { spaceWeather: swSource });
+  stateProp.setSpaceWeather(swTable, { requireGeomagnetic: false });
+  stateProp.setSpaceWeather({ f107: 220, f107a: 200, ap: 80 });
+  const swEph: NodeBindings.Ephemeris = NodeBindings.propagateStateWithSpaceWeather(
+    {
+      epochS: 0,
+      positionKm: [6678, 0, 0],
+      velocityKmS: [0, 7.7, 0],
+      timesS: [0, 60],
+    },
+    swTable,
+    propCtx,
+    "lenient",
+  );
+  const swEphObj: NodeBindings.Ephemeris = NodeBindings.propagateStateWithSpaceWeather(
+    {
+      epochS: 0,
+      positionKm: [6678, 0, 0],
+      velocityKmS: [0, 7.7, 0],
+      timesS: [0, 60],
+    },
+    swSource,
+    propCtx,
+  );
+
   return {
     d1,
     d2,
@@ -5810,6 +5886,15 @@ export function optionContractDeclarations(
     contRep,
     contVerd,
     mergeOpts,
+    pppLookup1,
+    pppLookup2,
+    pppLookup3,
+    pppLookup4,
+    pppLookup5,
+    paramFitOpts,
+    stateProp,
+    swEph,
+    swEphObj,
   };
 }
 void optionContractDeclarations;
