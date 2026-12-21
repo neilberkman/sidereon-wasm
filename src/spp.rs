@@ -2698,6 +2698,7 @@ fn rtklib_spp_error(error: sidereon_core::positioning::RtklibSppError) -> JsValu
         E::Singular => "singular",
         E::IterationLimit => "iterationLimit",
         E::Gdop => "gdop",
+        E::MissingGroupDelay => "missingGroupDelay",
         _ => "unknown",
     };
     typed_error(
@@ -2818,6 +2819,7 @@ export type RtklibSppErrorDetail =
     | { kind: "singular" }
     | { kind: "iterationLimit" }
     | { kind: "gdop" }
+    | { kind: "missingGroupDelay" }
     | { kind: "unknown" };
 
 /** Error thrown by `solveRtklib`. */

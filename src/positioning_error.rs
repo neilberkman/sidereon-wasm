@@ -1716,5 +1716,6 @@ export type CoreErrorDetail =
   | { kind: "RTCM_ENCODE"; cause: CoreRtcmEncodeCause }
   | { kind: "RTCM_CONVERSION"; cause: CoreRtcmConversionCause }
   | { kind: "UT1_OUTSIDE_COVERAGE"; reason: "beforeCoverage" | "afterCoverage" }
+  | { kind: "MISSING_BROADCAST_GROUP_DELAY"; message: string }
   | { kind: "OTHER"; message: string; variant: string; debug: string };
 "#;

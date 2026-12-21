@@ -18,17 +18,29 @@ use sidereon_core::positioning::RinexSppAssemblySource;
 use sidereon_core::prelude::EphemerisSource;
 use sidereon_core::rinex::nav::{
     encode_nav, parse_glonass, parse_iono_corrections, parse_leap_seconds, parse_nav,
-    parse_nav_lenient, parse_sbas, NavItem, NavParse as CoreNavParse, SbasRecord,
+    parse_nav_lenient, parse_sbas, BeidouCnavFields as CoreBeidouCnavFields,
+    BeidouSatelliteType as CoreBeidouSatelliteType,
+    ModernBroadcastRecord as CoreModernBroadcastRecord, ModernNavMessage as CoreModernNavMessage,
+    ModernNavParameters as CoreModernNavParameters, NavEntry, NavEpoch as CoreNavEpoch, NavFile,
+    NavHeader, NavItem, NavMessagePreference as CoreNavMessagePreference, NavParse as CoreNavParse,
+    NavVersion, NavicL1Fields as CoreNavicL1Fields, SbasRecord,
     SkippedNavBlock as CoreSkippedNavBlock,
 };
 use sidereon_core::sbas::IssueAwareBroadcast;
-use sidereon_core::{astro::time::GnssWeekTow, GnssSatelliteId};
+use sidereon_core::{
+    astro::time::{GnssWeekTow, TimeScale as CoreTimeScale},
+    constants::C_M_S,
+    GnssSatelliteId,
+};
 use std::{str::FromStr, sync::Arc};
 
+use crate::core_error::core_error_js;
 use crate::error::{
-    engine_error, enum_arg, index_arg, range_error, to_plain_js, type_error, utf8_text,
+    engine_error, enum_arg, i32_arg, index_arg, range_error, reject_unknown_keys, to_plain_js,
+    type_error, u16_arg, u32_arg, u8_arg, utf8_text,
 };
-use crate::frames::{ExactEpochQueryValue, RtklibEpoch, TimeScale};
+use crate::frames::{time_scale_arg, ExactEpochQueryValue, RtklibEpoch, TimeScale};
+use crate::gnss::GnssSystem;
 
 #[wasm_bindgen(typescript_custom_section)]
 const TS_RINEX_NAV_V47: &str = r#"
@@ -69,6 +81,121 @@ export interface RinexEarthOrientation {
   transmissionTimeSow: number;
   knownTransmissionTimeSow: number | null;
   dut1: [number | null, number | null, number | null];
+}
+
+export interface ModernNavWeekTowInput {
+  scale?: TimeScale;
+  week: number;
+  towS: number;
+}
+
+export interface ModernNavWeekTow {
+  readonly scale: TimeScale;
+  readonly week: number;
+  readonly towS: number;
+}
+
+export interface KeplerianElementsInput {
+  sqrtA: number;
+  e: number;
+  i0: number;
+  omega0: number;
+  omega: number;
+  m0: number;
+  deltaN: number;
+  idot: number;
+  omegaDot: number;
+  cuc: number;
+  cus: number;
+  crc: number;
+  crs: number;
+  cic: number;
+  cis: number;
+  toeSow: number;
+}
+
+export interface ClockPolynomialInput {
+  af0: number;
+  af1: number;
+  af2: number;
+  tocSow: number;
+}
+
+export interface BeidouCnavParametersInput {
+  kind: "beidou";
+  satelliteType?: BeidouSatelliteType | null;
+  topSow?: number | null;
+  sisai?: [number | null, number | null, number | null, number | null] | null;
+  sismai?: number | null;
+  integrity?: number | null;
+  iscB1cdS?: number | null;
+  iscB2adS?: number | null;
+  tgdB1cpS?: number | null;
+  tgdB2apS?: number | null;
+  tgdB2biS?: number | null;
+  iode?: number | null;
+  iodc?: number | null;
+}
+
+export interface NavicL1ParametersInput {
+  kind: "navic";
+  iodec?: number | null;
+  urai?: number | null;
+  rsf?: number | null;
+  tgdL1pL5S?: number | null;
+  tgdSL5S?: number | null;
+  iscSL1pS?: number | null;
+  iscL1dL1pS?: number | null;
+  iscL1pSS?: number | null;
+  iscL1dSS?: number | null;
+}
+
+export type ModernNavParametersInput = BeidouCnavParametersInput | NavicL1ParametersInput;
+
+export interface BeidouCnavParametersValue {
+  readonly kind: "beidou";
+  readonly satelliteType: BeidouSatelliteType | null;
+  readonly topSow: number | null;
+  readonly sisai: [number | null, number | null, number | null, number | null];
+  readonly sismai: number | null;
+  readonly integrity: number | null;
+  readonly iscB1cdS: number | null;
+  readonly iscB2adS: number | null;
+  readonly tgdB1cpS: number | null;
+  readonly tgdB2apS: number | null;
+  readonly tgdB2biS: number | null;
+  readonly iode: number | null;
+  readonly iodc: number | null;
+}
+
+export interface NavicL1ParametersValue {
+  readonly kind: "navic";
+  readonly iodec: number | null;
+  readonly urai: number | null;
+  readonly rsf: number | null;
+  readonly tgdL1pL5S: number | null;
+  readonly tgdSL5S: number | null;
+  readonly iscSL1pS: number | null;
+  readonly iscL1dL1pS: number | null;
+  readonly iscL1pSS: number | null;
+  readonly iscL1dSS: number | null;
+}
+
+export type ModernNavParametersValue = BeidouCnavParametersValue | NavicL1ParametersValue;
+
+export interface ModernBroadcastRecordInput {
+  satellite: string;
+  message: ModernNavMessage;
+  clockEpoch: RinexNavEpoch;
+  toc: ModernNavWeekTowInput;
+  toe: ModernNavWeekTowInput;
+  elements: KeplerianElementsInput;
+  clock: ClockPolynomialInput;
+  adotMS?: number | null;
+  deltaNDotRadS2?: number | null;
+  health?: number | null;
+  statedTransmissionTimeSow?: number | null;
+  parameters: ModernNavParametersInput;
 }
 "#;
 
@@ -141,8 +268,18 @@ pub enum BeidouSppSignal {
     B2i = 1,
     /// B3I (`C6I`), broadcast clock datum.
     B3i = 2,
-    /// B1C.
+    /// B1C (legacy fallback with zero D1/D2 delay).
     B1c = 3,
+    /// B1C data (`C1D`, requires BeiDou CNAV-1).
+    B1cData = 4,
+    /// B1C pilot (`C1P`, requires BeiDou CNAV-1 or CNAV-2).
+    B1cPilot = 5,
+    /// B2a data (`C5D`, requires BeiDou CNAV-2).
+    B2aData = 6,
+    /// B2a pilot (`C5P`, requires BeiDou CNAV-1 or CNAV-2).
+    B2aPilot = 7,
+    /// B2b I (`C7D`, requires BeiDou CNAV-3).
+    B2bI = 8,
 }
 
 impl From<BeidouSppSignal> for CoreBeidouSppSignal {
@@ -152,6 +289,11 @@ impl From<BeidouSppSignal> for CoreBeidouSppSignal {
             BeidouSppSignal::B2i => Self::B2i,
             BeidouSppSignal::B3i => Self::B3i,
             BeidouSppSignal::B1c => Self::B1c,
+            BeidouSppSignal::B1cData => Self::B1cData,
+            BeidouSppSignal::B1cPilot => Self::B1cPilot,
+            BeidouSppSignal::B2aData => Self::B2aData,
+            BeidouSppSignal::B2aPilot => Self::B2aPilot,
+            BeidouSppSignal::B2bI => Self::B2bI,
         }
     }
 }
@@ -163,6 +305,11 @@ impl From<CoreBeidouSppSignal> for BeidouSppSignal {
             CoreBeidouSppSignal::B2i => Self::B2i,
             CoreBeidouSppSignal::B3i => Self::B3i,
             CoreBeidouSppSignal::B1c => Self::B1c,
+            CoreBeidouSppSignal::B1cData => Self::B1cData,
+            CoreBeidouSppSignal::B1cPilot => Self::B1cPilot,
+            CoreBeidouSppSignal::B2aData => Self::B2aData,
+            CoreBeidouSppSignal::B2aPilot => Self::B2aPilot,
+            CoreBeidouSppSignal::B2bI => Self::B2bI,
             _ => Self::B1i,
         }
     }
@@ -173,13 +320,18 @@ const BEIDOU_SPP_SIGNALS: &[BeidouSppSignal] = &[
     BeidouSppSignal::B2i,
     BeidouSppSignal::B3i,
     BeidouSppSignal::B1c,
+    BeidouSppSignal::B1cData,
+    BeidouSppSignal::B1cPilot,
+    BeidouSppSignal::B2aData,
+    BeidouSppSignal::B2aPilot,
+    BeidouSppSignal::B2bI,
 ];
 
 fn parse_beidou_spp_signal(value: f64, field: &str) -> Result<BeidouSppSignal, JsValue> {
     enum_arg(value, field, "BeidouSppSignal", BEIDOU_SPP_SIGNALS)
 }
 
-/// Stable lower-case label for a [`BeidouSppSignal`] (`"b1i"`, `"b2i"`, `"b3i"`, `"b1c"`).
+/// Stable label for a [`BeidouSppSignal`].
 #[wasm_bindgen(js_name = beidouSppSignalLabel)]
 pub fn beidou_spp_signal_label(
     #[wasm_bindgen(unchecked_param_type = "BeidouSppSignal")] signal: f64,
@@ -189,6 +341,11 @@ pub fn beidou_spp_signal_label(
         BeidouSppSignal::B2i => "b2i",
         BeidouSppSignal::B3i => "b3i",
         BeidouSppSignal::B1c => "b1c",
+        BeidouSppSignal::B1cData => "b1cData",
+        BeidouSppSignal::B1cPilot => "b1cPilot",
+        BeidouSppSignal::B2aData => "b2aData",
+        BeidouSppSignal::B2aPilot => "b2aPilot",
+        BeidouSppSignal::B2bI => "b2bI",
     }
     .to_owned())
 }
@@ -199,6 +356,226 @@ pub fn beidou_spp_signal_frequency_hz(
     #[wasm_bindgen(unchecked_param_type = "BeidouSppSignal")] signal: f64,
 ) -> Result<f64, JsValue> {
     Ok(CoreBeidouSppSignal::from(parse_beidou_spp_signal(signal, "signal")?).frequency_hz())
+}
+
+/// Which navigation-message generation a [`BroadcastEphemeris`] store prefers
+/// when a satellite carries both legacy and modern records.
+#[wasm_bindgen]
+#[non_exhaustive]
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum NavMessagePreference {
+    /// Prefer legacy records and use modern CNAV/L1 records only as fallback.
+    PreferLegacy = 0,
+    /// Prefer modern CNAV/L1 records and use legacy records as fallback.
+    PreferModern = 1,
+}
+
+const NAV_MESSAGE_PREFERENCES: &[NavMessagePreference] = &[
+    NavMessagePreference::PreferLegacy,
+    NavMessagePreference::PreferModern,
+];
+
+impl From<NavMessagePreference> for CoreNavMessagePreference {
+    fn from(p: NavMessagePreference) -> Self {
+        match p {
+            NavMessagePreference::PreferLegacy => Self::PreferLegacy,
+            NavMessagePreference::PreferModern => Self::PreferModern,
+        }
+    }
+}
+
+impl From<CoreNavMessagePreference> for NavMessagePreference {
+    fn from(p: CoreNavMessagePreference) -> Self {
+        match p {
+            CoreNavMessagePreference::PreferLegacy => Self::PreferLegacy,
+            CoreNavMessagePreference::PreferModern => Self::PreferModern,
+        }
+    }
+}
+
+fn parse_nav_message_preference(value: f64) -> Result<NavMessagePreference, JsValue> {
+    enum_arg(
+        value,
+        "preference",
+        "NavMessagePreference",
+        NAV_MESSAGE_PREFERENCES,
+    )
+}
+
+/// Stable camelCase label for a [`NavMessagePreference`].
+#[wasm_bindgen(js_name = navMessagePreferenceLabel)]
+pub fn nav_message_preference_label(
+    #[wasm_bindgen(unchecked_param_type = "NavMessagePreference")] preference: f64,
+) -> Result<String, JsValue> {
+    Ok(match parse_nav_message_preference(preference)? {
+        NavMessagePreference::PreferLegacy => "preferLegacy",
+        NavMessagePreference::PreferModern => "preferModern",
+    }
+    .to_owned())
+}
+
+/// Modern RINEX 4 navigation message family (BeiDou CNAV-1/2/3 and NavIC L1).
+#[wasm_bindgen]
+#[non_exhaustive]
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum ModernNavMessage {
+    /// BeiDou B-CNAV1 on B1C (`CNV1`).
+    BeidouCnav1 = 0,
+    /// BeiDou B-CNAV2 on B2a (`CNV2`).
+    BeidouCnav2 = 1,
+    /// BeiDou B-CNAV3 on B2b (`CNV3`).
+    BeidouCnav3 = 2,
+    /// NavIC L1 SPS (`L1NV`).
+    NavicL1 = 3,
+}
+
+const MODERN_NAV_MESSAGES: &[ModernNavMessage] = &[
+    ModernNavMessage::BeidouCnav1,
+    ModernNavMessage::BeidouCnav2,
+    ModernNavMessage::BeidouCnav3,
+    ModernNavMessage::NavicL1,
+];
+
+impl From<ModernNavMessage> for CoreModernNavMessage {
+    fn from(m: ModernNavMessage) -> Self {
+        match m {
+            ModernNavMessage::BeidouCnav1 => Self::BeidouCnav1,
+            ModernNavMessage::BeidouCnav2 => Self::BeidouCnav2,
+            ModernNavMessage::BeidouCnav3 => Self::BeidouCnav3,
+            ModernNavMessage::NavicL1 => Self::NavicL1,
+        }
+    }
+}
+
+impl From<CoreModernNavMessage> for ModernNavMessage {
+    fn from(m: CoreModernNavMessage) -> Self {
+        match m {
+            CoreModernNavMessage::BeidouCnav1 => Self::BeidouCnav1,
+            CoreModernNavMessage::BeidouCnav2 => Self::BeidouCnav2,
+            CoreModernNavMessage::BeidouCnav3 => Self::BeidouCnav3,
+            CoreModernNavMessage::NavicL1 => Self::NavicL1,
+            _ => Self::BeidouCnav1,
+        }
+    }
+}
+
+fn parse_modern_nav_message(value: f64, field: &str) -> Result<ModernNavMessage, JsValue> {
+    enum_arg(value, field, "ModernNavMessage", MODERN_NAV_MESSAGES)
+}
+
+/// Recognize a RINEX 4 modern navigation message from constellation and token (`"CNV1"`, `"CNV2"`, `"CNV3"`, `"L1NV"`).
+#[wasm_bindgen(js_name = modernNavMessageFromRinex)]
+pub fn modern_nav_message_from_rinex(system: GnssSystem, token: &str) -> Option<ModernNavMessage> {
+    CoreModernNavMessage::from_rinex(system.into(), token).map(Into::into)
+}
+
+/// RINEX 4 EPH message token (`"CNV1"`, `"CNV2"`, `"CNV3"`, or `"L1NV"`).
+#[wasm_bindgen(js_name = modernNavMessageRinexToken)]
+pub fn modern_nav_message_rinex_token(
+    #[wasm_bindgen(unchecked_param_type = "ModernNavMessage")] message: f64,
+) -> Result<String, JsValue> {
+    Ok(CoreModernNavMessage::from(parse_modern_nav_message(message, "message")?)
+        .rinex_token()
+        .to_owned())
+}
+
+/// Stable camelCase label for a [`ModernNavMessage`].
+#[wasm_bindgen(js_name = modernNavMessageLabel)]
+pub fn modern_nav_message_label(
+    #[wasm_bindgen(unchecked_param_type = "ModernNavMessage")] message: f64,
+) -> Result<String, JsValue> {
+    Ok(match parse_modern_nav_message(message, "message")? {
+        ModernNavMessage::BeidouCnav1 => "beidouCnav1",
+        ModernNavMessage::BeidouCnav2 => "beidouCnav2",
+        ModernNavMessage::BeidouCnav3 => "beidouCnav3",
+        ModernNavMessage::NavicL1 => "navicL1",
+    }
+    .to_owned())
+}
+
+/// Satellite orbit type in a BeiDou civilian navigation message (RINEX 4.02 Tables A24-A26).
+#[wasm_bindgen]
+#[non_exhaustive]
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum BeidouSatelliteType {
+    /// Geostationary (broadcast SatType code 1).
+    Geo = 0,
+    /// Inclined geosynchronous (broadcast SatType code 2).
+    Igso = 1,
+    /// Medium Earth orbit (broadcast SatType code 3).
+    Meo = 2,
+}
+
+const BEIDOU_SATELLITE_TYPES: &[BeidouSatelliteType] = &[
+    BeidouSatelliteType::Geo,
+    BeidouSatelliteType::Igso,
+    BeidouSatelliteType::Meo,
+];
+
+impl From<BeidouSatelliteType> for CoreBeidouSatelliteType {
+    fn from(t: BeidouSatelliteType) -> Self {
+        match t {
+            BeidouSatelliteType::Geo => Self::Geo,
+            BeidouSatelliteType::Igso => Self::Igso,
+            BeidouSatelliteType::Meo => Self::Meo,
+        }
+    }
+}
+
+impl From<CoreBeidouSatelliteType> for BeidouSatelliteType {
+    fn from(t: CoreBeidouSatelliteType) -> Self {
+        match t {
+            CoreBeidouSatelliteType::Geo => Self::Geo,
+            CoreBeidouSatelliteType::Igso => Self::Igso,
+            CoreBeidouSatelliteType::Meo => Self::Meo,
+            _ => Self::Meo,
+        }
+    }
+}
+
+fn parse_beidou_satellite_type(value: f64, field: &str) -> Result<BeidouSatelliteType, JsValue> {
+    enum_arg(value, field, "BeidouSatelliteType", BEIDOU_SATELLITE_TYPES)
+}
+
+/// Decode a broadcast BeiDou `SatType` integer code (`1` = Geo, `2` = Igso, `3` = Meo).
+#[wasm_bindgen(js_name = beidouSatelliteTypeFromCode)]
+pub fn beidou_satellite_type_from_code(code: f64) -> Result<Option<BeidouSatelliteType>, JsValue> {
+    let code = u8_arg(code, "code")?;
+    Ok(CoreBeidouSatelliteType::from_code(code).map(Into::into))
+}
+
+/// Broadcast BeiDou `SatType` integer code (`1`, `2`, or `3`).
+#[wasm_bindgen(js_name = beidouSatelliteTypeCode)]
+pub fn beidou_satellite_type_code(
+    #[wasm_bindgen(unchecked_param_type = "BeidouSatelliteType")] sat_type: f64,
+) -> Result<u8, JsValue> {
+    Ok(CoreBeidouSatelliteType::from(parse_beidou_satellite_type(sat_type, "satelliteType")?) as u8)
+}
+
+/// Reference semi-major axis in metres for a [`BeidouSatelliteType`].
+#[wasm_bindgen(js_name = beidouSatelliteTypeReferenceAxisM)]
+pub fn beidou_satellite_type_reference_axis_m(
+    #[wasm_bindgen(unchecked_param_type = "BeidouSatelliteType")] sat_type: f64,
+) -> Result<f64, JsValue> {
+    Ok(
+        CoreBeidouSatelliteType::from(parse_beidou_satellite_type(sat_type, "satelliteType")?)
+            .reference_axis_m(),
+    )
+}
+
+/// Stable lower-case label (`"geo"`, `"igso"`, `"meo"`) for a [`BeidouSatelliteType`].
+#[wasm_bindgen(js_name = beidouSatelliteTypeLabel)]
+pub fn beidou_satellite_type_label(
+    #[wasm_bindgen(unchecked_param_type = "BeidouSatelliteType")] sat_type: f64,
+) -> Result<String, JsValue> {
+    Ok(
+        match parse_beidou_satellite_type(sat_type, "satelliteType")? {
+            BeidouSatelliteType::Geo => "geo",
+            BeidouSatelliteType::Igso => "igso",
+            BeidouSatelliteType::Meo => "meo",
+        }
+        .to_owned(),
+    )
 }
 
 /// Which supported RINEX NAV message a broadcast record carries.
@@ -605,14 +982,37 @@ impl BroadcastGroupDelaysJs {
             .cnav_single_frequency_correction_s(core_cnav_signal(signal))
     }
 
-    /// BeiDou code delay relative to B3I, in metres (0 when unstated).
+    /// BeiDou code delay relative to B3I, in metres (0 when unstated for legacy
+    /// D1/D2 signals). Refuses modern CNAV-only signals and non-finite or
+    /// overflowing delays with a typed `MISSING_BROADCAST_GROUP_DELAY` error.
     #[wasm_bindgen(js_name = beidouCodeDelayM)]
     pub fn beidou_code_delay_m(
         &self,
         #[wasm_bindgen(unchecked_param_type = "BeidouSppSignal")] signal: f64,
     ) -> Result<f64, JsValue> {
         let signal = parse_beidou_spp_signal(signal, "signal")?;
-        Ok(self.inner.beidou_code_delay_m(signal.into()))
+        let core_signal: CoreBeidouSppSignal = signal.into();
+        let delay_m = self.inner.beidou_code_delay_m(core_signal);
+        if !delay_m.is_finite() {
+            return Err(core_error_js(&sidereon_core::Error::MissingBroadcastGroupDelay(
+                format!("D1/D2 lacks a finite clock correction for {core_signal:?}"),
+            )));
+        }
+        Ok(delay_m)
+    }
+
+    /// Checked legacy BeiDou code delay relative to B3I, in metres. Refuses
+    /// modern CNAV-only signals, unstated B1I/B2I delays, and non-finite
+    /// results with a typed `MISSING_BROADCAST_GROUP_DELAY` error.
+    #[wasm_bindgen(js_name = tryBeidouCodeDelayM)]
+    pub fn try_beidou_code_delay_m(
+        &self,
+        #[wasm_bindgen(unchecked_param_type = "BeidouSppSignal")] signal: f64,
+    ) -> Result<f64, JsValue> {
+        let signal = parse_beidou_spp_signal(signal, "signal")?;
+        self.inner
+            .try_beidou_code_delay_m(signal.into())
+            .map_err(|e| core_error_js(&e))
     }
 
     /// Delay (metres) to subtract from an already combined BeiDou
@@ -1239,7 +1639,9 @@ pub struct BroadcastEphemeris {
     leap_seconds: Option<f64>,
     source_text: Option<String>,
     selection_policy: CoreBroadcastSelectionPolicy,
+    message_preference: CoreNavMessagePreference,
     beidou_spp_signals: (CoreBeidouSppSignal, CoreBeidouSppSignal),
+    added_modern_records: Vec<CoreModernBroadcastRecord>,
 }
 
 impl BroadcastEphemeris {
@@ -1250,17 +1652,633 @@ impl BroadcastEphemeris {
         if let Some(store) = Arc::get_mut(&mut self.inner) {
             return mutate(store);
         }
-        let text = self.source_text.as_deref().ok_or_else(|| {
-            engine_error("cannot mutate a shared BroadcastEphemeris without source text")
-        })?;
-        let mut rebuilt = CoreBroadcastStore::from_nav(text).map_err(engine_error)?;
+        let mut rebuilt = match self.source_text.as_deref() {
+            Some(text) => CoreBroadcastStore::from_nav(text).map_err(engine_error)?,
+            None => CoreBroadcastStore::new(Vec::new()).map_err(engine_error)?,
+        };
         rebuilt.set_selection_policy(self.selection_policy);
+        rebuilt.set_message_preference(self.message_preference);
         rebuilt
             .set_beidou_spp_signals(self.beidou_spp_signals.0, self.beidou_spp_signals.1)
             .map_err(engine_error)?;
+        if !self.added_modern_records.is_empty() {
+            rebuilt
+                .extend_modern_records(self.added_modern_records.clone())
+                .map_err(|e| core_error_js(&e))?;
+        }
         let out = mutate(&mut rebuilt)?;
         self.inner = Arc::new(rebuilt);
         Ok(out)
+    }
+}
+
+/// Evaluation of a [`ModernBroadcastRecord`] (ECEF position, code-independent
+/// clock, relativistic correction, and ECEF velocity).
+#[wasm_bindgen]
+#[derive(Clone, Copy, PartialEq)]
+pub struct ModernBroadcastEvaluation {
+    position_m: [f64; 3],
+    clock_s: f64,
+    clock_poly_s: f64,
+    relativity_s: f64,
+    velocity_m_s: [f64; 3],
+}
+
+#[wasm_bindgen]
+impl ModernBroadcastEvaluation {
+    /// Earth-fixed position `[x, y, z]` in metres.
+    #[wasm_bindgen(getter, js_name = positionM)]
+    pub fn position_m(&self) -> Vec<f64> {
+        self.position_m.to_vec()
+    }
+
+    /// Code-independent satellite clock offset in seconds (including relativity).
+    #[wasm_bindgen(getter, js_name = clockS)]
+    pub fn clock_s(&self) -> f64 {
+        self.clock_s
+    }
+
+    /// Polynomial clock offset `af0 + af1*dt + af2*dt^2` in seconds (excluding relativity).
+    #[wasm_bindgen(getter, js_name = clockPolyS)]
+    pub fn clock_poly_s(&self) -> f64 {
+        self.clock_poly_s
+    }
+
+    /// Relativistic clock correction term in seconds.
+    #[wasm_bindgen(getter, js_name = relativityS)]
+    pub fn relativity_s(&self) -> f64 {
+        self.relativity_s
+    }
+
+    /// Earth-fixed velocity `[vx, vy, vz]` in metres per second.
+    #[wasm_bindgen(getter, js_name = velocityMS)]
+    pub fn velocity_m_s(&self) -> Vec<f64> {
+        self.velocity_m_s.to_vec()
+    }
+
+    pub fn equals(&self, other: &ModernBroadcastEvaluation) -> bool {
+        self == other
+    }
+}
+
+const MODERN_RECORD_KEYS: &[&str] = &[
+    "satellite",
+    "message",
+    "clockEpoch",
+    "toc",
+    "toe",
+    "elements",
+    "clock",
+    "adotMS",
+    "deltaNDotRadS2",
+    "health",
+    "statedTransmissionTimeSow",
+    "parameters",
+];
+const NAV_EPOCH_KEYS: &[&str] = &["year", "month", "day", "hour", "minute", "second"];
+const WEEK_TOW_KEYS: &[&str] = &["scale", "week", "towS"];
+const KEPLERIAN_KEYS: &[&str] = &[
+    "sqrtA", "e", "i0", "omega0", "omega", "m0", "deltaN", "idot", "omegaDot", "cuc", "cus", "crc",
+    "crs", "cic", "cis", "toeSow",
+];
+const CLOCK_POLY_KEYS: &[&str] = &["af0", "af1", "af2", "tocSow"];
+const BEIDOU_CNAV_PARAM_KEYS: &[&str] = &[
+    "kind",
+    "satelliteType",
+    "topSow",
+    "sisai",
+    "sismai",
+    "integrity",
+    "iscB1cdS",
+    "iscB2adS",
+    "tgdB1cpS",
+    "tgdB2apS",
+    "tgdB2biS",
+    "iode",
+    "iodc",
+];
+const NAVIC_L1_PARAM_KEYS: &[&str] = &[
+    "kind",
+    "iodec",
+    "urai",
+    "rsf",
+    "tgdL1pL5S",
+    "tgdSL5S",
+    "iscSL1pS",
+    "iscL1dL1pS",
+    "iscL1pSS",
+    "iscL1dSS",
+];
+
+fn req_f64_prop(obj: &JsValue, key: &str, container: &str) -> Result<f64, JsValue> {
+    let val = js_sys::Reflect::get(obj, &JsValue::from_str(key))?;
+    val.as_f64()
+        .ok_or_else(|| type_error(&format!("{container}.{key} must be a number")))
+}
+
+fn opt_f64_prop(obj: &JsValue, key: &str, container: &str) -> Result<Option<f64>, JsValue> {
+    let val = js_sys::Reflect::get(obj, &JsValue::from_str(key))?;
+    if val.is_undefined() || val.is_null() {
+        return Ok(None);
+    }
+    val.as_f64()
+        .map(Some)
+        .ok_or_else(|| type_error(&format!("{container}.{key} must be a number")))
+}
+
+fn i8_arg(value: f64, field: &str) -> Result<i8, JsValue> {
+    if !value.is_finite() || value.fract() != 0.0 || !(f64::from(i8::MIN)..=f64::from(i8::MAX)).contains(&value) {
+        return Err(range_error(&format!(
+            "{field} must be an integer between -128 and 127"
+        )));
+    }
+    Ok(value as i8)
+}
+
+fn opt_i8_prop(obj: &JsValue, key: &str, container: &str) -> Result<Option<i8>, JsValue> {
+    match opt_f64_prop(obj, key, container)? {
+        Some(v) => Ok(Some(i8_arg(v, &format!("{container}.{key}"))?)),
+        None => Ok(None),
+    }
+}
+
+fn opt_u8_prop(obj: &JsValue, key: &str, container: &str) -> Result<Option<u8>, JsValue> {
+    match opt_f64_prop(obj, key, container)? {
+        Some(v) => Ok(Some(u8_arg(v, &format!("{container}.{key}"))?)),
+        None => Ok(None),
+    }
+}
+
+fn opt_u16_prop(obj: &JsValue, key: &str, container: &str) -> Result<Option<u16>, JsValue> {
+    match opt_f64_prop(obj, key, container)? {
+        Some(v) => Ok(Some(u16_arg(v, &format!("{container}.{key}"))?)),
+        None => Ok(None),
+    }
+}
+
+fn parse_nav_epoch_js(val: &JsValue, container: &str) -> Result<CoreNavEpoch, JsValue> {
+    reject_unknown_keys(val, container, NAV_EPOCH_KEYS)?;
+    Ok(CoreNavEpoch {
+        year: i32_arg(req_f64_prop(val, "year", container)?, &format!("{container}.year"))?,
+        month: u8_arg(req_f64_prop(val, "month", container)?, &format!("{container}.month"))?,
+        day: u8_arg(req_f64_prop(val, "day", container)?, &format!("{container}.day"))?,
+        hour: u8_arg(req_f64_prop(val, "hour", container)?, &format!("{container}.hour"))?,
+        minute: u8_arg(req_f64_prop(val, "minute", container)?, &format!("{container}.minute"))?,
+        second: req_f64_prop(val, "second", container)?,
+    })
+}
+
+fn parse_week_tow_js(
+    val: &JsValue,
+    default_scale: CoreTimeScale,
+    container: &str,
+) -> Result<GnssWeekTow, JsValue> {
+    reject_unknown_keys(val, container, WEEK_TOW_KEYS)?;
+    let scale = match opt_f64_prop(val, "scale", container)? {
+        Some(s) => time_scale_arg(s)?.into(),
+        None => default_scale,
+    };
+    let week = u32_arg(req_f64_prop(val, "week", container)?, &format!("{container}.week"))?;
+    let tow_s = req_f64_prop(val, "towS", container)?;
+    GnssWeekTow::new(scale, week, tow_s).map_err(crate::tropo::time_model_error)
+}
+
+fn parse_keplerian_js(val: &JsValue, container: &str) -> Result<KeplerianElements, JsValue> {
+    reject_unknown_keys(val, container, KEPLERIAN_KEYS)?;
+    Ok(KeplerianElements {
+        sqrt_a: req_f64_prop(val, "sqrtA", container)?,
+        e: req_f64_prop(val, "e", container)?,
+        i0: req_f64_prop(val, "i0", container)?,
+        omega0: req_f64_prop(val, "omega0", container)?,
+        omega: req_f64_prop(val, "omega", container)?,
+        m0: req_f64_prop(val, "m0", container)?,
+        delta_n: req_f64_prop(val, "deltaN", container)?,
+        idot: req_f64_prop(val, "idot", container)?,
+        omega_dot: req_f64_prop(val, "omegaDot", container)?,
+        cuc: req_f64_prop(val, "cuc", container)?,
+        cus: req_f64_prop(val, "cus", container)?,
+        crc: req_f64_prop(val, "crc", container)?,
+        crs: req_f64_prop(val, "crs", container)?,
+        cic: req_f64_prop(val, "cic", container)?,
+        cis: req_f64_prop(val, "cis", container)?,
+        toe_sow: req_f64_prop(val, "toeSow", container)?,
+    })
+}
+
+fn parse_clock_poly_js(val: &JsValue, container: &str) -> Result<ClockPolynomial, JsValue> {
+    reject_unknown_keys(val, container, CLOCK_POLY_KEYS)?;
+    Ok(ClockPolynomial {
+        af0: req_f64_prop(val, "af0", container)?,
+        af1: req_f64_prop(val, "af1", container)?,
+        af2: req_f64_prop(val, "af2", container)?,
+        toc_sow: req_f64_prop(val, "tocSow", container)?,
+    })
+}
+
+fn parse_modern_parameters_js(val: &JsValue) -> Result<CoreModernNavParameters, JsValue> {
+    use wasm_bindgen::JsCast;
+    if !val.is_object() || val.is_null() || js_sys::Array::is_array(val) {
+        return Err(type_error("parameters must be a tagged object"));
+    }
+    let kind = js_sys::Reflect::get(val, &JsValue::from_str("kind"))?
+        .as_string()
+        .ok_or_else(|| type_error("parameters.kind must be \"beidou\" or \"navic\""))?;
+    match kind.as_str() {
+        "beidou" => {
+            reject_unknown_keys(val, "parameters", BEIDOU_CNAV_PARAM_KEYS)?;
+            let mut f = CoreBeidouCnavFields::new();
+            if let Some(st) = opt_f64_prop(val, "satelliteType", "parameters")? {
+                f.satellite_type = Some(parse_beidou_satellite_type(st, "parameters.satelliteType")?.into());
+            }
+            f.top_sow = opt_f64_prop(val, "topSow", "parameters")?;
+            let sisai_val = js_sys::Reflect::get(val, &JsValue::from_str("sisai"))?;
+            if !sisai_val.is_undefined() && !sisai_val.is_null() {
+                if !js_sys::Array::is_array(&sisai_val) {
+                    return Err(type_error("parameters.sisai must be a 4-element array"));
+                }
+                let arr = sisai_val.unchecked_ref::<js_sys::Array>();
+                if arr.length() != 4 {
+                    return Err(type_error(&format!(
+                        "parameters.sisai must have length 4, got {}",
+                        arr.length()
+                    )));
+                }
+                for i in 0..4 {
+                    let elem = arr.get(i);
+                    if !elem.is_undefined() && !elem.is_null() {
+                        let num = elem.as_f64().ok_or_else(|| {
+                            type_error(&format!("parameters.sisai[{i}] must be a number or null"))
+                        })?;
+                        f.sisai[i as usize] = Some(i8_arg(num, &format!("parameters.sisai[{i}]"))?);
+                    }
+                }
+            }
+            f.sismai = opt_i8_prop(val, "sismai", "parameters")?;
+            f.integrity = opt_u8_prop(val, "integrity", "parameters")?;
+            f.isc_b1cd_s = opt_f64_prop(val, "iscB1cdS", "parameters")?;
+            f.isc_b2ad_s = opt_f64_prop(val, "iscB2adS", "parameters")?;
+            f.tgd_b1cp_s = opt_f64_prop(val, "tgdB1cpS", "parameters")?;
+            f.tgd_b2ap_s = opt_f64_prop(val, "tgdB2apS", "parameters")?;
+            f.tgd_b2bi_s = opt_f64_prop(val, "tgdB2biS", "parameters")?;
+            f.iode = opt_u8_prop(val, "iode", "parameters")?;
+            f.iodc = opt_u16_prop(val, "iodc", "parameters")?;
+            Ok(CoreModernNavParameters::Beidou(f))
+        }
+        "navic" => {
+            reject_unknown_keys(val, "parameters", NAVIC_L1_PARAM_KEYS)?;
+            let mut f = CoreNavicL1Fields::new();
+            f.iodec = opt_u8_prop(val, "iodec", "parameters")?;
+            f.urai = opt_i8_prop(val, "urai", "parameters")?;
+            f.rsf = opt_u8_prop(val, "rsf", "parameters")?;
+            f.tgd_l1p_l5_s = opt_f64_prop(val, "tgdL1pL5S", "parameters")?;
+            f.tgd_s_l5_s = opt_f64_prop(val, "tgdSL5S", "parameters")?;
+            f.isc_s_l1p_s = opt_f64_prop(val, "iscSL1pS", "parameters")?;
+            f.isc_l1d_l1p_s = opt_f64_prop(val, "iscL1dL1pS", "parameters")?;
+            f.isc_l1p_s_s = opt_f64_prop(val, "iscL1pSS", "parameters")?;
+            f.isc_l1d_s_s = opt_f64_prop(val, "iscL1dSS", "parameters")?;
+            Ok(CoreModernNavParameters::Navic(f))
+        }
+        other => Err(type_error(&format!(
+            "invalid parameters.kind {other:?}: expected \"beidou\" or \"navic\""
+        ))),
+    }
+}
+
+/// A BeiDou CNAV-1/2/3 or NavIC L1 RINEX 4 ephemeris and clock record.
+#[wasm_bindgen]
+#[derive(Clone, PartialEq)]
+pub struct ModernBroadcastRecord {
+    inner: CoreModernBroadcastRecord,
+}
+
+#[wasm_bindgen]
+impl ModernBroadcastRecord {
+    /// Construct and validate a modern broadcast record from a plain JS object
+    /// covering every required and optional field.
+    #[wasm_bindgen(constructor)]
+    pub fn new(
+        #[wasm_bindgen(unchecked_param_type = "ModernBroadcastRecordInput")] input: JsValue,
+    ) -> Result<ModernBroadcastRecord, JsValue> {
+        reject_unknown_keys(&input, "ModernBroadcastRecordInput", MODERN_RECORD_KEYS)?;
+        let sat_str = js_sys::Reflect::get(&input, &JsValue::from_str("satellite"))?
+            .as_string()
+            .ok_or_else(|| type_error("satellite must be a string"))?;
+        let satellite_id = GnssSatelliteId::from_str(&sat_str)
+            .map_err(|e| type_error(&format!("invalid satellite token {sat_str:?}: {e}")))?;
+        let msg_num = req_f64_prop(&input, "message", "ModernBroadcastRecordInput")?;
+        let message: CoreModernNavMessage = parse_modern_nav_message(msg_num, "message")?.into();
+        let default_scale = match message {
+            CoreModernNavMessage::NavicL1 => CoreTimeScale::Gpst,
+            _ => CoreTimeScale::Bdt,
+        };
+        let clock_epoch = parse_nav_epoch_js(
+            &js_sys::Reflect::get(&input, &JsValue::from_str("clockEpoch"))?,
+            "clockEpoch",
+        )?;
+        let toc = parse_week_tow_js(
+            &js_sys::Reflect::get(&input, &JsValue::from_str("toc"))?,
+            default_scale,
+            "toc",
+        )?;
+        let toe = parse_week_tow_js(
+            &js_sys::Reflect::get(&input, &JsValue::from_str("toe"))?,
+            default_scale,
+            "toe",
+        )?;
+        let elements = parse_keplerian_js(
+            &js_sys::Reflect::get(&input, &JsValue::from_str("elements"))?,
+            "elements",
+        )?;
+        let clock = parse_clock_poly_js(
+            &js_sys::Reflect::get(&input, &JsValue::from_str("clock"))?,
+            "clock",
+        )?;
+        let parameters = parse_modern_parameters_js(
+            &js_sys::Reflect::get(&input, &JsValue::from_str("parameters"))?,
+        )?;
+        let mut record = CoreModernBroadcastRecord::new(
+            satellite_id,
+            message,
+            clock_epoch,
+            toc,
+            toe,
+            elements,
+            clock,
+            parameters,
+        )
+        .map_err(|e| core_error_js(&e))?;
+        record.adot_m_s = opt_f64_prop(&input, "adotMS", "ModernBroadcastRecordInput")?;
+        record.delta_n_dot_rad_s2 =
+            opt_f64_prop(&input, "deltaNDotRadS2", "ModernBroadcastRecordInput")?;
+        record.health = opt_u8_prop(&input, "health", "ModernBroadcastRecordInput")?;
+        record.stated_transmission_time_sow = opt_f64_prop(
+            &input,
+            "statedTransmissionTimeSow",
+            "ModernBroadcastRecordInput",
+        )?;
+        // Run core's full record validation (including optional fields set above).
+        let mut validator = CoreBroadcastStore::new(Vec::new()).map_err(|e| core_error_js(&e))?;
+        validator
+            .extend_modern_records(core::iter::once(record.clone()))
+            .map_err(|e| core_error_js(&e))?;
+        Ok(Self { inner: record })
+    }
+
+    /// Parse a single RINEX 4 frame starting with its `> EPH ...` marker line.
+    #[wasm_bindgen(js_name = fromRinex)]
+    pub fn from_rinex(frame: &str) -> Result<ModernBroadcastRecord, JsValue> {
+        let inner = CoreModernBroadcastRecord::from_rinex(frame).map_err(engine_error)?;
+        Ok(Self { inner })
+    }
+
+    #[wasm_bindgen(skip_typescript, js_name = __cloneModernBroadcastRecordHandle)]
+    pub fn __clone_handle(&self) -> ModernBroadcastRecord {
+        self.clone()
+    }
+
+    #[wasm_bindgen(getter)]
+    pub fn satellite(&self) -> String {
+        self.inner.satellite_id.to_string()
+    }
+
+    #[wasm_bindgen(getter)]
+    pub fn message(&self) -> ModernNavMessage {
+        self.inner.message.into()
+    }
+
+    #[wasm_bindgen(getter, js_name = clockEpoch, unchecked_return_type = "RinexNavEpoch")]
+    pub fn clock_epoch(&self) -> Result<JsValue, JsValue> {
+        let e = self.inner.clock_epoch;
+        to_plain_js(
+            &serde_json::json!({
+                "year": e.year,
+                "month": e.month,
+                "day": e.day,
+                "hour": e.hour,
+                "minute": e.minute,
+                "second": e.second,
+            }),
+            "RinexNavEpoch",
+        )
+    }
+
+    #[wasm_bindgen(getter, unchecked_return_type = "ModernNavWeekTow")]
+    pub fn toc(&self) -> Result<JsValue, JsValue> {
+        to_plain_js(
+            &serde_json::json!({
+                "scale": TimeScale::from(self.inner.toc.system) as u32,
+                "week": self.inner.toc.week,
+                "towS": self.inner.toc.tow_s,
+            }),
+            "ModernNavWeekTow",
+        )
+    }
+
+    #[wasm_bindgen(getter, unchecked_return_type = "ModernNavWeekTow")]
+    pub fn toe(&self) -> Result<JsValue, JsValue> {
+        to_plain_js(
+            &serde_json::json!({
+                "scale": TimeScale::from(self.inner.toe.system) as u32,
+                "week": self.inner.toe.week,
+                "towS": self.inner.toe.tow_s,
+            }),
+            "ModernNavWeekTow",
+        )
+    }
+
+    #[wasm_bindgen(getter)]
+    pub fn elements(&self) -> KeplerianElementsJs {
+        KeplerianElementsJs {
+            inner: self.inner.elements,
+        }
+    }
+
+    #[wasm_bindgen(getter)]
+    pub fn clock(&self) -> ClockPolynomialJs {
+        ClockPolynomialJs {
+            inner: self.inner.clock,
+        }
+    }
+
+    #[wasm_bindgen(getter, js_name = adotMS)]
+    pub fn adot_m_s(&self) -> Option<f64> {
+        self.inner.adot_m_s
+    }
+
+    #[wasm_bindgen(getter, js_name = deltaNDotRadS2)]
+    pub fn delta_n_dot_rad_s2(&self) -> Option<f64> {
+        self.inner.delta_n_dot_rad_s2
+    }
+
+    #[wasm_bindgen(getter)]
+    pub fn health(&self) -> Option<u8> {
+        self.inner.health
+    }
+
+    #[wasm_bindgen(getter, js_name = statedTransmissionTimeSow)]
+    pub fn stated_transmission_time_sow(&self) -> Option<f64> {
+        self.inner.stated_transmission_time_sow
+    }
+
+    #[wasm_bindgen(getter, js_name = transmissionTimeSow)]
+    pub fn transmission_time_sow(&self) -> Option<f64> {
+        self.inner.transmission_time_sow()
+    }
+
+    #[wasm_bindgen(getter, unchecked_return_type = "ModernNavParametersValue")]
+    pub fn parameters(&self) -> Result<JsValue, JsValue> {
+        let val = match self.inner.parameters {
+            CoreModernNavParameters::Beidou(f) => serde_json::json!({
+                "kind": "beidou",
+                "satelliteType": f.satellite_type.map(|t| BeidouSatelliteType::from(t) as u32),
+                "topSow": f.top_sow,
+                "sisai": f.sisai,
+                "sismai": f.sismai,
+                "integrity": f.integrity,
+                "iscB1cdS": f.isc_b1cd_s,
+                "iscB2adS": f.isc_b2ad_s,
+                "tgdB1cpS": f.tgd_b1cp_s,
+                "tgdB2apS": f.tgd_b2ap_s,
+                "tgdB2biS": f.tgd_b2bi_s,
+                "iode": f.iode,
+                "iodc": f.iodc,
+            }),
+            CoreModernNavParameters::Navic(f) => serde_json::json!({
+                "kind": "navic",
+                "iodec": f.iodec,
+                "urai": f.urai,
+                "rsf": f.rsf,
+                "tgdL1pL5S": f.tgd_l1p_l5_s,
+                "tgdSL5S": f.tgd_s_l5_s,
+                "iscSL1pS": f.isc_s_l1p_s,
+                "iscL1dL1pS": f.isc_l1d_l1p_s,
+                "iscL1pSS": f.isc_l1p_s_s,
+                "iscL1dSS": f.isc_l1d_s_s,
+            }),
+            _ => serde_json::json!({ "kind": "unknown" }),
+        };
+        to_plain_js(&val, "ModernNavParametersValue")
+    }
+
+    #[wasm_bindgen(getter)]
+    pub fn issue(&self) -> Option<u8> {
+        self.inner.issue()
+    }
+
+    #[wasm_bindgen(getter, js_name = validityLimitS)]
+    pub fn validity_limit_s(&self) -> Option<f64> {
+        self.inner.validity_limit_s()
+    }
+
+    #[wasm_bindgen(getter, js_name = isUsable)]
+    pub fn is_usable(&self) -> bool {
+        self.inner.is_usable()
+    }
+
+    #[wasm_bindgen(getter, js_name = deltaAM)]
+    pub fn delta_a_m(&self) -> Option<f64> {
+        self.inner.delta_a_m()
+    }
+
+    /// Evaluate Earth-fixed orbit, code-independent clock, and velocity at
+    /// offsets `(toeOffsetS, tocOffsetS)` from `toe` and `toc` in seconds.
+    pub fn evaluate(
+        &self,
+        toe_offset_s: f64,
+        toc_offset_s: f64,
+    ) -> Result<ModernBroadcastEvaluation, JsValue> {
+        let (state, velocity_m_s) = self
+            .inner
+            .evaluate(toe_offset_s, toc_offset_s)
+            .map_err(|e| core_error_js(&e))?;
+        Ok(ModernBroadcastEvaluation {
+            position_m: [state.orbit.x_m, state.orbit.y_m, state.orbit.z_m],
+            clock_s: state.clock.dt_clock_total_s,
+            clock_poly_s: state.clock.dt_clock_poly_s,
+            relativity_s: state.clock.dt_rel_s,
+            velocity_m_s,
+        })
+    }
+
+    /// Code-specific BeiDou group delay in seconds relative to B3I. Throws a
+    /// typed `MISSING_BROADCAST_GROUP_DELAY` error if missing or inapplicable.
+    #[wasm_bindgen(js_name = beidouCodeDelayS)]
+    pub fn beidou_code_delay_s(
+        &self,
+        #[wasm_bindgen(unchecked_param_type = "BeidouSppSignal")] signal: f64,
+    ) -> Result<f64, JsValue> {
+        let signal = parse_beidou_spp_signal(signal, "signal")?;
+        self.inner
+            .beidou_code_delay_s(signal.into())
+            .map_err(|e| core_error_js(&e))
+    }
+
+    /// Code-specific BeiDou group delay in metres relative to B3I. Refuses
+    /// missing, inapplicable, or overflowing/non-finite delays with a typed
+    /// `MISSING_BROADCAST_GROUP_DELAY` error.
+    #[wasm_bindgen(js_name = beidouCodeDelayM)]
+    pub fn beidou_code_delay_m(
+        &self,
+        #[wasm_bindgen(unchecked_param_type = "BeidouSppSignal")] signal: f64,
+    ) -> Result<f64, JsValue> {
+        let signal = parse_beidou_spp_signal(signal, "signal")?;
+        let core_signal: CoreBeidouSppSignal = signal.into();
+        let delay_s = self
+            .inner
+            .beidou_code_delay_s(core_signal)
+            .map_err(|e| core_error_js(&e))?;
+        let delay_m = delay_s * C_M_S;
+        if !delay_m.is_finite() {
+            return Err(core_error_js(&sidereon_core::Error::MissingBroadcastGroupDelay(
+                format!(
+                    "{} {} group delay in metres for {core_signal:?} is not finite",
+                    self.inner.satellite_id,
+                    self.inner.message.rinex_token()
+                ),
+            )));
+        }
+        Ok(delay_m)
+    }
+
+    /// Ionosphere-free BeiDou code delay in seconds for `(first, second)`.
+    #[wasm_bindgen(js_name = beidouIonosphereFreeDelayS)]
+    pub fn beidou_ionosphere_free_delay_s(
+        &self,
+        #[wasm_bindgen(unchecked_param_type = "BeidouSppSignal")] first: f64,
+        #[wasm_bindgen(unchecked_param_type = "BeidouSppSignal")] second: f64,
+    ) -> Result<f64, JsValue> {
+        let first = parse_beidou_spp_signal(first, "first")?;
+        let second = parse_beidou_spp_signal(second, "second")?;
+        self.inner
+            .beidou_ionosphere_free_delay_s(first.into(), second.into())
+            .map_err(|e| core_error_js(&e))
+    }
+
+    /// NavIC L1 pilot (`data = false`) or data (`data = true`) group delay in seconds.
+    #[wasm_bindgen(js_name = navicL1CodeDelayS)]
+    pub fn navic_l1_code_delay_s(&self, data: bool) -> Result<f64, JsValue> {
+        self.inner
+            .navic_l1_code_delay_s(data)
+            .map_err(|e| core_error_js(&e))
+    }
+
+    /// NavIC L5 group delay in seconds converted from the L1 message's reference signal.
+    #[wasm_bindgen(js_name = navicL5CodeDelayS)]
+    pub fn navic_l5_code_delay_s(&self) -> Result<f64, JsValue> {
+        self.inner
+            .navic_l5_code_delay_s()
+            .map_err(|e| core_error_js(&e))
+    }
+
+    /// Serialize this record as a single RINEX 4 ephemeris frame.
+    #[wasm_bindgen(js_name = toRinex)]
+    pub fn to_rinex(&self) -> Result<String, JsValue> {
+        self.inner.to_rinex().map_err(engine_error)
+    }
+
+    /// Compare two modern broadcast records for exact equality.
+    pub fn equals(&self, other: &ModernBroadcastRecord) -> bool {
+        self.inner == other.inner
     }
 }
 
@@ -1553,8 +2571,142 @@ impl BroadcastEphemeris {
             leap_seconds: self.leap_seconds,
             source_text: self.source_text.clone(),
             selection_policy: self.selection_policy,
+            message_preference: self.message_preference,
             beidou_spp_signals: self.beidou_spp_signals,
+            added_modern_records: self.added_modern_records.clone(),
         }
+    }
+
+    /// Create an empty broadcast ephemeris store (useful for populating with
+    /// [`extendModernRecords`]).
+    pub fn empty() -> Result<BroadcastEphemeris, JsValue> {
+        let inner = Arc::new(CoreBroadcastStore::new(Vec::new()).map_err(|e| core_error_js(&e))?);
+        Ok(BroadcastEphemeris {
+            inner,
+            leap_seconds: None,
+            source_text: None,
+            selection_policy: CoreBroadcastSelectionPolicy::default(),
+            message_preference: CoreNavMessagePreference::default(),
+            beidou_spp_signals: (CoreBeidouSppSignal::B1i, CoreBeidouSppSignal::B3i),
+            added_modern_records: Vec::new(),
+        })
+    }
+
+    /// Active navigation-message generation preference (`PreferLegacy` or `PreferModern`).
+    #[wasm_bindgen(getter, js_name = messagePreference)]
+    pub fn message_preference(&self) -> NavMessagePreference {
+        self.inner.message_preference().into()
+    }
+
+    /// Set whether this store prefers legacy or modern (BeiDou CNAV / NavIC L1)
+    /// navigation records when both are present.
+    #[wasm_bindgen(js_name = setMessagePreference)]
+    pub fn set_message_preference(
+        &mut self,
+        #[wasm_bindgen(unchecked_param_type = "NavMessagePreference")] preference: f64,
+    ) -> Result<(), JsValue> {
+        let core_pref: CoreNavMessagePreference = parse_nav_message_preference(preference)?.into();
+        self.rebuild_or_mutate(|store| {
+            store.set_message_preference(core_pref);
+            Ok(())
+        })?;
+        self.message_preference = core_pref;
+        Ok(())
+    }
+
+    /// BeiDou CNAV and NavIC L1 modern broadcast records held by this store.
+    #[wasm_bindgen(getter, js_name = modernRecords)]
+    pub fn modern_records(&self) -> Vec<ModernBroadcastRecord> {
+        self.inner
+            .modern_records()
+            .iter()
+            .cloned()
+            .map(|inner| ModernBroadcastRecord { inner })
+            .collect()
+    }
+
+    /// Number of modern broadcast records held by this store.
+    #[wasm_bindgen(getter, js_name = modernRecordCount)]
+    pub fn modern_record_count(&self) -> usize {
+        self.inner.modern_records().len()
+    }
+
+    /// Validate and append modern broadcast records to this store.
+    #[wasm_bindgen(js_name = extendModernRecords)]
+    pub fn extend_modern_records(
+        &mut self,
+        records: Vec<ModernBroadcastRecord>,
+    ) -> Result<(), JsValue> {
+        let core_records: Vec<CoreModernBroadcastRecord> =
+            records.into_iter().map(|r| r.inner).collect();
+        self.rebuild_or_mutate(|store| {
+            store
+                .extend_modern_records(core_records.clone())
+                .map_err(|e| core_error_js(&e))
+        })?;
+        self.added_modern_records.extend(core_records);
+        Ok(())
+    }
+
+    /// Selected BeiDou CNAV or NavIC L1 record at GPST J2000 seconds `tJ2000S`
+    /// under the store's current message preference and first BeiDou SPP signal,
+    /// or `undefined` when a legacy record wins or none covers the epoch.
+    #[wasm_bindgen(js_name = selectModernRecordAt)]
+    pub fn select_modern_record_at(
+        &self,
+        satellite: &str,
+        t_j2000_s: f64,
+    ) -> Result<Option<ModernBroadcastRecord>, JsValue> {
+        if !t_j2000_s.is_finite() {
+            return Err(range_error("tJ2000S must be a finite number"));
+        }
+        let sat = GnssSatelliteId::from_str(satellite)
+            .map_err(|_| type_error(&format!("invalid satellite token: {satellite}")))?;
+        Ok(self
+            .inner
+            .select_modern_record_at(sat, t_j2000_s)
+            .cloned()
+            .map(|inner| ModernBroadcastRecord { inner }))
+    }
+
+    /// Usable modern ephemeris of `message` and `issue` nearest to `tJ2000S`,
+    /// or `undefined` when none matches within validity.
+    #[wasm_bindgen(js_name = selectModernByIssueAt)]
+    pub fn select_modern_by_issue_at(
+        &self,
+        satellite: &str,
+        #[wasm_bindgen(unchecked_param_type = "ModernNavMessage")] message: f64,
+        issue: f64,
+        t_j2000_s: f64,
+    ) -> Result<Option<ModernBroadcastRecord>, JsValue> {
+        if !t_j2000_s.is_finite() {
+            return Err(range_error("tJ2000S must be a finite number"));
+        }
+        let sat = GnssSatelliteId::from_str(satellite)
+            .map_err(|_| type_error(&format!("invalid satellite token: {satellite}")))?;
+        let message: CoreModernNavMessage = parse_modern_nav_message(message, "message")?.into();
+        let issue = u8_arg(issue, "issue")?;
+        Ok(self
+            .inner
+            .select_modern_by_issue_at(sat, message, issue, t_j2000_s)
+            .cloned()
+            .map(|inner| ModernBroadcastRecord { inner }))
+    }
+
+    /// Nominal single-frequency group delay (seconds) of the record selected
+    /// for `satellite` at `tJ2000S`, or `undefined` when unavailable.
+    #[wasm_bindgen(js_name = singleFrequencyGroupDelayS)]
+    pub fn single_frequency_group_delay_s(
+        &self,
+        satellite: &str,
+        t_j2000_s: f64,
+    ) -> Result<Option<f64>, JsValue> {
+        if !t_j2000_s.is_finite() {
+            return Err(range_error("tJ2000S must be a finite number"));
+        }
+        let sat = GnssSatelliteId::from_str(satellite)
+            .map_err(|_| type_error(&format!("invalid satellite token: {satellite}")))?;
+        Ok(self.inner.single_frequency_group_delay_s(sat, t_j2000_s))
     }
 
     /// Active record selection policy (`RtklibNearestReference` or `LatestUsable`).
@@ -1865,7 +3017,9 @@ pub fn parse_rinex_nav(bytes: &[u8]) -> Result<BroadcastEphemeris, JsValue> {
         leap_seconds,
         source_text: Some(text),
         selection_policy: CoreBroadcastSelectionPolicy::default(),
+        message_preference: CoreNavMessagePreference::default(),
         beidou_spp_signals: (CoreBeidouSppSignal::B1i, CoreBeidouSppSignal::B3i),
+        added_modern_records: Vec::new(),
     })
 }
 
@@ -1938,6 +3092,36 @@ impl RinexNavFile {
     #[wasm_bindgen(js_name = toRinexString)]
     pub fn to_rinex_string(&self) -> Result<String, JsValue> {
         sidereon_core::rinex::nav::encode_nav_file(&self.inner).map_err(engine_error)
+    }
+
+    /// Decode all BeiDou CNAV-1/2/3 and NavIC L1 ephemeris records in file order.
+    #[wasm_bindgen(js_name = modernEphemerides)]
+    pub fn modern_ephemerides(&self) -> Result<Vec<ModernBroadcastRecord>, JsValue> {
+        self.inner
+            .modern_ephemerides()
+            .map(|res| res.map(|inner| ModernBroadcastRecord { inner }).map_err(engine_error))
+            .collect()
+    }
+
+    /// Append a modern BeiDou CNAV or NavIC L1 ephemeris entry to this file.
+    #[wasm_bindgen(js_name = pushModernEphemeris)]
+    pub fn push_modern_ephemeris(&mut self, record: &ModernBroadcastRecord) -> Result<(), JsValue> {
+        let entry = NavEntry::from_modern_ephemeris(&record.inner).map_err(engine_error)?;
+        self.inner.entries.push(entry);
+        Ok(())
+    }
+
+    /// Construct a RINEX 4.02 navigation file containing `records`.
+    #[wasm_bindgen(js_name = fromModernEphemerides)]
+    pub fn from_modern_ephemerides(
+        records: Vec<ModernBroadcastRecord>,
+    ) -> Result<RinexNavFile, JsValue> {
+        let mut file = NavFile::new(NavHeader::new(NavVersion::new(4, 2)));
+        for record in &records {
+            file.entries
+                .push(NavEntry::from_modern_ephemeris(&record.inner).map_err(engine_error)?);
+        }
+        Ok(RinexNavFile { inner: file })
     }
 
     /// Decoded RINEX 4 `> STO` system time offset frames in file order, each
