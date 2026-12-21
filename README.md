@@ -438,9 +438,10 @@ as `undefined`.
 
 `propagateState` accepts a built-in `forceModel`, optional atmospheric
 `drag`, an optional `context`, and an `additionalForces` array. Use
-`propagateStateWithSpaceWeather(request, table, context)` to drive the
-configured drag with a weather table. The engine evaluates additional forces
-in array order after built-in forces and drag.
+`propagateStateWithSpaceWeather(request, table, context, policy?)` to drive the
+configured drag with a weather table (optionally paired with a lookup policy or
+fixed indices). The engine evaluates additional forces in array order after
+built-in forces and drag.
 
 `propagateState` ignores extra keys on the request, `drag` and
 `drag.spaceWeather`. Its `forceModel` configuration rejects unknown keys.
@@ -458,13 +459,14 @@ to inspect parameters and evaluate accelerations and partials.
 `CompositeForceModel` consumes its supplied handles and evaluates them in
 input order.
 
-A reusable `StatePropagator` accepts a weather table through
-`setSpaceWeather(table)`. Pass `additionalForces` in the final options object
-of `propagateTo` or `propagateToWithContext`, or as the final argument of
-`ephemerisWithContext`. The state propagator and context-aware covariance
-options, orbit parameter fit options, variational integrator options, and
-context-aware decay requests reject unknown keys, including in nested
-configuration objects.
+A reusable `StatePropagator` accepts a weather source (table, `{ table, policy }`,
+or fixed values) through `setSpaceWeather(source, policy?)` or `spaceWeather` in
+its constructor options, matching `OrbitParameterFitOptions`. Pass
+`additionalForces` in the final options object of `propagateTo` or
+`propagateToWithContext`, or as the final argument of `ephemerisWithContext`.
+The state propagator and context-aware covariance options, orbit parameter fit
+options, variational integrator options, and context-aware decay requests reject
+unknown keys, including in nested configuration objects.
 
 The force APIs expose estimable parameters, replacement parameter values,
 state partials and parameter partials. Matrices are flat row-major
@@ -947,8 +949,11 @@ drivers, and `PppFloatSolution.equals` / `PppFixedSolution.equals`. Doppler
 range-rate workflows use `predictRangeRateMS`,
 `stationaryReceiverVelocityState`, and `solveVelocityLeastSquares`; their
 inputs and results are plain structurally comparable TypeScript data.
-`buildPppLookup` and `buildPppLookupWithValidity` create owned correction
-tables for `PppRangeCorrections`; `solvePppFloatWithCorrections` and
+`buildPppLookup`, `buildPppLookupWithValidity`, `buildPppLookupWithCodeBias`,
+and `buildPppLookupWithValidityAndCodeBias` create owned correction tables for
+`PppRangeCorrections` (including clock-datum code biases via `options.codeBias`
+or explicit `BiasSet` and `CodeBiasOptions` arguments, and `codeBiasEnabled` on
+`PppCorrectionLookup.fromCorrections`); `solvePppFloatWithCorrections` and
 `solvePppFixedWithCorrections` apply those tables together with optional
 receiver-antenna calibration, external satellite clocks, and satellite-clock
 relativity.

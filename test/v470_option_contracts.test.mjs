@@ -7,7 +7,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 
 import * as s from "../pkg-node/sidereon.js";
-import { f64Bits, fixture, fixtureJson } from "./helpers.mjs";
+import { f64Bits, fixture, fixtureJson, fixtureText } from "./helpers.mjs";
 
 const goldens = fixtureJson("v470_goldens.json");
 const fx = goldens.optionContracts;
@@ -410,6 +410,55 @@ test("SPP SolvePolicy exposes minPlausibleRadiusM, maxPlausibleRadiusM, maxConve
     () => sp3.solveSpp({ ...spaceReq, validation: { bogus: 1 } }),
     /unknown validation property/,
   );
+
+  // Specifying any validation bound both at top level and inside validation is refused
+  // with TypeError (preventing shadowed invalid or conflicting nested bounds).
+  for (const [field, topVal, nestedVal] of [
+    ["maxPlausibleRadiusM", 10_000_000, -5],
+    ["maxPlausibleRadiusM", 10_000_000, 7_000_000],
+    ["maxPlausibleRadiusM", 10_000_000, NaN],
+    ["maxPlausibleRadiusM", 10_000_000, 10_000_000],
+    ["minPlausibleRadiusM", 6_300_000, -1],
+    ["minPlausibleRadiusM", 6_300_000, 7_000_000],
+    ["maxPdop", 20, -1],
+    ["maxGdop", 30, 5],
+    ["maxConvergedResidualRmsM", 5000, 10],
+  ]) {
+    const dupRe = new RegExp(
+      `specify ${field} either at top level or inside validation\\.${field}`,
+    );
+    const dupReq = { ...spaceReq, [field]: topVal, validation: { [field]: nestedVal } };
+    assert.throws(() => sp3.solveSpp(dupReq), { name: "TypeError", message: dupRe });
+    assert.throws(
+      () => sp3.solveSppBatch([spaceReq], { [field]: topVal, validation: { [field]: nestedVal } }),
+      { name: "TypeError", message: dupRe },
+    );
+    const exactEpoch = s.ExactEpoch.fromJ2000Seconds(tRx);
+    assert.throws(() => s.solveWithExactEpoch(sp3, dupReq, exactEpoch), {
+      name: "TypeError",
+      message: dupRe,
+    });
+  }
+  const rinexObs = s.loadRinexObs(fixture("obs/ESBC00DNK_R_20201770000_01D_30S_MO_trim.rnx"));
+  assert.throws(
+    () =>
+      s.solveSppFromRinexObs(nav, rinexObs, undefined, {
+        maxPlausibleRadiusM: 10_000_000,
+        validation: { maxPlausibleRadiusM: -5 },
+      }),
+    {
+      name: "TypeError",
+      message:
+        /specify maxPlausibleRadiusM either at top level or inside validation\.maxPlausibleRadiusM/,
+    },
+  );
+  // Disjoint top-level and nested validation fields continue to compose cleanly.
+  const solDisjoint = sp3.solveSpp({
+    ...spaceReq,
+    maxPdop: 20,
+    validation: { maxPlausibleRadiusM: 10_000_000 },
+  });
+  assertBitsVec(solDisjoint.positionM, g.posHex, "spaceborne solveSpp disjoint validation");
 
   // Policy-less entry points refuse the new policy fields by name.
   const placement = {
@@ -884,4 +933,603 @@ test("SppPlacementOptions refuses duplicate satellites in both pair lists and al
     () => sp3.solveSppWithPlacementPseudoranges(req, { pseudorangesM: aliasMap }),
     new RegExp(`duplicate placement pseudorange for satellite ${firstSat}`),
   );
+});
+
+test("PPP codeBias options and PppCorrectionLookup.codeBiasEnabled match engine bits", () => {
+  const g = fx.pppCodeBias;
+  const sp3 = s.loadSp3(fixture("GRG0MGXFIN_20201760000_01D_15M_ORB.SP3"));
+  const bias2026 = s.loadBiasSinex(fixture("bias/CODE.BIA"));
+  const rx2026 = Float64Array.from([3_512_900.0, 780_500.0, 5_248_700.0]);
+  const t2026 = hexToF64(g.t2026Hex);
+  const singleFloatEpoch = [
+    {
+      civil: { year: 2026, month: 6, day: 30, hour: 0, minute: 0, second: 0 },
+      jdWhole: 2_461_221.5,
+      jdFraction: 0.0,
+      tRxJ2000S: t2026,
+      observations: [
+        {
+          satelliteId: "G01",
+          ambiguityId: "G01-0",
+          codeM: 22_000_000.0,
+          phaseM: 22_000_000.0,
+          freq1Hz: 1_575.42e6,
+          freq2Hz: 1_227.6e6,
+        },
+      ],
+    },
+  ];
+  const singleCorrEpoch = [
+    {
+      year: 2026,
+      month: 6,
+      day: 30,
+      hour: 0,
+      minute: 0,
+      second: 0,
+      tRxJ2000S: t2026,
+      observations: [{ satelliteId: "G01", freq1Hz: 1_575.42e6, freq2Hz: 1_227.6e6 }],
+    },
+  ];
+  const cbSpec = {
+    usedObservablesDefault: [{ system: "gps", obs1: "C1C", obs2: "C2W" }],
+  };
+
+  // Omitting clockReference falls back to CODE.BIA's built-in SATELLITE_CLOCK_REFERENCE_OBSERVABLES.
+  const lookupViaOpt = s.buildPppLookup(sp3, singleFloatEpoch, rx2026, {
+    codeBias: { biasSet: bias2026, ...cbSpec },
+  });
+  assert.equal(lookupViaOpt.codeBiasEnabled, true);
+  assert.equal(lookupViaOpt.codeBiasM.length, 1);
+  assertBits(lookupViaOpt.codeBiasM[0].valueM, g.g01Bias2026MHex, "buildPppLookup codeBias");
+
+  // BiasSet handle was not consumed and works again across all lookup & precompute builders.
+  const lookupViaValidityOpt = s.buildPppLookupWithValidity(
+    sp3,
+    singleFloatEpoch,
+    rx2026,
+    { codeBias: { biasSet: bias2026, ...cbSpec } },
+    "permissive",
+  );
+  assert.equal(lookupViaValidityOpt.codeBiasEnabled, true);
+  assert.ok(lookupViaValidityOpt.equals(lookupViaOpt));
+
+  const lookupExplicit = s.buildPppLookupWithCodeBias(
+    sp3,
+    singleFloatEpoch,
+    rx2026,
+    {},
+    bias2026,
+    cbSpec,
+  );
+  assert.equal(lookupExplicit.codeBiasEnabled, true);
+  assert.ok(lookupExplicit.equals(lookupViaOpt));
+
+  const lookupExplicitVal = s.buildPppLookupWithValidityAndCodeBias(
+    sp3,
+    singleFloatEpoch,
+    rx2026,
+    {},
+    bias2026,
+    cbSpec,
+    "permissive",
+  );
+  assert.equal(lookupExplicitVal.codeBiasEnabled, true);
+  assert.ok(lookupExplicitVal.equals(lookupViaOpt));
+
+  // pppCorrections supports options.codeBias and PppCorrectionLookup.fromCorrections honors
+  // both codeBiasEnabled: true and options.codeBias.
+  const corrViaOpt = s.pppCorrections(sp3, singleCorrEpoch, rx2026, {
+    codeBias: { biasSet: bias2026, ...cbSpec },
+  });
+  assert.equal(corrViaOpt.codeBiasM.length, 1);
+  assertBits(corrViaOpt.codeBiasM[0].valueM, g.g01Bias2026MHex, "pppCorrections codeBias");
+
+  const corrExplicit = s.pppCorrectionsWithCodeBias(
+    sp3,
+    singleCorrEpoch,
+    rx2026,
+    {},
+    bias2026,
+    cbSpec,
+  );
+  assertBits(
+    corrExplicit.codeBiasM[0].valueM,
+    g.g01Bias2026MHex,
+    "pppCorrectionsWithCodeBias omitted clockReference",
+  );
+
+  const fromCorrDisabled = s.PppCorrectionLookup.fromCorrections(corrExplicit, {});
+  assert.equal(fromCorrDisabled.codeBiasEnabled, false);
+  const fromCorrEnabledFlag = s.PppCorrectionLookup.fromCorrections(corrExplicit, {
+    codeBiasEnabled: true,
+  });
+  assert.equal(fromCorrEnabledFlag.codeBiasEnabled, true);
+  assert.ok(fromCorrEnabledFlag.equals(lookupViaOpt));
+  const fromCorrViaOption = s.PppCorrectionLookup.fromCorrections(corrExplicit, {
+    codeBias: { biasSet: bias2026, ...cbSpec },
+  });
+  assert.equal(fromCorrViaOption.codeBiasEnabled, true);
+  assert.ok(fromCorrViaOption.equals(lookupViaOpt));
+
+  // End-to-end PPP float solve on ppp_esbc.json confirms code biases change the solved position bit-for-bit.
+  const esbcFx = fixtureJson("ppp_esbc.json");
+  const esbcSp3 = s.loadSp3(fixture(`sp3/${esbcFx.sp3_file}`));
+  const esbcEpochs = esbcFx.epochs.map((epoch) => ({
+    civil: epoch.civil,
+    jdWhole: epoch.jd_whole,
+    jdFraction: epoch.jd_fraction,
+    tRxJ2000S: epoch.t_rx_j2000_s,
+    observations: epoch.observations.map((row) => ({
+      satelliteId: row.satellite_id,
+      ambiguityId: row.ambiguity_id,
+      codeM: row.code_m,
+      phaseM: row.phase_m,
+      freq1Hz: 1_575.42e6,
+      freq2Hz: 1_227.6e6,
+    })),
+  }));
+  const esbcState = {
+    positionM: esbcFx.initial_state.position_m,
+    clocksM: esbcFx.initial_state.clocks_m,
+    ambiguitiesM: esbcFx.initial_state.ambiguities_m,
+    ztdM: esbcFx.initial_state.ztd_m,
+  };
+  const esbcConfig = {
+    weights: {
+      code: esbcFx.config.weights.code,
+      phase: esbcFx.config.weights.phase,
+      elevationWeighting: esbcFx.config.weights.elevation_weighting,
+    },
+    tropo: {
+      enabled: esbcFx.config.tropo.enabled,
+      estimateZtd: esbcFx.config.tropo.estimate_ztd,
+      pressureHpa: esbcFx.config.tropo.pressure_hpa,
+      temperatureK: esbcFx.config.tropo.temperature_k,
+      relativeHumidity: esbcFx.config.tropo.relative_humidity,
+    },
+    options: {
+      maxIterations: esbcFx.config.opts.max_iterations,
+      positionToleranceM: esbcFx.config.opts.position_tolerance_m,
+      clockToleranceM: esbcFx.config.opts.clock_tolerance_m,
+      ambiguityToleranceM: esbcFx.config.opts.ambiguity_tolerance_m,
+      ztdToleranceM: esbcFx.config.opts.ztd_tolerance_m,
+    },
+    residualScreen: esbcFx.config.residual_screen,
+  };
+  const bia2020Text = fixtureText("bias/CODE.BIA").replaceAll("2026:", "2020:");
+  const bias2020 = s.loadBiasSinex(new TextEncoder().encode(bia2020Text));
+  const esbcCbSpec = {
+    usedObservablesDefault: [{ system: "gps", obs1: "C1C", obs2: "C2W" }],
+    clockReference: [{ system: "gps", obs1: "C1W", obs2: "C2W" }],
+  };
+  const esbcLookupNoCb = s.buildPppLookup(
+    esbcSp3,
+    esbcEpochs,
+    Float64Array.from(esbcState.positionM),
+    { solidEarthTide: true },
+  );
+  const esbcLookupWithCb = s.buildPppLookup(
+    esbcSp3,
+    esbcEpochs,
+    Float64Array.from(esbcState.positionM),
+    { solidEarthTide: true, codeBias: { biasSet: bias2020, ...esbcCbSpec } },
+  );
+  assert.equal(esbcLookupWithCb.codeBiasEnabled, true);
+  assert.equal(esbcLookupWithCb.codeBiasM.length, g.esbcCodeBiasCount);
+  assert.equal(esbcLookupWithCb.codeBiasM[0].satelliteId, g.firstSat);
+  assert.equal(esbcLookupWithCb.codeBiasM[0].epochIndex, g.firstEpochIndex);
+  assertBits(esbcLookupWithCb.codeBiasM[0].valueM, g.firstValueMHex, "esbc first code bias");
+
+  const rcNoCb = new s.PppRangeCorrections(undefined, true, undefined, esbcLookupNoCb);
+  const rcWithCb = new s.PppRangeCorrections(undefined, true, undefined, esbcLookupWithCb);
+  const solNoCb = s.solvePppFloatWithCorrections(
+    esbcSp3,
+    esbcEpochs,
+    esbcState,
+    esbcConfig,
+    rcNoCb,
+  );
+  const solWithCb = s.solvePppFloatWithCorrections(
+    esbcSp3,
+    esbcEpochs,
+    esbcState,
+    esbcConfig,
+    rcWithCb,
+  );
+  assertBitsVec(solNoCb.positionM, g.esbcSolNoCbPosHex, "esbc PPP float without code bias");
+  assertBitsVec(solWithCb.positionM, g.esbcSolWithCbPosHex, "esbc PPP float with code bias");
+  assertBits(
+    solWithCb.epochClocksM[0],
+    g.esbcSolWithCbClock0Hex,
+    "esbc PPP float with code bias clock0",
+  );
+  assert.notEqual(f64Bits(solWithCb.positionM[0]), f64Bits(solNoCb.positionM[0]));
+
+  // Error & validation checks: unknown keys, conflicting specifications, freed/wrong handles.
+  assert.throws(
+    () => s.PppCorrectionLookup.fromCorrections(corrExplicit, { codeBiasEnabled: true, bogus: 1 }),
+    TypeError,
+  );
+  assert.throws(
+    () => s.PppCorrectionLookup.fromCorrections(corrExplicit, { codeBiasEnabled: "yes" }),
+    TypeError,
+  );
+  assert.throws(
+    () =>
+      s.PppCorrectionLookup.fromCorrections(corrExplicit, {
+        codeBiasEnabled: true,
+        codeBias: { biasSet: bias2026 },
+      }),
+    /not both/,
+  );
+  assert.throws(
+    () => s.buildPppLookup(sp3, singleFloatEpoch, rx2026, { codeBiasEnabled: true }),
+    TypeError,
+  );
+  assert.throws(
+    () => s.buildPppLookup(sp3, singleFloatEpoch, rx2026, { ut1Validity: "permissive" }),
+    TypeError,
+  );
+  assert.throws(
+    () => s.pppCorrections(sp3, singleCorrEpoch, rx2026, { codeBiasEnabled: true }),
+    TypeError,
+  );
+  assert.throws(
+    () =>
+      s.pppCorrectionsWithCodeBias(
+        sp3,
+        singleCorrEpoch,
+        rx2026,
+        { codeBias: { biasSet: bias2026 } },
+        bias2026,
+        cbSpec,
+      ),
+    /not both/,
+  );
+  assert.throws(
+    () =>
+      s.buildPppLookupWithCodeBias(
+        sp3,
+        singleFloatEpoch,
+        rx2026,
+        { codeBias: { biasSet: bias2026 } },
+        bias2026,
+        cbSpec,
+      ),
+    /not both/,
+  );
+  assert.throws(
+    () => s.buildPppLookupWithCodeBias(sp3, singleFloatEpoch, rx2026, {}, bias2026, { bogus: 1 }),
+    TypeError,
+  );
+  assert.throws(
+    () => s.buildPppLookup(sp3, singleFloatEpoch, rx2026, { codeBias: { biasSet: sp3 } }),
+    TypeError,
+  );
+  const freedBias = s.loadBiasSinex(fixture("bias/CODE.BIA"));
+  freedBias.free();
+  assert.throws(
+    () => s.buildPppLookup(sp3, singleFloatEpoch, rx2026, { codeBias: { biasSet: freedBias } }),
+    /freed/,
+  );
+});
+
+test("SpaceWeatherSource TableWithPolicy and Fixed match engine bits on a policy-sensitive epoch", () => {
+  const g = fx.spaceWeatherPolicy;
+  const table = s.parseSpaceWeather(fixture("space_weather/SW-All-20260702-trim.csv"));
+  const prmEpoch0 = hexToF64(g.prmEpoch0Hex);
+  const prmEpochs = g.prmEpochsHex.map(hexToF64);
+  const eopSamples = [61296, 61297, 61298, 61299, 61300].map(
+    (mjd) => new s.Iers2010EopSample(mjd, 0.25, 0.35, -0.05, 0.001, 0, 0),
+  );
+  const provider = new s.Iers2010EarthOrientationProvider(eopSamples);
+  const context = new s.PropagationContext().withBodyFixedFrameProvider(provider);
+
+  const drag = {
+    bcFactorM2Kg: 0.02,
+    cutoffAltitudeKm: 100.0,
+    spaceWeather: { f107: 150, f107a: 150, ap: 12 },
+  };
+  const fixedSw = { f107: 220, f107a: 200, ap: 80 };
+  const initPos = [6678.0, 0.0, 0.0];
+  const initVel = [0.0, 7.725, 0.15];
+  const basePropReq = {
+    epochS: prmEpoch0,
+    positionKm: initPos,
+    velocityKmS: initVel,
+    timesS: prmEpochs,
+    forceModel: "two_body",
+    integrator: "rk4",
+    initialStepS: 10.0,
+    maxStepS: 10.0,
+    drag,
+  };
+
+  // 1. propagateStateWithSpaceWeather: default policy rejects PRM epoch; lenient & object policy match engine bits.
+  assert.throws(
+    () => s.propagateStateWithSpaceWeather(basePropReq, table, context),
+    /rejected by policy/,
+  );
+  assert.throws(
+    () => s.propagateStateWithSpaceWeather(basePropReq, table, context, "default"),
+    /rejected by policy/,
+  );
+  const ephLenientArg = s.propagateStateWithSpaceWeather(basePropReq, table, context, "lenient");
+  const lastIdx = (prmEpochs.length - 1) * 3;
+  assertBitsVec(
+    ephLenientArg.positionKm.slice(lastIdx, lastIdx + 3),
+    g.propLenientFinalPosHex,
+    "propagateStateWithSpaceWeather policy arg pos",
+  );
+  assertBitsVec(
+    ephLenientArg.velocityKmS.slice(lastIdx, lastIdx + 3),
+    g.propLenientFinalVelHex,
+    "propagateStateWithSpaceWeather policy arg vel",
+  );
+  const ephLenientObj = s.propagateStateWithSpaceWeather(
+    basePropReq,
+    { table, policy: { requireGeomagnetic: false } },
+    context,
+  );
+  assertBitsVec(
+    ephLenientObj.positionKm.slice(lastIdx, lastIdx + 3),
+    g.propLenientFinalPosHex,
+    "propagateStateWithSpaceWeather { table, policy } pos",
+  );
+  const ephFixed = s.propagateStateWithSpaceWeather(basePropReq, fixedSw, context);
+  assertBitsVec(
+    ephFixed.positionKm.slice(lastIdx, lastIdx + 3),
+    g.propFixedFinalPosHex,
+    "propagateStateWithSpaceWeather fixed sw pos",
+  );
+
+  // 2. StatePropagator: constructor spaceWeather and setSpaceWeather(source, policy?).
+  const initialState = new s.CartesianState(
+    prmEpoch0,
+    Float64Array.from(initPos),
+    Float64Array.from(initVel),
+  );
+  const propBaseOpts = {
+    forceModel: "two_body",
+    integrator: "rk4",
+    integratorOptions: { initialStepS: 10.0, maxStepS: 10.0 },
+    drag,
+  };
+  const spDefault = new s.StatePropagator(initialState, propBaseOpts);
+  spDefault.setSpaceWeather(table);
+  assert.throws(
+    () => spDefault.ephemerisWithContext(Float64Array.from(prmEpochs), context),
+    /rejected by policy/,
+  );
+
+  const spLenientMethod = new s.StatePropagator(initialState, propBaseOpts);
+  spLenientMethod.setSpaceWeather(table, "lenient");
+  const spLenientStates = spLenientMethod.ephemerisWithContext(
+    Float64Array.from(prmEpochs),
+    context,
+  );
+  assertBitsVec(
+    spLenientStates[spLenientStates.length - 1].positionKm,
+    g.propLenientFinalPosHex,
+    "StatePropagator.setSpaceWeather(table, lenient)",
+  );
+
+  const spLenientCtor = new s.StatePropagator(initialState, {
+    ...propBaseOpts,
+    spaceWeather: { table, policy: { requireGeomagnetic: false } },
+  });
+  const spCtorStates = spLenientCtor.ephemerisWithContext(Float64Array.from(prmEpochs), context);
+  assertBitsVec(
+    spCtorStates[spCtorStates.length - 1].positionKm,
+    g.propLenientFinalPosHex,
+    "new StatePropagator({ spaceWeather: { table, policy } })",
+  );
+
+  const spFixed = new s.StatePropagator(initialState, propBaseOpts);
+  spFixed.setSpaceWeather(fixedSw);
+  const spFixedStates = spFixed.ephemerisWithContext(Float64Array.from(prmEpochs), context);
+  assertBitsVec(
+    spFixedStates[spFixedStates.length - 1].positionKm,
+    g.propFixedFinalPosHex,
+    "StatePropagator.setSpaceWeather(fixed)",
+  );
+
+  // 3. OrbitFitOptions on policy-sensitive epoch: default policy fails; lenient succeeds bit-for-bit.
+  const prmFitSamples = g.fitSamples.map((row) => ({
+    sat: row.sat,
+    epoch: hexToF64(row.epochHex),
+    positionEcefM: row.positionEcefMHex.map(hexToF64),
+  }));
+  const orbitFitBase = {
+    forceModel: "two_body",
+    integrator: "rk4",
+    integratorOptions: { initialStepS: 10.0, maxStepS: 10.0 },
+    drag,
+    propagationContext: context,
+  };
+  assert.throws(
+    () =>
+      s.fitPreciseEphemerisSampleOrbit(prmFitSamples, "G01", {
+        ...orbitFitBase,
+        spaceWeather: table,
+      }),
+    /rejected by policy/,
+  );
+  const ofLenient = s.fitPreciseEphemerisSampleOrbit(prmFitSamples, "G01", {
+    ...orbitFitBase,
+    spaceWeather: { table, policy: "lenient" },
+  });
+  assertBitsVec(
+    ofLenient.fits[0].initialPositionKm,
+    g.orbitFitLenientPosHex,
+    "OrbitFitOptions lenient on PRM epoch",
+  );
+  const ofObjPolicy = s.fitPreciseEphemerisSampleOrbit(prmFitSamples, "G01", {
+    ...orbitFitBase,
+    spaceWeather: { table, policy: { requireGeomagnetic: false } },
+  });
+  assertBitsVec(
+    ofObjPolicy.fits[0].initialPositionKm,
+    g.orbitFitLenientPosHex,
+    "OrbitFitOptions object policy on PRM epoch",
+  );
+  const ofFixed = s.fitPreciseEphemerisSampleOrbit(prmFitSamples, "G01", {
+    ...orbitFitBase,
+    spaceWeather: fixedSw,
+  });
+  assertBitsVec(
+    ofFixed.fits[0].initialPositionKm,
+    g.orbitFitFixedPosHex,
+    "OrbitFitOptions fixed on PRM epoch",
+  );
+  assert.notEqual(
+    f64Bits(ofLenient.fits[0].initialPositionKm[0]),
+    f64Bits(ofFixed.fits[0].initialPositionKm[0]),
+  );
+
+  // 4. OrbitParameterFitOptions on policy-sensitive epoch: constructor & setSpaceWeather(source, policy?).
+  const makeInertialSamples = () =>
+    g.inertialSamples.map((row) => {
+      const inst = s.ClockInstant.fromNanos(s.TimeScale.Tdb, BigInt(row.tdbNanosStr));
+      return new s.InertialPositionSample(
+        inst,
+        Float64Array.from(row.positionGcrfMHex.map(hexToF64)),
+      );
+    });
+  const makeSeed = () =>
+    new s.CartesianState(prmEpoch0, Float64Array.from(initPos), Float64Array.from(initVel));
+  const pfBase = {
+    forceModel: "two_body",
+    integrator: "rk4",
+    integratorOptions: { initialStepS: 10.0, maxStepS: 10.0 },
+    drag,
+  };
+
+  const pfDefaultOpts = new s.OrbitParameterFitOptions(pfBase);
+  pfDefaultOpts.setPropagationContext(context);
+  pfDefaultOpts.setSpaceWeather(table);
+  assert.throws(
+    () => s.fitInertialOrbitParameters(makeInertialSamples(), "G01", makeSeed(), pfDefaultOpts),
+    /rejected by policy/,
+  );
+
+  const pfLenientCtor = new s.OrbitParameterFitOptions({
+    ...pfBase,
+    spaceWeather: { table, policy: "lenient" },
+  });
+  pfLenientCtor.setPropagationContext(context);
+  assert.equal(pfLenientCtor.spaceWeather.day(2003, 10, 27).apAvg, 11);
+  const pfResCtor = s.fitInertialOrbitParameters(
+    makeInertialSamples(),
+    "G01",
+    makeSeed(),
+    pfLenientCtor,
+  );
+  assertBitsVec(
+    pfResCtor.initialState.positionKm,
+    g.paramFitLenientPosHex,
+    "OrbitParameterFitOptions ctor { table, policy: lenient }",
+  );
+
+  const pfLenientMethod = new s.OrbitParameterFitOptions(pfBase);
+  pfLenientMethod.setPropagationContext(context);
+  pfLenientMethod.setSpaceWeather(table, { requireGeomagnetic: false });
+  const pfResMethod = s.fitInertialOrbitParameters(
+    makeInertialSamples(),
+    "G01",
+    makeSeed(),
+    pfLenientMethod,
+  );
+  assertBitsVec(
+    pfResMethod.initialState.positionKm,
+    g.paramFitLenientPosHex,
+    "OrbitParameterFitOptions.setSpaceWeather(table, obj policy)",
+  );
+
+  const pfFixedCtor = new s.OrbitParameterFitOptions({ ...pfBase, spaceWeather: fixedSw });
+  pfFixedCtor.setPropagationContext(context);
+  assert.equal(pfFixedCtor.spaceWeather, undefined);
+  const pfResFixedCtor = s.fitInertialOrbitParameters(
+    makeInertialSamples(),
+    "G01",
+    makeSeed(),
+    pfFixedCtor,
+  );
+  assertBitsVec(
+    pfResFixedCtor.initialState.positionKm,
+    g.paramFitFixedPosHex,
+    "OrbitParameterFitOptions ctor fixed spaceWeather",
+  );
+
+  const pfFixedMethod = new s.OrbitParameterFitOptions(pfBase);
+  pfFixedMethod.setPropagationContext(context);
+  pfFixedMethod.setSpaceWeather(fixedSw);
+  const pfResFixedMethod = s.fitInertialOrbitParameters(
+    makeInertialSamples(),
+    "G01",
+    makeSeed(),
+    pfFixedMethod,
+  );
+  assertBitsVec(
+    pfResFixedMethod.initialState.positionKm,
+    g.paramFitFixedPosHex,
+    "OrbitParameterFitOptions.setSpaceWeather(fixed)",
+  );
+  assert.notEqual(
+    f64Bits(pfResCtor.initialState.positionKm[0]),
+    f64Bits(pfResFixedCtor.initialState.positionKm[0]),
+  );
+
+  // 5. Validation errors across all three surfaces: unknown policy keys, conflicting policy,
+  // wrong/freed handles, and non-finite/negative fixed indices.
+  const sp3 = s.loadSp3(fixture("GRG0MGXFIN_20201760000_01D_15M_ORB.SP3"));
+  const freedTable = s.parseSpaceWeather(fixture("space_weather/SW-All-20260702-trim.csv"));
+  freedTable.free();
+
+  assert.throws(
+    () => s.propagateStateWithSpaceWeather(basePropReq, table, context, { bogus: true }),
+    TypeError,
+  );
+  assert.throws(
+    () =>
+      s.propagateStateWithSpaceWeather(
+        basePropReq,
+        { table, policy: "lenient" },
+        context,
+        "default",
+      ),
+    /not both/,
+  );
+  assert.throws(
+    () => s.propagateStateWithSpaceWeather(basePropReq, fixedSw, context, "lenient"),
+    TypeError,
+  );
+  assert.throws(() => s.propagateStateWithSpaceWeather(basePropReq, sp3, context), TypeError);
+  assert.throws(() => s.propagateStateWithSpaceWeather(basePropReq, freedTable, context), /freed/);
+
+  assert.throws(() => spLenientMethod.setSpaceWeather(table, "bogus"), TypeError);
+  assert.throws(
+    () => spLenientMethod.setSpaceWeather({ table, policy: "lenient" }, "default"),
+    /not both/,
+  );
+  assert.throws(() => spLenientMethod.setSpaceWeather(fixedSw, "lenient"), TypeError);
+  assert.throws(() => spLenientMethod.setSpaceWeather(freedTable), /freed/);
+  assert.throws(
+    () => new s.StatePropagator(initialState, { ...propBaseOpts, spaceWeather: { f107: -1 } }),
+    RangeError,
+  );
+
+  assert.throws(
+    () => new s.OrbitParameterFitOptions({ spaceWeather: { table, policy: { bogus: 1 } } }),
+    TypeError,
+  );
+  assert.throws(() => new s.OrbitParameterFitOptions({ spaceWeather: freedTable }), /freed/);
+  assert.throws(() => new s.OrbitParameterFitOptions({ spaceWeather: sp3 }), TypeError);
+  assert.throws(() => new s.OrbitParameterFitOptions({ spaceWeather: { f107: NaN } }), RangeError);
+  assert.throws(
+    () => pfLenientMethod.setSpaceWeather({ table, policy: "lenient" }, "default"),
+    /not both/,
+  );
+  assert.throws(() => pfLenientMethod.setSpaceWeather(fixedSw, "lenient"), TypeError);
 });
