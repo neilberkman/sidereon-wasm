@@ -2649,7 +2649,105 @@
     "ionexHoldDelayHex": "400c4e71da281eee",
     "ionexSelShiftedEpochWholeS": 646317000,
     "ionexSelShiftedEpochFracHex": "3fd0000000000000",
-    "ionexSelShiftedDelayHex": "4011351221290e28"
+    "ionexSelShiftedDelayHex": "4011351221290e28",
+    "satPasses": [
+      {
+        "aosUnixUs": 1775406663832619,
+        "culminationUnixUs": 1775406805879606,
+        "losUnixUs": 1775406948418322,
+        "maxElevationDegHex": "4031e01d7c492554"
+      },
+      {
+        "aosUnixUs": 1775412405723382,
+        "culminationUnixUs": 1775412600470666,
+        "losUnixUs": 1775412796990783,
+        "maxElevationDegHex": "40458dedc8e99935"
+      },
+      {
+        "aosUnixUs": 1775418380169914,
+        "culminationUnixUs": 1775418452997682,
+        "losUnixUs": 1775418525916458,
+        "maxElevationDegHex": "4026e236aedd3ca1"
+      },
+      {
+        "aosUnixUs": 1775430075901929,
+        "culminationUnixUs": 1775430220939525,
+        "losUnixUs": 1775430365396396,
+        "maxElevationDegHex": "4031ca31dde04893"
+      },
+      {
+        "aosUnixUs": 1775435845892922,
+        "culminationUnixUs": 1775436049202783,
+        "losUnixUs": 1775436251073182,
+        "maxElevationDegHex": "4051a8853d636530"
+      }
+    ],
+    "satPassesVal": [
+      {
+        "aosUnixUs": 1775406663832619,
+        "culminationUnixUs": 1775406805879606,
+        "losUnixUs": 1775406948418322,
+        "maxElevationDegHex": "4031e01d7c492554"
+      },
+      {
+        "aosUnixUs": 1775412405723382,
+        "culminationUnixUs": 1775412600470666,
+        "losUnixUs": 1775412796990783,
+        "maxElevationDegHex": "40458dedc8e99935"
+      },
+      {
+        "aosUnixUs": 1775418380169914,
+        "culminationUnixUs": 1775418452997682,
+        "losUnixUs": 1775418525916458,
+        "maxElevationDegHex": "4026e236aedd3ca1"
+      },
+      {
+        "aosUnixUs": 1775430075901929,
+        "culminationUnixUs": 1775430220939525,
+        "losUnixUs": 1775430365396396,
+        "maxElevationDegHex": "4031ca31dde04893"
+      },
+      {
+        "aosUnixUs": 1775435845892922,
+        "culminationUnixUs": 1775436049202783,
+        "losUnixUs": 1775436251073182,
+        "maxElevationDegHex": "4051a8853d636530"
+      }
+    ],
+    "satPassesBisect": [
+      {
+        "aosUnixUs": 1775406663743930,
+        "culminationUnixUs": 1775406805757196,
+        "losUnixUs": 1775406948605018,
+        "maxElevationDegHex": "4031e01e5ea2b5e8"
+      },
+      {
+        "aosUnixUs": 1775412405943769,
+        "culminationUnixUs": 1775412600618949,
+        "losUnixUs": 1775412797204585,
+        "maxElevationDegHex": "40458df1df4ba391"
+      },
+      {
+        "aosUnixUs": 1775418380288468,
+        "culminationUnixUs": 1775418452933391,
+        "losUnixUs": 1775418525862641,
+        "maxElevationDegHex": "4026e236a1678cd8"
+      },
+      {
+        "aosUnixUs": 1775430076036696,
+        "culminationUnixUs": 1775430220784815,
+        "losUnixUs": 1775430365250501,
+        "maxElevationDegHex": "4031ca31c38a5438"
+      },
+      {
+        "aosUnixUs": 1775435845803737,
+        "culminationUnixUs": 1775436049040534,
+        "losUnixUs": 1775436251089972,
+        "maxElevationDegHex": "4051a878dbe632ee"
+      }
+    ],
+    "afterCoverageStartUnixUs": 4102444800000000,
+    "afterCoverageEndUnixUs": 4102448400000000
   },
   "covarianceFrame": {
     "ttWholeHex": "4142c6e7c0000000",

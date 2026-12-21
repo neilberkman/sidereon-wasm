@@ -5923,7 +5923,12 @@ function v470PassTimeBodyNavDeclarations(
 ) {
   // Exact passes, look angles at instants, RTKLIB-epoch atmosphere
   const exactPasses: NodeBindings.ExactSatellitePass[] = tle.findExactPasses(station, 0n, 1000n);
+  const satPasses: NodeBindings.SatellitePass[] = sat.findPasses(station, 0n, 1000n);
+  const satPassesVal: NodeBindings.Ut1Validated<NodeBindings.SatellitePass[]> =
+    sat.findPassesWithValidity(station, 0n, 1000n, 10, 60, 0, "permissive");
   const exactPassesSat: NodeBindings.ExactSatellitePass[] = sat.findExactPasses(station, 0n, 1000n);
+  const exactPassesSatVal: NodeBindings.Ut1Validated<NodeBindings.ExactSatellitePass[]> =
+    sat.findExactPassesWithValidity(station, 0n, 1000n, 10, 60, 0, "permissive");
   const fleetExact: NodeBindings.FleetExactPass[] = fleet.exactPasses(station, 0n, 1000n);
   const singleLook: NodeBindings.LookAngle = tle.lookAngleAtInstant(station, instant);
   const arcLook: NodeBindings.LookAngles = tle.lookAngleArcAtInstants(station, [instant]);
@@ -6117,7 +6122,10 @@ function v470PassTimeBodyNavDeclarations(
 
   return {
     exactPasses,
+    satPasses,
+    satPassesVal,
     exactPassesSat,
+    exactPassesSatVal,
     fleetExact,
     singleLook,
     arcLook,
