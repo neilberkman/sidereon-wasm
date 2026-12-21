@@ -561,14 +561,19 @@ pub use rinex_clock::{
     ClockEpoch, ClockSeries, RinexClock,
 };
 pub use rinex_nav::{
-    beidou_spp_signal_frequency_hz, beidou_spp_signal_label, broadcast_selection_policy_label,
-    cnav_ura_nominal_m, encode_rinex_nav, load_rinex_nav, parse_rinex_glonass_records,
+    beidou_satellite_type_code, beidou_satellite_type_from_code, beidou_satellite_type_label,
+    beidou_satellite_type_reference_axis_m, beidou_spp_signal_frequency_hz,
+    beidou_spp_signal_label, broadcast_selection_policy_label, cnav_ura_nominal_m,
+    encode_rinex_nav, load_rinex_nav, modern_nav_message_from_rinex, modern_nav_message_label,
+    modern_nav_message_rinex_token, nav_message_preference_label, parse_rinex_glonass_records,
     parse_rinex_iono_corrections, parse_rinex_leap_seconds, parse_rinex_nav, parse_rinex_nav_file,
-    parse_rinex_nav_lenient, parse_rinex_nav_records, parse_rinex_sbas_records, BeidouSppSignal,
-    BroadcastDelayTerm, BroadcastEphemeris, BroadcastEvaluation, BroadcastGroupDelaysJs,
-    BroadcastRecordJs, BroadcastSelectionPolicy, BroadcastStoreEvaluation, ClockPolynomialJs,
-    CnavParametersJs, CnavSignal, GlonassRecordJs, IonoCorrectionsJs, KeplerianElementsJs,
-    KlobucharAlphaBetaJs, NavMessage, RinexNavFile, RinexNavParse, SbasRecordJs, SkippedNavBlock,
+    parse_rinex_nav_lenient, parse_rinex_nav_records, parse_rinex_sbas_records,
+    BeidouSatelliteType, BeidouSppSignal, BroadcastDelayTerm, BroadcastEphemeris,
+    BroadcastEvaluation, BroadcastGroupDelaysJs, BroadcastRecordJs, BroadcastSelectionPolicy,
+    BroadcastStoreEvaluation, ClockPolynomialJs, CnavParametersJs, CnavSignal, GlonassRecordJs,
+    IonoCorrectionsJs, KeplerianElementsJs, KlobucharAlphaBetaJs, ModernBroadcastEvaluation,
+    ModernBroadcastRecord, ModernNavMessage, NavMessage, NavMessagePreference, RinexNavFile,
+    RinexNavParse, SbasRecordJs, SkippedNavBlock,
 };
 pub use rinex_obs::{
     load_rinex_obs, observation_kind_label, parse_rinex_obs, rinex_obs_cycle_slip_flag,

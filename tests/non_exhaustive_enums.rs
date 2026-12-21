@@ -1,14 +1,17 @@
 #![deny(unreachable_patterns)]
 
 use sidereon_wasm::{
-    AlmanacFormat, AlmanacHealth, AlmanacTimeScale, BeidouSppSignal, BroadcastFitMessage,
-    BroadcastSelectionPolicy, BvlsStatus, C04Series, CelestialPoleConvention, ComparedSource,
-    DopplerEarthRotation, EarthOrientationProduct, EcksteinHechlerTerms, EopFlag, ErpLodConvention,
-    ErpOutOfRangePolicy, ErpUt1Convention, ErpZonalTidePolicy, FinalsValueSource,
-    FiniteDiffScaling, FitTarget, GeoidInterpolation, GeoidLengthUnit, GridRegistration,
-    GridRowOrder, HorizonCoveragePolicy, HorizonVerdict, LeapSecondFileFormat, MissingFieldPolicy,
-    PlateMotionModel, QpStatus, SatelliteEventKind, SbasIonoVarianceModel, Technique,
-    TectonicPlate, TrustRegionSubproblem, UntestedReason,
+    AlmanacFormat, AlmanacHealth, AlmanacTimeScale, BeidouSatelliteType, BeidouSppSignal,
+    BroadcastFitMessage, BroadcastSelectionPolicy, BvlsStatus, C04Series, CdsDayWidth,
+    CdsSubmillisResolution, CelestialPoleConvention, ComparedSource, DopplerEarthRotation,
+    EarthOrientationProduct, EcksteinHechlerTerms, EopFlag, ErpLodConvention, ErpOutOfRangePolicy,
+    ErpUt1Convention, ErpZonalTidePolicy, FinalsValueSource, FiniteDiffScaling, FitTarget,
+    GeoidInterpolation, GeoidLengthUnit, GridRegistration, GridRowOrder, HorizonCoveragePolicy,
+    HorizonVerdict, IauBody, Iso8601DateFormat, Iso8601Separator, Iso8601UtcSuffix,
+    LeapSecondFileFormat, MissingFieldPolicy, ModernNavMessage, MoonFrameSeries,
+    NavMessagePreference, PlateMotionModel, PositiveLongitudeSense, QpStatus, SatelliteEventKind,
+    SbasIonoVarianceModel, SubPointMethod, Technique, TectonicPlate, TrustRegionSubproblem,
+    UntestedReason,
 };
 
 #[test]
@@ -325,9 +328,14 @@ fn v47_nav_spp_sbas_lsq_enums_require_wildcard_arm() {
         BeidouSppSignal::B2i => 1,
         BeidouSppSignal::B3i => 2,
         BeidouSppSignal::B1c => 3,
+        BeidouSppSignal::B1cData => 4,
+        BeidouSppSignal::B1cPilot => 5,
+        BeidouSppSignal::B2aData => 6,
+        BeidouSppSignal::B2aPilot => 7,
+        BeidouSppSignal::B2bI => 8,
         _ => unreachable!(),
     };
-    assert_eq!(bds(BeidouSppSignal::B1c), 3);
+    assert_eq!(bds(BeidouSppSignal::B2bI), 8);
 
     let der = |v: DopplerEarthRotation| match v {
         DopplerEarthRotation::RtklibResdop => 0,
@@ -371,4 +379,96 @@ fn v47_nav_spp_sbas_lsq_enums_require_wildcard_arm() {
         _ => unreachable!(),
     };
     assert_eq!(fds(FiniteDiffScaling::FromXScale), 1);
+}
+
+#[test]
+fn v47_time_body_frames_and_modern_nav_enums_require_wildcard_arm() {
+    let df = |v: Iso8601DateFormat| match v {
+        Iso8601DateFormat::Calendar => 0,
+        Iso8601DateFormat::Ordinal => 1,
+        _ => unreachable!(),
+    };
+    assert_eq!(df(Iso8601DateFormat::Ordinal), 1);
+
+    let sep = |v: Iso8601Separator| match v {
+        Iso8601Separator::T => 0,
+        Iso8601Separator::Space => 1,
+        _ => unreachable!(),
+    };
+    assert_eq!(sep(Iso8601Separator::Space), 1);
+
+    let suf = |v: Iso8601UtcSuffix| match v {
+        Iso8601UtcSuffix::Auto => 0,
+        Iso8601UtcSuffix::None => 1,
+        _ => unreachable!(),
+    };
+    assert_eq!(suf(Iso8601UtcSuffix::None), 1);
+
+    let dw = |v: CdsDayWidth| match v {
+        CdsDayWidth::Bits16 => 0,
+        CdsDayWidth::Bits24 => 1,
+        _ => unreachable!(),
+    };
+    assert_eq!(dw(CdsDayWidth::Bits24), 1);
+
+    let sr = |v: CdsSubmillisResolution| match v {
+        CdsSubmillisResolution::None => 0,
+        CdsSubmillisResolution::Microseconds => 1,
+        CdsSubmillisResolution::Picoseconds => 2,
+        _ => unreachable!(),
+    };
+    assert_eq!(sr(CdsSubmillisResolution::Picoseconds), 2);
+
+    let body = |v: IauBody| match v {
+        IauBody::Sun => 0,
+        IauBody::Mars => 7,
+        IauBody::Pluto => 60,
+        _ => 1,
+    };
+    assert_eq!(body(IauBody::Pluto), 60);
+
+    let ms = |v: MoonFrameSeries| match v {
+        MoonFrameSeries::De421 => 0,
+        MoonFrameSeries::De440 => 1,
+        _ => unreachable!(),
+    };
+    assert_eq!(ms(MoonFrameSeries::De440), 1);
+
+    let pls = |v: PositiveLongitudeSense| match v {
+        PositiveLongitudeSense::East => 0,
+        PositiveLongitudeSense::West => 1,
+        _ => unreachable!(),
+    };
+    assert_eq!(pls(PositiveLongitudeSense::West), 1);
+
+    let spm = |v: SubPointMethod| match v {
+        SubPointMethod::NearPoint => 0,
+        SubPointMethod::Intercept => 1,
+        _ => unreachable!(),
+    };
+    assert_eq!(spm(SubPointMethod::Intercept), 1);
+
+    let mnm = |v: ModernNavMessage| match v {
+        ModernNavMessage::BeidouCnav1 => 0,
+        ModernNavMessage::BeidouCnav2 => 1,
+        ModernNavMessage::BeidouCnav3 => 2,
+        ModernNavMessage::NavicL1 => 3,
+        _ => unreachable!(),
+    };
+    assert_eq!(mnm(ModernNavMessage::NavicL1), 3);
+
+    let bst = |v: BeidouSatelliteType| match v {
+        BeidouSatelliteType::Geo => 0,
+        BeidouSatelliteType::Igso => 1,
+        BeidouSatelliteType::Meo => 2,
+        _ => unreachable!(),
+    };
+    assert_eq!(bst(BeidouSatelliteType::Meo), 2);
+
+    let nmp = |v: NavMessagePreference| match v {
+        NavMessagePreference::PreferLegacy => 0,
+        NavMessagePreference::PreferModern => 1,
+        _ => unreachable!(),
+    };
+    assert_eq!(nmp(NavMessagePreference::PreferModern), 1);
 }

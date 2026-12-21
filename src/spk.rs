@@ -2,10 +2,10 @@
 //! query a body or spacecraft state (position km, velocity km/s) at an epoch.
 //!
 //! The reader resolves the segment chain connecting two NAIF body ids and
-//! evaluates SPK Types 2 and 3 (Chebyshev) and Type 21 (Extended Modified
-//! Difference Arrays). Every number returned is exactly what `sidereon-core`'s
-//! `astro::spk` reader produces; this binding only marshals bytes in and the
-//! resolved state out.
+//! evaluates SPK Types 1, 2, 3, 5, 8, 9, 12, 13, 14, 15, 17, 18, 19, and 21
+//! in little- and big-endian DAF kernels. Every number returned is exactly what
+//! `sidereon-core`'s `astro::spk` reader produces; this binding only marshals
+//! bytes in and the resolved state out.
 
 use wasm_bindgen::prelude::*;
 
@@ -82,7 +82,8 @@ impl SpkSegment {
         self.frame
     }
 
-    /// SPK segment data type (2, 3, or 21 for the supported evaluators).
+    /// SPK segment data type (1, 2, 3, 5, 8, 9, 12, 13, 14, 15, 17, 18, 19, or 21
+    /// for the supported evaluators).
     #[wasm_bindgen(getter, js_name = dataType)]
     pub fn data_type(&self) -> i32 {
         self.data_type
@@ -215,7 +216,8 @@ impl Spk {
 
     /// Query the state of NAIF `target` relative to NAIF `center` at `et`
     /// (ET/TDB seconds past J2000). Resolves the segment chain connecting the
-    /// two bodies and evaluates SPK Types 2, 3, and 21.
+    /// two bodies and evaluates SPK Types 1, 2, 3, 5, 8, 9, 12, 13, 14, 15, 17,
+    /// 18, 19, and 21.
     ///
     /// Throws a `RangeError` if `et` is not finite, and an `Error` if the bodies
     /// are absent, unconnected, out of coverage, or in an unsupported segment.

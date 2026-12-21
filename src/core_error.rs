@@ -121,6 +121,8 @@ pub enum CoreErrorDetail {
     RtcmConversion { cause: serde_json::Value },
     #[serde(rename = "UT1_OUTSIDE_COVERAGE", rename_all = "camelCase")]
     Ut1OutsideCoverage { reason: &'static str },
+    #[serde(rename = "MISSING_BROADCAST_GROUP_DELAY", rename_all = "camelCase")]
+    MissingBroadcastGroupDelay { message: String },
     #[serde(rename = "OTHER", rename_all = "camelCase")]
     Other {
         message: String,
@@ -1077,6 +1079,9 @@ impl From<&CoreError> for CoreErrorDetail {
                     sidereon_core::astro::time::DegradeReason::BeforeCoverage => "beforeCoverage",
                     sidereon_core::astro::time::DegradeReason::AfterCoverage => "afterCoverage",
                 },
+            },
+            CoreError::MissingBroadcastGroupDelay(message) => Self::MissingBroadcastGroupDelay {
+                message: message.clone(),
             },
             other => Self::Other {
                 message: other.to_string(),
@@ -2472,6 +2477,15 @@ mod tests {
             d,
             CoreErrorDetail::Ut1OutsideCoverage {
                 reason: "beforeCoverage"
+            }
+        );
+
+        // 17. MissingBroadcastGroupDelay
+        let e = CoreError::MissingBroadcastGroupDelay("C19 CNV1 lacks B2bI".into());
+        assert_eq!(
+            CoreErrorDetail::from(&e),
+            CoreErrorDetail::MissingBroadcastGroupDelay {
+                message: "C19 CNV1 lacks B2bI".into(),
             }
         );
 
