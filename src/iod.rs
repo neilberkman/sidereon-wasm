@@ -1,10 +1,12 @@
 //! Initial orbit determination (IOD): Gibbs, Herrick-Gibbs, and Gauss
 //! angles-only.
 //!
-//! Thin wrapper over `sidereon_core::astro::iod`. The classical Vallado
-//! algorithms (Gibbs, Herrick-Gibbs, Gauss) live in the crate; this layer only
-//! reshapes the position / angle vectors and re-encodes the velocity and orbit
-//! state. All vectors are kilometres / kilometres-per-second.
+//! Thin wrapper over `sidereon_core::astro::iod`. The classical initial orbit
+//! determination algorithms (Gibbs, Herrick-Gibbs, Gauss) live in the crate
+//! (evaluated from the published equations and compared with Orekit and
+//! high-precision arithmetic); this layer only reshapes the position / angle
+//! vectors and re-encodes the velocity and orbit state. All vectors are
+//! kilometres / kilometres-per-second.
 
 use wasm_bindgen::prelude::*;
 

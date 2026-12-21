@@ -26,7 +26,7 @@ use crate::error::{
 };
 use crate::frames::TimeScale;
 use crate::gnss::GnssSystem;
-use crate::orbit_determination::orbit_options;
+use crate::orbit_determination::orbit_options_for_gap_fit;
 use crate::rinex_nav::{map_nav_message, BroadcastEphemeris};
 use crate::sp3::Sp3;
 
@@ -529,7 +529,7 @@ fn parse_gap_fit_options(value: JsValue) -> Result<CoreGapFitOptions, JsValue> {
     }
     let fit_val = get_prop(&value, "fit")?;
     if !fit_val.is_undefined() && !fit_val.is_null() {
-        out.fit = orbit_options(fit_val)?;
+        out.fit = orbit_options_for_gap_fit(fit_val)?;
     }
     let validity_val = get_prop(&value, "validity")?;
     if !validity_val.is_undefined() {
