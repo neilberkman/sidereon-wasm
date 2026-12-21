@@ -13,9 +13,8 @@ use crate::error::{
     validated_object,
 };
 use crate::force_model_input::{
-    force_model_kind, integrator_kind, reject_drag_property, reject_force_model_property,
-    reject_integrator_options_property, DragInput, ForceModelInput, IntegrationMethod,
-    IntegratorOptionsInput,
+    force_model_kind, get_js_prop, integrator_kind, opt_f64_prop, opt_string_prop, opt_u32_prop,
+    parse_drag_js, parse_force_model_js, parse_integrator_options_js, IntegrationMethod,
 };
 use crate::force_models::ForceModel;
 use crate::forces::DragForce;
@@ -628,19 +627,25 @@ pub fn state_parameter_names() -> Vec<String> {
     core::STATE_PARAMETER_NAMES.map(str::to_owned).to_vec()
 }
 
-#[derive(Default, Deserialize)]
-#[serde(default, rename_all = "camelCase")]
-struct FitOptionsInput {
-    force_model: Option<ForceModelInput>,
-    drag: Option<DragInput>,
-    estimated_parameters: Option<Vec<String>>,
-    integrator: Option<String>,
-    integrator_options: Option<IntegratorOptionsInput>,
-    observation_sigma_m: Option<f64>,
-    max_iterations: Option<u32>,
-    convergence_threshold: Option<f64>,
-    max_condition_number: Option<f64>,
-    min_ledger_samples: Option<u32>,
+fn parse_estimated_parameters_js(value: &JsValue) -> Result<Vec<String>, JsValue> {
+    if value.is_undefined() || value.is_null() {
+        return Ok(Vec::new());
+    }
+    if !js_sys::Array::is_array(value) {
+        return Err(type_error(
+            "estimatedParameters must be an array of strings",
+        ));
+    }
+    let array = js_sys::Array::from(value);
+    let mut out = Vec::with_capacity(array.length() as usize);
+    for idx in 0..array.length() {
+        let token = array
+            .get(idx)
+            .as_string()
+            .ok_or_else(|| type_error(&format!("estimatedParameters[{idx}] must be a string")))?;
+        out.push(token);
+    }
+    Ok(out)
 }
 
 /// Force composition, integration and estimation controls.
@@ -711,10 +716,21 @@ impl OrbitParameterFitOptions {
                 "estimator",
             ],
         )?;
-        reject_force_model_property(&input, "forceModel")?;
-        reject_drag_property(&input)?;
-        reject_integrator_options_property(&input)?;
-        let sw_val = js_sys::Reflect::get(&input, &JsValue::from_str("spaceWeather"))?;
+        let force_model_input = parse_force_model_js(&get_js_prop(
+            &input,
+            "forceModel",
+            "orbit parameter fit options",
+        )?)?;
+        let drag = parse_drag_js(
+            &get_js_prop(&input, "drag", "orbit parameter fit options")?,
+            true,
+        )?;
+        let integrator_options = parse_integrator_options_js(
+            &get_js_prop(&input, "integratorOptions", "orbit parameter fit options")?,
+            options.inner.integrator_options,
+            true,
+        )?;
+        let sw_val = get_js_prop(&input, "spaceWeather", "orbit parameter fit options")?;
         let parsed_sw = if sw_val.is_undefined() || sw_val.is_null() {
             None
         } else {
@@ -725,40 +741,42 @@ impl OrbitParameterFitOptions {
                 )?,
             )
         };
-        let input: FitOptionsInput = serde_wasm_bindgen::from_value(input).map_err(|error| {
-            type_error(&format!("invalid orbit parameter fit options: {error}"))
-        })?;
+        let estimated_parameters = parse_estimated_parameters_js(&get_js_prop(
+            &input,
+            "estimatedParameters",
+            "orbit parameter fit options",
+        )?)?;
+        let integrator_label = opt_string_prop(&input, "integrator", "integrator")?;
+        let observation_sigma_m = opt_f64_prop(&input, "observationSigmaM", "observationSigmaM")?;
+        let max_iterations = opt_u32_prop(&input, "maxIterations", "maxIterations")?;
+        let convergence_threshold =
+            opt_f64_prop(&input, "convergenceThreshold", "convergenceThreshold")?;
+        let max_condition_number =
+            opt_f64_prop(&input, "maxConditionNumber", "maxConditionNumber")?;
+        let min_ledger_samples = opt_u32_prop(&input, "minLedgerSamples", "minLedgerSamples")?;
+
         let defaults = &mut options.inner;
-        if let Some(force) = input.force_model.as_ref() {
+        if let Some(force) = force_model_input.as_ref() {
             defaults.force_model = force_model_kind(Some(force), None)?;
         }
-        defaults.drag = input.drag.as_ref().map(DragInput::to_core).transpose()?;
+        defaults.drag = drag;
         if let Some((source, table)) = parsed_sw {
             defaults.space_weather = Some(source);
             options.space_weather = table;
         }
         let defaults = &mut options.inner;
-        defaults.estimated_parameters = input.estimated_parameters.unwrap_or_default();
-        defaults.integrator = integrator_kind(input.integrator.as_deref())?;
-        if let Some(integrator_options) = input.integrator_options {
-            defaults.integrator_options =
-                integrator_options.apply_to(defaults.integrator_options)?;
-        }
-        defaults.observation_sigma_m = input
-            .observation_sigma_m
-            .unwrap_or(defaults.observation_sigma_m);
-        defaults.max_iterations = input
-            .max_iterations
-            .map_or(defaults.max_iterations, |count| count as usize);
-        defaults.convergence_threshold = input
-            .convergence_threshold
-            .unwrap_or(defaults.convergence_threshold);
-        defaults.max_condition_number = input
-            .max_condition_number
-            .unwrap_or(defaults.max_condition_number);
-        defaults.min_ledger_samples = input
-            .min_ledger_samples
-            .map_or(defaults.min_ledger_samples, |count| count as usize);
+        defaults.estimated_parameters = estimated_parameters;
+        defaults.integrator = integrator_kind(integrator_label.as_deref())?;
+        defaults.integrator_options = integrator_options;
+        defaults.observation_sigma_m = observation_sigma_m.unwrap_or(defaults.observation_sigma_m);
+        defaults.max_iterations =
+            max_iterations.map_or(defaults.max_iterations, |count| count as usize);
+        defaults.convergence_threshold =
+            convergence_threshold.unwrap_or(defaults.convergence_threshold);
+        defaults.max_condition_number =
+            max_condition_number.unwrap_or(defaults.max_condition_number);
+        defaults.min_ledger_samples =
+            min_ledger_samples.map_or(defaults.min_ledger_samples, |count| count as usize);
         Ok(options)
     }
 

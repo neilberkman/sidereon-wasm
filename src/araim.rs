@@ -147,7 +147,7 @@ fn to_js<T: Serialize>(value: &T) -> Result<JsValue, JsValue> {
         .map_err(|e| engine_error(format!("failed to serialize result: {e}")))
 }
 
-fn araim_error(error: AraimError) -> JsValue {
+pub(crate) fn araim_error(error: AraimError) -> JsValue {
     let kind = match &error {
         AraimError::UnsupportedConstellation(_) => "unsupportedConstellation",
         AraimError::InsufficientGeometry => "insufficientGeometry",
