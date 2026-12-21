@@ -7,7 +7,7 @@ use sidereon_core::astro::error::PropagationError;
 use sidereon_core::astro::frames::transforms::FrameTransformError;
 use sidereon_core::astro::math::least_squares::SolveError;
 use sidereon_core::astro::time::{DegradeReason, ValidityMode};
-use sidereon_core::orbit_determination::{OrbitFitError, Ut1ProviderRole};
+use sidereon_core::orbit_determination::{OrbitFitError, OrbitFitOptionsError, Ut1ProviderRole};
 
 use crate::error::error_with_detail;
 
@@ -75,6 +75,13 @@ fn rtn_source(error: RtnFrameError) -> serde_json::Value {
         RtnFrameError::ParallelPositionVelocity => {
             serde_json::json!({"kind":"parallelPositionVelocity"})
         }
+    }
+}
+
+fn provider_label(provider: Ut1ProviderRole) -> &'static str {
+    match provider {
+        Ut1ProviderRole::Orientation => "orientation",
+        Ut1ProviderRole::Propagation => "propagation",
     }
 }
 
@@ -156,20 +163,44 @@ pub(crate) fn detail(error: &OrbitFitError) -> serde_json::Value {
             fit,
             provider,
             provider_mode,
-        } => {
-            let provider = match provider {
-                Ut1ProviderRole::Orientation => "orientation",
-                Ut1ProviderRole::Propagation => "propagation",
-            };
-            serde_json::json!({
-                "kind":"UT1_VALIDITY_MISMATCH","message":message,
-                "fit":mode_label(*fit),"provider":provider,"providerMode":mode_label(*provider_mode)
-            })
-        }
+        } => serde_json::json!({
+            "kind":"UT1_VALIDITY_MISMATCH","message":message,"fit":mode_label(*fit),
+            "provider":provider_label(*provider),"providerMode":mode_label(*provider_mode)
+        }),
         E::RtnFrame { satellite, reason } => serde_json::json!({
             "kind":"RTN_FRAME","message":message,"satellite":satellite.to_string(),
             "source":rtn_source(*reason)
         }),
+    }
+}
+
+/// The detail of refused fit options: the [`detail`] of the fit error of the
+/// same name, without a satellite.
+pub(crate) fn options_detail(error: &OrbitFitOptionsError) -> serde_json::Value {
+    use OrbitFitOptionsError as E;
+    let message = error.to_string();
+    match error {
+        E::InvalidOption { field, reason } => {
+            serde_json::json!({"kind":"INVALID_OPTION","message":message,"field":field,"reason":reason})
+        }
+        E::Ut1ValidityMismatch {
+            fit,
+            provider,
+            provider_mode,
+        } => serde_json::json!({
+            "kind":"UT1_VALIDITY_MISMATCH","message":message,"fit":mode_label(*fit),
+            "provider":provider_label(*provider),"providerMode":mode_label(*provider_mode)
+        }),
+        E::Propagation(source) => serde_json::json!({
+            "kind":"PROPAGATION","message":message,"source":propagation_source(source)
+        }),
+        E::LeastSquares(source) => serde_json::json!({
+            "kind":"LEAST_SQUARES","message":message,"source":solve_source(source)
+        }),
+        E::DidNotConverge { iterations } => serde_json::json!({
+            "kind":"DID_NOT_CONVERGE","message":message,"iterations":iterations
+        }),
+        _ => serde_json::json!({"kind":"UNKNOWN","message":message}),
     }
 }
 
@@ -197,6 +228,15 @@ export type OrbitFitErrorDetail =
   | { kind: "UT1_OUTSIDE_COVERAGE"; message: string; reason: "beforeCoverage" | "afterCoverage" }
   | { kind: "UT1_VALIDITY_MISMATCH"; message: string; fit: "strict" | "permissive"; provider: "orientation" | "propagation"; providerMode: "strict" | "permissive" }
   | { kind: "RTN_FRAME"; message: string; satellite: string; source: { kind: string; field?: string; reason?: string } };
+
+/** Refused orbit-fit options: the detail of the fit error of the same kind, without a satellite. */
+export type OrbitFitOptionsErrorDetail =
+  | { kind: "INVALID_OPTION"; message: string; field: string; reason: string }
+  | { kind: "UT1_VALIDITY_MISMATCH"; message: string; fit: "strict" | "permissive"; provider: "orientation" | "propagation"; providerMode: "strict" | "permissive" }
+  | { kind: "PROPAGATION"; message: string; source: { kind: string; message?: string; reason?: string } }
+  | { kind: "LEAST_SQUARES"; message: string; source: { kind: string; field?: string; reason?: string } }
+  | { kind: "DID_NOT_CONVERGE"; message: string; iterations: number }
+  | { kind: "UNKNOWN"; message: string };
 
 export type OrbitFitError = Error & { name: "OrbitFitError"; detail: OrbitFitErrorDetail };
 "#;

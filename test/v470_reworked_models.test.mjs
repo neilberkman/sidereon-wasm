@@ -195,6 +195,28 @@ test("NRLMSISE-00 atmosphereDensity matches reworked engine bits and enforces in
   }
 });
 
+test("atmosphereDensity returns every finite result at high Ap and refuses the others", () => {
+  let refused = 0;
+  for (const { altKm, ap, densityHex, temperatureHex } of fx.nrlmsise00HighAp) {
+    const label = `alt ${altKm} km, ap ${ap}`;
+    const call = () => s.atmosphereDensity(60, -70, altKm, 2024, 172, 29000, 150, 150, ap);
+    if (densityHex === null) {
+      refused += 1;
+      assert.throws(call, (err) => {
+        assert.deepEqual(err.detail, { kind: "outOfDomain", field: "model output" }, label);
+        return true;
+      });
+      continue;
+    }
+    using out = call();
+    assertBits(out.densityKgM3, densityHex, label);
+    assertBits(out.temperatureK, temperatureHex, label);
+  }
+  assert.ok(refused > 0 && refused < 10);
+  // Refused by 4.6.0.
+  assert.ok(fx.nrlmsise00HighAp.some((row) => row.altKm < 62.5 && row.ap >= 600 && row.densityHex));
+});
+
 test("atmosphereDensity evaluates the 3-hour Ap history as the engine does", () => {
   const scalars = (row) => [
     row.latDeg,
@@ -533,8 +555,10 @@ test("sp3OrbitEvents gapFit.fit exposes every OrbitFitOptions field and validate
           gapFit: { fit: { spaceWeather } },
         }),
       (err) => {
-        assert.equal(err.detail?.family, "propagation");
-        assert.equal(err.detail?.cause?.kind, "invalidInput");
+        assert.equal(err.name, "SatelliteEventError");
+        assert.equal(err.detail?.kind, "GAP_FIT_OPTIONS");
+        assert.equal(err.detail?.cause?.kind, "PROPAGATION");
+        assert.equal(err.detail?.cause?.source?.kind, "invalidInput");
         assert.match(err.message, /space weather source without drag/);
         return true;
       },
@@ -879,11 +903,23 @@ test("orbit-fit and gap-fit option parsing rejects invalid numerics cleanly with
     );
   };
 
-  // Invalid gapFit.fit numerics must throw RangeError on both gap-free and gapped series.
-  const badGapFitNumericOptions = [
-    ["initialStepS=NaN", { integratorOptions: { initialStepS: Number.NaN } }],
-    ["initialStepS=Inf", { integratorOptions: { initialStepS: Number.POSITIVE_INFINITY } }],
-    ["initialStepS=0", { integratorOptions: { initialStepS: 0 } }],
+  const assertGapFitRefused = (fn, causeKind, label) => {
+    assert.throws(
+      fn,
+      (err) => {
+        assert.equal(err.name, "SatelliteEventError", `${label}: got ${err}`);
+        assert.equal(err.detail?.kind, "GAP_FIT_OPTIONS", label);
+        assert.equal(err.detail.message, err.message, label);
+        assert.equal(err.detail.cause.kind, causeKind, `${label}: ${err.message}`);
+        assert.equal("satellite" in err.detail.cause, false, label);
+        return true;
+      },
+      label,
+    );
+  };
+
+  // The engine refuses gapFit.fit that no samples can be fitted with, with or without a gap.
+  const refusedGapFitOptions = [
     ["absTol=NaN", { integratorOptions: { absTol: Number.NaN } }],
     ["absTol=0", { integratorOptions: { absTol: 0 } }],
     ["relTol=Inf", { integratorOptions: { relTol: Number.POSITIVE_INFINITY } }],
@@ -921,6 +957,7 @@ test("orbit-fit and gap-fit option parsing rejects invalid numerics cleanly with
     ["ftol=0", { solverOptions: { ftol: 0 } }],
     ["xtol=-1", { solverOptions: { xtol: -1 } }],
     ["maxNfev=0", { solverOptions: { maxNfev: 0 } }],
+    ["maxNfev=1 on normalizedQr", { estimator: "normalizedQr", solverOptions: { maxNfev: 1 } }],
     ["minLedgerSamples=0", { minLedgerSamples: 0 }],
     ["muKm3S2=NaN", { forceModel: "two_body", muKm3S2: Number.NaN }],
     [
@@ -955,38 +992,53 @@ test("orbit-fit and gap-fit option parsing rejects invalid numerics cleanly with
       { forceModel: { kind: "composite", relativity: { cKmS: Number.NEGATIVE_INFINITY } } },
     ],
   ];
-  for (const [label, fit] of badGapFitNumericOptions) {
-    assertCleanError(
+  const causeKinds = new Map([
+    ["maxNfev=0", "LEAST_SQUARES"],
+    ["gtol=NaN", "LEAST_SQUARES"],
+    ["ftol=0", "LEAST_SQUARES"],
+    ["xtol=-1", "LEAST_SQUARES"],
+    ["minLedgerSamples=0", "INVALID_OPTION"],
+    ["maxNfev=1 on normalizedQr", "DID_NOT_CONVERGE"],
+  ]);
+  const gapped = {
+    satellites: ["G03"],
+    productDisagreementBoundM: null,
+    holdOutToleranceM: null,
+  };
+  for (const [label, fit] of refusedGapFitOptions) {
+    const cause = causeKinds.get(label) ?? "PROPAGATION";
+    assertGapFitRefused(
       () => s.sp3OrbitEvents([day4], { gapFit: { fit } }),
-      RangeError,
+      cause,
       `gapFit(single) ${label}`,
     );
-  }
-  // Gapped series must also reject bad options instead of returning UntestedReason.FitFailed.
-  for (const [label, fit] of [
-    ["initialStepS=NaN", { integratorOptions: { initialStepS: Number.NaN } }],
-    ["minLedgerSamples=0", { minLedgerSamples: 0 }],
-    ["maxNfev=0", { solverOptions: { maxNfev: 0 } }],
-    [
-      "normalizedQr upgraded minStepS > maxStepS=1e-4",
-      { estimator: "normalizedQr", integratorOptions: { maxStepS: 1e-4 } },
-    ],
-    [
-      "normalizedQr minStepS=500 > downgraded maxStepS=300",
-      { estimator: "normalizedQr", integratorOptions: { minStepS: 500 } },
-    ],
-  ]) {
-    assertCleanError(
-      () =>
-        s.sp3OrbitEvents([day4, day5, day6], {
-          satellites: ["G03"],
-          productDisagreementBoundM: null,
-          holdOutToleranceM: null,
-          gapFit: { fit },
-        }),
-      RangeError,
+    assertGapFitRefused(
+      () => s.sp3OrbitEvents([day4, day5, day6], { ...gapped, gapFit: { fit } }),
+      cause,
       `gapFit(gapped) ${label}`,
     );
+  }
+
+  // The cause is the detail of the orbit fit with the same options, without a satellite.
+  const thrown = (fn) => {
+    try {
+      fn();
+    } catch (err) {
+      return err;
+    }
+    return assert.fail("expected an error");
+  };
+  for (const fit of [
+    { minLedgerSamples: 0 },
+    { forceModel: "earthPhaseA", solverOptions: { gtol: Number.NaN } },
+    { forceModel: "earthPhaseA", integratorOptions: { maxSteps: 0 } },
+    { forceModel: "earthPhaseA", spaceWeather: { f107: 150, f107a: 150, ap: 4 } },
+    { forceModel: "earthPhaseA", estimator: "normalizedQr", solverOptions: { maxNfev: 1 } },
+  ]) {
+    const { cause } = thrown(() => s.sp3OrbitEvents([day4], { gapFit: { fit } })).detail;
+    const direct = thrown(() => s.fitSp3EcefPreciseOrbit(ecefSp3, "G02", fit)).detail;
+    delete direct.satellite;
+    assert.deepEqual({ ...cause, message: "" }, { ...direct, message: "" });
   }
 
   // Valid finite engine configurations and inactive mode options accepted by fitSp3EcefPreciseOrbit
@@ -1073,14 +1125,9 @@ test("orbit-fit and gap-fit option parsing rejects invalid numerics cleanly with
     ["composite solidEarthPoleTide", { kind: "composite", solidEarthPoleTide: true }],
   ];
   for (const [label, forceModel] of bodyFixedRequiredModels) {
-    assertPropagationDetail(
-      () =>
-        s.sp3OrbitEvents([day4, day5, day6], {
-          satellites: ["G03"],
-          productDisagreementBoundM: null,
-          holdOutToleranceM: null,
-          gapFit: { fit: { forceModel } },
-        }),
+    assertGapFitRefused(
+      () => s.sp3OrbitEvents([day4, day5, day6], { ...gapped, gapFit: { fit: { forceModel } } }),
+      "PROPAGATION",
       `gapFit missing body-fixed provider (${label})`,
     );
   }
@@ -1106,11 +1153,13 @@ test("orbit-fit and gap-fit option parsing rejects invalid numerics cleanly with
         },
       }),
     (err) => {
-      assert.equal(err.name, "OrbitFitError");
-      assert.equal(err.detail?.kind, "UT1_VALIDITY_MISMATCH");
-      assert.equal(err.detail?.fit, "permissive");
-      assert.equal(err.detail?.provider, "propagation");
-      assert.equal(err.detail?.providerMode, "strict");
+      assert.equal(err.name, "SatelliteEventError");
+      assert.equal(err.detail?.kind, "GAP_FIT_OPTIONS");
+      const { cause } = err.detail;
+      assert.equal(cause.kind, "UT1_VALIDITY_MISMATCH");
+      assert.equal(cause.fit, "permissive");
+      assert.equal(cause.provider, "propagation");
+      assert.equal(cause.providerMode, "strict");
       return true;
     },
     "gapFit strict provider with default permissive validity must throw UT1_VALIDITY_MISMATCH",
@@ -1168,6 +1217,7 @@ test("orbit-fit and gap-fit option parsing rejects invalid numerics cleanly with
     ["maxSteps=1.5", { integratorOptions: { maxSteps: 1.5 } }],
     ["initialStepS=NaN", { integratorOptions: { initialStepS: Number.NaN } }],
     ["initialStepS=Inf", { integratorOptions: { initialStepS: Number.POSITIVE_INFINITY } }],
+    ["initialStepS=0", { integratorOptions: { initialStepS: 0 } }],
     ["maxDegree=-1", { forceModel: { kind: "earth_phase_b", maxDegree: -1 } }],
   ];
   const badTypeCases = [
@@ -1216,13 +1266,14 @@ test("orbit-fit and gap-fit option parsing rejects invalid numerics cleanly with
       `fitSp3 ${label}`,
     );
   }
-  assertPropagationDetail(
+  assertGapFitRefused(
     () =>
       s.sp3OrbitEvents([day4], {
         gapFit: {
           fit: { forceModel: { kind: "composite", zonal: true, sphericalHarmonic: true } },
         },
       }),
+    "PROPAGATION",
     "gapFit conflicting composite gravity",
   );
 
