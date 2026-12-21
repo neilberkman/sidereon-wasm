@@ -17,8 +17,7 @@ use wasm_bindgen::JsCast;
 use sidereon_core::astro::body_frames::{
     body_fixed_to_planetocentric as core_body_fixed_to_planetocentric,
     body_fixed_to_planetographic as core_body_fixed_to_planetographic,
-    iau_orientation as core_iau_orientation,
-    iau_orientation_angles as core_iau_orientation_angles,
+    iau_orientation as core_iau_orientation, iau_orientation_angles as core_iau_orientation_angles,
     iau_orientation_by_naif_id as core_iau_orientation_by_naif_id,
     moon_me_orientation_from_kernels as core_moon_me_orientation_from_kernels,
     moon_me_orientation_from_pck as core_moon_me_orientation_from_pck,
@@ -38,18 +37,17 @@ use sidereon_core::astro::body_frames::{
     planetocentric_to_body_fixed as core_planetocentric_to_body_fixed,
     planetographic_to_body_fixed as core_planetographic_to_body_fixed,
     sub_observer_point_on_body as core_sub_observer_point_on_body,
-    surface_illumination_angles as core_surface_illumination_angles,
-    BinaryPck as CoreBinaryPck, BinaryPckKernels as CoreBinaryPckKernels,
-    BodyEllipsoid as CoreBodyEllipsoid, BodyFixedFrame as CoreBodyFixedFrame,
-    BodyFixedPositionKm as CoreBodyFixedPositionKm, BodyFixedStateKm as CoreBodyFixedStateKm,
-    BodyFrameError as CoreBodyFrameError, BodyInertialPositionKm as CoreBodyInertialPositionKm,
+    surface_illumination_angles as core_surface_illumination_angles, BinaryPck as CoreBinaryPck,
+    BinaryPckKernels as CoreBinaryPckKernels, BodyEllipsoid as CoreBodyEllipsoid,
+    BodyFixedFrame as CoreBodyFixedFrame, BodyFixedPositionKm as CoreBodyFixedPositionKm,
+    BodyFixedStateKm as CoreBodyFixedStateKm, BodyFrameError as CoreBodyFrameError,
+    BodyInertialPositionKm as CoreBodyInertialPositionKm,
     BodyInertialStateKm as CoreBodyInertialStateKm, BodyObserveError as CoreBodyObserveError,
     BodyObserveOptions as CoreBodyObserveOptions, BodyOrientation as CoreBodyOrientation,
     BodySurfaceLookAngle as CoreBodySurfaceLookAngle,
     BodySurfaceObservation as CoreBodySurfaceObservation,
     BodySurfaceObserver as CoreBodySurfaceObserver, BodyTarget as CoreBodyTarget,
-    DafPck as CoreDafPck, IauBody as CoreIauBody,
-    IauOrientationAngles as CoreIauOrientationAngles,
+    DafPck as CoreDafPck, IauBody as CoreIauBody, IauOrientationAngles as CoreIauOrientationAngles,
     IlluminationAngles as CoreIlluminationAngles, LocalEnuBasis as CoreLocalEnuBasis,
     MoonFrameSeries as CoreMoonFrameSeries, PckError as CorePckError,
     PckSegmentDescriptor as CorePckSegmentDescriptor, PckTransform as CorePckTransform,
@@ -467,7 +465,8 @@ pub enum SubPointMethod {
     Intercept = 1,
 }
 
-const SUB_POINT_METHODS: &[SubPointMethod] = &[SubPointMethod::NearPoint, SubPointMethod::Intercept];
+const SUB_POINT_METHODS: &[SubPointMethod] =
+    &[SubPointMethod::NearPoint, SubPointMethod::Intercept];
 
 impl From<SubPointMethod> for CoreSubPointMethod {
     fn from(v: SubPointMethod) -> Self {
@@ -552,7 +551,11 @@ fn body_frame_detail(error: &CoreBodyFrameError) -> serde_json::Value {
 }
 
 fn body_frame_error(error: CoreBodyFrameError) -> JsValue {
-    typed_error("BodyFrameError", &error.to_string(), body_frame_detail(&error))
+    typed_error(
+        "BodyFrameError",
+        &error.to_string(),
+        body_frame_detail(&error),
+    )
 }
 
 fn pck_error(error: CorePckError) -> JsValue {
@@ -834,7 +837,10 @@ impl BodyFixedFrame {
     /// Plain JSON-compatible descriptor of this frame.
     #[wasm_bindgen(js_name = toJSON, unchecked_return_type = "BodyFixedFrameDescriptor")]
     pub fn to_json(&self) -> Result<JsValue, JsValue> {
-        to_plain_js(&frame_descriptor_json(self.inner), "BodyFixedFrameDescriptor")
+        to_plain_js(
+            &frame_descriptor_json(self.inner),
+            "BodyFixedFrameDescriptor",
+        )
     }
 
     /// Compare two body-fixed frames for exact equality.
@@ -854,7 +860,10 @@ pub struct BodyFixedPositionKm {
 impl BodyFixedPositionKm {
     /// Construct a validated body-fixed position in kilometres.
     #[wasm_bindgen(constructor)]
-    pub fn new(frame: &BodyFixedFrame, position_km: &[f64]) -> Result<BodyFixedPositionKm, JsValue> {
+    pub fn new(
+        frame: &BodyFixedFrame,
+        position_km: &[f64],
+    ) -> Result<BodyFixedPositionKm, JsValue> {
         let pos = vec3("positionKm", position_km)?;
         let inner = CoreBodyFixedPositionKm::new(frame.inner, pos).map_err(body_frame_error)?;
         Ok(Self { inner })
@@ -932,7 +941,10 @@ pub struct BodyInertialPositionKm {
 impl BodyInertialPositionKm {
     /// Construct a validated body-centered ICRF/J2000 position in kilometres.
     #[wasm_bindgen(constructor)]
-    pub fn new(center_body_id: f64, position_km: &[f64]) -> Result<BodyInertialPositionKm, JsValue> {
+    pub fn new(
+        center_body_id: f64,
+        position_km: &[f64],
+    ) -> Result<BodyInertialPositionKm, JsValue> {
         let center_body_id = i32_arg(center_body_id, "centerBodyId")?;
         let pos = vec3("positionKm", position_km)?;
         let inner =
@@ -1277,10 +1289,7 @@ pub fn iau_orientation(
 
 /// Evaluate ICRF/J2000 to `IAU_<BODY>` [`BodyOrientation`] by NAIF body ID at `etTdbS`.
 #[wasm_bindgen(js_name = iauOrientationByNaifId)]
-pub fn iau_orientation_by_naif_id(
-    naif_id: f64,
-    et_tdb_s: f64,
-) -> Result<BodyOrientation, JsValue> {
+pub fn iau_orientation_by_naif_id(naif_id: f64, et_tdb_s: f64) -> Result<BodyOrientation, JsValue> {
     let naif_id = i32_arg(naif_id, "naifId")?;
     let inner = core_iau_orientation_by_naif_id(naif_id, et_tdb_s).map_err(body_frame_error)?;
     Ok(BodyOrientation { inner })
@@ -2011,8 +2020,8 @@ pub fn planetocentric_to_body_fixed(
     frame: &BodyFixedFrame,
     coords: &PlanetocentricPosition,
 ) -> Result<BodyFixedPositionKm, JsValue> {
-    let inner = core_planetocentric_to_body_fixed(frame.inner, coords.inner)
-        .map_err(body_frame_error)?;
+    let inner =
+        core_planetocentric_to_body_fixed(frame.inner, coords.inner).map_err(body_frame_error)?;
     Ok(BodyFixedPositionKm { inner })
 }
 
@@ -2592,8 +2601,9 @@ pub fn observe_from_body_surface(
     #[wasm_bindgen(unchecked_optional_param_type = "BodyObserveOptionsInput | null")]
     options: JsValue,
     #[wasm_bindgen(unchecked_optional_param_type = "Spk | null")] spk: Option<Spk>,
-    #[wasm_bindgen(unchecked_optional_param_type = "SpkKernels | null")]
-    spk_kernels: Option<SpkKernels>,
+    #[wasm_bindgen(unchecked_optional_param_type = "SpkKernels | null")] spk_kernels: Option<
+        SpkKernels,
+    >,
 ) -> Result<BodySurfaceObservation, JsValue> {
     if !target.is_object() || target.is_null() || js_sys::Array::is_array(&target) {
         return Err(type_error("target must be a tagged BodyTarget object"));

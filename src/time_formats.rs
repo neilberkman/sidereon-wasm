@@ -152,13 +152,13 @@ export interface CcsdsTimeError extends Error {
 
 // ---- Constants --------------------------------------------------------------
 
-/// Guaranteed round-trip fractional-second digits for ordinary ISO 8601 timestamps (11).
+/// Guaranteed lossless parse-after-format fractional-second digits for ordinary ISO 8601 timestamps (11).
 #[wasm_bindgen(js_name = iso8601GuaranteedFractionalDigits)]
 pub fn iso8601_guaranteed_fractional_digits() -> u8 {
     ISO8601_GUARANTEED_FRACTIONAL_DIGITS
 }
 
-/// Guaranteed round-trip fractional-second digits during a `:60` leap second (14).
+/// Guaranteed lossless parse-after-format fractional-second digits during a `:60` leap second (14).
 #[wasm_bindgen(js_name = iso8601LeapSecondGuaranteedFractionalDigits)]
 pub fn iso8601_leap_second_guaranteed_fractional_digits() -> u8 {
     ISO8601_LEAP_SECOND_GUARANTEED_FRACTIONAL_DIGITS
@@ -1029,15 +1029,16 @@ impl ModifiedJulianDateSplit {
         fraction: f64,
     ) -> Result<ModifiedJulianDateSplit, JsValue> {
         let scale: CoreTimeScale = time_scale_arg(scale)?.into();
-        let inner =
-            CoreModifiedJulianDateSplit::new(scale, mjd_whole, fraction).map_err(time_model_error)?;
+        let inner = CoreModifiedJulianDateSplit::new(scale, mjd_whole, fraction)
+            .map_err(time_model_error)?;
         Ok(Self { inner })
     }
 
     /// Extract a two-part Modified Julian Date from a [`ClockInstant`].
     #[wasm_bindgen(js_name = fromInstant)]
     pub fn from_instant(instant: &ClockInstant) -> Result<ModifiedJulianDateSplit, JsValue> {
-        let inner = CoreModifiedJulianDateSplit::from_instant(instant.0).map_err(time_model_error)?;
+        let inner =
+            CoreModifiedJulianDateSplit::from_instant(instant.0).map_err(time_model_error)?;
         Ok(Self { inner })
     }
 
@@ -1404,8 +1405,8 @@ pub fn decode_ccsds_cds(
         .map(|v| u8_arg(v, "implicitPField"))
         .transpose()?;
     let agency_epoch_mjd = opt_i32_arg(agency_epoch_mjd, "agencyEpochMjd")?;
-    let inner =
-        core_decode_ccsds_cds(bytes, implicit_p_field, agency_epoch_mjd).map_err(ccsds_time_error)?;
+    let inner = core_decode_ccsds_cds(bytes, implicit_p_field, agency_epoch_mjd)
+        .map_err(ccsds_time_error)?;
     Ok(CcsdsCdsTime { inner })
 }
 
@@ -1441,8 +1442,8 @@ impl CcsdsCucPField {
             .map(|v| u8_arg(v, "agencyReservedBits"))
             .transpose()?
             .unwrap_or(0);
-        let mut inner =
-            CoreCcsdsCucPField::new(agency_epoch, coarse_octets, fine_octets).map_err(ccsds_time_error)?;
+        let mut inner = CoreCcsdsCucPField::new(agency_epoch, coarse_octets, fine_octets)
+            .map_err(ccsds_time_error)?;
         inner.agency_reserved_bits = agency_reserved_bits;
         // Validate agency_reserved_bits via the engine's encoder validation.
         inner.to_bytes().map_err(ccsds_time_error)?;
@@ -1547,9 +1548,8 @@ impl CcsdsCucTime {
         let epoch = parse_cuc_epoch(epoch)?;
         let coarse_octets = u8_arg(coarse_octets, "coarseOctets")?;
         let fine_octets = u8_arg(fine_octets, "fineOctets")?;
-        let inner =
-            CoreCcsdsCucTime::from_instant(instant.0, epoch, coarse_octets, fine_octets)
-                .map_err(ccsds_time_error)?;
+        let inner = CoreCcsdsCucTime::from_instant(instant.0, epoch, coarse_octets, fine_octets)
+            .map_err(ccsds_time_error)?;
         Ok(Self { inner })
     }
 
@@ -1661,14 +1661,14 @@ fn parse_cuc_p_field_input(value: JsValue) -> Result<Option<CoreCcsdsCucPField>,
         0
     } else {
         u8_arg(
-            reserved_val.as_f64().ok_or_else(|| {
-                type_error("implicitPField.agencyReservedBits must be a number")
-            })?,
+            reserved_val
+                .as_f64()
+                .ok_or_else(|| type_error("implicitPField.agencyReservedBits must be a number"))?,
             "implicitPField.agencyReservedBits",
         )?
     };
-    let mut p =
-        CoreCcsdsCucPField::new(agency_epoch, coarse_octets, fine_octets).map_err(ccsds_time_error)?;
+    let mut p = CoreCcsdsCucPField::new(agency_epoch, coarse_octets, fine_octets)
+        .map_err(ccsds_time_error)?;
     p.agency_reserved_bits = agency_reserved_bits;
     p.to_bytes().map_err(ccsds_time_error)?;
     Ok(Some(p))

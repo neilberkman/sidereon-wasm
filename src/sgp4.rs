@@ -130,7 +130,11 @@ fn look_angle_arc_value(looks: &[CoreLookAngle]) -> Result<JsValue, JsValue> {
             .as_slice(),
     );
     js_sys::Reflect::set(&value, &JsValue::from_str("azimuthDeg"), &azimuth.into())?;
-    js_sys::Reflect::set(&value, &JsValue::from_str("elevationDeg"), &elevation.into())?;
+    js_sys::Reflect::set(
+        &value,
+        &JsValue::from_str("elevationDeg"),
+        &elevation.into(),
+    )?;
     js_sys::Reflect::set(&value, &JsValue::from_str("rangeKm"), &range.into())?;
     Ok(value.into())
 }
@@ -1062,6 +1066,11 @@ pub fn fit_tle(
 
 #[wasm_bindgen]
 impl Tle {
+    #[wasm_bindgen(skip_typescript, js_name = __cloneTleHandle)]
+    pub fn __clone_tle_handle(&self) -> Tle {
+        self.clone()
+    }
+
     /// Parsed fixed-column element fields.
     #[wasm_bindgen(getter, unchecked_return_type = "TleElements")]
     pub fn elements(&self) -> Result<JsValue, JsValue> {
@@ -2864,11 +2873,7 @@ fn look_angle_validated_outcomes_array(
             }
             Err(error) => {
                 js_sys::Reflect::set(&outcome, &JsValue::from_str("value"), &JsValue::NULL)?;
-                js_sys::Reflect::set(
-                    &outcome,
-                    &JsValue::from_str("ut1Degraded"),
-                    &JsValue::NULL,
-                )?;
+                js_sys::Reflect::set(&outcome, &JsValue::from_str("ut1Degraded"), &JsValue::NULL)?;
                 js_sys::Reflect::set(
                     &outcome,
                     &JsValue::from_str("error"),
@@ -3057,11 +3062,7 @@ pub fn find_exact_passes_batch(
             }
             Err(error) => {
                 js_sys::Reflect::set(&outcome, &JsValue::from_str("value"), &JsValue::NULL)?;
-                js_sys::Reflect::set(
-                    &outcome,
-                    &JsValue::from_str("error"),
-                    &pass_error(error),
-                )?;
+                js_sys::Reflect::set(&outcome, &JsValue::from_str("error"), &pass_error(error))?;
             }
         }
         outcomes.push(&outcome);
@@ -3122,16 +3123,8 @@ pub fn find_exact_passes_batch_with_validity(
             }
             Err(error) => {
                 js_sys::Reflect::set(&outcome, &JsValue::from_str("value"), &JsValue::NULL)?;
-                js_sys::Reflect::set(
-                    &outcome,
-                    &JsValue::from_str("ut1Degraded"),
-                    &JsValue::NULL,
-                )?;
-                js_sys::Reflect::set(
-                    &outcome,
-                    &JsValue::from_str("error"),
-                    &pass_error(error),
-                )?;
+                js_sys::Reflect::set(&outcome, &JsValue::from_str("ut1Degraded"), &JsValue::NULL)?;
+                js_sys::Reflect::set(&outcome, &JsValue::from_str("error"), &pass_error(error))?;
             }
         }
         outcomes.push(&outcome);

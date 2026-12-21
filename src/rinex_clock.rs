@@ -2045,9 +2045,7 @@ impl ClockInstant {
 
     /// Extract scale-dependent split [`GpsCoordSeconds`].
     #[wasm_bindgen(js_name = gpsCoordSecondsSplit)]
-    pub fn gps_coord_seconds_split(
-        &self,
-    ) -> Result<crate::time_formats::GpsCoordSeconds, JsValue> {
+    pub fn gps_coord_seconds_split(&self) -> Result<crate::time_formats::GpsCoordSeconds, JsValue> {
         crate::time_formats::GpsCoordSeconds::from_instant(self)
     }
 

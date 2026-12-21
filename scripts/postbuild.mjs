@@ -2413,6 +2413,26 @@ export function solveWideLaneFixedRtkArc(epochs: RtkDualFrequencyArcEpoch[], con
     "export function solvePppFloat(sp3: Sp3, epochs: any, initial_state: any, config: any): PppFloatSolution;",
     "export function solvePppFloat(sp3: Sp3, epochs: PppEpoch[], initial_state: PppFloatState, config: PppFloatConfig): PppFloatSolution;",
   ],
+  [
+    "export function decodeCcsdsCds(bytes: Uint8Array, implicit_p_field?: number | null, agency_epoch_mjd?: number | null): CcsdsCdsTime;",
+    "export function decodeCcsdsCds(bytes: Uint8Array, implicit_p_field?: CcsdsCdsPField | number | null, agency_epoch_mjd?: number | null): CcsdsCdsTime;",
+  ],
+  [
+    "export function predictBatch(source: EphemerisSource, satellites: string[], receivers_ecef_m: Float64Array, epochs_j2000_s: Float64Array, options?: PredictOptions | null): PredictBatch;",
+    "export function predictBatch(source: EphemerisSourceInput, satellites: string[], receivers_ecef_m: Float64Array, epochs_j2000_s: Float64Array, options?: PredictOptions | null): PredictBatch;",
+  ],
+  [
+    "export function predictWithMedia(source: EphemerisSource, satellite: string, receiver_ecef_m: Float64Array, t_rx_j2000_s: number, options?: MediaPredictOptionsInput | null, ionex?: Ionex | null): MediaPredictedObservables;",
+    "export function predictWithMedia(source: EphemerisSourceInput, satellite: string, receiver_ecef_m: Float64Array, t_rx_j2000_s: number, options?: MediaPredictOptionsInput | null, ionex?: Ionex | null): MediaPredictedObservables;",
+  ],
+  [
+    "export function predictBatchWithMedia(source: EphemerisSource, satellites: string[], receivers_ecef_m: Float64Array, epochs_j2000_s: Float64Array, options?: MediaPredictOptionsInput | null, ionex?: Ionex | null): PredictMediaBatch;",
+    "export function predictBatchWithMedia(source: EphemerisSourceInput, satellites: string[], receivers_ecef_m: Float64Array, epochs_j2000_s: Float64Array, options?: MediaPredictOptionsInput | null, ionex?: Ionex | null): PredictMediaBatch;",
+  ],
+  [
+    "export function observeFromBodySurface(observer: BodySurfaceObserver, orientation: BodyOrientation, target: BodyTargetInput, options?: BodyObserveOptionsInput | null, spk?: Spk | null, spk_kernels?: SpkKernels | null): BodySurfaceObservation;",
+    "export function observeFromBodySurface(observer: BodySurfaceObserver, orientation: BodyOrientation, target: BodyTargetInput, options?: BodyObserveOptionsInput | null): BodySurfaceObservation;",
+  ],
 ];
 
 const classMemberReplacements = [
@@ -3625,6 +3645,407 @@ function __normalizePredictionQualityOptions(options, explicitGrid) {
         }`,
     `${path}: HorizonMask.verdictForTarget ItrfPositionM adapter`,
   );
+  patched = replaceExactly(
+    patched,
+    "function decodeCcsdsCds(bytes, implicit_p_field, agency_epoch_mjd) {",
+    `function decodeCcsdsCds(bytes, implicit_p_field, agency_epoch_mjd) {
+    if (implicit_p_field instanceof CcsdsCdsPField) {
+        _assertClass(implicit_p_field, CcsdsCdsPField);
+        implicit_p_field = implicit_p_field.toByte();
+    }`,
+    `${path}: decodeCcsdsCds CcsdsCdsPField adapter`,
+  );
+  patched = replaceExactly(
+    patched,
+    "function decodeCcsdsCuc(bytes, implicit_p_field, agency_epoch) {",
+    `function decodeCcsdsCuc(bytes, implicit_p_field, agency_epoch) {
+    if (implicit_p_field instanceof CcsdsCucPField) {
+        _assertClass(implicit_p_field, CcsdsCucPField);
+        implicit_p_field = {
+            agencyEpoch: implicit_p_field.agencyEpoch,
+            coarseOctets: implicit_p_field.coarseOctets,
+            fineOctets: implicit_p_field.fineOctets,
+            agencyReservedBits: implicit_p_field.agencyReservedBits,
+        };
+    }`,
+    `${path}: decodeCcsdsCuc CcsdsCucPField adapter`,
+  );
+  patched = replaceExactly(
+    patched,
+    "function lookAngleBatchAtInstants(satellites, station, instants) {",
+    `function lookAngleBatchAtInstants(satellites, station, instants) {
+    if (arguments[3] !== __sidereonInternalCall) {
+        const clonedSats = __cloneTleArray(satellites);
+        let clonedInstants = [];
+        try {
+            clonedInstants = __cloneClockInstantArray(instants);
+            return lookAngleBatchAtInstants(clonedSats, station, clonedInstants, __sidereonInternalCall);
+        } finally {
+            for (const h of clonedSats) {
+                if (h.__wbg_ptr) h.free();
+            }
+            for (const h of clonedInstants) {
+                if (h.__wbg_ptr) h.free();
+            }
+        }
+    }`,
+    `${path}: lookAngleBatchAtInstants non-consuming adapter`,
+  );
+  patched = replaceExactly(
+    patched,
+    "function lookAngleBatchAtInstantsWithValidity(satellites, station, instants, ut1) {",
+    `function lookAngleBatchAtInstantsWithValidity(satellites, station, instants, ut1) {
+    if (arguments[4] !== __sidereonInternalCall) {
+        const clonedSats = __cloneTleArray(satellites);
+        let clonedInstants = [];
+        try {
+            clonedInstants = __cloneClockInstantArray(instants);
+            return lookAngleBatchAtInstantsWithValidity(clonedSats, station, clonedInstants, ut1, __sidereonInternalCall);
+        } finally {
+            for (const h of clonedSats) {
+                if (h.__wbg_ptr) h.free();
+            }
+            for (const h of clonedInstants) {
+                if (h.__wbg_ptr) h.free();
+            }
+        }
+    }`,
+    `${path}: lookAngleBatchAtInstantsWithValidity non-consuming adapter`,
+  );
+  patched = replaceExactly(
+    patched,
+    "function predictBatch(source, satellites, receivers_ecef_m, epochs_j2000_s, options) {",
+    `function predictBatch(source, satellites, receivers_ecef_m, epochs_j2000_s, options) {
+    if (!(source instanceof EphemerisSource)) {
+        const owned = __toOwnedEphemerisSource(source);
+        if (owned !== undefined) {
+            try {
+                return predictBatch(owned, satellites, receivers_ecef_m, epochs_j2000_s, options);
+            } finally {
+                owned.free();
+            }
+        }
+    }`,
+    `${path}: predictBatch ephemeris source adapter`,
+  );
+  for (const [signature, fnName, polymorphic] of [
+    [
+      "function predictWithMedia(source, satellite, receiver_ecef_m, t_rx_j2000_s, options, ionex) {",
+      "predictWithMedia",
+      true,
+    ],
+    [
+      "function predictWithMediaSp3(sp3, satellite, receiver_ecef_m, t_rx_j2000_s, options, ionex) {",
+      "predictWithMediaSp3",
+      false,
+    ],
+    [
+      "function predictWithMediaBroadcast(broadcast, satellite, receiver_ecef_m, t_rx_j2000_s, options, ionex) {",
+      "predictWithMediaBroadcast",
+      false,
+    ],
+    [
+      "function predictBatchWithMedia(source, satellites, receivers_ecef_m, epochs_j2000_s, options, ionex) {",
+      "predictBatchWithMedia",
+      true,
+    ],
+    [
+      "function predictBatchWithMediaSp3(sp3, satellites, receivers_ecef_m, epochs_j2000_s, options, ionex) {",
+      "predictBatchWithMediaSp3",
+      false,
+    ],
+    [
+      "function predictBatchWithMediaBroadcast(broadcast, satellites, receivers_ecef_m, epochs_j2000_s, options, ionex) {",
+      "predictBatchWithMediaBroadcast",
+      false,
+    ],
+  ]) {
+    const isBatch = fnName.includes("Batch");
+    const firstArg = polymorphic ? "source" : fnName.endsWith("Sp3") ? "sp3" : "broadcast";
+    const middleArgs = isBatch
+      ? "satellites, receivers_ecef_m, epochs_j2000_s"
+      : "satellite, receiver_ecef_m, t_rx_j2000_s";
+    const sourcePrep = polymorphic
+      ? `const ownedSource = ${firstArg} instanceof EphemerisSource ? null : __toOwnedEphemerisSource(${firstArg});`
+      : "const ownedSource = null;";
+    const passedFirst = polymorphic ? `ownedSource ?? ${firstArg}` : firstArg;
+    patched = replaceExactly(
+      patched,
+      signature,
+      `${signature}
+    if (arguments[6] !== __sidereonInternalCall) {
+        ${sourcePrep}
+        let extracted;
+        try {
+            extracted = __extractMediaPredictIonex(options, ionex);
+            return ${fnName}(${passedFirst}, ${middleArgs}, extracted.plain, extracted.ionex, __sidereonInternalCall);
+        } finally {
+            ownedSource?.free();
+            if (extracted?.ionex?.__wbg_ptr) extracted.ionex.free();
+        }
+    }`,
+      `${path}: ${fnName} non-consuming media adapter`,
+    );
+  }
+  patched = replaceExactly(
+    patched,
+    "function observeFromBodySurface(observer, orientation, target, options, spk, spk_kernels) {",
+    `function observeFromBodySurface(observer, orientation, target, options, spk, spk_kernels) {
+    if (arguments[6] !== __sidereonInternalCall) {
+        const extracted = __extractBodyTargetKernels(target, spk, spk_kernels);
+        try {
+            return observeFromBodySurface(observer, orientation, extracted.plain, options, extracted.spk, extracted.spkKernels, __sidereonInternalCall);
+        } finally {
+            if (extracted.spk?.__wbg_ptr) extracted.spk.free();
+            if (extracted.spkKernels?.__wbg_ptr) extracted.spkKernels.free();
+        }
+    }`,
+    `${path}: observeFromBodySurface non-consuming kernel adapter`,
+  );
+  patched += `
+const __cloneClockInstantHandle = ClockInstant.prototype.__cloneClockInstantHandle;
+const __cloneTleHandle = Tle.prototype.__cloneTleHandle;
+const __cloneIonexHandle = Ionex.prototype.__cloneIonexHandle;
+const __cloneSpkHandle = Spk.prototype.__cloneSpkHandle;
+const __cloneSpkKernelsHandle = SpkKernels.prototype.__cloneSpkKernelsHandle;
+const __cloneModernBroadcastRecordHandle = ModernBroadcastRecord.prototype.__cloneModernBroadcastRecordHandle;
+delete ClockInstant.prototype.__cloneClockInstantHandle;
+delete Tle.prototype.__cloneTleHandle;
+delete Ionex.prototype.__cloneIonexHandle;
+delete Spk.prototype.__cloneSpkHandle;
+delete SpkKernels.prototype.__cloneSpkKernelsHandle;
+delete ModernBroadcastRecord.prototype.__cloneModernBroadcastRecordHandle;
+
+function __cloneClockInstantArray(instants) {
+    if (!Array.isArray(instants)) {
+        throw new TypeError("instants must be an array of ClockInstant handles");
+    }
+    const cloned = [];
+    try {
+        for (let i = 0; i < instants.length; i++) {
+            const inst = instants[i];
+            if (!(inst instanceof ClockInstant) || !inst.__wbg_ptr) {
+                throw new TypeError("instants[" + i + "] must be a live ClockInstant handle");
+            }
+            cloned.push(__cloneClockInstantHandle.call(inst));
+        }
+    } catch (error) {
+        for (const h of cloned) h.free();
+        throw error;
+    }
+    return cloned;
+}
+
+function __cloneTleArray(satellites) {
+    if (!Array.isArray(satellites)) {
+        throw new TypeError("satellites must be an array of Tle handles");
+    }
+    const cloned = [];
+    try {
+        for (let i = 0; i < satellites.length; i++) {
+            const sat = satellites[i];
+            if (!(sat instanceof Tle) || !sat.__wbg_ptr) {
+                throw new TypeError("satellites[" + i + "] must be a live Tle handle");
+            }
+            cloned.push(__cloneTleHandle.call(sat));
+        }
+    } catch (error) {
+        for (const h of cloned) h.free();
+        throw error;
+    }
+    return cloned;
+}
+
+function __cloneModernBroadcastRecordArray(records) {
+    if (!Array.isArray(records)) {
+        throw new TypeError("records must be an array of ModernBroadcastRecord handles");
+    }
+    const cloned = [];
+    try {
+        for (let i = 0; i < records.length; i++) {
+            const rec = records[i];
+            if (!(rec instanceof ModernBroadcastRecord) || !rec.__wbg_ptr) {
+                throw new TypeError("records[" + i + "] must be a live ModernBroadcastRecord handle");
+            }
+            cloned.push(__cloneModernBroadcastRecordHandle.call(rec));
+        }
+    } catch (error) {
+        for (const h of cloned) h.free();
+        throw error;
+    }
+    return cloned;
+}
+
+function __extractIonosphereSlot(iono) {
+    if (iono instanceof Ionex) {
+        _assertClass(iono, Ionex);
+        return { replaced: true, ionex: __cloneIonexHandle.call(iono), hadInline: true };
+    }
+    if (
+        iono != null &&
+        typeof iono === "object" &&
+        !Array.isArray(iono) &&
+        iono.kind === "ionex" &&
+        Object.prototype.hasOwnProperty.call(iono, "ionex")
+    ) {
+        const inline = iono.ionex;
+        const copy = Object.assign({}, iono);
+        delete copy.ionex;
+        if (inline == null) {
+            return { replaced: copy, ionex: undefined, hadInline: false };
+        }
+        _assertClass(inline, Ionex);
+        return { replaced: copy, ionex: __cloneIonexHandle.call(inline), hadInline: true };
+    }
+    return { replaced: iono, ionex: undefined, hadInline: false };
+}
+
+function __extractMediaPredictIonex(options, explicitIonex) {
+    let inlineIonex;
+    let hadInline = false;
+    let plain = options;
+    if (options != null && typeof options === "object" && !Array.isArray(options)) {
+        if (Object.prototype.hasOwnProperty.call(options, "ionosphere")) {
+            const res = __extractIonosphereSlot(options.ionosphere);
+            if (res.replaced !== options.ionosphere) {
+                plain = Object.assign({}, options, { ionosphere: res.replaced });
+            }
+            inlineIonex = res.ionex;
+            hadInline = res.hadInline;
+        }
+        if (
+            options.media != null &&
+            typeof options.media === "object" &&
+            !Array.isArray(options.media) &&
+            Object.prototype.hasOwnProperty.call(options.media, "ionosphere")
+        ) {
+            const res = __extractIonosphereSlot(options.media.ionosphere);
+            if (res.hadInline && hadInline) {
+                inlineIonex?.free();
+                res.ionex?.free();
+                throw new TypeError("MediaPredictOptions cannot specify ionex in both media.ionosphere and top-level ionosphere");
+            }
+            if (res.replaced !== options.media.ionosphere) {
+                const mediaCopy = Object.assign({}, options.media, { ionosphere: res.replaced });
+                plain = Object.assign({}, plain, { media: mediaCopy });
+            }
+            if (res.hadInline) {
+                inlineIonex = res.ionex;
+                hadInline = true;
+            }
+        }
+    }
+    if (explicitIonex != null) {
+        if (hadInline) {
+            inlineIonex?.free();
+            throw new TypeError("pass ionex either in options or as an explicit argument, not both");
+        }
+        _assertClass(explicitIonex, Ionex);
+        return { plain, ionex: __cloneIonexHandle.call(explicitIonex) };
+    }
+    return { plain, ionex: inlineIonex };
+}
+
+function __extractBodyTargetKernels(target, explicitSpk, explicitSpkKernels) {
+    let spk;
+    let spkKernels;
+    let plain = target;
+    try {
+        if (target != null && typeof target === "object" && !Array.isArray(target)) {
+            if (
+                (target.kind === "spk" || target.kind === "barycentricState") &&
+                Object.prototype.hasOwnProperty.call(target, "kernel")
+            ) {
+                const inline = target.kernel;
+                plain = Object.assign({}, target);
+                delete plain.kernel;
+                if (inline != null) {
+                    if (explicitSpk != null) {
+                        throw new TypeError("pass kernel either in target.kernel or as an explicit argument, not both");
+                    }
+                    _assertClass(inline, Spk);
+                    spk = __cloneSpkHandle.call(inline);
+                }
+            }
+            if (
+                target.kind === "spkKernels" &&
+                Object.prototype.hasOwnProperty.call(target, "kernels")
+            ) {
+                const inline = target.kernels;
+                plain = Object.assign({}, plain);
+                delete plain.kernels;
+                if (inline != null) {
+                    if (explicitSpkKernels != null) {
+                        throw new TypeError("pass kernels either in target.kernels or as an explicit argument, not both");
+                    }
+                    _assertClass(inline, SpkKernels);
+                    spkKernels = __cloneSpkKernelsHandle.call(inline);
+                }
+            }
+        }
+        if (explicitSpk != null && spk === undefined) {
+            _assertClass(explicitSpk, Spk);
+            spk = __cloneSpkHandle.call(explicitSpk);
+        }
+        if (explicitSpkKernels != null && spkKernels === undefined) {
+            _assertClass(explicitSpkKernels, SpkKernels);
+            spkKernels = __cloneSpkKernelsHandle.call(explicitSpkKernels);
+        }
+        return { plain, spk, spkKernels };
+    } catch (error) {
+        if (spk?.__wbg_ptr) spk.free();
+        if (spkKernels?.__wbg_ptr) spkKernels.free();
+        throw error;
+    }
+}
+
+for (const [proto, methodName, argIndex] of [
+    [Tle.prototype, "lookAngleArcAtInstants", 1],
+    [Tle.prototype, "lookAngleArcAtInstantsWithValidity", 1],
+    [Sgp4Satellite.prototype, "lookAngleArcAtInstants", 1],
+    [Sgp4Satellite.prototype, "lookAngleArcAtInstantsWithValidity", 1],
+    [Constellation.prototype, "lookAngleArcsAtInstants", 1],
+    [Constellation.prototype, "lookAngleArcOutcomesAtInstants", 1],
+    [Constellation.prototype, "lookAngleArcOutcomesAtInstantsWithValidity", 1],
+]) {
+    const orig = proto[methodName];
+    proto[methodName] = function(...args) {
+        const cloned = __cloneClockInstantArray(args[argIndex]);
+        args[argIndex] = cloned;
+        try {
+            return orig.apply(this, args);
+        } finally {
+            for (const h of cloned) {
+                if (h.__wbg_ptr) h.free();
+            }
+        }
+    };
+}
+
+const __origExtendModernRecords = BroadcastEphemeris.prototype.extendModernRecords;
+BroadcastEphemeris.prototype.extendModernRecords = function(records) {
+    const cloned = __cloneModernBroadcastRecordArray(records);
+    try {
+        return __origExtendModernRecords.call(this, cloned);
+    } finally {
+        for (const h of cloned) {
+            if (h.__wbg_ptr) h.free();
+        }
+    }
+};
+
+const __origFromModernEphemerides = RinexNavFile.fromModernEphemerides;
+RinexNavFile.fromModernEphemerides = function(records) {
+    const cloned = __cloneModernBroadcastRecordArray(records);
+    try {
+        return __origFromModernEphemerides.call(this, cloned);
+    } finally {
+        for (const h of cloned) {
+            if (h.__wbg_ptr) h.free();
+        }
+    }
+};
+`;
   return patched;
 }
 
