@@ -91,6 +91,10 @@ export type OrbitFitEstimatorInput =
   | "normalized_qr"
   | "trustRegion"
   | "trust_region";
+export type OrbitFitSpaceWeatherInput =
+  | SpaceWeatherTable
+  | { table: SpaceWeatherTable; policy?: SpaceWeatherPolicyInput | null }
+  | { f107?: number; f107a?: number; ap?: number };
 export interface OrbitFitOptions {
   estimator?: OrbitFitEstimatorInput;
   forceModel?: unknown;
@@ -106,6 +110,10 @@ export interface OrbitFitOptions {
   geometryThresholds?: { condCutoff?: number; gdopCutoff?: number };
   minLedgerSamples?: number;
   drag?: unknown;
+  /** Optional per-epoch space-weather table (with optional policy) or fixed values for drag. */
+  spaceWeather?: OrbitFitSpaceWeatherInput | null;
+  /** Optional propagation context (e.g. custom EOP/body-fixed provider or DE ephemeris). */
+  propagationContext?: PropagationContext | null;
 }
 export type OrbitFitCovariance =
   | { kind: "estimated"; matrix: number[][] }
@@ -244,12 +252,36 @@ fn linear_solve(
 }
 
 pub(crate) fn orbit_options(input: JsValue) -> Result<OrbitFitOptions, JsValue> {
-    let input: OrbitFitOptionsInput = if input.is_undefined() || input.is_null() {
-        OrbitFitOptionsInput::default()
+    let (space_weather, propagation_context, input): (
+        Option<sidereon_core::astro::forces::SpaceWeatherSource>,
+        Option<sidereon_core::astro::propagator::PropagationContext>,
+        OrbitFitOptionsInput,
+    ) = if input.is_undefined() || input.is_null() {
+        (None, None, OrbitFitOptionsInput::default())
     } else {
+        if !input.is_object() || js_sys::Array::is_array(&input) {
+            return Err(type_error("invalid orbit-fit options: expected an object"));
+        }
+        let sw_val = js_sys::Reflect::get(&input, &JsValue::from_str("spaceWeather"))?;
+        let sw = if sw_val.is_undefined() || sw_val.is_null() {
+            None
+        } else {
+            Some(crate::space_weather::clone_space_weather_source_from_js(
+                &sw_val,
+            )?)
+        };
+        let ctx_val = js_sys::Reflect::get(&input, &JsValue::from_str("propagationContext"))?;
+        let ctx = if ctx_val.is_undefined() || ctx_val.is_null() {
+            None
+        } else {
+            Some(crate::earth_orientation::clone_propagation_context_from_js(
+                &ctx_val,
+            )?)
+        };
         reject_force_model_property(&input, "forceModel")?;
-        serde_wasm_bindgen::from_value(input)
-            .map_err(|e| type_error(&format!("invalid orbit-fit options: {e}")))?
+        let parsed: OrbitFitOptionsInput = serde_wasm_bindgen::from_value(input)
+            .map_err(|e| type_error(&format!("invalid orbit-fit options: {e}")))?;
+        (sw, ctx, parsed)
     };
     let defaults = OrbitFitOptions::default();
     let integrator_options: IntegratorOptions = input
@@ -283,8 +315,8 @@ pub(crate) fn orbit_options(input: JsValue) -> Result<OrbitFitOptions, JsValue> 
         .min_ledger_samples
         .unwrap_or(defaults.min_ledger_samples);
     options.drag = input.drag.as_ref().map(DragInput::to_core).transpose()?;
-    options.space_weather = None;
-    options.propagation_context = defaults.propagation_context;
+    options.space_weather = space_weather;
+    options.propagation_context = propagation_context.unwrap_or(defaults.propagation_context);
     Ok(options)
 }
 

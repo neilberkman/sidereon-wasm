@@ -15,13 +15,14 @@ use sidereon_core::astro::forces::{
     DragForce as CoreDragForce, DragParameters, ForceModel, J2Gravity,
     SpaceWeather as CoreSpaceWeather, TwoBodyGravity,
 };
-use sidereon_core::astro::propagator::api::PropagationContext;
+use sidereon_core::astro::propagator::api::{IntegratorOptions, PropagationContext};
 use sidereon_core::astro::propagator::decay::{estimate_decay as core_estimate_decay, DecayConfig};
 use sidereon_core::astro::propagator::driver::PropagationForceModel;
 use sidereon_core::astro::propagator::numerical::IntegratorKind;
 use sidereon_core::astro::state::CartesianState;
 
-use crate::error::{engine_error, type_error};
+use crate::error::{engine_error, range_error, type_error};
+use crate::force_model_input::{reject_integrator_options_property, IntegratorOptionsInput};
 use crate::marshal::vec3_finite;
 
 /// Evaluate `force` at the given state and return the acceleration as `[ax, ay, az]`.
@@ -229,7 +230,9 @@ pub(crate) const DECAY_REQUEST_KEYS: &[&str] = &[
     "positionKm",
     "velocityKmS",
     "forceModel",
+    "muKm3S2",
     "integrator",
+    "integratorOptions",
     "reentryAltitudeKm",
     "scanStepS",
     "crossingToleranceS",
@@ -246,7 +249,11 @@ struct DecayRequest {
     #[serde(default)]
     force_model: Option<String>,
     #[serde(default)]
+    mu_km3_s2: Option<f64>,
+    #[serde(default)]
     integrator: Option<String>,
+    #[serde(default)]
+    integrator_options: Option<IntegratorOptionsInput>,
     #[serde(default)]
     reentry_altitude_km: Option<f64>,
     #[serde(default)]
@@ -289,8 +296,69 @@ fn integrator(label: Option<&str>) -> Result<IntegratorKind, JsValue> {
     }
 }
 
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn build_decay_config(
+    drag: &DragForce,
+    force_model_label: Option<&str>,
+    mu_km3_s2: Option<f64>,
+    integrator_label: Option<&str>,
+    integrator_options: Option<IntegratorOptionsInput>,
+    reentry_altitude_km: Option<f64>,
+    scan_step_s: Option<f64>,
+    crossing_tolerance_s: Option<f64>,
+    max_duration_s: Option<f64>,
+    max_scan_samples: Option<u32>,
+) -> Result<DecayConfig, JsValue> {
+    if let Some(mu) = mu_km3_s2 {
+        if !(mu.is_finite() && mu > 0.0) {
+            return Err(range_error("muKm3S2 must be finite and positive"));
+        }
+    }
+    let kind = integrator(integrator_label)?;
+    let mut base_options = IntegratorOptions::default();
+    if integrator_label == Some("dp54") {
+        // Explicit `integrator: "dp54"` dispatches Dormand-Prince 5(4) so
+        // `relTol` and `initialStepS` apply; omitting `integrator` retains
+        // `DecayConfig::new`'s Automatic selection (DP853 + min-step recovery).
+        base_options.method = None;
+    }
+    let options = integrator_options
+        .unwrap_or_default()
+        .apply_to(base_options)?;
+    if !(options.initial_step.is_finite() && options.initial_step > 0.0) {
+        return Err(range_error(
+            "integratorOptions.initialStepS must be finite and positive",
+        ));
+    }
+
+    let mut config = DecayConfig::new(drag.drag_parameters()?)
+        .with_force_model(force_model(force_model_label)?)
+        .with_mu_km3_s2(mu_km3_s2)
+        .with_integrator(kind)
+        .with_options(options);
+    if let Some(value) = reentry_altitude_km {
+        config = config.with_reentry_altitude_km(value);
+    }
+    if let Some(value) = scan_step_s {
+        config = config.with_scan_step_s(value);
+    }
+    if let Some(value) = crossing_tolerance_s {
+        config = config.with_crossing_tolerance_s(value);
+    }
+    if let Some(value) = max_duration_s {
+        config = config.with_max_duration_s(value);
+    }
+    if let Some(value) = max_scan_samples {
+        config = config.with_max_scan_samples(value);
+    }
+    Ok(config)
+}
+
 #[wasm_bindgen(js_name = estimateDecay)]
 pub fn estimate_decay(drag: &DragForce, request: JsValue) -> Result<JsValue, JsValue> {
+    if request.is_object() && !request.is_null() {
+        reject_integrator_options_property(&request)?;
+    }
     decay_impl(drag, request, None)
 }
 
@@ -302,6 +370,7 @@ pub fn estimate_decay_with_context(
     context: &crate::earth_orientation::PropagationContext,
 ) -> Result<JsValue, JsValue> {
     crate::error::reject_unknown_keys(&request, "decay request", DECAY_REQUEST_KEYS)?;
+    reject_integrator_options_property(&request)?;
     decay_impl(drag, request, Some(&context.inner))
 }
 
@@ -314,24 +383,18 @@ fn decay_impl(
         .map_err(|e| type_error(&format!("invalid decay request: {e}")))?;
     let position = vec3_finite("positionKm", &req.position_km)?;
     let velocity = vec3_finite("velocityKmS", &req.velocity_km_s)?;
-    let mut config = DecayConfig::new(drag.drag_parameters()?)
-        .with_force_model(force_model(req.force_model.as_deref())?)
-        .with_integrator(integrator(req.integrator.as_deref())?);
-    if let Some(value) = req.reentry_altitude_km {
-        config = config.with_reentry_altitude_km(value);
-    }
-    if let Some(value) = req.scan_step_s {
-        config = config.with_scan_step_s(value);
-    }
-    if let Some(value) = req.crossing_tolerance_s {
-        config = config.with_crossing_tolerance_s(value);
-    }
-    if let Some(value) = req.max_duration_s {
-        config = config.with_max_duration_s(value);
-    }
-    if let Some(value) = req.max_scan_samples {
-        config = config.with_max_scan_samples(value);
-    }
+    let config = build_decay_config(
+        drag,
+        req.force_model.as_deref(),
+        req.mu_km3_s2,
+        req.integrator.as_deref(),
+        req.integrator_options,
+        req.reentry_altitude_km,
+        req.scan_step_s,
+        req.crossing_tolerance_s,
+        req.max_duration_s,
+        req.max_scan_samples,
+    )?;
 
     let initial = CartesianState::new(req.epoch_s, position, velocity);
     let estimate = match context {
@@ -370,7 +433,9 @@ export interface NumericalDecayRequest {
     positionKm: Vec3;
     velocityKmS: Vec3;
     forceModel?: "two_body" | "two_body_j2";
+    muKm3S2?: number;
     integrator?: "rk4" | "dp54";
+    integratorOptions?: IntegratorOptions;
     reentryAltitudeKm?: number;
     scanStepS?: number;
     crossingToleranceS?: number;
