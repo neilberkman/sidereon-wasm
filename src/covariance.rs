@@ -22,8 +22,55 @@ use sidereon_core::astro::propagator::{
 };
 use sidereon_core::astro::state::CartesianState;
 
-use crate::error::{engine_error, range_error, type_error};
+use crate::error::{engine_error, range_error, reject_unknown_keys, type_error};
+use crate::force_model_input::{
+    reject_drag_property, reject_object_property_keys, IntegratorOptionsInput,
+};
 use crate::marshal::{covariance6_error, covariance6_flat, covariance6_from_flat, vec3_finite};
+
+#[wasm_bindgen(typescript_custom_section)]
+const TS_COVARIANCE: &str = r#"
+/** Request for `propagateCovariance`. */
+export interface CovariancePropagationRequest extends IntegratorOptions {
+    epochS: number;
+    positionKm: Vec3;
+    velocityKmS: Vec3;
+    covariance: number[] | Float64Array;
+    timesS: number[] | Float64Array;
+    covarianceFrame?: "inertial" | "rtn";
+    outputFrame?: "inertial" | "rtn";
+    processNoise?: { qRadialKm2S3?: number; qTransverseKm2S3?: number; qNormalKm2S3?: number };
+    forceModel?: "two_body" | "two_body_j2";
+    integrator?: "dp54" | "rk4";
+    muKm3S2?: number;
+    drag?: NumericalDragOptions;
+}
+"#;
+
+const COVARIANCE_PROPAGATION_REQUEST_KEYS: &[&str] = &[
+    "epochS",
+    "positionKm",
+    "velocityKmS",
+    "covariance",
+    "timesS",
+    "covarianceFrame",
+    "outputFrame",
+    "processNoise",
+    "forceModel",
+    "integrator",
+    "absTol",
+    "relTol",
+    "initialStepS",
+    "minStepS",
+    "maxStepS",
+    "maxSteps",
+    "method",
+    "integrationSelector",
+    "muKm3S2",
+    "drag",
+];
+
+const PROCESS_NOISE_KEYS: &[&str] = &["qRadialKm2S3", "qTransverseKm2S3", "qNormalKm2S3"];
 
 fn rtn_frame_error(error: RtnFrameError) -> JsValue {
     match error {
@@ -186,6 +233,8 @@ struct CovariancePropagationRequest {
     #[serde(default)]
     max_steps: Option<u32>,
     #[serde(default)]
+    integration_selector: Option<f64>,
+    #[serde(default)]
     mu_km3_s2: Option<f64>,
     #[serde(default)]
     drag: Option<DragInput>,
@@ -285,18 +334,47 @@ fn integrator(label: Option<&str>) -> Result<IntegratorKind, JsValue> {
     }
 }
 
-fn integrator_options(req: &CovariancePropagationRequest) -> Result<IntegratorOptions, JsValue> {
-    let defaults = IntegratorOptions::default();
-    let mut options = IntegratorOptions::default();
-    options.abs_tol = req.abs_tol.unwrap_or(defaults.abs_tol);
-    options.rel_tol = req.rel_tol.unwrap_or(defaults.rel_tol);
-    options.initial_step = req.initial_step_s.unwrap_or(defaults.initial_step);
-    options.min_step = req.min_step_s.unwrap_or(defaults.min_step);
-    options.max_step = req.max_step_s.unwrap_or(defaults.max_step);
-    options.max_steps = req.max_steps.unwrap_or(defaults.max_steps);
+fn parse_method_field(request: &JsValue) -> Result<Option<Option<f64>>, JsValue> {
+    let value = js_sys::Reflect::get(request, &JsValue::from_str("method"))?;
+    if value.is_undefined() {
+        Ok(None)
+    } else if value.is_null() {
+        Ok(Some(None))
+    } else {
+        value
+            .as_f64()
+            .map(|method| Some(Some(method)))
+            .ok_or_else(|| type_error("method must be a number or null"))
+    }
+}
+
+fn integrator_options(
+    req: &CovariancePropagationRequest,
+    method: Option<Option<f64>>,
+    kind: IntegratorKind,
+) -> Result<IntegratorOptions, JsValue> {
+    let mut base = IntegratorOptions::default();
+    if kind == IntegratorKind::Dp54 {
+        // Explicit or default `integrator: "dp54"` dispatches Dormand-Prince 5(4)
+        // so caller-supplied `relTol` and `initialStepS` take effect; callers who
+        // want DP8(5,3) can pass `method: IntegrationMethod.DormandPrince853` or
+        // `integrationSelector: IntegrationSelector.Automatic`.
+        base.method = None;
+    }
+    let input = IntegratorOptionsInput {
+        abs_tol: req.abs_tol,
+        rel_tol: req.rel_tol,
+        initial_step_s: req.initial_step_s,
+        min_step_s: req.min_step_s,
+        max_step_s: req.max_step_s,
+        max_steps: req.max_steps,
+        method,
+        integration_selector: req.integration_selector,
+    };
+    let mut options = input.apply_to(base)?;
     options.dense_output = false;
-    if options.initial_step <= 0.0 {
-        return Err(range_error("initialStepS must be positive"));
+    if !(options.initial_step.is_finite() && options.initial_step > 0.0) {
+        return Err(range_error("initialStepS must be finite and positive"));
     }
     Ok(options)
 }
@@ -355,21 +433,37 @@ impl CovarianceEphemeris {
 
 /// Propagate an ECI Cartesian state and 6x6 covariance to requested epochs.
 #[wasm_bindgen(js_name = propagateCovariance)]
-pub fn propagate_covariance(request: JsValue) -> Result<CovarianceEphemeris, JsValue> {
+pub fn propagate_covariance(
+    #[wasm_bindgen(unchecked_param_type = "CovariancePropagationRequest")] request: JsValue,
+) -> Result<CovarianceEphemeris, JsValue> {
+    reject_unknown_keys(
+        &request,
+        "covariance propagation request",
+        COVARIANCE_PROPAGATION_REQUEST_KEYS,
+    )?;
+    reject_object_property_keys(
+        &request,
+        "processNoise",
+        "process noise",
+        PROCESS_NOISE_KEYS,
+    )?;
+    reject_drag_property(&request)?;
+    let method = parse_method_field(&request)?;
     let req: CovariancePropagationRequest = serde_wasm_bindgen::from_value(request)
         .map_err(|e| type_error(&format!("invalid covariance propagation request: {e}")))?;
     let position = vec3_finite("positionKm", &req.position_km)?;
     let velocity = vec3_finite("velocityKmS", &req.velocity_km_s)?;
     let covariance = covariance6_from_flat("covariance", &req.covariance)?;
+    let kind = integrator(req.integrator.as_deref())?;
 
     let mut propagator = StatePropagator::new(
         req.epoch_s,
         position,
         velocity,
         force_model(req.force_model.as_deref(), req.mu_km3_s2)?,
-        integrator(req.integrator.as_deref())?,
+        kind,
     )
-    .with_options(integrator_options(&req)?);
+    .with_options(integrator_options(&req, method, kind)?);
 
     if let Some(drag) = &req.drag {
         let drag_params = drag.to_core()?;

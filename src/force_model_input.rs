@@ -584,7 +584,7 @@ pub(crate) struct IntegratorOptionsInput {
     pub(crate) max_steps: Option<u32>,
     #[serde(default, deserialize_with = "deserialize_optional_nullable_f64")]
     pub(crate) method: Option<Option<f64>>,
-    integration_selector: Option<f64>,
+    pub(crate) integration_selector: Option<f64>,
 }
 
 impl IntegratorOptionsInput {

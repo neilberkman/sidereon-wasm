@@ -3,17 +3,15 @@
 //! The binding stores the parsed core table and forwards all lookup and decay
 //! work to `sidereon_core`.
 
-use std::sync::Arc;
+use std::cell::{Cell, RefCell};
+use std::collections::HashMap;
+use std::sync::{Arc, Weak};
 
 use serde::{Deserialize, Serialize};
 use wasm_bindgen::prelude::*;
 
-use sidereon_core::astro::forces::SpaceWeatherSource;
-use sidereon_core::astro::propagator::decay::{
-    estimate_decay_with_source as core_estimate_decay_with_source, DecayConfig,
-};
-use sidereon_core::astro::propagator::driver::PropagationForceModel;
-use sidereon_core::astro::propagator::numerical::IntegratorKind;
+use sidereon_core::astro::forces::{SpaceWeather as CoreSpaceWeather, SpaceWeatherSource};
+use sidereon_core::astro::propagator::decay::estimate_decay_with_source as core_estimate_decay_with_source;
 use sidereon_core::astro::space_weather::{
     parse as core_parse, parse_csv as core_parse_csv, parse_txt as core_parse_txt, Diagnostics,
     ObservationClass, SpaceWeatherDay, SpaceWeatherPolicy,
@@ -21,8 +19,9 @@ use sidereon_core::astro::space_weather::{
 };
 use sidereon_core::astro::state::CartesianState;
 
-use crate::error::{engine_error, type_error};
-use crate::forces::DragForce;
+use crate::error::{engine_error, range_error, reject_unknown_keys, type_error};
+use crate::force_model_input::{reject_integrator_options_property, IntegratorOptionsInput};
+use crate::forces::{build_decay_config, DragForce};
 use crate::marshal::vec3_finite;
 
 #[derive(Serialize)]
@@ -247,29 +246,149 @@ fn parse_policy(policy: JsValue) -> Result<SpaceWeatherPolicy, JsValue> {
     Ok(input.to_core())
 }
 
+thread_local! {
+    static NEXT_SPACE_WEATHER_TABLE_ID: Cell<u64> = const { Cell::new(1) };
+    static SPACE_WEATHER_TABLE_REGISTRY: RefCell<HashMap<u64, Weak<CoreSpaceWeatherTable>>> =
+        RefCell::new(HashMap::new());
+}
+
 /// Parsed CelesTrak CSSI space-weather table.
 #[wasm_bindgen]
-#[derive(Clone)]
 pub struct SpaceWeatherTable {
+    id: u64,
     inner: Arc<CoreSpaceWeatherTable>,
     diagnostics: Diagnostics,
 }
 
 impl SpaceWeatherTable {
+    fn from_arc(inner: Arc<CoreSpaceWeatherTable>, diagnostics: Diagnostics) -> Self {
+        let id = NEXT_SPACE_WEATHER_TABLE_ID.with(|next| {
+            let current = next.get();
+            next.set(current.wrapping_add(1).max(1));
+            current
+        });
+        let weak = Arc::downgrade(&inner);
+        SPACE_WEATHER_TABLE_REGISTRY.with(|reg| {
+            reg.borrow_mut().insert(id, weak);
+        });
+        Self {
+            id,
+            inner,
+            diagnostics,
+        }
+    }
+
     pub(crate) fn source(&self) -> SpaceWeatherSource {
         SpaceWeatherSource::Table(self.inner.clone())
     }
 
     fn new(inner: CoreSpaceWeatherTable, diagnostics: Diagnostics) -> Self {
-        Self {
-            inner: Arc::new(inner),
-            diagnostics,
+        Self::from_arc(Arc::new(inner), diagnostics)
+    }
+}
+
+impl Clone for SpaceWeatherTable {
+    fn clone(&self) -> Self {
+        Self::from_arc(self.inner.clone(), self.diagnostics.clone())
+    }
+}
+
+impl Drop for SpaceWeatherTable {
+    fn drop(&mut self) {
+        SPACE_WEATHER_TABLE_REGISTRY.with(|reg| {
+            reg.borrow_mut().remove(&self.id);
+        });
+    }
+}
+
+fn clone_table_handle_from_js(value: &JsValue) -> Result<Arc<CoreSpaceWeatherTable>, JsValue> {
+    if !value.is_object() || value.is_null() {
+        return Err(type_error("expected a SpaceWeatherTable handle"));
+    }
+    let ptr = js_sys::Reflect::get(value, &JsValue::from_str("__wbg_ptr"))?;
+    let Some(raw_ptr) = ptr.as_f64() else {
+        return Err(type_error("expected a SpaceWeatherTable handle"));
+    };
+    if raw_ptr == 0.0 {
+        return Err(type_error("SpaceWeatherTable handle has been freed"));
+    }
+    let token_fn = js_sys::Reflect::get(value, &JsValue::from_str("__spaceWeatherTableToken"))?;
+    let func = token_fn
+        .dyn_into::<js_sys::Function>()
+        .map_err(|_| type_error("spaceWeather wasm handle is not a SpaceWeatherTable"))?;
+    let token_val = func.call0(value)?;
+    let Some(token_num) = token_val.as_f64() else {
+        return Err(type_error(
+            "spaceWeather wasm handle is not a SpaceWeatherTable",
+        ));
+    };
+    let id = token_num as u64;
+    SPACE_WEATHER_TABLE_REGISTRY
+        .with(|reg| reg.borrow().get(&id).and_then(Weak::upgrade))
+        .ok_or_else(|| type_error("SpaceWeatherTable handle has been freed"))
+}
+
+/// Extract a [`SpaceWeatherSource`] from a live [`SpaceWeatherTable`] handle,
+/// `{ table: SpaceWeatherTable, policy?: SpaceWeatherPolicyInput }`, or a fixed
+/// `{ f107?, f107a?, ap? }` object, without consuming the caller's handle.
+pub(crate) fn clone_space_weather_source_from_js(
+    value: &JsValue,
+) -> Result<SpaceWeatherSource, JsValue> {
+    if !value.is_object() || value.is_null() || js_sys::Array::is_array(value) {
+        return Err(type_error(
+            "spaceWeather must be a SpaceWeatherTable, { table, policy? }, or { f107?, f107a?, ap? }",
+        ));
+    }
+    let ptr = js_sys::Reflect::get(value, &JsValue::from_str("__wbg_ptr"))?;
+    if ptr.as_f64().is_some() {
+        let table = clone_table_handle_from_js(value)?;
+        return Ok(SpaceWeatherSource::Table(table));
+    }
+    if js_sys::Reflect::has(value, &JsValue::from_str("table")).unwrap_or(false) {
+        reject_unknown_keys(value, "spaceWeather", &["table", "policy"])?;
+        let table_val = js_sys::Reflect::get(value, &JsValue::from_str("table"))?;
+        let table = clone_table_handle_from_js(&table_val)?;
+        let policy_val = js_sys::Reflect::get(value, &JsValue::from_str("policy"))?;
+        if policy_val.is_undefined() || policy_val.is_null() {
+            return Ok(SpaceWeatherSource::Table(table));
+        }
+        return Ok(SpaceWeatherSource::TableWithPolicy(
+            table,
+            parse_policy(policy_val)?,
+        ));
+    }
+    reject_unknown_keys(value, "spaceWeather", &["f107", "f107a", "ap"])?;
+    #[derive(Deserialize, Default)]
+    #[serde(rename_all = "camelCase", default)]
+    struct FixedSpaceWeatherInput {
+        f107: Option<f64>,
+        f107a: Option<f64>,
+        ap: Option<f64>,
+    }
+    let input: FixedSpaceWeatherInput = serde_wasm_bindgen::from_value(value.clone())
+        .map_err(|e| type_error(&format!("invalid spaceWeather: {e}")))?;
+    let defaults = CoreSpaceWeather::default();
+    let sw = CoreSpaceWeather {
+        f107: input.f107.unwrap_or(defaults.f107),
+        f107a: input.f107a.unwrap_or(defaults.f107a),
+        ap: input.ap.unwrap_or(defaults.ap),
+    };
+    for (name, v) in [("f107", sw.f107), ("f107a", sw.f107a), ("ap", sw.ap)] {
+        if !(v.is_finite() && v >= 0.0) {
+            return Err(range_error(&format!(
+                "spaceWeather.{name} must be finite and non-negative"
+            )));
         }
     }
+    Ok(SpaceWeatherSource::Fixed(sw))
 }
 
 #[wasm_bindgen]
 impl SpaceWeatherTable {
+    #[wasm_bindgen(js_name = __spaceWeatherTableToken, skip_typescript)]
+    pub fn __space_weather_table_token(&self) -> f64 {
+        self.id as f64
+    }
     #[wasm_bindgen(getter, js_name = dayCount)]
     pub fn day_count(&self) -> usize {
         self.inner.days().len()
@@ -431,7 +550,11 @@ struct DecayRequest {
     #[serde(default)]
     force_model: Option<String>,
     #[serde(default)]
+    mu_km3_s2: Option<f64>,
+    #[serde(default)]
     integrator: Option<String>,
+    #[serde(default)]
+    integrator_options: Option<IntegratorOptionsInput>,
     #[serde(default)]
     reentry_altitude_km: Option<f64>,
     #[serde(default)]
@@ -458,26 +581,6 @@ struct DecayEstimateJs {
     reentry_altitude_km: f64,
 }
 
-fn force_model(label: Option<&str>) -> Result<PropagationForceModel, JsValue> {
-    match label.unwrap_or("two_body") {
-        "two_body" => Ok(PropagationForceModel::TwoBody),
-        "two_body_j2" => Ok(PropagationForceModel::TwoBodyJ2),
-        other => Err(type_error(&format!(
-            "invalid forceModel {other:?}: expected \"two_body\" or \"two_body_j2\""
-        ))),
-    }
-}
-
-fn integrator(label: Option<&str>) -> Result<IntegratorKind, JsValue> {
-    match label.unwrap_or("dp54") {
-        "dp54" => Ok(IntegratorKind::Dp54),
-        "rk4" => Ok(IntegratorKind::Rk4),
-        other => Err(type_error(&format!(
-            "invalid integrator {other:?}: expected \"dp54\" or \"rk4\""
-        ))),
-    }
-}
-
 /// Estimate decay using per-epoch values from a parsed space-weather table.
 #[wasm_bindgen(js_name = estimateDecayWithSpaceWeather)]
 pub fn estimate_decay_with_space_weather(
@@ -485,6 +588,9 @@ pub fn estimate_decay_with_space_weather(
     table: &SpaceWeatherTable,
     request: JsValue,
 ) -> Result<JsValue, JsValue> {
+    if request.is_object() && !request.is_null() {
+        reject_integrator_options_property(&request)?;
+    }
     decay_impl(drag, table, request, None)
 }
 
@@ -501,6 +607,7 @@ pub fn estimate_decay_with_source_and_context(
         "sourced decay request",
         &[crate::forces::DECAY_REQUEST_KEYS, &["policy"]].concat(),
     )?;
+    reject_integrator_options_property(&request)?;
     decay_impl(drag, table, request, Some(&context.inner))
 }
 
@@ -514,24 +621,18 @@ fn decay_impl(
         .map_err(|e| type_error(&format!("invalid decay request: {e}")))?;
     let position = vec3_finite("positionKm", &req.position_km)?;
     let velocity = vec3_finite("velocityKmS", &req.velocity_km_s)?;
-    let mut config = DecayConfig::new(drag.drag_parameters()?)
-        .with_force_model(force_model(req.force_model.as_deref())?)
-        .with_integrator(integrator(req.integrator.as_deref())?);
-    if let Some(value) = req.reentry_altitude_km {
-        config = config.with_reentry_altitude_km(value);
-    }
-    if let Some(value) = req.scan_step_s {
-        config = config.with_scan_step_s(value);
-    }
-    if let Some(value) = req.crossing_tolerance_s {
-        config = config.with_crossing_tolerance_s(value);
-    }
-    if let Some(value) = req.max_duration_s {
-        config = config.with_max_duration_s(value);
-    }
-    if let Some(value) = req.max_scan_samples {
-        config = config.with_max_scan_samples(value);
-    }
+    let config = build_decay_config(
+        drag,
+        req.force_model.as_deref(),
+        req.mu_km3_s2,
+        req.integrator.as_deref(),
+        req.integrator_options,
+        req.reentry_altitude_km,
+        req.scan_step_s,
+        req.crossing_tolerance_s,
+        req.max_duration_s,
+        req.max_scan_samples,
+    )?;
 
     let source = if req.policy.is_null() || req.policy.is_undefined() {
         SpaceWeatherSource::Table(table.inner.clone())

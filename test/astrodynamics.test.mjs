@@ -866,7 +866,7 @@ test("context-aware decay rejects unknown request and policy keys", () => {
   using context = new orbit.PropagationContext();
   const request = { epochS: 0, positionKm: [6478.3, 0, 0], velocityKmS: [0, 7.85, 0] };
   const keys =
-    "epochS, positionKm, velocityKmS, forceModel, integrator, reentryAltitudeKm, scanStepS, crossingToleranceS, maxDurationS, maxScanSamples";
+    "epochS, positionKm, velocityKmS, forceModel, muKm3S2, integrator, integratorOptions, reentryAltitudeKm, scanStepS, crossingToleranceS, maxDurationS, maxScanSamples";
   assert.throws(
     () => orbit.estimateDecayWithContext(drag, { ...request, scanSteps: 30 }, context),
     {
