@@ -546,6 +546,19 @@ fn parse_gap_fit_options(value: JsValue) -> Result<CoreGapFitOptions, JsValue> {
             }
         };
     }
+    if let Some(provider) = out.fit.propagation_context.body_fixed_frame_provider() {
+        let provider_mode = provider.ut1_validity();
+        if provider_mode != out.validity {
+            use sidereon_core::orbit_determination::{OrbitFitError, Ut1ProviderRole};
+            return Err(crate::orbit_fit_error::js(
+                OrbitFitError::Ut1ValidityMismatch {
+                    fit: out.validity,
+                    provider: Ut1ProviderRole::Propagation,
+                    provider_mode,
+                },
+            ));
+        }
+    }
     Ok(out)
 }
 
