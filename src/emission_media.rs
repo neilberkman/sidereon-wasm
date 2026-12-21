@@ -138,7 +138,7 @@ fn parse_vec4_finite(value: JsValue, name: &str) -> Result<[f64; 4], JsValue> {
     Ok([values[0], values[1], values[2], values[3]])
 }
 
-fn parse_troposphere_option(
+pub(crate) fn parse_troposphere_option(
     value: JsValue,
 ) -> Result<Option<ObservableTroposphereCorrection>, JsValue> {
     if value.is_undefined() || value.is_null() {
@@ -172,9 +172,17 @@ fn parse_troposphere_option(
     Ok(Some(ObservableTroposphereCorrection { met, mapping }))
 }
 
-fn parse_ionosphere_option<'a>(
+pub(crate) fn parse_ionosphere_option<'a>(
     value: JsValue,
     ionex: Option<&'a sidereon_core::atmosphere::Ionex>,
+) -> Result<Option<ObservableIonosphereCorrection<'a>>, JsValue> {
+    parse_ionosphere_option_with_hint(value, ionex, "emissionMediaBatchIonex")
+}
+
+pub(crate) fn parse_ionosphere_option_with_hint<'a>(
+    value: JsValue,
+    ionex: Option<&'a sidereon_core::atmosphere::Ionex>,
+    ionex_hint: &str,
 ) -> Result<Option<ObservableIonosphereCorrection<'a>>, JsValue> {
     if value.is_undefined() {
         return Ok(ionex.map(ObservableIonosphereCorrection::Ionex));
@@ -188,9 +196,9 @@ fn parse_ionosphere_option<'a>(
         }
         return match ionex {
             Some(grid) => Ok(Some(ObservableIonosphereCorrection::Ionex(grid))),
-            None => Err(type_error(
-                "options.ionosphere requires an Ionex product; use emissionMediaBatchIonex",
-            )),
+            None => Err(type_error(&format!(
+                "options.ionosphere requires an Ionex product; pass it via {ionex_hint}"
+            ))),
         };
     }
     if !value.is_object() || js_sys::Array::is_array(&value) {
@@ -208,9 +216,9 @@ fn parse_ionosphere_option<'a>(
         "ionex" => {
             reject_unknown_keys(&value, "options.ionosphere", &["kind", "policy"])?;
             let grid = ionex.ok_or_else(|| {
-                type_error(
-                    "options.ionosphere kind \"ionex\" requires an Ionex product; use emissionMediaBatchIonex",
-                )
+                type_error(&format!(
+                    "options.ionosphere kind \"ionex\" requires an Ionex product; pass it via {ionex_hint}"
+                ))
             })?;
             let policy_val = js_sys::Reflect::get(&value, &JsValue::from_str("policy"))?;
             if policy_val.is_undefined() || policy_val.is_null() {
@@ -225,7 +233,7 @@ fn parse_ionosphere_option<'a>(
         "klobuchar" => {
             if ionex.is_some() {
                 return Err(type_error(
-                    "broadcast ionosphere options cannot be combined with emissionMediaBatchIonex; use emissionMediaBatch",
+                    "broadcast ionosphere options cannot be combined with an Ionex handle",
                 ));
             }
             reject_unknown_keys(&value, "options.ionosphere", &["kind", "alpha", "beta"])?;
@@ -244,7 +252,7 @@ fn parse_ionosphere_option<'a>(
         "galileoNequickG" | "galileo_nequick_g" => {
             if ionex.is_some() {
                 return Err(type_error(
-                    "broadcast ionosphere options cannot be combined with emissionMediaBatchIonex; use emissionMediaBatch",
+                    "broadcast ionosphere options cannot be combined with an Ionex handle",
                 ));
             }
             reject_unknown_keys(&value, "options.ionosphere", &["kind", "ai0", "ai1", "ai2"])?;

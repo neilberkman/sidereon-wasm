@@ -22,8 +22,13 @@ use sidereon_core::frequencies::{
     rinex_observation_wavelength_m, wavelength_m, CarrierPair as CoreCarrierPair,
 };
 use sidereon_core::observables::{
-    predict as core_predict, predict_batch as core_predict_batch, ObservableEphemerisSource,
-    PredictOptions as CorePredictOptions, PredictRequest, PredictedObservables as CorePredicted,
+    predict as core_predict, predict_batch as core_predict_batch,
+    predict_batch_with_media as core_predict_batch_with_media,
+    predict_with_media as core_predict_with_media,
+    MediaPredictOptions as CoreMediaPredictOptions,
+    MediaPredictedObservables as CoreMediaPredicted, ObservableEphemerisSource,
+    ObservableMediaOptions as CoreObservableMediaOptions, PredictOptions as CorePredictOptions,
+    PredictRequest, PredictedObservables as CorePredicted,
 };
 use sidereon_core::quality::{
     self, PseudorangeVarianceModel as CoreVarModel, PseudorangeVarianceOptions as CoreVarOptions,
@@ -42,8 +47,11 @@ use sidereon_core::velocity::{
 };
 use sidereon_core::GnssSatelliteId;
 
-use crate::error::{range_error, type_error};
+use crate::emission_media::{parse_ionosphere_option_with_hint, parse_troposphere_option};
+use crate::ephemeris_source::EphemerisSource;
+use crate::error::{range_error, reject_unknown_keys, to_plain_js, type_error};
 use crate::gnss::{CarrierBand, GnssSystem};
+use crate::ionex::Ionex;
 use crate::rinex_nav::BroadcastEphemeris;
 use crate::sp3::Sp3;
 
@@ -1652,6 +1660,495 @@ pub fn predict_batch_broadcast(
         receivers_ecef_m,
         epochs_j2000_s,
         options,
+    )
+}
+
+#[wasm_bindgen(typescript_custom_section)]
+const TS_MEDIA_PREDICT: &str = r#"
+/** Media delays applied to a predicted observable. */
+export interface AppliedMediaCorrections {
+    readonly troposphereM: number;
+    readonly ionosphereM: number;
+    readonly totalM: number;
+}
+
+/** Ionosphere option for `predictWithMedia*` and `predictBatchWithMedia*`. */
+export type MediaPredictIonosphereOptions =
+    | { kind: "ionex"; ionex?: Ionex | null; policy?: IonexSlantPolicyLike | null }
+    | { kind: "klobuchar"; alpha: Vec4; beta: Vec4 }
+    | { kind: "galileoNequickG" | "galileo_nequick_g"; ai0: number; ai1: number; ai2: number };
+
+/** Troposphere and ionosphere media options for `predictWithMedia*` and `predictBatchWithMedia*`. */
+export interface ObservableMediaOptionsInput {
+    troposphere?: boolean | EmissionMediaTroposphereOptions | null;
+    ionosphere?: boolean | MediaPredictIonosphereOptions | null;
+}
+
+/** Options for `predictWithMedia*` and `predictBatchWithMedia*`. */
+export interface MediaPredictOptionsInput {
+    prediction?: PredictOptions | null;
+    media?: ObservableMediaOptionsInput | null;
+    carrierHz?: number;
+    lightTime?: boolean;
+    sagnac?: boolean;
+    troposphere?: boolean | EmissionMediaTroposphereOptions | null;
+    ionosphere?: boolean | MediaPredictIonosphereOptions | null;
+}
+"#;
+
+const PREDICT_OPTIONS_KEYS: &[&str] = &["carrierHz", "lightTime", "sagnac"];
+const OBSERVABLE_MEDIA_KEYS: &[&str] = &["troposphere", "ionosphere"];
+const MEDIA_PREDICT_OPTIONS_KEYS: &[&str] = &[
+    "prediction",
+    "media",
+    "carrierHz",
+    "lightTime",
+    "sagnac",
+    "troposphere",
+    "ionosphere",
+];
+
+fn predict_options_strict(options: JsValue, label: &str) -> Result<CorePredictOptions, JsValue> {
+    if options.is_undefined() || options.is_null() {
+        return Ok(CorePredictOptions::default());
+    }
+    reject_unknown_keys(&options, label, PREDICT_OPTIONS_KEYS)?;
+    predict_options(options)
+}
+
+fn parse_media_predict_options<'a>(
+    options: JsValue,
+    ionex: Option<&'a sidereon_core::atmosphere::Ionex>,
+) -> Result<CoreMediaPredictOptions<'a>, JsValue> {
+    let mut core = CoreMediaPredictOptions::default();
+    if options.is_undefined() || options.is_null() {
+        core.media.ionosphere = ionex.map(
+            sidereon_core::observables::ObservableIonosphereCorrection::Ionex,
+        );
+        return Ok(core);
+    }
+    reject_unknown_keys(&options, "MediaPredictOptions", MEDIA_PREDICT_OPTIONS_KEYS)?;
+
+    let pred_val = js_sys::Reflect::get(&options, &JsValue::from_str("prediction"))?;
+    let carrier_val = js_sys::Reflect::get(&options, &JsValue::from_str("carrierHz"))?;
+    let light_time_val = js_sys::Reflect::get(&options, &JsValue::from_str("lightTime"))?;
+    let sagnac_val = js_sys::Reflect::get(&options, &JsValue::from_str("sagnac"))?;
+    let has_flat_pred = !carrier_val.is_undefined()
+        || !light_time_val.is_undefined()
+        || !sagnac_val.is_undefined();
+    let has_nested_pred = !pred_val.is_undefined() && !pred_val.is_null();
+    if has_nested_pred && has_flat_pred {
+        return Err(type_error(
+            "MediaPredictOptions cannot specify both prediction and top-level carrierHz/lightTime/sagnac",
+        ));
+    }
+    core.prediction = if has_nested_pred {
+        predict_options_strict(pred_val, "MediaPredictOptions.prediction")?
+    } else if has_flat_pred {
+        let mut pred = CorePredictOptions::default();
+        if !carrier_val.is_undefined() && !carrier_val.is_null() {
+            pred.carrier_hz = carrier_val
+                .as_f64()
+                .ok_or_else(|| type_error("MediaPredictOptions.carrierHz must be a number"))?;
+        }
+        if !light_time_val.is_undefined() && !light_time_val.is_null() {
+            pred.light_time = light_time_val
+                .as_bool()
+                .ok_or_else(|| type_error("MediaPredictOptions.lightTime must be a boolean"))?;
+        }
+        if !sagnac_val.is_undefined() && !sagnac_val.is_null() {
+            pred.sagnac = sagnac_val
+                .as_bool()
+                .ok_or_else(|| type_error("MediaPredictOptions.sagnac must be a boolean"))?;
+        }
+        pred
+    } else {
+        CorePredictOptions::default()
+    };
+
+    let media_val = js_sys::Reflect::get(&options, &JsValue::from_str("media"))?;
+    let tropo_flat = js_sys::Reflect::get(&options, &JsValue::from_str("troposphere"))?;
+    let iono_flat = js_sys::Reflect::get(&options, &JsValue::from_str("ionosphere"))?;
+    let has_flat_media = !tropo_flat.is_undefined() || !iono_flat.is_undefined();
+    let has_nested_media = !media_val.is_undefined() && !media_val.is_null();
+    if has_nested_media && has_flat_media {
+        return Err(type_error(
+            "MediaPredictOptions cannot specify both media and top-level troposphere/ionosphere",
+        ));
+    }
+    let (tropo_val, iono_val) = if has_nested_media {
+        reject_unknown_keys(&media_val, "MediaPredictOptions.media", OBSERVABLE_MEDIA_KEYS)?;
+        (
+            js_sys::Reflect::get(&media_val, &JsValue::from_str("troposphere"))?,
+            js_sys::Reflect::get(&media_val, &JsValue::from_str("ionosphere"))?,
+        )
+    } else {
+        (tropo_flat, iono_flat)
+    };
+    let mut media = CoreObservableMediaOptions::default();
+    media.troposphere = parse_troposphere_option(tropo_val)?;
+    media.ionosphere =
+        parse_ionosphere_option_with_hint(iono_val, ionex, "an Ionex handle")?;
+    core.media = media;
+    Ok(core)
+}
+
+/// Predicted GNSS observables paired with optional troposphere and ionosphere
+/// range delays.
+#[wasm_bindgen]
+pub struct MediaPredictedObservables {
+    inner: CoreMediaPredicted,
+}
+
+#[wasm_bindgen]
+impl MediaPredictedObservables {
+    /// Underlying geometric prediction (unchanged by media delays).
+    #[wasm_bindgen(getter)]
+    pub fn prediction(&self) -> PredictedObservables {
+        PredictedObservables {
+            inner: self.inner.prediction,
+        }
+    }
+
+    /// One-way range after adding the selected media delays, metres.
+    #[wasm_bindgen(getter, js_name = rangeM)]
+    pub fn range_m(&self) -> f64 {
+        self.inner.range_m
+    }
+
+    /// Applied slant tropospheric delay, metres.
+    #[wasm_bindgen(getter, js_name = troposphereM)]
+    pub fn troposphere_m(&self) -> f64 {
+        self.inner.media.troposphere_m
+    }
+
+    /// Applied slant ionospheric group delay, metres.
+    #[wasm_bindgen(getter, js_name = ionosphereM)]
+    pub fn ionosphere_m(&self) -> f64 {
+        self.inner.media.ionosphere_m
+    }
+
+    /// Sum of applied troposphere and ionosphere delays, metres.
+    #[wasm_bindgen(getter, js_name = mediaTotalM)]
+    pub fn media_total_m(&self) -> f64 {
+        self.inner.media.total_m
+    }
+
+    /// Applied media corrections as `{ troposphereM, ionosphereM, totalM }`.
+    #[wasm_bindgen(getter, unchecked_return_type = "AppliedMediaCorrections")]
+    pub fn media(&self) -> Result<JsValue, JsValue> {
+        to_plain_js(
+            &serde_json::json!({
+                "troposphereM": self.inner.media.troposphere_m,
+                "ionosphereM": self.inner.media.ionosphere_m,
+                "totalM": self.inner.media.total_m,
+            }),
+            "AppliedMediaCorrections",
+        )
+    }
+}
+
+/// Per-request results of a batch media-corrected observable prediction,
+/// index-aligned to the input requests.
+#[wasm_bindgen]
+pub struct PredictMediaBatch {
+    results: Vec<Result<CoreMediaPredicted, crate::core_error::ObservablesErrorDetail>>,
+}
+
+#[wasm_bindgen]
+impl PredictMediaBatch {
+    /// Number of requests in the batch.
+    #[wasm_bindgen(getter)]
+    pub fn count(&self) -> usize {
+        self.results.len()
+    }
+
+    /// Whether request `index` produced media-corrected observables.
+    #[wasm_bindgen(js_name = isOk)]
+    pub fn is_ok(&self, index: f64) -> Result<bool, JsValue> {
+        let idx = crate::error::index_arg(index, "index")?;
+        self.results
+            .get(idx)
+            .map(Result::is_ok)
+            .ok_or_else(|| range_error(&format!("request index {idx} out of range")))
+    }
+
+    /// The media-corrected observables for request `index`.
+    pub fn observables(&self, index: f64) -> Result<MediaPredictedObservables, JsValue> {
+        let idx = crate::error::index_arg(index, "index")?;
+        match self
+            .results
+            .get(idx)
+            .ok_or_else(|| range_error(&format!("request index {idx} out of range")))?
+        {
+            Ok(inner) => Ok(MediaPredictedObservables { inner: *inner }),
+            Err(detail) => Err(crate::core_error::observables_error_js(detail)),
+        }
+    }
+
+    /// Failure message for request `index`, or `undefined` on success.
+    pub fn error(&self, index: f64) -> Result<Option<String>, JsValue> {
+        let idx = crate::error::index_arg(index, "index")?;
+        match self
+            .results
+            .get(idx)
+            .ok_or_else(|| range_error(&format!("request index {idx} out of range")))?
+        {
+            Ok(_) => Ok(None),
+            Err(detail) => Ok(Some(detail.message().to_string())),
+        }
+    }
+
+    /// Typed failure detail for request `index`, or `undefined` on success.
+    #[wasm_bindgen(js_name = errorDetail, unchecked_return_type = "ObservablesErrorDetail | undefined")]
+    pub fn error_detail(&self, index: f64) -> Result<JsValue, JsValue> {
+        let idx = crate::error::index_arg(index, "index")?;
+        match self
+            .results
+            .get(idx)
+            .ok_or_else(|| range_error(&format!("request index {idx} out of range")))?
+        {
+            Ok(_) => Ok(JsValue::UNDEFINED),
+            Err(detail) => to_plain_js(detail, "observables error detail"),
+        }
+    }
+
+    /// Alias for [`PredictMediaBatch.errorDetail`].
+    #[wasm_bindgen(js_name = detail, unchecked_return_type = "ObservablesErrorDetail | undefined")]
+    pub fn detail(&self, index: f64) -> Result<JsValue, JsValue> {
+        self.error_detail(index)
+    }
+}
+
+fn predict_with_media_from_source(
+    source: &dyn ObservableEphemerisSource,
+    satellite: &str,
+    receiver_ecef_m: &[f64],
+    t_rx_j2000_s: f64,
+    options: JsValue,
+    ionex: Option<&Ionex>,
+) -> Result<MediaPredictedObservables, JsValue> {
+    let sat = parse_sat(satellite)?;
+    let receiver = receiver_ecef(receiver_ecef_m)?;
+    let options = parse_media_predict_options(options, ionex.map(|g| &g.inner))?;
+    let inner = core_predict_with_media(source, sat, receiver, t_rx_j2000_s, options).map_err(|e| {
+        crate::core_error::observables_error_js(&crate::core_error::ObservablesErrorDetail::from(
+            &e,
+        ))
+    })?;
+    Ok(MediaPredictedObservables { inner })
+}
+
+fn build_predict_requests_allow_empty(
+    satellites: Vec<String>,
+    receivers_ecef_m: &[f64],
+    epochs_j2000_s: &[f64],
+) -> Result<Vec<PredictRequest>, JsValue> {
+    if !receivers_ecef_m.len().is_multiple_of(3) {
+        return Err(type_error(&format!(
+            "receiversEcefM length ({}) must be a multiple of 3 (flat row-major n-by-3)",
+            receivers_ecef_m.len()
+        )));
+    }
+    let n = satellites.len();
+    if receivers_ecef_m.len() / 3 != n {
+        return Err(type_error(&format!(
+            "receiversEcefM ({} rows) and satellites ({n}) must have the same length",
+            receivers_ecef_m.len() / 3
+        )));
+    }
+    if epochs_j2000_s.len() != n {
+        return Err(type_error(&format!(
+            "epochsJ2000S ({}) and satellites ({n}) must have the same length",
+            epochs_j2000_s.len()
+        )));
+    }
+    let mut requests = Vec::with_capacity(n);
+    for (i, token) in satellites.iter().enumerate() {
+        let sat = parse_sat(token)?;
+        let receiver = receiver_ecef(&receivers_ecef_m[i * 3..i * 3 + 3])?;
+        let epoch = epochs_j2000_s[i];
+        if !epoch.is_finite() {
+            return Err(range_error(&format!("epochsJ2000S[{i}] must be finite")));
+        }
+        requests.push((sat, receiver, epoch));
+    }
+    Ok(requests)
+}
+
+fn predict_batch_with_media_from_source(
+    source: &dyn ObservableEphemerisSource,
+    satellites: Vec<String>,
+    receivers_ecef_m: &[f64],
+    epochs_j2000_s: &[f64],
+    options: JsValue,
+    ionex: Option<&Ionex>,
+) -> Result<PredictMediaBatch, JsValue> {
+    let requests = build_predict_requests_allow_empty(satellites, receivers_ecef_m, epochs_j2000_s)?;
+    let options = parse_media_predict_options(options, ionex.map(|g| &g.inner))?;
+    let core_results = core_predict_batch_with_media(source, &requests, options);
+    let mut results = Vec::with_capacity(core_results.len());
+    for result in core_results {
+        results.push(match result {
+            Ok(prediction) => Ok(prediction),
+            Err(error) => Err(crate::core_error::ObservablesErrorDetail::from(&error)),
+        });
+    }
+    Ok(PredictMediaBatch { results })
+}
+
+/// Predict observables for many `(satellite, receiver, epoch)` requests from
+/// any ephemeris source, serially.
+#[wasm_bindgen(js_name = predictBatch)]
+pub fn predict_batch(
+    source: &EphemerisSource,
+    satellites: Vec<String>,
+    receivers_ecef_m: &[f64],
+    epochs_j2000_s: &[f64],
+    options: JsValue,
+) -> Result<PredictBatch, JsValue> {
+    let requests = build_predict_requests_allow_empty(satellites, receivers_ecef_m, epochs_j2000_s)?;
+    let options = predict_options_strict(options, "PredictOptions")?;
+    let core_results = core_predict_batch(source.as_observable(), &requests, options);
+    let mut results = Vec::with_capacity(core_results.len());
+    for result in core_results {
+        results.push(match result {
+            Ok(prediction) => Ok(prediction),
+            Err(error) => Err(crate::core_error::ObservablesErrorDetail::from(&error)),
+        });
+    }
+    Ok(PredictBatch { results })
+}
+
+/// Predict observables with optional troposphere and ionosphere delays for one
+/// satellite from any ephemeris source.
+#[wasm_bindgen(js_name = predictWithMedia)]
+pub fn predict_with_media(
+    source: &EphemerisSource,
+    satellite: &str,
+    receiver_ecef_m: &[f64],
+    t_rx_j2000_s: f64,
+    #[wasm_bindgen(unchecked_optional_param_type = "MediaPredictOptionsInput | null")]
+    options: JsValue,
+    #[wasm_bindgen(unchecked_optional_param_type = "Ionex | null")] ionex: Option<Ionex>,
+) -> Result<MediaPredictedObservables, JsValue> {
+    predict_with_media_from_source(
+        source.as_observable(),
+        satellite,
+        receiver_ecef_m,
+        t_rx_j2000_s,
+        options,
+        ionex.as_ref(),
+    )
+}
+
+/// Predict observables with optional troposphere and ionosphere delays from an
+/// SP3 precise product.
+#[wasm_bindgen(js_name = predictWithMediaSp3)]
+pub fn predict_with_media_sp3(
+    sp3: &Sp3,
+    satellite: &str,
+    receiver_ecef_m: &[f64],
+    t_rx_j2000_s: f64,
+    #[wasm_bindgen(unchecked_optional_param_type = "MediaPredictOptionsInput | null")]
+    options: JsValue,
+    #[wasm_bindgen(unchecked_optional_param_type = "Ionex | null")] ionex: Option<Ionex>,
+) -> Result<MediaPredictedObservables, JsValue> {
+    predict_with_media_from_source(
+        &sp3.inner,
+        satellite,
+        receiver_ecef_m,
+        t_rx_j2000_s,
+        options,
+        ionex.as_ref(),
+    )
+}
+
+/// Predict observables with optional troposphere and ionosphere delays from a
+/// broadcast ephemeris store.
+#[wasm_bindgen(js_name = predictWithMediaBroadcast)]
+pub fn predict_with_media_broadcast(
+    broadcast: &BroadcastEphemeris,
+    satellite: &str,
+    receiver_ecef_m: &[f64],
+    t_rx_j2000_s: f64,
+    #[wasm_bindgen(unchecked_optional_param_type = "MediaPredictOptionsInput | null")]
+    options: JsValue,
+    #[wasm_bindgen(unchecked_optional_param_type = "Ionex | null")] ionex: Option<Ionex>,
+) -> Result<MediaPredictedObservables, JsValue> {
+    predict_with_media_from_source(
+        broadcast.inner.as_ref(),
+        satellite,
+        receiver_ecef_m,
+        t_rx_j2000_s,
+        options,
+        ionex.as_ref(),
+    )
+}
+
+/// Predict media-corrected observables for many `(satellite, receiver, epoch)`
+/// requests from any ephemeris source, serially.
+#[wasm_bindgen(js_name = predictBatchWithMedia)]
+pub fn predict_batch_with_media(
+    source: &EphemerisSource,
+    satellites: Vec<String>,
+    receivers_ecef_m: &[f64],
+    epochs_j2000_s: &[f64],
+    #[wasm_bindgen(unchecked_optional_param_type = "MediaPredictOptionsInput | null")]
+    options: JsValue,
+    #[wasm_bindgen(unchecked_optional_param_type = "Ionex | null")] ionex: Option<Ionex>,
+) -> Result<PredictMediaBatch, JsValue> {
+    predict_batch_with_media_from_source(
+        source.as_observable(),
+        satellites,
+        receivers_ecef_m,
+        epochs_j2000_s,
+        options,
+        ionex.as_ref(),
+    )
+}
+
+/// Predict media-corrected observables for many requests from an SP3 precise
+/// product, serially.
+#[wasm_bindgen(js_name = predictBatchWithMediaSp3)]
+pub fn predict_batch_with_media_sp3(
+    sp3: &Sp3,
+    satellites: Vec<String>,
+    receivers_ecef_m: &[f64],
+    epochs_j2000_s: &[f64],
+    #[wasm_bindgen(unchecked_optional_param_type = "MediaPredictOptionsInput | null")]
+    options: JsValue,
+    #[wasm_bindgen(unchecked_optional_param_type = "Ionex | null")] ionex: Option<Ionex>,
+) -> Result<PredictMediaBatch, JsValue> {
+    predict_batch_with_media_from_source(
+        &sp3.inner,
+        satellites,
+        receivers_ecef_m,
+        epochs_j2000_s,
+        options,
+        ionex.as_ref(),
+    )
+}
+
+/// Predict media-corrected observables for many requests from a broadcast
+/// ephemeris store, serially.
+#[wasm_bindgen(js_name = predictBatchWithMediaBroadcast)]
+pub fn predict_batch_with_media_broadcast(
+    broadcast: &BroadcastEphemeris,
+    satellites: Vec<String>,
+    receivers_ecef_m: &[f64],
+    epochs_j2000_s: &[f64],
+    #[wasm_bindgen(unchecked_optional_param_type = "MediaPredictOptionsInput | null")]
+    options: JsValue,
+    #[wasm_bindgen(unchecked_optional_param_type = "Ionex | null")] ionex: Option<Ionex>,
+) -> Result<PredictMediaBatch, JsValue> {
+    predict_batch_with_media_from_source(
+        broadcast.inner.as_ref(),
+        satellites,
+        receivers_ecef_m,
+        epochs_j2000_s,
+        options,
+        ionex.as_ref(),
     )
 }
 

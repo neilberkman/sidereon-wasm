@@ -21,6 +21,7 @@ use sidereon_core::terrain_store::{
     dted_tree_to_mmap_store as core_dted_tree_to_mmap_store,
     terrain_store_checksum64 as core_terrain_store_checksum64,
     write_dted_tree_to_mmap_store as core_write_dted_tree_to_mmap_store,
+    DtedTileListEntry as CoreDtedTileListEntry,
     Egm96FifteenMinuteGeoid as CoreEgm96FifteenMinuteGeoid,
     EllipsoidalHeightM as CoreEllipsoidalHeightM, MmapTerrain as CoreMmapTerrain,
     OrthometricHeightM as CoreOrthometricHeightM, TerrainDatumError as CoreTerrainDatumError,
@@ -29,8 +30,20 @@ use sidereon_core::terrain_store::{
 };
 use sidereon_core::DigestProvenance as CoreDigestProvenance;
 
-use crate::error::{engine_error, type_error, u64_bigint};
+use crate::error::{engine_error, i32_arg, reject_unknown_keys, type_error, u64_bigint};
 use crate::terrain::{terrain_lookup_error, DtedHorizontalDatumJs, TerrainLookupErrorDetailJs};
+
+#[wasm_bindgen(typescript_custom_section)]
+const TS_TERRAIN_STORE: &str = r#"
+/** Explicit DTED tile entry for `MmapTerrain.fromDtedTileList`. */
+export interface DtedTileListEntryInput {
+    latIndex: number;
+    lonIndex: number;
+    path: string;
+}
+"#;
+
+const DTED_TILE_LIST_ENTRY_KEYS: &[&str] = &["latIndex", "lonIndex", "path"];
 
 const MISSING_EGM96_DAC_REMEDIATION: &str =
     "load WW15MGH.DAC with Egm96FifteenMinuteGeoid.fromWw15mghDacBytes or use fromWw15mghDacPath where host I/O is available";
@@ -765,6 +778,62 @@ impl MmapTerrain {
         Ok(Self { inner })
     }
 
+    /// Build a canonical terrain store directly from an explicit list of DTED
+    /// tiles (`{ latIndex, lonIndex, path }[]`) and open it without re-hashing
+    /// the tile payloads that were just built.
+    ///
+    /// Produces store bytes identical to `dtedTileListToMmapStore` with
+    /// `digestProvenance === "verified"`. Under WebAssembly targets without
+    /// host filesystem I/O, throws a typed `Io` error after validating the
+    /// input list.
+    #[wasm_bindgen(js_name = fromDtedTileList)]
+    pub fn from_dted_tile_list(
+        #[wasm_bindgen(unchecked_param_type = "DtedTileListEntryInput[]")] entries: JsValue,
+    ) -> Result<MmapTerrain, JsValue> {
+        use wasm_bindgen::JsCast;
+        if !js_sys::Array::is_array(&entries) {
+            return Err(type_error(
+                "entries must be an array of { latIndex, lonIndex, path } objects",
+            ));
+        }
+        let array = entries.unchecked_ref::<js_sys::Array>();
+        let mut core_entries = Vec::with_capacity(array.length() as usize);
+        for i in 0..array.length() {
+            let item = array.get(i);
+            let label = format!("entries[{i}]");
+            reject_unknown_keys(&item, &label, DTED_TILE_LIST_ENTRY_KEYS)?;
+            let lat_num = js_sys::Reflect::get(&item, &JsValue::from_str("latIndex"))?
+                .as_f64()
+                .ok_or_else(|| type_error(&format!("{label}.latIndex must be a number")))?;
+            let lat_index = i32_arg(lat_num, &format!("{label}.latIndex"))?;
+            let lon_num = js_sys::Reflect::get(&item, &JsValue::from_str("lonIndex"))?
+                .as_f64()
+                .ok_or_else(|| type_error(&format!("{label}.lonIndex must be a number")))?;
+            let lon_index = i32_arg(lon_num, &format!("{label}.lonIndex"))?;
+            let path = js_sys::Reflect::get(&item, &JsValue::from_str("path"))?
+                .as_string()
+                .ok_or_else(|| type_error(&format!("{label}.path must be a string")))?;
+            core_entries.push(CoreDtedTileListEntry::from_indices(
+                lat_index, lon_index, path,
+            ));
+        }
+        let inner =
+            CoreMmapTerrain::from_dted_tile_list(&core_entries).map_err(terrain_store_error)?;
+        Ok(Self { inner })
+    }
+
+    /// Build a canonical terrain store directly from a DTED tile directory tree
+    /// and open it without re-hashing the tile payloads that were just built.
+    ///
+    /// Produces store bytes identical to [`dtedTreeToMmapStore`] with
+    /// `digestProvenance === "verified"`. Under WebAssembly targets without
+    /// host filesystem I/O, throws a typed `Io` error.
+    #[wasm_bindgen(js_name = fromDtedTree)]
+    pub fn from_dted_tree(root: &str) -> Result<MmapTerrain, JsValue> {
+        let inner = CoreMmapTerrain::from_dted_tree(root).map_err(terrain_store_error)?;
+        Ok(Self { inner })
+    }
+
     /// Read a terrain store file using a caller-attested full-store checksum.
     ///
     /// `claimedChecksum64` is an exact JavaScript `bigint` in the unsigned
@@ -1081,5 +1150,61 @@ mod tests {
             detail.found,
             Some(serde_json::json!({"latIndex": 46, "lonIndex": -122}))
         );
+    }
+
+    #[test]
+    fn from_dted_tree_and_tile_list_match_dted_tree_to_mmap_store_bit_for_bit() {
+        let tiles_root = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("test/fixtures/dted/tiles");
+        let expected_bytes = core_dted_tree_to_mmap_store(&tiles_root)
+            .expect("dted_tree_to_mmap_store succeeds on fixtures");
+        let mut expected =
+            CoreMmapTerrain::from_vec(expected_bytes.clone()).expect("from_vec succeeds");
+
+        let mut from_tree =
+            CoreMmapTerrain::from_dted_tree(&tiles_root).expect("from_dted_tree succeeds");
+        assert_eq!(from_tree.to_bytes(), expected_bytes);
+        assert_eq!(from_tree.checksum64(), expected.checksum64());
+        assert_eq!(from_tree.digest_provenance(), CoreDigestProvenance::Verified);
+        assert_eq!(from_tree.tile_index(), expected.tile_index());
+
+        let entries = vec![
+            CoreDtedTileListEntry::from_indices(
+                36,
+                -106,
+                tiles_root.join("n36_w106_1arc_v3.dt2"),
+            ),
+            CoreDtedTileListEntry::from_indices(
+                36,
+                -107,
+                tiles_root.join("n36_w107_1arc_v3.dt2"),
+            ),
+        ];
+        let mut from_list = CoreMmapTerrain::from_dted_tile_list(&entries)
+            .expect("from_dted_tile_list succeeds");
+        assert_eq!(from_list.to_bytes(), expected_bytes);
+        assert_eq!(from_list.checksum64(), expected.checksum64());
+        assert_eq!(from_list.digest_provenance(), CoreDigestProvenance::Verified);
+
+        for (lon, lat) in [(-106.5, 36.5), (-105.25, 36.75), (-106.0, 36.25)] {
+            let h_expected = expected.height_m(lon, lat).expect("expected height");
+            let h_tree = from_tree.height_m(lon, lat).expect("tree height");
+            let h_list = from_list.height_m(lon, lat).expect("list height");
+            assert_eq!(h_tree.to_bits(), h_expected.to_bits());
+            assert_eq!(h_list.to_bits(), h_expected.to_bits());
+        }
+
+        // Wrong tile id in tile list returns TileIdMismatch.
+        let bad_entries = vec![CoreDtedTileListEntry::from_indices(
+            37,
+            -106,
+            tiles_root.join("n36_w106_1arc_v3.dt2"),
+        )];
+        let err = CoreMmapTerrain::from_dted_tile_list(&bad_entries).unwrap_err();
+        assert!(matches!(err, CoreTerrainStoreError::TileIdMismatch { .. }));
+
+        // Missing directory returns Io error.
+        let err = CoreMmapTerrain::from_dted_tree(tiles_root.join("nonexistent_dir")).unwrap_err();
+        assert!(matches!(err, CoreTerrainStoreError::Io { .. }));
     }
 }
