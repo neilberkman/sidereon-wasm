@@ -6,7 +6,7 @@ import { fileURLToPath } from "node:url";
 
 const root = dirname(dirname(fileURLToPath(import.meta.url)));
 const coreVersion = "4.6.0";
-const coreRevision = "f0fe72d92fd0541c867093e6a074befef2382126";
+const coreRevision = "fbb7ffc5ea30b92f75053e7d779f8ed791d51e69";
 const trlsVersion = "0.13.1";
 const source = `git+https://github.com/neilberkman/sidereon?rev=${coreRevision}`;
 
@@ -36,11 +36,34 @@ for (const manifest of ["Cargo.toml", "test/golden-gen/Cargo.toml"]) {
     assert.equal(pkg.source, `${source}#${coreRevision}`, `${manifest}: ${name} source`);
     if (name !== "sidereon-core") continue;
     const directory = dirname(pkg.manifest_path);
-    for (const filename of ["mod.rs", "ocean.rs", "ocean_rtklib.rs", "pole.rs"]) {
+    for (const relpath of [
+      "tides/mod.rs",
+      "tides/ocean.rs",
+      "tides/ocean_rtklib.rs",
+      "igs_erp/zonal_tides.rs",
+      "rtk_filter/relpos_tide.rs",
+    ]) {
       assert.deepEqual(
-        readFileSync(join(root, `third_party_source/sidereon-core-${coreVersion}/tides`, filename)),
-        readFileSync(join(directory, "src/tides", filename)),
-        `pinned tide source: ${filename}`,
+        readFileSync(join(root, `third_party_source/sidereon-core-${coreVersion}`, relpath)),
+        readFileSync(join(directory, "src", relpath)),
+        `pinned IERS-derived source: ${relpath}`,
+      );
+    }
+    for (const [bundled, upstream] of [
+      ["licenses/ERFA-BSD-3-Clause.txt", "ERFA-LICENSE.txt"],
+      ["licenses/IERS-Conventions-Software-License.txt", "IERS-CONVENTIONS-SOFTWARE-LICENSE.txt"],
+      ["licenses/SciPy-BSD-3-Clause.txt", "SCIPY-LICENSE.txt"],
+      ["licenses/OREKIT-NOTICE.txt", "OREKIT-NOTICE.txt"],
+      ["licenses/HIPPARCHUS-NOTICE.txt", "HIPPARCHUS-NOTICE.txt"],
+      ["licenses/BOOST-LICENSE.txt", "BOOST-LICENSE.txt"],
+      ["licenses/RTKLIB-LICENSE.txt", "RTKLIB-LICENSE.txt"],
+      ["licenses/GEOGRAPHICLIB-LICENSE.txt", "GEOGRAPHICLIB-LICENSE.txt"],
+      ["licenses/NETLIB-LICENSE.txt", "NETLIB-LICENSE.txt"],
+    ]) {
+      assert.deepEqual(
+        readFileSync(join(root, bundled)),
+        readFileSync(join(directory, upstream)),
+        `pinned license/notice: ${bundled}`,
       );
     }
   }
@@ -51,6 +74,7 @@ assert.equal(fixture.coreRev, coreRevision, "fixture core revision");
 const generator = readFileSync(join(root, "test/golden-gen/src/main.rs"), "utf8");
 assert.ok(generator.includes(`const CORE_REV: &str = "${coreRevision}";`));
 const notices = readFileSync(join(root, "THIRD-PARTY-NOTICES.md"), "utf8");
-assert.ok(notices.includes(`sidereon-core\` ${coreVersion}`));
+assert.ok(notices.includes(`\`sidereon-core\` (\`${coreVersion}\``));
 assert.ok(notices.includes(coreRevision));
-process.stdout.write("Core versions, locked revisions, and bundled tide sources match.\n");
+assert.ok(notices.includes("© EU 2011-2026"));
+process.stdout.write("Core versions, locked revisions, and bundled third-party sources match.\n");

@@ -65,14 +65,21 @@ try {
     "README.md",
     "THIRD-PARTY-NOTICES.md",
     "licenses/Apache-2.0.txt",
+    "licenses/BOOST-LICENSE.txt",
     "licenses/ERFA-BSD-3-Clause.txt",
+    "licenses/GEOGRAPHICLIB-LICENSE.txt",
+    "licenses/HIPPARCHUS-NOTICE.txt",
     "licenses/IERS-Conventions-Software-License.txt",
+    "licenses/NETLIB-LICENSE.txt",
+    "licenses/OREKIT-NOTICE.txt",
+    "licenses/RTKLIB-LICENSE.txt",
     "licenses/SciPy-BSD-3-Clause.txt",
     "licenses/libloading-ISC.txt",
+    "third_party_source/sidereon-core-4.6.0/igs_erp/zonal_tides.rs",
+    "third_party_source/sidereon-core-4.6.0/rtk_filter/relpos_tide.rs",
     "third_party_source/sidereon-core-4.6.0/tides/mod.rs",
     "third_party_source/sidereon-core-4.6.0/tides/ocean.rs",
     "third_party_source/sidereon-core-4.6.0/tides/ocean_rtklib.rs",
-    "third_party_source/sidereon-core-4.6.0/tides/pole.rs",
     "pkg/sidereon.js",
     "pkg/sidereon.d.ts",
     "pkg/sidereon_bg.wasm",
@@ -96,21 +103,35 @@ try {
 
   const coreSourceDigests = {
     "third_party_source/sidereon-core-4.6.0/tides/mod.rs":
-      "9ec7c1df3adb0938647efb467ae95a5af2b696c337102aa76b6436e5dfa043ed",
+      "d2b1ddc1677d68de51e4fdb3394e79ce1012cca7b5585f1818d7fe62a8ccff5b",
     "third_party_source/sidereon-core-4.6.0/tides/ocean.rs":
-      "725e4d80287973d66a5d64b87aa0b5bf52a267fd99ec1e4f055296e4266e9f70",
+      "9462f56d6ce9d77abdd72f3e0a5eb0849f01c8d1801529380bb772e0db6cee53",
     "third_party_source/sidereon-core-4.6.0/tides/ocean_rtklib.rs":
-      "9944f0699c813a28395c65fee01da4422631b14a0f3fff221def1256e19c8e6a",
-    "third_party_source/sidereon-core-4.6.0/tides/pole.rs":
-      "244176c6aff5c48c37447ea2a487471cc4e373c0a8697c20ed2f1c2bbc2396ad",
+      "b70a22232bd5f442dee78ea70ef9f9638f24e3a87e75895ed19ed667e8b1c7d9",
+    "third_party_source/sidereon-core-4.6.0/igs_erp/zonal_tides.rs":
+      "482db6a174a0f35e89764ceac7c722f9668215ce63737123463176aa8c8f2cee",
+    "third_party_source/sidereon-core-4.6.0/rtk_filter/relpos_tide.rs":
+      "e2221ff479e6ced59a06d85c4c5cafbf17e497eabe6ecf6449645f796d520657",
   };
   const exactThirdPartyDigests = {
     "licenses/ERFA-BSD-3-Clause.txt":
-      "b1858f9a263f22c438a455a32945da51a31a0ae25a21055da13bb7ed57cc3b51",
+      "510ac24f4c7b667d3922eb87099ff4cc4cce2cf0af459a122d29d7a8779f37b8",
     "licenses/IERS-Conventions-Software-License.txt":
       "a441d8ffe8151ddd5f1e0a9f82ce88ed54bd2f55e83fee6a519e50b006a8cba2",
     "licenses/SciPy-BSD-3-Clause.txt":
       "221e59f5e910fd7f94e44f0dac77436a11338c285c6346232e4a850a50da0e94",
+    "licenses/OREKIT-NOTICE.txt":
+      "dc8ea1d4aed11cba83d3f38de87518b274260fb529f01072af9d6c553ce8c440",
+    "licenses/HIPPARCHUS-NOTICE.txt":
+      "d3f82a2956ae7ddf9d810baa084df421ec2dfef584648c98ad065996914e52b3",
+    "licenses/BOOST-LICENSE.txt":
+      "c9bff75738922193e67fa726fa225535870d2aa1059f91452c411736284ad566",
+    "licenses/RTKLIB-LICENSE.txt":
+      "ade8ffb0bbc44334906e55ca346208a8b5220d169c3d2ce59e23230d88613f50",
+    "licenses/GEOGRAPHICLIB-LICENSE.txt":
+      "44e8d5e992a01915a3522d48296b8a684df5641e8162be44431c9911b9e9f32b",
+    "licenses/NETLIB-LICENSE.txt":
+      "079d6e6f9f25252a85e925ab5ab24c4ed5cbb6d085b1d144d40d880d571fbc39",
     ...coreSourceDigests,
   };
   for (const [path, expected] of Object.entries(exactThirdPartyDigests)) {
@@ -295,10 +316,10 @@ try {
     throw new Error("installed package has an incomplete Apache-2.0 license text");
   }
   if (
-    !erfaLicense.includes("Copyright (C) 2013-2021, NumFOCUS Foundation") ||
+    !erfaLicense.includes("Copyright (C) 2013-2023, NumFOCUS Foundation") ||
     !erfaLicense.includes("Standards of Fundamental Astronomy")
   ) {
-    throw new Error("installed package has an incomplete ERFA 2.0.1 license text");
+    throw new Error("installed package has an incomplete ERFA license text");
   }
   if (
     !iersLicense.includes("IERS Conventions Software License") ||
