@@ -703,11 +703,14 @@ test("orbit-fit and gap-fit option parsing rejects invalid numerics cleanly with
     "usize",
     "u32",
     "u16",
+    "f64",
+    "Reflect.get",
     "SolverOptionsInput",
     "ForceModelInput",
     "IntegratorOptionsInput",
     "DragInput",
     "OrbitFitOptionsInput",
+    "NormalizedQrOptionsInput",
     "untagged enum",
     "expected struct",
   ];
@@ -752,7 +755,28 @@ test("orbit-fit and gap-fit option parsing rejects invalid numerics cleanly with
     ["relTol=-1", { integratorOptions: { relTol: -1 } }],
     ["minStepS=NaN", { integratorOptions: { minStepS: Number.NaN } }],
     ["minStepS=-1", { integratorOptions: { minStepS: -1 } }],
-    ["minStepS>maxStepS", { integratorOptions: { minStepS: 4000, maxStepS: 3600 } }],
+    [
+      "minStepS>maxStepS on normalizedQr",
+      { estimator: "normalizedQr", integratorOptions: { minStepS: 4000, maxStepS: 3600 } },
+    ],
+    [
+      "minStepS>maxStepS on explicit DP853",
+      {
+        integratorOptions: {
+          method: s.IntegrationMethod.DormandPrince853,
+          minStepS: 4000,
+          maxStepS: 3600,
+        },
+      },
+    ],
+    [
+      "normalizedQr upgraded minStepS > maxStepS=1e-4",
+      { estimator: "normalizedQr", integratorOptions: { maxStepS: 1e-4 } },
+    ],
+    [
+      "normalizedQr minStepS=500 > downgraded maxStepS=300",
+      { estimator: "normalizedQr", integratorOptions: { minStepS: 500 } },
+    ],
     ["minStepS=0 on trustRegion", { estimator: "trustRegion", integratorOptions: { minStepS: 0 } }],
     ["minStepS=0 on rk4", { integrator: "rk4", integratorOptions: { minStepS: 0 } }],
     ["maxStepS=0", { integratorOptions: { maxStepS: 0 } }],
@@ -764,7 +788,37 @@ test("orbit-fit and gap-fit option parsing rejects invalid numerics cleanly with
     ["maxNfev=0", { solverOptions: { maxNfev: 0 } }],
     ["minLedgerSamples=0", { minLedgerSamples: 0 }],
     ["muKm3S2=NaN", { forceModel: "two_body", muKm3S2: Number.NaN }],
-    ["muKm3S2=-1", { forceModel: "two_body", muKm3S2: -1 }],
+    [
+      "muKm3S2=0 on normalizedQr",
+      { estimator: "normalizedQr", forceModel: "two_body", muKm3S2: 0 },
+    ],
+    [
+      "muKm3S2=-1 on normalizedQr",
+      { estimator: "normalizedQr", forceModel: "two_body", muKm3S2: -1 },
+    ],
+    [
+      "active thirdBody gmSunKm3S2=NaN",
+      {
+        forceModel: {
+          kind: "composite",
+          thirdBody: { sun: true, moon: false, gmSunKm3S2: Number.NaN },
+        },
+      },
+    ],
+    [
+      "active zonal j3=NaN",
+      {
+        forceModel: {
+          kind: "composite",
+          zonal: { maxDegree: 3, coefficients: { j3: Number.NaN } },
+        },
+      },
+    ],
+    ["relativity cKmS=0", { forceModel: { kind: "composite", relativity: { cKmS: 0 } } }],
+    [
+      "relativity cKmS=-Inf",
+      { forceModel: { kind: "composite", relativity: { cKmS: Number.NEGATIVE_INFINITY } } },
+    ],
   ];
   for (const [label, fit] of badGapFitNumericOptions) {
     assertCleanError(
@@ -778,17 +832,195 @@ test("orbit-fit and gap-fit option parsing rejects invalid numerics cleanly with
     ["initialStepS=NaN", { integratorOptions: { initialStepS: Number.NaN } }],
     ["minLedgerSamples=0", { minLedgerSamples: 0 }],
     ["maxNfev=0", { solverOptions: { maxNfev: 0 } }],
+    [
+      "normalizedQr upgraded minStepS > maxStepS=1e-4",
+      { estimator: "normalizedQr", integratorOptions: { maxStepS: 1e-4 } },
+    ],
+    [
+      "normalizedQr minStepS=500 > downgraded maxStepS=300",
+      { estimator: "normalizedQr", integratorOptions: { minStepS: 500 } },
+    ],
   ]) {
     assertCleanError(
       () =>
         s.sp3OrbitEvents([day4, day5, day6], {
           satellites: ["G03"],
+          productDisagreementBoundM: null,
+          holdOutToleranceM: null,
           gapFit: { fit },
         }),
       RangeError,
       `gapFit(gapped) ${label}`,
     );
   }
+
+  // Valid finite engine configurations and inactive mode options accepted by fitSp3EcefPreciseOrbit
+  // must also be accepted by sp3OrbitEvents (gapFit.fit).
+  const validGapFitConfigs = [
+    ["free drift two_body muKm3S2=0", { forceModel: { kind: "two_body", muKm3S2: 0 } }],
+    [
+      "trustRegion negative finite muKm3S2=-1",
+      { estimator: "trustRegion", forceModel: { kind: "two_body", muKm3S2: -1 } },
+    ],
+    [
+      "Newtonian-limit relativity cKmS=Infinity",
+      { forceModel: { kind: "composite", relativity: { cKmS: Number.POSITIVE_INFINITY } } },
+    ],
+    [
+      "inactive thirdBody sun=false with gmSunKm3S2=NaN",
+      {
+        forceModel: {
+          kind: "composite",
+          thirdBody: { sun: false, moon: true, gmSunKm3S2: Number.NaN },
+        },
+      },
+    ],
+    [
+      "inactive thirdBody moon=false with gmMoonKm3S2=NaN",
+      {
+        forceModel: {
+          kind: "composite",
+          thirdBody: { sun: true, moon: false, gmMoonKm3S2: Number.NaN },
+        },
+      },
+    ],
+    [
+      "inactive zonal degree j3=NaN with maxDegree=2",
+      {
+        forceModel: {
+          kind: "composite",
+          zonal: { maxDegree: 2, coefficients: { j3: Number.NaN } },
+        },
+      },
+    ],
+    [
+      "inactive trust-region tolerances under normalizedQr",
+      { estimator: "normalizedQr", solverOptions: { gtol: 0, ftol: Number.NaN, xtol: -1 } },
+    ],
+    [
+      "inactive adaptive tolerances under rk4",
+      { integrator: "rk4", integratorOptions: { absTol: 0, relTol: Number.NaN } },
+    ],
+    [
+      "zonal-only spherical harmonics without body-fixed frame provider",
+      { forceModel: { kind: "earth_phase_b", maxDegree: 8, maxOrder: 0 } },
+    ],
+    [
+      "normalizedQr explicit minStepS=0 with maxStepS=1e-4",
+      { estimator: "normalizedQr", integratorOptions: { minStepS: 0, maxStepS: 1e-4 } },
+    ],
+  ];
+  for (const [label, fit] of validGapFitConfigs) {
+    using rep = s.sp3OrbitEvents([day4], { gapFit: { fit } });
+    assert.ok(rep !== undefined, `gapFit should accept valid config: ${label}`);
+  }
+  // Confirm the four direct engine configurations succeed on fitSp3EcefPreciseOrbit too.
+  for (const fit of [
+    { forceModel: { kind: "two_body", muKm3S2: 0 } },
+    { forceModel: { kind: "composite", relativity: { cKmS: Number.POSITIVE_INFINITY } } },
+    {
+      forceModel: {
+        kind: "composite",
+        thirdBody: { sun: false, moon: true, gmSunKm3S2: Number.NaN },
+      },
+    },
+    { estimator: "normalizedQr", solverOptions: { gtol: 0 } },
+  ]) {
+    const sol = s.fitSp3EcefPreciseOrbit(ecefSp3, "G02", fit);
+    assert.equal(sol.fits.length, 1);
+  }
+
+  // Models requiring a body-fixed frame provider must fail up front on gapFit.fit without one,
+  // and succeed when a body-fixed frame provider is attached to propagationContext.
+  const bodyFixedRequiredModels = [
+    ["earth_phase_b maxDegree=8", { kind: "earth_phase_b", maxDegree: 8 }],
+    ["composite solidEarthTide", { kind: "composite", solidEarthTide: true }],
+    ["composite solidEarthPoleTide", { kind: "composite", solidEarthPoleTide: true }],
+  ];
+  for (const [label, forceModel] of bodyFixedRequiredModels) {
+    assertPropagationDetail(
+      () =>
+        s.sp3OrbitEvents([day4, day5, day6], {
+          satellites: ["G03"],
+          productDisagreementBoundM: null,
+          holdOutToleranceM: null,
+          gapFit: { fit: { forceModel } },
+        }),
+      `gapFit missing body-fixed provider (${label})`,
+    );
+  }
+  using strictEopForGap = new s.Iers2010EarthOrientationProvider([
+    new s.Iers2010EopSample(60_312, 0, 0, 0, 0, 0, 0),
+    new s.Iers2010EopSample(60_318, 0, 0, 0, 0, 0, 0),
+  ]);
+  using permissiveEopForGap = strictEopForGap.withValidity("permissive");
+  using ctxWithStrictBodyFixed = new s.PropagationContext().withBodyFixedFrameProvider(
+    strictEopForGap,
+  );
+  using ctxWithBodyFixed = new s.PropagationContext().withBodyFixedFrameProvider(
+    permissiveEopForGap,
+  );
+  assert.throws(
+    () =>
+      s.sp3OrbitEvents([day4], {
+        gapFit: {
+          fit: {
+            forceModel: { kind: "earth_phase_b", maxDegree: 8 },
+            propagationContext: ctxWithStrictBodyFixed,
+          },
+        },
+      }),
+    (err) => {
+      assert.equal(err.name, "OrbitFitError");
+      assert.equal(err.detail?.kind, "UT1_VALIDITY_MISMATCH");
+      assert.equal(err.detail?.fit, "permissive");
+      assert.equal(err.detail?.provider, "propagation");
+      assert.equal(err.detail?.providerMode, "strict");
+      return true;
+    },
+    "gapFit strict provider with default permissive validity must throw UT1_VALIDITY_MISMATCH",
+  );
+  for (const [label, forceModel] of bodyFixedRequiredModels) {
+    using rep = s.sp3OrbitEvents([day4], {
+      gapFit: { fit: { forceModel, propagationContext: ctxWithBodyFixed } },
+    });
+    assert.ok(rep !== undefined, `gapFit with body-fixed provider (${label})`);
+  }
+  using gappedPhaseB = s.sp3OrbitEvents([day4, day5, day6], {
+    satellites: ["G03"],
+    productDisagreementBoundM: null,
+    holdOutToleranceM: null,
+    gapFit: {
+      fit: {
+        forceModel: { kind: "earth_phase_b", maxDegree: 8 },
+        propagationContext: ctxWithBodyFixed,
+      },
+    },
+  });
+  using gappedPhaseBTl = gappedPhaseB.timeline("G03");
+  assert.equal(
+    gappedPhaseBTl.untested.some((u) => u.reason === s.UntestedReason.FitFailed),
+    false,
+    "gapFit earth_phase_b with permissive body-fixed provider must not fail fit",
+  );
+  using gappedStrictPhaseB = s.sp3OrbitEvents([day4, day5, day6], {
+    satellites: ["G03"],
+    productDisagreementBoundM: null,
+    holdOutToleranceM: null,
+    gapFit: {
+      validity: "strict",
+      fit: {
+        forceModel: { kind: "earth_phase_b", maxDegree: 8 },
+        propagationContext: ctxWithStrictBodyFixed,
+      },
+    },
+  });
+  using gappedStrictPhaseBTl = gappedStrictPhaseB.timeline("G03");
+  assert.equal(
+    gappedStrictPhaseBTl.untested.some((u) => u.reason === s.UntestedReason.FitFailed),
+    false,
+    "gapFit earth_phase_b with matching strict validity and strict provider must not fail fit",
+  );
 
   // Integer range errors and wrong JS types must throw RangeError / TypeError cleanly on both
   // sp3OrbitEvents (gapFit.fit) and fitSp3EcefPreciseOrbit.
@@ -859,7 +1091,7 @@ test("orbit-fit and gap-fit option parsing rejects invalid numerics cleanly with
     "gapFit conflicting composite gravity",
   );
 
-  // OrbitParameterFitOptions also avoids serde leaks and attaches PropagationErrorDetail.
+  // OrbitParameterFitOptions and NormalizedQrOptions also avoid serde leaks and attach typed errors.
   assertCleanError(
     () => new s.OrbitParameterFitOptions({ forceModel: 123 }),
     TypeError,
@@ -874,4 +1106,47 @@ test("orbit-fit and gap-fit option parsing rejects invalid numerics cleanly with
     () => new s.OrbitParameterFitOptions({ drag: { bcFactorM2Kg: -1 } }),
     "OrbitParameterFitOptions negative drag",
   );
+
+  for (const [label, opts] of [
+    ["maxEvaluations=-1", { maxEvaluations: -1 }],
+    ["maxEvaluations=1.5", { maxEvaluations: 1.5 }],
+    ["maxEvaluations=NaN", { maxEvaluations: Number.NaN }],
+    ["maxEvaluations=Inf", { maxEvaluations: Number.POSITIVE_INFINITY }],
+  ]) {
+    assertCleanError(
+      () => new s.NormalizedQrOptions(opts),
+      RangeError,
+      `NormalizedQrOptions ${label}`,
+    );
+  }
+  for (const [label, opts] of [
+    ["non-object", 42],
+    ["array", []],
+    ["maxEvaluations='10'", { maxEvaluations: "10" }],
+    ["positionScaleM='x'", { positionScaleM: "x" }],
+    ["positionToleranceM='x'", { positionToleranceM: "x" }],
+    ["qrThreshold='x'", { qrThreshold: "x" }],
+    ["covarianceThreshold='x'", { covarianceThreshold: "x" }],
+    ["forceParameterScales=42", { forceParameterScales: 42 }],
+    ["forceParameterScales=[]", { forceParameterScales: [] }],
+    ["forceParameterScales bad entry", { forceParameterScales: { "srp.cr": "bad" } }],
+  ]) {
+    assertCleanError(
+      () => new s.NormalizedQrOptions(opts),
+      TypeError,
+      `NormalizedQrOptions ${label}`,
+    );
+  }
+  using validQr = new s.NormalizedQrOptions({
+    positionScaleM: 5.0,
+    positionToleranceM: 1e-5,
+    qrThreshold: 1e-12,
+    covarianceThreshold: 1e-12,
+    maxEvaluations: 50,
+    forceParameterScales: { "srp.cr": 0.5 },
+  });
+  assert.equal(validQr.positionScaleM, 5.0);
+  assert.equal(validQr.positionToleranceM, 1e-5);
+  assert.equal(validQr.maxEvaluations, 50);
+  assert.deepEqual(validQr.forceParameterScales, { "srp.cr": 0.5 });
 });
