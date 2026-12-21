@@ -1,6 +1,7 @@
 // IOD (Gibbs / Herrick-Gibbs / Gauss) and Lambert (Battin) bindings delegate to
-// sidereon_core::astro::{iod,lambert}. The numeric checks use an ideal circular
-// Keplerian arc in the Vallado reference gravity field (MU = 398600.4415), where
+// sidereon_core::astro::{iod,lambert}, evaluated from the published equations
+// and compared with Orekit and high-precision arithmetic. The numeric checks
+// use an ideal circular Keplerian arc with MU = 398600.4415 km^3/s^2, where
 // the three-position velocity solvers recover the circular speed and a Lambert
 // quarter-orbit transfer reproduces it.
 
@@ -9,7 +10,7 @@ import assert from "node:assert/strict";
 
 import { iodGibbs, iodHerrickGibbs, iodGaussAngles, lambertBattin } from "../pkg-node/sidereon.js";
 
-const MU = 398600.4415; // km^3/s^2, Vallado reference suite value
+const MU = 398600.4415; // km^3/s^2, Earth gravitational parameter
 const R = 7000.0; // km
 const SPEED = Math.sqrt(MU / R); // circular speed, km/s
 
@@ -113,7 +114,7 @@ test("iodHerrickGibbs recovers the circular speed for closely-spaced samples", (
   assert.ok(out.velocityKmS[1] > 0);
 });
 
-test("iodGibbs matches Vallado Example 7-3 velocity at zero ULP", () => {
+test("iodGibbs matches the published three-position Gibbs benchmark at zero ULP", () => {
   const out = iodGibbs(
     Float64Array.from([0.0, 0.0, 6378.1363]),
     Float64Array.from([0.0, -4464.696, -5102.509]),
@@ -126,7 +127,7 @@ test("iodGibbs matches Vallado Example 7-3 velocity at zero ULP", () => {
   );
 });
 
-test("iodHerrickGibbs matches Vallado Example 7-4 velocity at zero ULP", () => {
+test("iodHerrickGibbs matches the published close-spacing Herrick-Gibbs benchmark at zero ULP", () => {
   const out = iodHerrickGibbs(
     Float64Array.from([3419.85564, 6019.82602, 2784.60022]),
     Float64Array.from([2935.91195, 6326.18324, 2660.59584]),
@@ -151,7 +152,7 @@ test("iodGaussAngles surfaces a degenerate time geometry as an engine error", ()
   assert.throws(() => iodGaussAngles(zeros, zeros, jd, zeros, rseci));
 });
 
-test("iodGaussAngles matches Vallado Example 7-2", () => {
+test("iodGaussAngles matches the published angles-only Gauss benchmark", () => {
   const radians = (degrees) => (degrees * Math.PI) / 180.0;
   const out = iodGaussAngles(
     Float64Array.from([18.667717, 35.664741, 36.996583], radians),
@@ -186,7 +187,7 @@ test("lambertBattin reproduces the circular speed for a quarter-orbit transfer",
   assert.ok(Math.abs(mag(transfer.arrivalVelocityKmS) - SPEED) < 0.05);
 });
 
-test("lambertBattin matches the Vallado short-way high-energy reference", () => {
+test("lambertBattin matches the short-way high-energy multi-revolution benchmark", () => {
   const earthRadiusKm = 6378.1363;
   const out = lambertBattin(
     Float64Array.from([2.5 * earthRadiusKm, 0.0, 0.0]),

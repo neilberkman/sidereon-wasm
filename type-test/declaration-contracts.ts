@@ -6177,3 +6177,40 @@ type _PckErrorDetailNotAny = Assert<Equal<IsAny<NodeBindings.PckErrorDetail>, fa
 type _BodyObserveErrorDetailNotAny = Assert<
   Equal<IsAny<NodeBindings.BodyObserveErrorDetail>, false>
 >;
+
+function v470GapFitAndAtmosphereDeclarations(
+  sp3: NodeBindings.Sp3,
+  sw: NodeBindings.SpaceWeatherTable,
+  ctx: NodeBindings.PropagationContext,
+  gt: NodeBindings.GeometryQualityThresholds,
+) {
+  using rep = NodeBindings.sp3OrbitEvents([sp3], {
+    gapFit: {
+      fit: {
+        estimator: NodeBindings.OrbitFitEstimator.Auto,
+        forceModel: "earthPhaseA",
+        integrator: "dp54",
+        integratorOptions: { method: NodeBindings.IntegrationMethod.DormandPrince54 },
+        solverOptions: { maxNfev: 100 },
+        linearSolve: "nalgebraLu",
+        geometryThresholds: gt,
+        minLedgerSamples: 3,
+        spaceWeather: { table: sw, policy: "lenient" },
+        propagationContext: ctx,
+      },
+    },
+  });
+  using dens: NodeBindings.AtmosphereDensity = NodeBindings.atmosphereDensity(
+    40,
+    -75,
+    400,
+    2024,
+    172,
+    43200,
+    150,
+    150,
+    4,
+  );
+  return { rep, dens };
+}
+void v470GapFitAndAtmosphereDeclarations;

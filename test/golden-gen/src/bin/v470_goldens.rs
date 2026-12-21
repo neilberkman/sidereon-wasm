@@ -5415,6 +5415,321 @@ fn spk_segments_section(fixtures: &Path) -> Value {
     })
 }
 
+fn reworked_models_section(fixtures: &Path) -> Value {
+    use sidereon::satellite_events::{
+        sp3_orbit_events, EventEvidence, GapFitOptions, SatelliteSelection, Sp3OrbitEventOptions,
+    };
+    use sidereon_core::astro::atmosphere::{nrlmsise00_with_lst, NrlmsiseInput};
+    use sidereon_core::astro::constants::MU_EARTH;
+    use sidereon_core::astro::math::least_squares::TrustRegionSolve;
+    use sidereon_core::astro::relative::{cw_propagate, cw_stm, mean_motion_circular};
+    use sidereon_core::atmosphere::ionosphere::{
+        nequick_g_delay_m, nequick_g_stec_tecu, NequickGRayEval,
+    };
+    use sidereon_core::geometry_quality::GeometryQualityThresholds;
+    use sidereon_core::orbit_determination::{OrbitFitEstimator, OrbitFitOptions};
+    use sidereon_core::quality::normality::shapiro_wilk;
+    use sidereon_core::rtcm::{decode_frame, Message as RtcmMessage, RtcmPolicy};
+
+    // 1. Clohessy-Wiltshire relative motion (zero step, small step, 1-hour LEO step).
+    let n = mean_motion_circular(7000.0).unwrap();
+    let rel0 = CartesianState::new(0.0, [0.5, -1.25, 0.3], [1.0e-4, -2.5e-4, 5.0e-5]);
+    let mut cw_cases = Vec::new();
+    for dt in [0.0, 1.0, 3600.0] {
+        let stm = cw_stm(n, dt).unwrap();
+        let flat_stm: Vec<String> = stm.iter().flat_map(|r| r.iter()).map(|&v| f64_hex(v)).collect();
+        let prop = cw_propagate(&rel0, n, dt).unwrap();
+        cw_cases.push(json!({
+            "dtS": dt,
+            "stmHex": flat_stm,
+            "posHex": hex_slice(&prop.position_array()),
+            "velHex": hex_slice(&prop.velocity_array()),
+        }));
+    }
+
+    // 2. Shapiro-Wilk normality test (realistic sample, tied sample, n=3 lower bound).
+    let sw_samples: [(&str, Vec<f64>); 3] = [
+        ("realistic10", vec![-1.2, -0.7, -0.4, -0.1, 0.05, 0.2, 0.45, 0.7, 0.95, 1.3]),
+        ("tied8", vec![1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 2.0, 5.0]),
+        ("bound3", vec![0.0, 0.0, 1.0]),
+    ];
+    let sw_cases: Vec<Value> = sw_samples
+        .iter()
+        .map(|(name, x)| {
+            let res = shapiro_wilk(x).unwrap();
+            json!({
+                "name": name,
+                "x": x,
+                "wHex": f64_hex(res.w),
+                "pValueHex": f64_hex(res.p_value),
+            })
+        })
+        .collect();
+
+    // 3. NeQuick-G (mid-latitude ray, polar-origin receiver ray, large-longitude ray).
+    let neq_rays: [(&str, GalileoNequickCoeffs, NequickGRayEval); 3] = [
+        (
+            "midLat",
+            GalileoNequickCoeffs {
+                ai0: 63.7,
+                ai1: 0.52,
+                ai2: 0.001,
+            },
+            NequickGRayEval {
+                month: 6,
+                utc_hours: 12.0,
+                station_lon_deg: 10.0,
+                station_lat_deg: 45.0,
+                station_height_m: 100.0,
+                satellite_lon_deg: 35.0,
+                satellite_lat_deg: 25.0,
+                satellite_height_m: 20_200_000.0,
+            },
+        ),
+        (
+            "northPole",
+            GalileoNequickCoeffs {
+                ai0: 85.0,
+                ai1: 0.4,
+                ai2: 0.002,
+            },
+            NequickGRayEval {
+                month: 6,
+                utc_hours: 12.0,
+                station_lon_deg: 0.0,
+                station_lat_deg: 90.0,
+                station_height_m: 0.0,
+                satellite_lon_deg: 40.0,
+                satellite_lat_deg: 55.0,
+                satellite_height_m: 23_222_000.0,
+            },
+        ),
+        (
+            "largeLon",
+            GalileoNequickCoeffs {
+                ai0: 63.7,
+                ai1: 0.52,
+                ai2: 0.001,
+            },
+            NequickGRayEval {
+                month: 6,
+                utc_hours: 12.0,
+                station_lon_deg: 730.0,
+                station_lat_deg: 45.0,
+                station_height_m: 100.0,
+                satellite_lon_deg: 755.0,
+                satellite_lat_deg: 25.0,
+                satellite_height_m: 20_200_000.0,
+            },
+        ),
+    ];
+    let l1_hz = 1_575_420_000.0;
+    let neq_cases: Vec<Value> = neq_rays
+        .iter()
+        .map(|(name, coeffs, ray)| {
+            let stec = nequick_g_stec_tecu(coeffs, ray).unwrap();
+            let delay = nequick_g_delay_m(coeffs, ray, l1_hz).unwrap();
+            json!({
+                "name": name,
+                "eval": {
+                    "ai0": coeffs.ai0, "ai1": coeffs.ai1, "ai2": coeffs.ai2,
+                    "month": ray.month, "utcHours": ray.utc_hours,
+                    "stationLatDeg": ray.station_lat_deg, "stationLonDeg": ray.station_lon_deg, "stationHeightM": ray.station_height_m,
+                    "satelliteLatDeg": ray.satellite_lat_deg, "satelliteLonDeg": ray.satellite_lon_deg, "satelliteHeightM": ray.satellite_height_m,
+                },
+                "stecHex": f64_hex(stec),
+                "delayL1Hex": f64_hex(delay),
+            })
+        })
+        .collect();
+
+    // 4. NRLMSISE-00 atmosphereDensity (400 km, 200 km helium turbopause, 110 km spline, midnight LST).
+    let atmo_inputs: [(&str, f64, f64, f64, i32, i32, f64, f64, f64, f64); 4] = [
+        ("thermosphere400", 40.0, -75.0, 400.0, 2024, 172, 43200.0, 150.0, 150.0, 4.0),
+        ("turbopause200", 45.0, 10.0, 200.0, 2024, 172, 43200.0, 150.0, 150.0, 4.0),
+        ("lower110", -30.0, 120.0, 110.0, 2024, 1, 21600.0, 120.0, 130.0, 15.0),
+        ("midnightLst", 0.0, 0.0, 300.0, 2024, 180, 0.0, 180.0, 175.0, 22.0),
+    ];
+    let atmo_cases: Vec<Value> = atmo_inputs
+        .iter()
+        .map(|&(name, lat, lon, alt, year, doy, sec, f107, f107a, ap)| {
+            let input = NrlmsiseInput {
+                year,
+                doy,
+                sec,
+                alt,
+                g_lat: lat,
+                g_long: lon,
+                lst: 0.0,
+                f107a,
+                f107,
+                ap,
+                ap_array: None,
+            };
+            let out = nrlmsise00_with_lst(&input, None).unwrap();
+            json!({
+                "name": name,
+                "latDeg": lat, "lonDeg": lon, "altKm": alt,
+                "year": year, "doy": doy, "sec": sec,
+                "f107": f107, "f107a": f107a, "ap": ap,
+                "densityHex": f64_hex(out.density()),
+                "temperatureHex": f64_hex(out.temperature_alt()),
+            })
+        })
+        .collect();
+
+    // 5. RTCM 1264 and IGS SSR 4076 subtype 201 VTEC evaluation (IGS SSR v1.00 §4.5.1).
+    let frame_1264_hex = "d302294f090ce5730574ac8581eedb36e153fc960c39399e3fab359c56249cea6b8dd398e3c215a7c2de53a03c2238e7139fb34e03e3eb9dd5577076e26020f3d890643331d5c602ef263c59c905c531694df4baba0630ece9e80960390eccaf471b2468aad184f3be13cafb65a07fcd251068996b1593ec6fe7011f5652fedca98bb9ebd648390b7b6cdbcf6610e727f1bc91a8926189d3de26e05f17ea0ce61172870782816ad6a3a7d2bce7b5e49733152613dc95c809fb1ff246202f5fbaee3b2b0fa62ca2f0b9047dc603d0d6a856e1a1f9c5d7080749c561c43aeca73cbcd314a5db495266feb1788200efeb80862972f1381c6ae6c1f55cfe77129a9085342dd32100674f26fff743499a079323d09f14691b982ef5e923ec0866d05a1c2e14b31c34f43deb637168072d723698789c6a87e843c04dc9b8d9265a2c7dabd1b2d68f009e035ba5b30035e49f5c30238ad324daaa8520aef84dc4ed57e4402194517dcbc3e13e14803bbfe2895687523e5f969343be2037f29d55a31dab4ea68001dd27f887606d375fdd2f30f7a7e505855a488c1661c5312c6ee50fb9df21c56235f0beb117e7d3795394abebef2e06fe64728524e051b42a832d9409afde1c7f3d5cca14e2e85558d32f65a43d97ae8f200253d721fc24928461e22a489d0395b3a392579e461ca3320cce20f8f59c74289b6d975c9f8e3d2f6204d6701660babaf009bc0d61569aa374f2213e4238182d55cc0ed723060955542c3335e5088630e43a86a6379e952a3463";
+    let frame_4076_hex = "d3022bfec792a957f87348488ba85dcf3eedba1236fee01322a3d640721d633c19eb5cb899aacc462aa76c13ae1f8aece73351389d4484b303323077187d3ca285976ba6ad9bc91fe7a164b4f3eab4a8383092249fdaeb1632de17a5ff4112b42f6260b60626f5d13e181612c27bce8a01e232cd850b8ed3a343c5b5dce341894572ab68014b13e80d9aa50edb6f040f714621eb380084fe67f054310941ac1b8a820b3043c7a00df81d96d1a7b5a3961085629da46c4213490782983854c65d3f69054c02cd16c11bc0b138b85d5dcbeb3f6ed6f2b8527c6e7cee98f337327143d4cadcf36381ae389ec84220835768f7a524e23ae7efc949370073c64fa8a4f1206416a1162e8739134306f65d47563acfbd39c24a79462ca11ee01b0673a4b49df7f620f4057a477a786b8fcb38224031d708867fd939a864b14bc85d3d5bb96510792f9b47b4f3c5b34b548d55377af666343f5fd365da8814a9b8020d06190d944b924445246978bb5160447ab9b4a027c4980aa70c24f3bdd113389f23de184bb3f5a72e45866f4d7dce83382bd55d690641b9cc1387aa4a4af9b9ed47cfb70ff0bc704aeb9c782c32444561bdd1f54f658d63b30e557949dd6b4deb9a1426749aad0cec5f031762b7b1521e737e59b14c01b549a8634770ce92f49ef048eef78d485e1fa584cfa6454fd195584f30d1123c0ee055c24e3968cff6506c723a3bf81adcd14c9b0f58f668b5de8604261c17a44b50ef7585dbe0621e7af3aef9f022f207f1057d613814bea0b04c59";
+    let decode_hex = |s: &str| -> Vec<u8> {
+        (0..s.len())
+            .step_by(2)
+            .map(|i| u8::from_str_radix(&s[i..i + 2], 16).unwrap())
+            .collect()
+    };
+    let decode_vtec = |hex: &str| {
+        let bytes = decode_hex(hex);
+        let frame = decode_frame(&bytes).unwrap();
+        let (msg, _) = RtcmMessage::decode_with_policy(frame.body, RtcmPolicy::Strict).unwrap();
+        match msg {
+            RtcmMessage::SsrVtec(msg) => msg,
+            other => panic!("expected SsrVtec, got {other:?}"),
+        }
+    };
+    let msg_1264 = decode_vtec(frame_1264_hex);
+    let msg_4076 = decode_vtec(frame_4076_hex);
+    let ssr_specs: [(u16, u32, f64, [f64; 3], [f64; 3]); 14] = [
+        (1264, 593125, 1_575_420_000.0, [6_370_000.0, 0.0, 0.0], [16_370_000.0, 20_000_000.0, 0.0]),
+        (4076, 346815, 1_227_600_000.0, [6_370_000.0, 0.0, 0.0], [16_370_000.0, 20_000_000.0, 0.0]),
+        (1264, 0, 1_176_450_000.0, [6_370_000.0, 0.0, 0.0], [16_370_000.0, 20_000_000.0, 0.0]),
+        (1264, 50400, 1_176_450_000.0, [6_370_000.0, 0.0, 0.0], [16_370_000.0, 20_000_000.0, 0.0]),
+        (1264, 86399, 1_176_450_000.0, [6_370_000.0, 0.0, 0.0], [16_370_000.0, 20_000_000.0, 0.0]),
+        (4076, 21600, 1_575_420_000.0, [6_370_000.0, 0.0, 0.0], [16_370_000.0, 20_000_000.0, 0.0]),
+        (4076, 64800, 1_575_420_000.0, [6_370_000.0, 0.0, 0.0], [16_370_000.0, 20_000_000.0, 0.0]),
+        (1264, 593125, 1_575_420_000.0, [6_370_000.0, 0.0, 0.0], [26_000_000.0, 0.0, 0.0]),
+        (4076, 346815, 1_227_600_000.0, [6_370_000.0, 0.0, 0.0], [26_000_000.0, 0.0, 0.0]),
+        (1264, 0, 1_176_450_000.0, [6_370_000.0, 0.0, 0.0], [26_000_000.0, 0.0, 0.0]),
+        (1264, 50400, 1_176_450_000.0, [6_370_000.0, 0.0, 0.0], [26_000_000.0, 0.0, 0.0]),
+        (1264, 86399, 1_176_450_000.0, [6_370_000.0, 0.0, 0.0], [26_000_000.0, 0.0, 0.0]),
+        (4076, 21600, 1_575_420_000.0, [6_370_000.0, 0.0, 0.0], [26_000_000.0, 0.0, 0.0]),
+        (4076, 64800, 1_575_420_000.0, [6_370_000.0, 0.0, 0.0], [26_000_000.0, 0.0, 0.0]),
+    ];
+    let ssr_cases: Vec<Value> = ssr_specs
+        .iter()
+        .map(|&(msg_type, epoch, hz, rx, tx)| {
+            let mut msg = if msg_type == 1264 {
+                msg_1264.clone()
+            } else {
+                msg_4076.clone()
+            };
+            msg.epoch_time_s = epoch;
+            let eval = msg.evaluate(rx, tx, f64::from(epoch % 86_400), hz).unwrap();
+            let layers: Vec<Value> = eval
+                .layers
+                .iter()
+                .map(|l| {
+                    json!({
+                        "pierceLatitudeRadHex": f64_hex(l.pierce_latitude_rad),
+                        "pierceLongitudeRadHex": f64_hex(l.pierce_longitude_rad),
+                        "sunFixedLongitudeRadHex": f64_hex(l.sun_fixed_longitude_rad),
+                        "mappingFactorHex": f64_hex(l.mapping_factor),
+                        "vtecTecuHex": f64_hex(l.vtec_tecu),
+                        "stecTecuHex": f64_hex(l.stec_tecu),
+                    })
+                })
+                .collect();
+            json!({
+                "type": msg_type,
+                "epoch": epoch,
+                "hz": hz,
+                "rx": rx,
+                "tx": tx,
+                "stecTecuHex": f64_hex(eval.stec_tecu),
+                "pseudorangeDelayMHex": f64_hex(eval.pseudorange_delay_m),
+                "phaseRangeAdvanceMHex": f64_hex(eval.phase_range_advance_m),
+                "layers": layers,
+            })
+        })
+        .collect();
+
+    // 6. SP3 satellite events GapFitOptions.fit (default EarthPhaseA vs custom two-body fit).
+    let load_sp3_file = |name: &str| {
+        let bytes = std::fs::read(fixtures.join("sp3").join(name)).unwrap();
+        Sp3::parse(&bytes).unwrap()
+    };
+    let day4 = load_sp3_file("IGS0OPSFIN_20240040000_01D_15M_ORB_G03_G04_G05.SP3");
+    let day5 = load_sp3_file("IGS0OPSFIN_20240050000_01D_15M_ORB_G03_G04_G05.SP3");
+    let day6 = load_sp3_file("IGS0OPSFIN_20240060000_01D_15M_ORB_G03_G04_G05.SP3");
+    let g03 = GnssSatelliteId::from_str("G03").unwrap();
+    let mut default_gap_opts = Sp3OrbitEventOptions::default();
+    default_gap_opts.satellites = SatelliteSelection::Satellites(vec![g03]);
+    default_gap_opts.product_disagreement_bound_m = None;
+    default_gap_opts.hold_out_tolerance_m = None;
+    let default_rep = sp3_orbit_events(&[&day4, &day5, &day6], &default_gap_opts).unwrap();
+    let default_rms = default_rep
+        .timeline(g03)
+        .unwrap()
+        .events
+        .iter()
+        .flat_map(|e| &e.evidence)
+        .find_map(|ev| match ev {
+            EventEvidence::ArcFitResidual { rms_3d_m, .. } => Some(*rms_3d_m),
+            _ => None,
+        })
+        .unwrap();
+
+    let mut custom_fit = OrbitFitOptions::default();
+    custom_fit.estimator = OrbitFitEstimator::TrustRegion;
+    custom_fit.force_model = ForceModelKind::TwoBody { mu_km3_s2: MU_EARTH };
+    custom_fit.integrator = IntegratorKind::Rk4;
+    custom_fit.integrator_options.initial_step = 60.0;
+    custom_fit.integrator_options.max_step = 60.0;
+    custom_fit.solver_options.max_nfev = 200;
+    custom_fit.linear_solve = TrustRegionSolve::NalgebraLu;
+    custom_fit.geometry_thresholds = GeometryQualityThresholds {
+        cond_cutoff: 1.0e6,
+        gdop_cutoff: 5.0,
+    };
+    custom_fit.min_ledger_samples = 3;
+    let mut custom_gap = GapFitOptions::default();
+    custom_gap.fit = custom_fit;
+    let mut custom_gap_opts = default_gap_opts.clone();
+    custom_gap_opts.gap_fit = Some(custom_gap);
+    let custom_rep = sp3_orbit_events(&[&day4, &day5, &day6], &custom_gap_opts).unwrap();
+    let custom_rms = custom_rep
+        .timeline(g03)
+        .unwrap()
+        .events
+        .iter()
+        .flat_map(|e| &e.evidence)
+        .find_map(|ev| match ev {
+            EventEvidence::ArcFitResidual { rms_3d_m, .. } => Some(*rms_3d_m),
+            _ => None,
+        })
+        .unwrap();
+
+    json!({
+        "cw": {
+            "nRadSHex": f64_hex(n),
+            "cases": cw_cases,
+        },
+        "shapiroWilk": sw_cases,
+        "nequickG": neq_cases,
+        "nrlmsise00": atmo_cases,
+        "ssrVtec": {
+            "frames": {
+                "1264": frame_1264_hex,
+                "4076": frame_4076_hex,
+            },
+            "cases": ssr_cases,
+        },
+        "gapFit": {
+            "defaultRmsHex": f64_hex(default_rms),
+            "customTwoBodyRmsHex": f64_hex(custom_rms),
+        },
+    })
+}
+
 fn main() {
     let fixtures = Path::new(env!("CARGO_MANIFEST_DIR")).join("../fixtures");
     let doc = json!({
@@ -5438,6 +5753,7 @@ fn main() {
         "bodyFrames": body_frames_section(&fixtures),
         "modernNav": modern_nav_section(&fixtures),
         "spkSegments": spk_segments_section(&fixtures),
+        "reworkedModels": reworked_models_section(&fixtures),
     });
     println!("{}", serde_json::to_string_pretty(&doc).unwrap());
 }
