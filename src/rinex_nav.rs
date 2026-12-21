@@ -474,9 +474,11 @@ pub fn modern_nav_message_from_rinex(system: GnssSystem, token: &str) -> Option<
 pub fn modern_nav_message_rinex_token(
     #[wasm_bindgen(unchecked_param_type = "ModernNavMessage")] message: f64,
 ) -> Result<String, JsValue> {
-    Ok(CoreModernNavMessage::from(parse_modern_nav_message(message, "message")?)
-        .rinex_token()
-        .to_owned())
+    Ok(
+        CoreModernNavMessage::from(parse_modern_nav_message(message, "message")?)
+            .rinex_token()
+            .to_owned(),
+    )
 }
 
 /// Stable camelCase label for a [`ModernNavMessage`].
@@ -549,7 +551,10 @@ pub fn beidou_satellite_type_from_code(code: f64) -> Result<Option<BeidouSatelli
 pub fn beidou_satellite_type_code(
     #[wasm_bindgen(unchecked_param_type = "BeidouSatelliteType")] sat_type: f64,
 ) -> Result<u8, JsValue> {
-    Ok(CoreBeidouSatelliteType::from(parse_beidou_satellite_type(sat_type, "satelliteType")?) as u8)
+    Ok(
+        CoreBeidouSatelliteType::from(parse_beidou_satellite_type(sat_type, "satelliteType")?)
+            as u8,
+    )
 }
 
 /// Reference semi-major axis in metres for a [`BeidouSatelliteType`].
@@ -994,9 +999,11 @@ impl BroadcastGroupDelaysJs {
         let core_signal: CoreBeidouSppSignal = signal.into();
         let delay_m = self.inner.beidou_code_delay_m(core_signal);
         if !delay_m.is_finite() {
-            return Err(core_error_js(&sidereon_core::Error::MissingBroadcastGroupDelay(
-                format!("D1/D2 lacks a finite clock correction for {core_signal:?}"),
-            )));
+            return Err(core_error_js(
+                &sidereon_core::Error::MissingBroadcastGroupDelay(format!(
+                    "D1/D2 lacks a finite clock correction for {core_signal:?}"
+                )),
+            ));
         }
         Ok(delay_m)
     }
@@ -1787,7 +1794,10 @@ fn opt_f64_prop(obj: &JsValue, key: &str, container: &str) -> Result<Option<f64>
 }
 
 fn i8_arg(value: f64, field: &str) -> Result<i8, JsValue> {
-    if !value.is_finite() || value.fract() != 0.0 || !(f64::from(i8::MIN)..=f64::from(i8::MAX)).contains(&value) {
+    if !value.is_finite()
+        || value.fract() != 0.0
+        || !(f64::from(i8::MIN)..=f64::from(i8::MAX)).contains(&value)
+    {
         return Err(range_error(&format!(
             "{field} must be an integer between -128 and 127"
         )));
@@ -1819,11 +1829,26 @@ fn opt_u16_prop(obj: &JsValue, key: &str, container: &str) -> Result<Option<u16>
 fn parse_nav_epoch_js(val: &JsValue, container: &str) -> Result<CoreNavEpoch, JsValue> {
     reject_unknown_keys(val, container, NAV_EPOCH_KEYS)?;
     Ok(CoreNavEpoch {
-        year: i32_arg(req_f64_prop(val, "year", container)?, &format!("{container}.year"))?,
-        month: u8_arg(req_f64_prop(val, "month", container)?, &format!("{container}.month"))?,
-        day: u8_arg(req_f64_prop(val, "day", container)?, &format!("{container}.day"))?,
-        hour: u8_arg(req_f64_prop(val, "hour", container)?, &format!("{container}.hour"))?,
-        minute: u8_arg(req_f64_prop(val, "minute", container)?, &format!("{container}.minute"))?,
+        year: i32_arg(
+            req_f64_prop(val, "year", container)?,
+            &format!("{container}.year"),
+        )?,
+        month: u8_arg(
+            req_f64_prop(val, "month", container)?,
+            &format!("{container}.month"),
+        )?,
+        day: u8_arg(
+            req_f64_prop(val, "day", container)?,
+            &format!("{container}.day"),
+        )?,
+        hour: u8_arg(
+            req_f64_prop(val, "hour", container)?,
+            &format!("{container}.hour"),
+        )?,
+        minute: u8_arg(
+            req_f64_prop(val, "minute", container)?,
+            &format!("{container}.minute"),
+        )?,
         second: req_f64_prop(val, "second", container)?,
     })
 }
@@ -1838,7 +1863,10 @@ fn parse_week_tow_js(
         Some(s) => time_scale_arg(s)?.into(),
         None => default_scale,
     };
-    let week = u32_arg(req_f64_prop(val, "week", container)?, &format!("{container}.week"))?;
+    let week = u32_arg(
+        req_f64_prop(val, "week", container)?,
+        &format!("{container}.week"),
+    )?;
     let tow_s = req_f64_prop(val, "towS", container)?;
     GnssWeekTow::new(scale, week, tow_s).map_err(crate::tropo::time_model_error)
 }
@@ -1888,7 +1916,8 @@ fn parse_modern_parameters_js(val: &JsValue) -> Result<CoreModernNavParameters, 
             reject_unknown_keys(val, "parameters", BEIDOU_CNAV_PARAM_KEYS)?;
             let mut f = CoreBeidouCnavFields::new();
             if let Some(st) = opt_f64_prop(val, "satelliteType", "parameters")? {
-                f.satellite_type = Some(parse_beidou_satellite_type(st, "parameters.satelliteType")?.into());
+                f.satellite_type =
+                    Some(parse_beidou_satellite_type(st, "parameters.satelliteType")?.into());
             }
             f.top_sow = opt_f64_prop(val, "topSow", "parameters")?;
             let sisai_val = js_sys::Reflect::get(val, &JsValue::from_str("sisai"))?;
@@ -1993,9 +2022,10 @@ impl ModernBroadcastRecord {
             &js_sys::Reflect::get(&input, &JsValue::from_str("clock"))?,
             "clock",
         )?;
-        let parameters = parse_modern_parameters_js(
-            &js_sys::Reflect::get(&input, &JsValue::from_str("parameters"))?,
-        )?;
+        let parameters = parse_modern_parameters_js(&js_sys::Reflect::get(
+            &input,
+            &JsValue::from_str("parameters"),
+        )?)?;
         let mut record = CoreModernBroadcastRecord::new(
             satellite_id,
             message,
@@ -2229,13 +2259,13 @@ impl ModernBroadcastRecord {
             .map_err(|e| core_error_js(&e))?;
         let delay_m = delay_s * C_M_S;
         if !delay_m.is_finite() {
-            return Err(core_error_js(&sidereon_core::Error::MissingBroadcastGroupDelay(
-                format!(
+            return Err(core_error_js(
+                &sidereon_core::Error::MissingBroadcastGroupDelay(format!(
                     "{} {} group delay in metres for {core_signal:?} is not finite",
                     self.inner.satellite_id,
                     self.inner.message.rinex_token()
-                ),
-            )));
+                )),
+            ));
         }
         Ok(delay_m)
     }
@@ -3099,7 +3129,10 @@ impl RinexNavFile {
     pub fn modern_ephemerides(&self) -> Result<Vec<ModernBroadcastRecord>, JsValue> {
         self.inner
             .modern_ephemerides()
-            .map(|res| res.map(|inner| ModernBroadcastRecord { inner }).map_err(engine_error))
+            .map(|res| {
+                res.map(|inner| ModernBroadcastRecord { inner })
+                    .map_err(engine_error)
+            })
             .collect()
     }
 

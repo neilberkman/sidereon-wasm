@@ -761,7 +761,12 @@ impl TimeScales {
         let mode = ut1_validity(ut1)?;
         let validated = CoreTimeScales::from_tt_split_validated(jd_whole, tt_fraction, mode)
             .map_err(coverage_error)?;
-        validated_object(&JsValue::from(Self { inner: validated.value }), validated.degraded)
+        validated_object(
+            &JsValue::from(Self {
+                inner: validated.value,
+            }),
+            validated.degraded,
+        )
     }
 
     /// Build the 3x3 TEME-to-GCRS rotation matrix `R` for this epoch as a

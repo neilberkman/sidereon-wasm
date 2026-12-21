@@ -1154,8 +1154,8 @@ mod tests {
 
     #[test]
     fn from_dted_tree_and_tile_list_match_dted_tree_to_mmap_store_bit_for_bit() {
-        let tiles_root = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-            .join("test/fixtures/dted/tiles");
+        let tiles_root =
+            std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("test/fixtures/dted/tiles");
         let expected_bytes = core_dted_tree_to_mmap_store(&tiles_root)
             .expect("dted_tree_to_mmap_store succeeds on fixtures");
         let mut expected =
@@ -1165,26 +1165,24 @@ mod tests {
             CoreMmapTerrain::from_dted_tree(&tiles_root).expect("from_dted_tree succeeds");
         assert_eq!(from_tree.to_bytes(), expected_bytes);
         assert_eq!(from_tree.checksum64(), expected.checksum64());
-        assert_eq!(from_tree.digest_provenance(), CoreDigestProvenance::Verified);
+        assert_eq!(
+            from_tree.digest_provenance(),
+            CoreDigestProvenance::Verified
+        );
         assert_eq!(from_tree.tile_index(), expected.tile_index());
 
         let entries = vec![
-            CoreDtedTileListEntry::from_indices(
-                36,
-                -106,
-                tiles_root.join("n36_w106_1arc_v3.dt2"),
-            ),
-            CoreDtedTileListEntry::from_indices(
-                36,
-                -107,
-                tiles_root.join("n36_w107_1arc_v3.dt2"),
-            ),
+            CoreDtedTileListEntry::from_indices(36, -106, tiles_root.join("n36_w106_1arc_v3.dt2")),
+            CoreDtedTileListEntry::from_indices(36, -107, tiles_root.join("n36_w107_1arc_v3.dt2")),
         ];
-        let mut from_list = CoreMmapTerrain::from_dted_tile_list(&entries)
-            .expect("from_dted_tile_list succeeds");
+        let mut from_list =
+            CoreMmapTerrain::from_dted_tile_list(&entries).expect("from_dted_tile_list succeeds");
         assert_eq!(from_list.to_bytes(), expected_bytes);
         assert_eq!(from_list.checksum64(), expected.checksum64());
-        assert_eq!(from_list.digest_provenance(), CoreDigestProvenance::Verified);
+        assert_eq!(
+            from_list.digest_provenance(),
+            CoreDigestProvenance::Verified
+        );
 
         for (lon, lat) in [(-106.5, 36.5), (-105.25, 36.75), (-106.0, 36.25)] {
             let h_expected = expected.height_m(lon, lat).expect("expected height");
