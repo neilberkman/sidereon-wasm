@@ -222,6 +222,11 @@ enum SatelliteEventErrorDetail {
         reason: &'static str,
         message: String,
     },
+    #[serde(rename = "GAP_FIT_OPTIONS", rename_all = "camelCase")]
+    GapFitOptions {
+        cause: serde_json::Value,
+        message: String,
+    },
     #[serde(rename = "EVENT_NOT_ENDED", rename_all = "camelCase")]
     EventNotEnded { satellite: String, message: String },
     #[serde(rename = "NO_POST_EVENT_EPHEMERIS", rename_all = "camelCase")]
@@ -298,6 +303,12 @@ fn satellite_event_error_detail(error: &CoreSatelliteEventError) -> SatelliteEve
                 field: err.field,
                 value: err.value,
                 reason,
+                message,
+            }
+        }
+        CoreSatelliteEventError::GapFitOptions(refusal) => {
+            SatelliteEventErrorDetail::GapFitOptions {
+                cause: crate::orbit_fit_error::options_detail(refusal),
                 message,
             }
         }
@@ -545,19 +556,6 @@ fn parse_gap_fit_options(value: JsValue) -> Result<CoreGapFitOptions, JsValue> {
                 )));
             }
         };
-    }
-    if let Some(provider) = out.fit.propagation_context.body_fixed_frame_provider() {
-        let provider_mode = provider.ut1_validity();
-        if provider_mode != out.validity {
-            use sidereon_core::orbit_determination::{OrbitFitError, Ut1ProviderRole};
-            return Err(crate::orbit_fit_error::js(
-                OrbitFitError::Ut1ValidityMismatch {
-                    fit: out.validity,
-                    provider: Ut1ProviderRole::Propagation,
-                    provider_mode,
-                },
-            ));
-        }
     }
     Ok(out)
 }
@@ -1403,8 +1401,15 @@ export interface GapFitOptions {
     /**
      * Options of the fit across each gap. Unknown names are refused, in nested
      * options too, except `integratorOptions.denseOutput`, which is ignored.
+     * Options that no samples can be fitted with throw `SatelliteEventError`
+     * (`GAP_FIT_OPTIONS`), with or without a gap in the series.
      */
     fit?: OrbitFitOptions | null;
+    /**
+     * UT1 policy of the fit, `"permissive"` by default. A body-fixed frame
+     * provider in `fit.propagationContext` keeps its own policy, strict unless
+     * `withValidity("permissive")` made it, and one that differs is refused.
+     */
     validity?: "strict" | "permissive";
 }
 
@@ -1478,6 +1483,7 @@ export type SatelliteEventErrorDetail =
     | { kind: "INVALID_OPTION"; field: string; reason: string; message: string }
     | { kind: "INVALID_SAMPLE"; index: number; reason: string; message: string }
     | { kind: "CONTINUITY"; field: string; value: number; reason: string; message: string }
+    | { kind: "GAP_FIT_OPTIONS"; cause: OrbitFitOptionsErrorDetail; message: string }
     | { kind: "EVENT_NOT_ENDED"; satellite: string; message: string }
     | { kind: "NO_POST_EVENT_EPHEMERIS"; satellite: string; message: string }
     | {
@@ -1505,6 +1511,7 @@ mod tests {
     use super::*;
     use sidereon_core::astro::time::model::TimeScale as CoreTimeScale;
     use sidereon_core::ephemeris::ContinuityOptions;
+    use sidereon_core::orbit_determination::OrbitFitOptionsError;
 
     #[test]
     fn maps_every_satellite_event_error_variant() {
@@ -1537,6 +1544,12 @@ mod tests {
             (
                 CoreSatelliteEventError::Continuity(continuity_err),
                 "CONTINUITY",
+            ),
+            (
+                CoreSatelliteEventError::GapFitOptions(OrbitFitOptionsError::DidNotConverge {
+                    iterations: 0,
+                }),
+                "GAP_FIT_OPTIONS",
             ),
             (
                 CoreSatelliteEventError::EventNotEnded { satellite: g03 },

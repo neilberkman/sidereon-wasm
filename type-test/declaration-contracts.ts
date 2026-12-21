@@ -6178,6 +6178,19 @@ type _BodyObserveErrorDetailNotAny = Assert<
   Equal<IsAny<NodeBindings.BodyObserveErrorDetail>, false>
 >;
 
+function v470GapFitRefusal(error: NodeBindings.SatelliteEventError) {
+  if (error.detail.kind === "GAP_FIT_OPTIONS") {
+    const cause: NodeBindings.OrbitFitOptionsErrorDetail = error.detail.cause;
+    if (cause.kind === "UT1_VALIDITY_MISMATCH") {
+      const mode: "strict" | "permissive" = cause.providerMode;
+      void mode;
+    }
+    // @ts-expect-error refused options belong to no satellite
+    void cause.satellite;
+  }
+}
+void v470GapFitRefusal;
+
 function v470GapFitAndAtmosphereDeclarations(
   sp3: NodeBindings.Sp3,
   sw: NodeBindings.SpaceWeatherTable,

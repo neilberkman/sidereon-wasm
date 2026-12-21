@@ -8,11 +8,7 @@ use wasm_bindgen::prelude::*;
 
 use sidereon_core::astro::frames::orientation::TdbEarthOrientationProvider;
 use sidereon_core::astro::math::least_squares::{SolveOptions, TrustRegionSolve};
-use sidereon_core::astro::propagator::{
-    ForceModelKind, IntegrationMethod as CoreIntegrationMethod, IntegratorKind, IntegratorOptions,
-    StatePropagator as CoreStatePropagator,
-};
-use sidereon_core::astro::state::CartesianState as CoreCartesianState;
+use sidereon_core::astro::propagator::IntegratorOptions;
 use sidereon_core::astro::time::model::{Instant as CoreInstant, InstantRepr, TimeScale};
 use sidereon_core::ephemeris::{
     fit_all_sp3_ecef_precise_orbits as core_fit_all_sp3_ecef_precise_orbits,
@@ -30,7 +26,6 @@ use sidereon_core::orbit_determination::{
 };
 use sidereon_core::{GnssSatelliteId, GnssSystem};
 
-use crate::domain_error::propagation_error;
 use crate::earth_orientation::EarthOrientation;
 use crate::error::{
     engine_error, index_arg, range_error, reject_unknown_keys, type_error, ut1_validity,
@@ -102,6 +97,13 @@ export type OrbitFitSpaceWeatherInput = SpaceWeatherSourceInput;
 export interface OrbitFitOptions {
   estimator?: OrbitFitEstimatorInput;
   forceModel?: unknown;
+  /**
+   * Gravitational parameter in km^3/s^2 for `"two_body"`, `"two_body_j2"` and
+   * the two-body gravity of a composite. The Earth Phase A and Earth Phase B
+   * force models have their own gravitational parameter; a value given here is
+   * ignored with them. In a composite the other components keep their own
+   * values, and a value in the `forceModel` object wins over this one.
+   */
   muKm3S2?: number;
   integrator?: string;
   /** Numerical integration overrides. */
@@ -311,281 +313,6 @@ fn parse_geometry_thresholds(
     })
 }
 
-fn require_pos_finite(value: f64, path: &str) -> Result<(), JsValue> {
-    if value.is_finite() && value > 0.0 {
-        Ok(())
-    } else {
-        Err(range_error(&format!(
-            "{path} must be a finite positive number"
-        )))
-    }
-}
-
-fn require_finite_val(value: f64, path: &str) -> Result<(), JsValue> {
-    if value.is_finite() {
-        Ok(())
-    } else {
-        Err(range_error(&format!("{path} must be a finite number")))
-    }
-}
-
-fn validate_gap_fit_force_model(
-    force_model: &ForceModelKind,
-    has_body_fixed_provider: bool,
-) -> Result<(), JsValue> {
-    match force_model {
-        ForceModelKind::TwoBody { mu_km3_s2 } => {
-            require_finite_val(*mu_km3_s2, "gapFit.fit.forceModel.muKm3S2")?;
-        }
-        ForceModelKind::TwoBodyJ2 {
-            mu_km3_s2,
-            re_km,
-            j2,
-        } => {
-            require_finite_val(*mu_km3_s2, "gapFit.fit.forceModel.muKm3S2")?;
-            require_finite_val(*re_km, "gapFit.fit.forceModel.reKm")?;
-            require_finite_val(*j2, "gapFit.fit.forceModel.j2")?;
-        }
-        ForceModelKind::Composite { components } => {
-            if let Some(mu) = components.two_body_mu_km3_s2 {
-                require_finite_val(mu, "gapFit.fit.forceModel.twoBodyMuKm3S2")?;
-            }
-            if let Some(zonal) = &components.zonal {
-                require_finite_val(zonal.mu_km3_s2, "gapFit.fit.forceModel.zonal.muKm3S2")?;
-                require_finite_val(zonal.re_km, "gapFit.fit.forceModel.zonal.reKm")?;
-                if zonal.degrees.j2 {
-                    require_finite_val(zonal.coefficients.j2, "gapFit.fit.forceModel.zonal.j2")?;
-                }
-                if zonal.degrees.j3 {
-                    require_finite_val(zonal.coefficients.j3, "gapFit.fit.forceModel.zonal.j3")?;
-                }
-                if zonal.degrees.j4 {
-                    require_finite_val(zonal.coefficients.j4, "gapFit.fit.forceModel.zonal.j4")?;
-                }
-                if zonal.degrees.j5 {
-                    require_finite_val(zonal.coefficients.j5, "gapFit.fit.forceModel.zonal.j5")?;
-                }
-                if zonal.degrees.j6 {
-                    require_finite_val(zonal.coefficients.j6, "gapFit.fit.forceModel.zonal.j6")?;
-                }
-            }
-            if let Some(tb) = &components.third_body {
-                if tb.bodies.sun {
-                    require_finite_val(
-                        tb.gm_sun_km3_s2,
-                        "gapFit.fit.forceModel.thirdBody.gmSunKm3S2",
-                    )?;
-                }
-                if tb.bodies.moon {
-                    require_finite_val(
-                        tb.gm_moon_km3_s2,
-                        "gapFit.fit.forceModel.thirdBody.gmMoonKm3S2",
-                    )?;
-                }
-            }
-            if let Some(rel) = &components.relativity {
-                require_finite_val(rel.mu_km3_s2, "gapFit.fit.forceModel.relativity.muKm3S2")?;
-                if rel.c_km_s != f64::INFINITY {
-                    require_pos_finite(rel.c_km_s, "gapFit.fit.forceModel.relativity.cKmS")?;
-                }
-            }
-            if !has_body_fixed_provider {
-                if components
-                    .spherical_harmonic
-                    .is_some_and(|cfg| cfg.max_order > 0)
-                {
-                    return Err(propagation_error(
-                        sidereon_core::astro::error::PropagationError::InvalidInput(
-                            "non-zonal spherical-harmonic gravity requires a body-fixed frame provider"
-                                .to_string(),
-                        ),
-                    ));
-                }
-                if components.solid_earth_tide.is_some()
-                    || components.solid_earth_pole_tide.is_some()
-                {
-                    return Err(propagation_error(
-                        sidereon_core::astro::error::PropagationError::InvalidInput(
-                            "solid Earth tide geopotential forces require a body-fixed frame provider"
-                                .to_string(),
-                        ),
-                    ));
-                }
-            }
-        }
-    }
-    Ok(())
-}
-
-fn validate_gap_fit_integrator(
-    integ: &IntegratorOptions,
-    method: CoreIntegrationMethod,
-    scale_abs_tol_to_m: bool,
-) -> Result<(), JsValue> {
-    require_pos_finite(
-        integ.initial_step,
-        "gapFit.fit.integratorOptions.initialStepS",
-    )?;
-    require_pos_finite(integ.max_step, "gapFit.fit.integratorOptions.maxStepS")?;
-    match method {
-        CoreIntegrationMethod::DormandPrince853 => {
-            if !(integ.min_step.is_finite() && integ.min_step >= 0.0) {
-                return Err(range_error(
-                    "gapFit.fit.integratorOptions.minStepS must be a finite non-negative number",
-                ));
-            }
-            if integ.min_step > integ.max_step {
-                return Err(range_error(
-                    "gapFit.fit.integratorOptions.minStepS must not exceed maxStepS",
-                ));
-            }
-            require_pos_finite(integ.abs_tol, "gapFit.fit.integratorOptions.absTol")?;
-            if scale_abs_tol_to_m && !(integ.abs_tol * 1.0e3).is_finite() {
-                return Err(range_error(
-                    "gapFit.fit.integratorOptions.absTol must be finite when scaled to metres",
-                ));
-            }
-            require_pos_finite(integ.rel_tol, "gapFit.fit.integratorOptions.relTol")?;
-        }
-        CoreIntegrationMethod::DormandPrince54 => {
-            require_pos_finite(integ.min_step, "gapFit.fit.integratorOptions.minStepS")?;
-            require_pos_finite(integ.abs_tol, "gapFit.fit.integratorOptions.absTol")?;
-            if scale_abs_tol_to_m && !(integ.abs_tol * 1.0e3).is_finite() {
-                return Err(range_error(
-                    "gapFit.fit.integratorOptions.absTol must be finite when scaled to metres",
-                ));
-            }
-            require_pos_finite(integ.rel_tol, "gapFit.fit.integratorOptions.relTol")?;
-        }
-        CoreIntegrationMethod::RungeKutta4 => {
-            require_pos_finite(integ.min_step, "gapFit.fit.integratorOptions.minStepS")?;
-        }
-        _ => {}
-    }
-    Ok(())
-}
-
-fn validate_gap_fit_normalized_qr(options: &OrbitFitOptions) -> Result<(), JsValue> {
-    let legacy = IntegratorOptions::default();
-    let qr_default = core_od::OrbitParameterFitOptions::default().integrator_options;
-    let mut integ = options.integrator_options;
-    if integ.method.is_none() {
-        integ.method = Some(CoreIntegrationMethod::Automatic);
-    }
-    if integ.abs_tol == legacy.abs_tol {
-        integ.abs_tol = qr_default.abs_tol;
-    }
-    if integ.min_step == legacy.min_step {
-        integ.min_step = qr_default.min_step;
-    }
-    if integ.max_step == legacy.max_step {
-        integ.max_step = qr_default.max_step;
-    }
-    let method = match integ
-        .method
-        .filter(|&m| m != CoreIntegrationMethod::Automatic)
-    {
-        Some(m) => m,
-        None => match options.integrator {
-            IntegratorKind::Rk4 => CoreIntegrationMethod::RungeKutta4,
-            IntegratorKind::Dp54 => CoreIntegrationMethod::DormandPrince853,
-        },
-    };
-    validate_gap_fit_integrator(&integ, method, true)?;
-
-    let central_mu_km3_s2 = match options.force_model {
-        ForceModelKind::TwoBody { mu_km3_s2 } | ForceModelKind::TwoBodyJ2 { mu_km3_s2, .. } => {
-            mu_km3_s2
-        }
-        ForceModelKind::Composite { components } => components
-            .two_body_mu_km3_s2
-            .unwrap_or(sidereon_core::astro::constants::MU_EARTH),
-    };
-    let central_mu_m3_s2 = central_mu_km3_s2 * 1.0e9;
-    if !(central_mu_m3_s2.is_finite() && central_mu_m3_s2 > 0.0) {
-        return Err(range_error(
-            "gapFit.fit.forceModel central gravitational parameter must be finite and positive for normalizedQr",
-        ));
-    }
-    Ok(())
-}
-
-fn validate_gap_fit_trust_region(options: &OrbitFitOptions) -> Result<(), JsValue> {
-    let solver = &options.solver_options;
-    require_pos_finite(solver.gtol, "gapFit.fit.solverOptions.gtol")?;
-    require_pos_finite(solver.ftol, "gapFit.fit.solverOptions.ftol")?;
-    require_pos_finite(solver.xtol, "gapFit.fit.solverOptions.xtol")?;
-    let integ = &options.integrator_options;
-    let method = match integ
-        .method
-        .filter(|&m| m != CoreIntegrationMethod::Automatic)
-    {
-        Some(m) => m,
-        None => match options.integrator {
-            IntegratorKind::Rk4 => CoreIntegrationMethod::RungeKutta4,
-            IntegratorKind::Dp54 => CoreIntegrationMethod::DormandPrince54,
-        },
-    };
-    validate_gap_fit_integrator(integ, method, false)
-}
-
-fn validate_gap_fit_options(options: &OrbitFitOptions) -> Result<(), JsValue> {
-    if options.min_ledger_samples == 0 {
-        return Err(range_error("gapFit.fit.minLedgerSamples must be positive"));
-    }
-    if options.solver_options.max_nfev == 0 {
-        return Err(range_error(
-            "gapFit.fit.solverOptions.maxNfev must be positive",
-        ));
-    }
-    if options.integrator_options.max_steps == 0 {
-        return Err(range_error(
-            "gapFit.fit.integratorOptions.maxSteps must be positive",
-        ));
-    }
-
-    validate_gap_fit_force_model(
-        &options.force_model,
-        options
-            .propagation_context
-            .body_fixed_frame_provider()
-            .is_some(),
-    )?;
-    // The engine assembles the forces from the force model, the drag and the
-    // space weather together. The initial state plays no part in it.
-    CoreStatePropagator {
-        initial: CoreCartesianState::new(0.0, [0.0; 3], [0.0; 3]),
-        force_model: options.force_model,
-        integrator: options.integrator,
-        options: options.integrator_options,
-        drag: options.drag,
-        space_weather: options.space_weather.clone(),
-    }
-    .force_model_with_drag()
-    .map_err(propagation_error)?;
-
-    let defaults = OrbitFitOptions::default();
-    let solver = &options.solver_options;
-    let custom_tr = options.linear_solve != defaults.linear_solve
-        || solver.gtol != defaults.solver_options.gtol
-        || solver.ftol != defaults.solver_options.ftol
-        || solver.xtol != defaults.solver_options.xtol;
-    match options.estimator {
-        CoreOrbitFitEstimator::NormalizedQr => validate_gap_fit_normalized_qr(options)?,
-        CoreOrbitFitEstimator::TrustRegion => validate_gap_fit_trust_region(options)?,
-        CoreOrbitFitEstimator::Auto if custom_tr => validate_gap_fit_trust_region(options)?,
-        CoreOrbitFitEstimator::Auto => {
-            if let Err(qr_err) = validate_gap_fit_normalized_qr(options) {
-                if validate_gap_fit_trust_region(options).is_err() {
-                    return Err(qr_err);
-                }
-            }
-        }
-        _ => {}
-    }
-    Ok(())
-}
-
 fn orbit_options_impl(
     input: JsValue,
     strict_keys: bool,
@@ -686,9 +413,7 @@ pub(crate) fn orbit_options(input: JsValue) -> Result<OrbitFitOptions, JsValue> 
 }
 
 pub(crate) fn orbit_options_for_gap_fit(input: JsValue) -> Result<OrbitFitOptions, JsValue> {
-    let options = orbit_options_impl(input, true, true)?;
-    validate_gap_fit_options(&options)?;
-    Ok(options)
+    orbit_options_impl(input, true, true)
 }
 
 /// Build `OrbitFitOptions` matching core `OrbitFitOptions::trust_region(linearSolve)`.
