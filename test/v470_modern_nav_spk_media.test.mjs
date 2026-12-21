@@ -254,6 +254,14 @@ test("modernNav: BeiDou-3 CNAV and NavIC L1 parsing, construction, writing, pref
     s.modernNavMessageFromRinex(s.GnssSystem.BeiDou, "CNV2"),
     s.ModernNavMessage.BeidouCnav2,
   );
+  assert.equal(s.modernNavMessageFromRinex(s.GnssSystem.Gps, "CNV1"), undefined);
+  for (const invalidSystem of [3.5, Number.NaN, -1, 99, Number.POSITIVE_INFINITY]) {
+    assert.throws(
+      () => s.modernNavMessageFromRinex(invalidSystem, "CNV1"),
+      RangeError,
+      `modernNavMessageFromRinex(${invalidSystem}) must throw RangeError`,
+    );
+  }
   assert.equal(s.beidouSatelliteTypeCode(s.BeidouSatelliteType.Meo), 3);
   assert.equal(s.beidouSatelliteTypeFromCode(2), s.BeidouSatelliteType.Igso);
   assert.equal(s.beidouSppSignalLabel(s.BeidouSppSignal.B1cPilot), "b1cPilot");
@@ -279,6 +287,15 @@ test("modernNav: BeiDou-3 CNAV and NavIC L1 parsing, construction, writing, pref
 
   assertBits(c19.beidouCodeDelayS(s.BeidouSppSignal.B1cData), fx.c19B1cDataSHex, "c19 B1cData");
   assertBits(c19.beidouCodeDelayS(s.BeidouSppSignal.B1cPilot), fx.c19B1cPilotSHex, "c19 B1cPilot");
+  assertBits(
+    c19.beidouIonosphereFreeDelayS(s.BeidouSppSignal.B1cPilot, s.BeidouSppSignal.B3i),
+    fx.c19IfB1cPilotB3iSHex,
+    "c19 IF(B1cPilot, B3i)",
+  );
+  assert.throws(
+    () => c19.beidouIonosphereFreeDelayS(s.BeidouSppSignal.B1cPilot, s.BeidouSppSignal.B2bI),
+    (err) => err.detail?.kind === "MISSING_BROADCAST_GROUP_DELAY",
+  );
 
   const navic = navicModern[0];
   const navicEv0 = navic.evaluate(0.0, 0.0);
@@ -334,9 +351,14 @@ test("modernNav: BeiDou-3 CNAV and NavIC L1 parsing, construction, writing, pref
   const parsedFrame = s.ModernBroadcastRecord.fromRinex(frameText);
   assert.equal(parsedFrame.satellite, c19.satellite);
 
-  // Non-consuming RinexNavFile.fromModernEphemerides & BroadcastEphemeris.extendModernRecords
+  // Non-consuming RinexNavFile.fromModernEphemerides, pushModernEphemeris & BroadcastEphemeris.extendModernRecords
   const rtFile = s.RinexNavFile.fromModernEphemerides([c19, navic]);
   assert.equal(rtFile.modernEphemerides().length, 2);
+  assert.equal(rtFile.toRinexString(), fx.rtRinexText);
+  const pushFile = s.RinexNavFile.fromModernEphemerides([c19]);
+  pushFile.pushModernEphemeris(navic);
+  assert.equal(pushFile.modernEphemerides().length, 2);
+  assert.equal(pushFile.toRinexString(), fx.rtRinexText);
   // c19 and navic must still be live!
   assert.equal(c19.satellite, "C19");
   assert.equal(navic.satellite, "I10");
@@ -360,6 +382,40 @@ test("modernNav: BeiDou-3 CNAV and NavIC L1 parsing, construction, writing, pref
   const stateModern = storeModern.evaluate("C19", tBdt);
   assertBitsArray(stateLegacy.positionM, fx.c19PosLegacyHex, "c19PosLegacy");
   assertBitsArray(stateModern.positionM, fx.c19PosModernHex, "c19PosModern");
+
+  // BroadcastEphemeris.modernRecords, selectModernByIssueAt, singleFrequencyGroupDelayS
+  const storeModernRecs = storeModern.modernRecords;
+  assert.deepEqual(
+    storeModernRecs.map((r) => [r.satellite, s.modernNavMessageRinexToken(r.message)]),
+    fx.storeModernRecords,
+  );
+  const byIssue = storeModern.selectModernByIssueAt(
+    "C19",
+    s.ModernNavMessage.BeidouCnav1,
+    fx.c19Issue,
+    tBdt,
+  );
+  assert.ok(byIssue != null);
+  const byIssueEv = byIssue.evaluate(0.0, 0.0);
+  assertBitsArray(byIssueEv.positionM, fx.c19ByIssuePosHex, "byIssue.pos");
+  assertBits(byIssueEv.clockS, fx.c19ByIssueClockHex, "byIssue.clock");
+  assert.equal(
+    storeModern.selectModernByIssueAt("C19", s.ModernNavMessage.BeidouCnav1, 255, tBdt),
+    undefined,
+  );
+  assert.throws(() => storeModern.selectModernByIssueAt("C19", 99, fx.c19Issue, tBdt), RangeError);
+  assertBits(
+    storeLegacy.singleFrequencyGroupDelayS("C19", tBdt),
+    fx.c19SfGroupDelayLegacySHex,
+    "storeLegacy.singleFrequencyGroupDelayS",
+  );
+  assertBits(
+    storeModern.singleFrequencyGroupDelayS("C19", tBdt),
+    fx.c19SfGroupDelayModernSHex,
+    "storeModern.singleFrequencyGroupDelayS",
+  );
+  assert.equal(storeModern.singleFrequencyGroupDelayS("G01", tBdt), undefined);
+  assert.throws(() => storeModern.singleFrequencyGroupDelayS("C19", Number.NaN), RangeError);
 
   // Nicosia station SPP with modern BeiDou B1cPilot
   const stationStore = s.loadRinexNav(stationNavBytes);
@@ -386,9 +442,79 @@ test("modernNav: BeiDou-3 CNAV and NavIC L1 parsing, construction, writing, pref
   assertBits(stationSol.rxClockS, fx.stationSpp.rxClockHex, "stationSol.rxClockS");
   assert.deepEqual(stationSol.usedSats, fx.stationSpp.usedSats);
 
+  // Nicosia station RTKLIB SPP with modern BeiDou B1cPilot
+  const stationRtkEpoch = s.RtklibEpoch.fromCivil(2026, 1, 4, 0, 0, 0.0);
+  const stationRtkSol = s.solveRtklib(
+    stationStore,
+    {
+      observations: obsC1p,
+      corrections: { ionosphere: false, troposphere: true },
+    },
+    stationRtkEpoch,
+  );
+  assertBitsArray(stationRtkSol.positionM, fx.stationRtklibSpp.posHex, "stationRtkSol.pos");
+  assertBits(stationRtkSol.gpsClockS, fx.stationRtklibSpp.gpsClockHex, "stationRtkSol.gpsClockS");
+  assertBitsArray(
+    stationRtkSol.interSystemClockS,
+    fx.stationRtklibSpp.interSystemClockHex,
+    "stationRtkSol.interSystemClockS",
+  );
+  assert.deepEqual(stationRtkSol.usedSatellites, fx.stationRtklibSpp.usedSats);
+
+  // Missing group delay in positioning (station.rnx CNV1 records lack B2bI group delay):
+  // solveBroadcast -> PositioningError (INVALID_INPUT / MISSING),
+  // solveRtklib -> RtklibSppError (missingGroupDelay).
+  const stationStoreMissing = s.loadRinexNav(stationNavBytes);
+  stationStoreMissing.setMessagePreference(s.NavMessagePreference.PreferModern);
+  stationStoreMissing.setBeidouSppSignals(s.BeidouSppSignal.B2bI, s.BeidouSppSignal.B3i);
+  assert.throws(
+    () =>
+      stationStoreMissing.solveBroadcast({
+        observations: obsC1p,
+        tRxJ2000S: tStation,
+        tRxSecondOfDayS: 0.0,
+        dayOfYear: 4.0,
+        corrections: { ionosphere: false, troposphere: true },
+        withGeodetic: true,
+      }),
+    (err) =>
+      err.name === "PositioningError" &&
+      err.detail?.kind === "INVALID_INPUT" &&
+      err.detail?.inputKind === "MISSING",
+  );
+  assert.throws(
+    () =>
+      s.solveRtklib(
+        stationStoreMissing,
+        {
+          observations: obsC1p,
+          corrections: { ionosphere: false, troposphere: true },
+        },
+        stationRtkEpoch,
+      ),
+    (err) =>
+      err.name === "RtklibSppError" &&
+      err.kind === "missingGroupDelay" &&
+      err.detail?.kind === "missingGroupDelay",
+  );
+
   // Error paths: missing group delay (MISSING_BROADCAST_GROUP_DELAY) on legacy BroadcastGroupDelays and modern record
   const legacyRecs = s.parseRinexNavRecords(beidouBytes);
   const legacyBeidou = legacyRecs.find((r) => r.satellite.startsWith("C"));
+  assertBits(
+    legacyBeidou.groupDelays.tryBeidouCodeDelayM(s.BeidouSppSignal.B1i),
+    fx.legacyTryB1iMHex,
+    "legacy.tryBeidouCodeDelayM(B1i)",
+  );
+  assertBits(
+    legacyBeidou.groupDelays.tryBeidouCodeDelayM(s.BeidouSppSignal.B3i),
+    fx.legacyTryB3iMHex,
+    "legacy.tryBeidouCodeDelayM(B3i)",
+  );
+  assert.throws(
+    () => legacyBeidou.groupDelays.tryBeidouCodeDelayM(s.BeidouSppSignal.B2bI),
+    (err) => err.detail?.kind === "MISSING_BROADCAST_GROUP_DELAY",
+  );
   assert.throws(
     () => legacyBeidou.groupDelays.beidouCodeDelayM(s.BeidouSppSignal.B2bI),
     (err) => err.detail?.kind === "MISSING_BROADCAST_GROUP_DELAY",

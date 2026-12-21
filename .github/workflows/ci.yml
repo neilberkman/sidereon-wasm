@@ -91,8 +91,10 @@ jobs:
           cargo test --locked --lib core_error::tests
           cargo test --locked --lib gnss_almanac::tests
           cargo test --locked --lib igs_erp::tests
+          cargo test --locked --lib marshal::tests
           cargo test --locked --lib tca::tests
           cargo test --locked --lib terrain_store::tests
+          cargo test --locked --lib time_formats::tests
           cargo test --locked --test integration_method
           cargo test --locked --test orbit_fit_estimator
           cargo test --locked --test non_exhaustive_enums

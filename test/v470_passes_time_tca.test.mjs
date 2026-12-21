@@ -336,8 +336,108 @@ test("passesExact: exact pass search, look angles at instants, non-consuming han
   );
   assertBits(ionexEvalFn.delayM, fx.ionexHoldDelayHex, "ionexSlantDelayWithPolicyAtRtklibEpoch");
 
-  // Error paths: empty inverted window, non-finite elevation, non-positive step, IONEX coverage, invalid array
+  // IonexSelection.slantDelayAtRtklibEpoch (exact & diurnal-shifted)
+  const ionexSelExact = s.selectIonex(
+    [s.loadIonex(readFixtureBytes("synthetic_2map_7x7.20i"))],
+    fx.ionexEpochWholeS,
+  );
+  assertBits(
+    ionexSelExact.slantDelayAtRtklibEpoch(40.0, 10.0, 135.0, 25.0, ionexEpoch, 1575.42e6, 3000.0),
+    fx.ionexDelayHex,
+    "ionexSelExact.slantDelayAtRtklibEpoch",
+  );
+  const shiftedEpoch = new s.RtklibEpoch(
+    BigInt(fx.ionexSelShiftedEpochWholeS),
+    hexToF64(fx.ionexSelShiftedEpochFracHex),
+  );
+  const ionexSelShifted = s.selectIonex(
+    [s.loadIonex(readFixtureBytes("synthetic_2map_7x7.20i"))],
+    fx.ionexSelShiftedEpochWholeS,
+    { maxStalenessDays: 3 },
+  );
+  assertBits(
+    ionexSelShifted.slantDelayAtRtklibEpoch(
+      40.0,
+      10.0,
+      135.0,
+      25.0,
+      shiftedEpoch,
+      1575.42e6,
+      3000.0,
+    ),
+    fx.ionexSelShiftedDelayHex,
+    "ionexSelShifted.slantDelayAtRtklibEpoch",
+  );
+  assert.throws(
+    () =>
+      ionexSelShifted.slantDelayAtRtklibEpoch(
+        Number.NaN,
+        10.0,
+        135.0,
+        25.0,
+        shiftedEpoch,
+        1575.42e6,
+        3000.0,
+      ),
+    RangeError,
+  );
+  assert.throws(
+    () =>
+      ionexSelShifted.slantDelayAtRtklibEpoch(
+        40.0,
+        10.0,
+        135.0,
+        25.0,
+        holdEpoch,
+        1575.42e6,
+        3000.0,
+      ),
+    (err) => err?.detail?.kind === "COVERAGE",
+  );
+
+  // Error paths: empty inverted window, overflowing/non-bigint timestamps, non-finite elevation,
+  // non-positive step, IONEX coverage, invalid array
   assert.deepEqual(iss.findExactPasses(station, endUs, startUs), []);
+  assert.deepEqual(fleet.exactPasses(station, endUs, startUs), []);
+  assert.deepEqual(fleet.exactPasses(station, startUs, startUs), []);
+
+  // Checked i64 BigInt bounds on all 13 pass-search entry points
+  const wrappedStart = (1n << 64n) + startUs;
+  const wrappedEnd = (1n << 64n) + endUs;
+  const hugePos = 1n << 80n;
+  const hugeNeg = -(1n << 80n);
+  const passSearchCallers = [
+    ["Sgp4Satellite.findPasses", (a, b) => sat.findPasses(station, a, b)],
+    ["Sgp4Satellite.findPassesWithValidity", (a, b) => sat.findPassesWithValidity(station, a, b)],
+    ["Sgp4Satellite.findExactPasses", (a, b) => sat.findExactPasses(station, a, b)],
+    [
+      "Sgp4Satellite.findExactPassesWithValidity",
+      (a, b) => sat.findExactPassesWithValidity(station, a, b),
+    ],
+    ["Tle.findExactPasses", (a, b) => iss.findExactPasses(station, a, b)],
+    ["Tle.findExactPassesWithValidity", (a, b) => iss.findExactPassesWithValidity(station, a, b)],
+    ["Constellation.exactPasses", (a, b) => fleet.exactPasses(station, a, b)],
+    ["Constellation.exactPassOutcomes", (a, b) => fleet.exactPassOutcomes(station, a, b)],
+    [
+      "Constellation.exactPassOutcomesWithValidity",
+      (a, b) => fleet.exactPassOutcomesWithValidity(station, a, b),
+    ],
+    ["findExactPasses", (a, b) => s.findExactPasses(issEl, station, a, b)],
+    ["findExactPassesWithValidity", (a, b) => s.findExactPassesWithValidity(issEl, station, a, b)],
+    ["findExactPassesBatch", (a, b) => s.findExactPassesBatch([issEl], station, a, b)],
+    [
+      "findExactPassesBatchWithValidity",
+      (a, b) => s.findExactPassesBatchWithValidity([issEl], station, a, b),
+    ],
+  ];
+  for (const [label, call] of passSearchCallers) {
+    assert.throws(() => call(hugePos, hugePos + 1000n), RangeError, `${label}: hugePos`);
+    assert.throws(() => call(wrappedStart, wrappedEnd), RangeError, `${label}: wrapped 2^64`);
+    assert.throws(() => call(startUs, hugeNeg), RangeError, `${label}: hugeNeg end`);
+    assert.throws(() => call(0, endUs), TypeError, `${label}: non-bigint start`);
+    assert.throws(() => call(startUs, "1000"), TypeError, `${label}: non-bigint end`);
+  }
+
   assert.throws(() => iss.findExactPasses(station, startUs, endUs, Number.NaN), RangeError);
   assert.throws(() => iss.findExactPasses(station, startUs, endUs, 10.0, -5.0), RangeError);
   assert.throws(
@@ -451,6 +551,16 @@ test("timeFormats: ISO 8601/RFC 3339, GPS coord, MJD split, CCSDS CDS & CUC matc
     precision: 3,
   });
   assert.equal(formattedOrdinal, fx.ordinal.formatted);
+  assert.equal(
+    ordinal.toIso8601WithOptions({
+      dateFormat: s.Iso8601DateFormat.Ordinal,
+      separator: s.Iso8601Separator.Space,
+      utcSuffix: s.Iso8601UtcSuffix.None,
+      precision: 3,
+    }),
+    fx.ordinal.formatted,
+  );
+  assert.throws(() => ordinal.toIso8601WithOptions({ unknownOption: true }), TypeError);
 
   // Leap second (:60) and 24:00:00
   const leap = s.parseIso8601("2016-12-31T23:59:60.25Z", s.TimeScale.Utc);
@@ -505,6 +615,9 @@ test("timeFormats: ISO 8601/RFC 3339, GPS coord, MJD split, CCSDS CDS & CUC matc
     fx.gpsCoord.fromSplitJdFracHex,
     "rebuiltFromSplit.fraction",
   );
+  const rebuiltFromDays = s.ClockInstant.fromGpsCoordDays(gpsDays);
+  assertBits(rebuiltFromDays.jdWhole, fx.gpsCoord.fromDaysJdWholeHex, "rebuiltFromDays.jdWhole");
+  assertBits(rebuiltFromDays.fraction, fx.gpsCoord.fromDaysJdFracHex, "rebuiltFromDays.fraction");
   const rebuiltFromMjd = s.ClockInstant.fromMjdSplit(mjd);
   assertBits(rebuiltFromMjd.jdWhole, fx.gpsCoord.fromMjdJdWholeHex, "rebuiltFromMjd.jdWhole");
   assertBits(rebuiltFromMjd.fraction, fx.gpsCoord.fromMjdJdFracHex, "rebuiltFromMjd.fraction");
@@ -539,6 +652,33 @@ test("timeFormats: ISO 8601/RFC 3339, GPS coord, MJD split, CCSDS CDS & CUC matc
   const cdsInst = cdsDec.toInstant();
   assertBits(cdsInst.jdWhole, fx.ccsdsCds.instJdWholeHex, "cdsInst.jdWhole");
   assertBits(cdsInst.fraction, fx.ccsdsCds.instJdFracHex, "cdsInst.fraction");
+  const cdsViaInstant = s.ClockInstant.fromCcsdsCds(cdsDec);
+  assertBits(cdsViaInstant.jdWhole, fx.ccsdsCds.instJdWholeHex, "fromCcsdsCds.jdWhole");
+  assertBits(cdsViaInstant.fraction, fx.ccsdsCds.instJdFracHex, "fromCcsdsCds.fraction");
+  const leapToCds = leap.toCcsdsCds(
+    { kind: "standard1958" },
+    s.CdsDayWidth.Bits24,
+    s.CdsSubmillisResolution.Picoseconds,
+  );
+  assert.equal(leapToCds.days, fx.ccsdsCds.toCdsDays);
+  assert.equal(leapToCds.millisOfDay, fx.ccsdsCds.toCdsMsOfDay);
+  assert.deepEqual(leapToCds.subMillis, {
+    kind: "picoseconds",
+    value: fx.ccsdsCds.toCdsSubmillisPicos,
+  });
+  assert.deepEqual(
+    Array.from(s.encodeCcsdsCds(leapToCds, true)),
+    fx.ccsdsCds.toCdsEncodedWithPField,
+  );
+  assert.throws(
+    () =>
+      gpst.toCcsdsCds(
+        { kind: "standard1958" },
+        s.CdsDayWidth.Bits24,
+        s.CdsSubmillisResolution.Picoseconds,
+      ),
+    (err) => err.name === "CcsdsTimeError",
+  );
 
   // CCSDS CUC (2-octet P-field with agencyReservedBits = 2) + non-consuming CcsdsCucPField
   const cucPf = new s.CcsdsCucPField(true, 5, 4, 2);
@@ -561,6 +701,24 @@ test("timeFormats: ISO 8601/RFC 3339, GPS coord, MJD split, CCSDS CDS & CUC matc
   const cucInst = cucDec.toInstant();
   assertBits(cucInst.jdWhole, fx.ccsdsCuc.instJdWholeHex, "cucInst.jdWhole");
   assertBits(cucInst.fraction, fx.ccsdsCuc.instJdFracHex, "cucInst.fraction");
+  const cucViaInstant = s.ClockInstant.fromCcsdsCuc(cucDec);
+  assertBits(cucViaInstant.jdWhole, fx.ccsdsCuc.instJdWholeHex, "fromCcsdsCuc.jdWhole");
+  assertBits(cucViaInstant.fraction, fx.ccsdsCuc.instJdFracHex, "fromCcsdsCuc.fraction");
+  const gpstToCuc = gpst.toCcsdsCuc(
+    { kind: "agency", scale: s.TimeScale.Gpst, epochMjd: 44244 },
+    5,
+    4,
+  );
+  assert.equal(gpstToCuc.coarseSeconds, BigInt(fx.ccsdsCuc.toCucCoarse));
+  assert.equal(gpstToCuc.fineFraction, BigInt(fx.ccsdsCuc.toCucFine));
+  assert.deepEqual(
+    Array.from(s.encodeCcsdsCuc(gpstToCuc, true)),
+    fx.ccsdsCuc.toCucEncodedWithPField,
+  );
+  assert.throws(
+    () => utcOffset.toCcsdsCuc({ kind: "agency", scale: s.TimeScale.Gpst, epochMjd: 44244 }, 5, 4),
+    (err) => err.name === "CcsdsTimeError",
+  );
 
   // CCSDS errors
   assert.throws(
@@ -573,7 +731,7 @@ test("timeFormats: ISO 8601/RFC 3339, GPS coord, MJD split, CCSDS CDS & CUC matc
   );
 });
 
-test("time & linear least squares audits: whole-day split-JD carry, nextIssueDue UTC Date, and empty-column LLS row-length check", () => {
+test("whole-day split-JD carry, nextIssueDue UTC Date conversion, and empty-column LLS row validation", () => {
   // Whole-day split-JD carry check across the 11:58:51..11:59:22 UTC rollover window:
   // TimeScales keeps ttJdSplit anchored on jdWhole (so fraction >= 1.0 during rollover),
   // and both TimeScales.fromTtSplit and split-JD almanac calls carry whole days cleanly.

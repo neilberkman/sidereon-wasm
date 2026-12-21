@@ -68,7 +68,49 @@ test("bodyFrames: IAU WGCCRE 2015 orientation models and body metadata match eng
   const marsOrient = s.iauOrientation(s.IauBody.Mars, etIau);
   assertBitsArray(marsOrient.rotationIcrfToFixed, fx.marsRotHex, "marsOrient.R");
   assertBitsArray(marsOrient.rotationRateIcrfToFixed, fx.marsRateHex, "marsOrient.dRdt");
+  assertBitsArray(marsOrient.stateTransform6x6(), fx.marsStateTransform6x6Hex, "marsOrient.6x6");
   assertBitsArray(marsOrient.angularVelocityIcrfRadS(), fx.marsAvIcrfHex, "marsOrient.avIcrf");
+  assertBitsArray(marsOrient.angularVelocityFixedRadS(), fx.marsAvFixedHex, "marsOrient.avFixed");
+
+  const marsIcrfState = new s.BodyInertialStateKm(
+    499,
+    Float64Array.from(fx.marsStateTransforms.icrfPosKm),
+    Float64Array.from(fx.marsStateTransforms.icrfVelKmS),
+  );
+  const marsFixedState = marsOrient.icrfToBodyFixedState(marsIcrfState);
+  assert.ok(marsFixedState.frame.equals(s.BodyFixedFrame.iau(s.IauBody.Mars)));
+  assertBitsArray(marsFixedState.positionKm, fx.marsStateTransforms.fixedPosHex, "marsFixed.pos");
+  assertBitsArray(marsFixedState.velocityKmS, fx.marsStateTransforms.fixedVelHex, "marsFixed.vel");
+  const marsBackIcrfState = marsOrient.bodyFixedToIcrfState(marsFixedState);
+  assert.equal(marsBackIcrfState.centerBodyId, 499);
+  assertBitsArray(
+    marsBackIcrfState.positionKm,
+    fx.marsStateTransforms.backIcrfPosHex,
+    "marsBackIcrf.pos",
+  );
+  assertBitsArray(
+    marsBackIcrfState.velocityKmS,
+    fx.marsStateTransforms.backIcrfVelHex,
+    "marsBackIcrf.vel",
+  );
+  assert.throws(
+    () =>
+      marsOrient.icrfToBodyFixedState(
+        new s.BodyInertialStateKm(301, Float64Array.of(1, 0, 0), Float64Array.of(0, 1, 0)),
+      ),
+    (err) => err.name === "BodyFrameError" && err.detail.kind === "CENTER_MISMATCH",
+  );
+  assert.throws(
+    () =>
+      marsOrient.bodyFixedToIcrfState(
+        new s.BodyFixedStateKm(
+          s.BodyFixedFrame.iau(s.IauBody.Venus),
+          Float64Array.of(1, 0, 0),
+          Float64Array.of(0, 1, 0),
+        ),
+      ),
+    (err) => err.name === "BodyFrameError" && err.detail.kind === "FRAME_MISMATCH",
+  );
 
   const marsById = s.iauOrientationByNaifId(499, etIau);
   assert.ok(marsOrient.equals(marsById));
@@ -139,6 +181,31 @@ test("bodyFrames: binary PCK Types 2, 3, and 20, kernel pools, and lunar PA<->ME
   assert.equal(pool.length, 2);
   const poolMe = s.moonMeOrientationFromKernels(pool, s.MoonFrameSeries.De440, etMoon440);
   assertBitsArray(poolMe.rotationIcrfToFixed, fx.pck.poolMeRotHex, "poolMe.R");
+  const poolPa = s.moonPaOrientationFromKernels(pool, s.MoonFrameSeries.De440, etMoon440);
+  assert.ok(poolPa.frame.equals(s.BodyFixedFrame.moonPa(s.MoonFrameSeries.De440)));
+  assertBitsArray(poolPa.rotationIcrfToFixed, fx.pck.poolPaRotHex, "poolPa.R");
+  assertBitsArray(poolPa.rotationRateIcrfToFixed, fx.pck.poolPaRateHex, "poolPa.dRdt");
+
+  // BinaryPck.transformFromInertialFrame & BinaryPckKernels.transformFromInertialFrame (ECLIPJ2000 = 17)
+  const fromEclipPck = moon440Pck.transformFromInertialFrame(31008, 17, etMoon440);
+  assertBitsArray(fromEclipPck.rotation, fx.pck.moon440FromEclipRotHex, "fromEclipPck.R");
+  assertBitsArray(fromEclipPck.rotationRate, fx.pck.moon440FromEclipRateHex, "fromEclipPck.dRdt");
+  assertBitsArray(
+    fromEclipPck.stateTransform6x6(),
+    fx.pck.moon440FromEclipState6x6Hex,
+    "fromEclipPck.6x6",
+  );
+  assertBitsArray(
+    fromEclipPck.angularVelocityBaseRadS(),
+    fx.pck.moon440FromEclipAvBaseHex,
+    "fromEclipPck.avBase",
+  );
+  const fromEclipPool = pool.transformFromInertialFrame(31008, 17, etMoon440);
+  assert.ok(fromEclipPool.equals(fromEclipPck));
+  assert.throws(
+    () => moon440Pck.transformFromInertialFrame(31008, 100_001, etMoon440),
+    (err) => err.name === "PckError",
+  );
 
   const earthOrient = earthPck.orientation(fx.pck.earthFrameId, 399, etEarth);
   assertBitsArray(earthOrient.rotationIcrfToFixed, fx.pck.earthRotHex, "earthOrient.R");
@@ -175,10 +242,58 @@ test("bodyFrames: binary PCK Types 2, 3, and 20, kernel pools, and lunar PA<->ME
   );
   const meState = s.moonPaToMeState(paState);
   assertBitsArray(meState.velocityKmS, fx.moonTransforms.meVelHex, "meState.velocity");
+  const backToPaState = s.moonMeToPaState(meState);
+  assert.ok(backToPaState.frame.equals(paFrame));
+  assertBitsArray(
+    backToPaState.positionKm,
+    fx.moonTransforms.backToPaStatePosHex,
+    "backToPaState.pos",
+  );
+  assertBitsArray(
+    backToPaState.velocityKmS,
+    fx.moonTransforms.backToPaStateVelHex,
+    "backToPaState.vel",
+  );
+  const paToMeOrient = s.moonPaToMeOrientation(moon440Pa);
+  assert.ok(paToMeOrient.frame.equals(meFrame));
+  assertBitsArray(
+    paToMeOrient.rotationIcrfToFixed,
+    fx.moonTransforms.paToMeOrientRotHex,
+    "paToMeOrient.R",
+  );
+  assertBitsArray(
+    paToMeOrient.rotationRateIcrfToFixed,
+    fx.moonTransforms.paToMeOrientRateHex,
+    "paToMeOrient.dRdt",
+  );
+  const meToPaOrient = s.moonMeToPaOrientation(moon440Me);
+  assert.ok(meToPaOrient.frame.equals(paFrame));
+  assertBitsArray(
+    meToPaOrient.rotationIcrfToFixed,
+    fx.moonTransforms.meToPaOrientRotHex,
+    "meToPaOrient.R",
+  );
+  assertBitsArray(
+    meToPaOrient.rotationRateIcrfToFixed,
+    fx.moonTransforms.meToPaOrientRateHex,
+    "meToPaOrient.dRdt",
+  );
 
   // Mixing frames MUST throw typed BodyFrameError (FRAME_MISMATCH)
   assert.throws(
     () => s.moonPaToMePosition(mePos),
+    (err) => err.name === "BodyFrameError" && err.detail.kind === "FRAME_MISMATCH",
+  );
+  assert.throws(
+    () => s.moonMeToPaState(paState),
+    (err) => err.name === "BodyFrameError" && err.detail.kind === "FRAME_MISMATCH",
+  );
+  assert.throws(
+    () => s.moonPaToMeOrientation(moon440Me),
+    (err) => err.name === "BodyFrameError" && err.detail.kind === "FRAME_MISMATCH",
+  );
+  assert.throws(
+    () => s.moonMeToPaOrientation(moon440Pa),
     (err) => err.name === "BodyFrameError" && err.detail.kind === "FRAME_MISMATCH",
   );
   assert.throws(
@@ -288,6 +403,29 @@ test("bodyFrames: ellipsoids, planetocentric/planetographic coordinates, sub-poi
     s.BodyFixedFrame.moonMe(s.MoonFrameSeries.De440),
     moonEll,
     sitePg,
+  );
+  const enuBasis = observer.localEnuBasis();
+  assertBitsArray(enuBasis.east, fx.observe.localEnuEastHex, "localEnu.east");
+  assertBitsArray(enuBasis.north, fx.observe.localEnuNorthHex, "localEnu.north");
+  assertBitsArray(enuBasis.up, fx.observe.localEnuUpHex, "localEnu.up");
+  const fixedTarget = new s.BodyFixedPositionKm(
+    s.BodyFixedFrame.moonMe(s.MoonFrameSeries.De440),
+    Float64Array.from(fx.observe.fixedTargetKm),
+  );
+  const lookFixed = observer.lookAngleFromBodyFixed(fixedTarget);
+  assertBits(lookFixed.azimuthDeg, fx.observe.lookFromFixedAzHex, "lookFixed.az");
+  assertBits(lookFixed.elevationDeg, fx.observe.lookFromFixedElHex, "lookFixed.el");
+  assertBits(lookFixed.rangeKm, fx.observe.lookFromFixedRangeHex, "lookFixed.range");
+  assertBitsArray(lookFixed.topocentricEnuKm, fx.observe.lookFromFixedEnuHex, "lookFixed.enu");
+  assert.throws(
+    () =>
+      observer.lookAngleFromBodyFixed(
+        new s.BodyFixedPositionKm(
+          s.BodyFixedFrame.moonPa(s.MoonFrameSeries.De440),
+          Float64Array.from(fx.observe.fixedTargetKm),
+        ),
+      ),
+    (err) => err.name === "BodyFrameError" && err.detail.kind === "FRAME_MISMATCH",
   );
 
   const obsApp = s.observeFromBodySurface(
@@ -414,4 +552,84 @@ test("bodyFrames: ellipsoids, planetocentric/planetographic coordinates, sub-poi
       ),
     TypeError,
   );
+
+  // Cross-mode Spk / SpkKernels handle refusal on all 4 target modes
+  assert.throws(
+    () =>
+      s.observeFromBodySurface(
+        observer,
+        obsOrient,
+        { kind: "spk", kernel: spk, naifId: 10 },
+        "geometric",
+        undefined,
+        spkPool,
+      ),
+    TypeError,
+  );
+  assert.throws(
+    () =>
+      s.observeFromBodySurface(
+        observer,
+        obsOrient,
+        { kind: "spkKernels", kernels: spkPool, naifId: 10 },
+        "geometric",
+        spk,
+      ),
+    TypeError,
+  );
+  assert.throws(
+    () =>
+      s.observeFromBodySurface(
+        observer,
+        obsOrient,
+        {
+          kind: "barycentricState",
+          kernel: spk,
+          positionKm: sunBaryPos,
+          velocityKmS: sunBaryVel,
+        },
+        "geometric",
+        undefined,
+        spkPool,
+      ),
+    TypeError,
+  );
+  assert.throws(
+    () =>
+      s.observeFromBodySurface(
+        observer,
+        obsOrient,
+        {
+          kind: "directBarycentricStates",
+          observerBodyPositionKm: moonBaryPos,
+          observerBodyVelocityKmS: moonBaryVel,
+          targetPositionKm: sunBaryPos,
+          targetVelocityKmS: sunBaryVel,
+        },
+        "geometric",
+        spk,
+      ),
+    TypeError,
+  );
+  assert.throws(
+    () =>
+      s.observeFromBodySurface(
+        observer,
+        obsOrient,
+        {
+          kind: "directBarycentricStates",
+          observerBodyPositionKm: moonBaryPos,
+          observerBodyVelocityKmS: moonBaryVel,
+          targetPositionKm: sunBaryPos,
+          targetVelocityKmS: sunBaryVel,
+        },
+        "geometric",
+        undefined,
+        spkPool,
+      ),
+    TypeError,
+  );
+  // Both handles remain live after refused cross-mode calls
+  assert.equal(spk.segmentCount > 0, true);
+  assert.equal(spkPool.length, 1);
 });

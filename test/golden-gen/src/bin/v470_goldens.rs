@@ -3890,12 +3890,30 @@ fn passes_exact_section(fixtures: &Path) -> Value {
         IonexSlantPolicy::default().with_coverage(IonexCoveragePolicy::Hold),
     )
     .unwrap();
+    let ionex_sel_whole = ionex_whole + 86_400;
+    let ionex_sel = sidereon_core::staleness::select_ionex(
+        std::slice::from_ref(&ionex),
+        Instant::from_nanos(TimeScale::Utc, i128::from(ionex_sel_whole) * 1_000_000_000),
+        sidereon_core::staleness::StalenessPolicy::default(),
+    )
+    .unwrap();
+    let ionex_sel_rtk_epoch = RtklibEpoch::new(ionex_sel_whole, 0.25).unwrap();
+    let ionex_sel_shifted_delay = ionex_slant_delay_at_rtklib_epoch(
+        ionex_sel.ionex(),
+        ionex_rx,
+        el_rad,
+        az_rad,
+        ionex_sel_rtk_epoch,
+        1575.42e6,
+    )
+    .unwrap();
 
     let aos_jd = first.aos.julian_date().unwrap();
     let culm_jd = first.culmination.julian_date().unwrap();
     let los_jd = first.los.julian_date().unwrap();
     let (ionex_ep_whole, ionex_ep_frac) = ionex_rtk_epoch.parts();
     let (hold_ep_whole, hold_ep_frac) = hold_epoch.parts();
+    let (ionex_sel_ep_whole, ionex_sel_ep_frac) = ionex_sel_rtk_epoch.parts();
 
     json!({
         "startUnixUs": start_us,
@@ -3947,6 +3965,9 @@ fn passes_exact_section(fixtures: &Path) -> Value {
         "ionexHoldEpochWholeS": hold_ep_whole,
         "ionexHoldEpochFracHex": f64_hex(hold_ep_frac),
         "ionexHoldDelayHex": f64_hex(ionex_eval_hold.delay_m),
+        "ionexSelShiftedEpochWholeS": ionex_sel_ep_whole,
+        "ionexSelShiftedEpochFracHex": f64_hex(ionex_sel_ep_frac),
+        "ionexSelShiftedDelayHex": f64_hex(ionex_sel_shifted_delay),
     })
 }
 
@@ -4083,6 +4104,7 @@ fn time_formats_section() -> Value {
     let mjd: ModifiedJulianDateSplit = gpst_inst.mjd_split().unwrap();
     let from_gps_sec = Instant::from_gps_coord_seconds(TimeScale::Gpst, gps_sec).unwrap();
     let from_gps_split = Instant::from_gps_coord_seconds_split(gps_sec_split).unwrap();
+    let from_gps_days = Instant::from_gps_coord_days(gps_days).unwrap();
     let from_mjd = Instant::from_mjd_split(mjd).unwrap();
 
     // CCSDS CDS (24-bit, picoseconds, leap second)
@@ -4103,6 +4125,19 @@ fn time_formats_section() -> Value {
     );
     let cds_dec = decode_ccsds_cds(&cds_raw, Some(cds_pf.to_byte()), None).unwrap();
     let cds_inst = cds_dec.to_instant().unwrap();
+    assert_eq!(Instant::from_ccsds_cds(cds_dec).unwrap(), cds_inst);
+    let to_cds = leap_inst
+        .to_ccsds_cds(
+            CdsEpoch::Standard1958,
+            CdsDayWidth::Bits24,
+            CdsSubmillisResolution::Picoseconds,
+        )
+        .unwrap();
+    let to_cds_encoded = encode_ccsds_cds(to_cds, true).unwrap();
+    let to_cds_picos = match to_cds.sub_millis {
+        CdsSubmillis::Picoseconds(v) => v,
+        _ => panic!("expected picoseconds"),
+    };
 
     // CCSDS CUC (2-octet P-field with agency_reserved_bits = 2, 5 coarse, 4 fine)
     let mut cuc_pf = CcsdsCucPField::new(true, 5, 4).unwrap();
@@ -4123,12 +4158,25 @@ fn time_formats_section() -> Value {
     let cuc_raw = encode_ccsds_cuc(cuc_time, false).unwrap();
     let cuc_dec = decode_ccsds_cuc(&cuc_raw, Some(cuc_pf), Some((TimeScale::Gpst, 44244))).unwrap();
     let cuc_inst = cuc_dec.to_instant().unwrap();
+    assert_eq!(Instant::from_ccsds_cuc(cuc_dec).unwrap(), cuc_inst);
+    let to_cuc = gpst_inst
+        .to_ccsds_cuc(
+            CucEpoch::Agency {
+                scale: TimeScale::Gpst,
+                epoch_mjd: 44244,
+            },
+            5,
+            4,
+        )
+        .unwrap();
+    let to_cuc_encoded = encode_ccsds_cuc(to_cuc, true).unwrap();
 
     let utc_jd = utc_offset_inst.julian_date().unwrap();
     let ord_jd = ordinal_inst.julian_date().unwrap();
     let leap_jd = leap_inst.julian_date().unwrap();
     let from_sec_jd = from_gps_sec.julian_date().unwrap();
     let from_split_jd = from_gps_split.julian_date().unwrap();
+    let from_days_jd = from_gps_days.julian_date().unwrap();
     let from_mjd_jd = from_mjd.julian_date().unwrap();
     let cds_jd = cds_inst.julian_date().unwrap();
     let cuc_jd = cuc_inst.julian_date().unwrap();
@@ -4163,6 +4211,8 @@ fn time_formats_section() -> Value {
             "fromSecJdFracHex": f64_hex(from_sec_jd.fraction),
             "fromSplitJdWholeHex": f64_hex(from_split_jd.jd_whole),
             "fromSplitJdFracHex": f64_hex(from_split_jd.fraction),
+            "fromDaysJdWholeHex": f64_hex(from_days_jd.jd_whole),
+            "fromDaysJdFracHex": f64_hex(from_days_jd.fraction),
             "fromMjdJdWholeHex": f64_hex(from_mjd_jd.jd_whole),
             "fromMjdJdFracHex": f64_hex(from_mjd_jd.fraction),
         },
@@ -4172,6 +4222,10 @@ fn time_formats_section() -> Value {
             "encodedRaw": cds_raw,
             "instJdWholeHex": f64_hex(cds_jd.jd_whole),
             "instJdFracHex": f64_hex(cds_jd.fraction),
+            "toCdsDays": to_cds.days,
+            "toCdsMsOfDay": to_cds.millis_of_day,
+            "toCdsSubmillisPicos": to_cds_picos,
+            "toCdsEncodedWithPField": to_cds_encoded,
         },
         "ccsdsCuc": {
             "pFieldBytes": cuc_pf_bytes,
@@ -4179,6 +4233,9 @@ fn time_formats_section() -> Value {
             "encodedRaw": cuc_raw,
             "instJdWholeHex": f64_hex(cuc_jd.jd_whole),
             "instJdFracHex": f64_hex(cuc_jd.fraction),
+            "toCucCoarse": to_cuc.coarse_seconds,
+            "toCucFine": to_cuc.fine_fraction.to_string(),
+            "toCucEncodedWithPField": to_cuc_encoded,
         },
     })
 }
@@ -4341,14 +4398,15 @@ fn body_frames_section(fixtures: &Path) -> Value {
     use sidereon_core::astro::body_frames::{
         body_fixed_to_planetocentric, body_fixed_to_planetographic, iau_orientation,
         iau_orientation_angles, moon_me_orientation_from_kernels, moon_me_orientation_from_pck,
-        moon_me_to_pa_matrix, moon_me_to_pa_position, moon_pa_orientation_from_pck,
-        moon_pa_to_me_matrix, moon_pa_to_me_position, moon_pa_to_me_state,
-        observe_from_body_surface, planetocentric_surface_to_body_fixed,
+        moon_me_to_pa_matrix, moon_me_to_pa_orientation, moon_me_to_pa_position,
+        moon_me_to_pa_state, moon_pa_orientation_from_kernels, moon_pa_orientation_from_pck,
+        moon_pa_to_me_matrix, moon_pa_to_me_orientation, moon_pa_to_me_position,
+        moon_pa_to_me_state, observe_from_body_surface, planetocentric_surface_to_body_fixed,
         planetocentric_to_body_fixed, planetographic_to_body_fixed, sub_observer_point_on_body,
         surface_illumination_angles, BinaryPck, BinaryPckKernels, BodyEllipsoid, BodyFixedFrame,
-        BodyFixedPositionKm, BodyFixedStateKm, BodyObserveOptions, BodySurfaceObserver, BodyTarget,
-        IauBody, MoonFrameSeries, PlanetocentricPosition, PlanetographicPosition,
-        PositiveLongitudeSense, SubPointMethod,
+        BodyFixedPositionKm, BodyFixedStateKm, BodyInertialStateKm, BodyObserveOptions,
+        BodySurfaceObserver, BodyTarget, IauBody, MoonFrameSeries, PlanetocentricPosition,
+        PlanetographicPosition, PositiveLongitudeSense, SubPointMethod,
     };
     use sidereon_core::astro::spk::SpkKernels;
 
@@ -4356,6 +4414,12 @@ fn body_frames_section(fixtures: &Path) -> Value {
     let et_iau = 757_382_400.0_f64; // 2024-01-01T12:00:00 TDB
     let mars_angles = iau_orientation_angles(IauBody::Mars, et_iau).unwrap();
     let mars_orient = iau_orientation(IauBody::Mars, et_iau).unwrap();
+    let mars_state_6x6 = mars_orient.state_transform_6x6();
+    let mars_av_fixed = mars_orient.angular_velocity_fixed_rad_s();
+    let mars_icrf_state =
+        BodyInertialStateKm::new(499, [4000.0, 2000.0, -1000.0], [-0.5, 2.5, 1.2]).unwrap();
+    let mars_fixed_state = mars_orient.icrf_to_body_fixed_state(mars_icrf_state).unwrap();
+    let mars_back_icrf_state = mars_orient.body_fixed_to_icrf_state(mars_fixed_state).unwrap();
     let venus_orient = iau_orientation(IauBody::Venus, et_iau).unwrap();
     let phobos_orient = iau_orientation(IauBody::Phobos, et_iau).unwrap();
 
@@ -4393,6 +4457,17 @@ fn body_frames_section(fixtures: &Path) -> Value {
     pck_pool.push(moon440_pck.clone());
     let pool_me =
         moon_me_orientation_from_kernels(&pck_pool, MoonFrameSeries::De440, et_moon440).unwrap();
+    let pool_pa =
+        moon_pa_orientation_from_kernels(&pck_pool, MoonFrameSeries::De440, et_moon440).unwrap();
+    let moon440_from_eclip = moon440_pck
+        .transform_from_inertial_frame(31008, 17, et_moon440)
+        .unwrap();
+    assert_eq!(
+        pck_pool
+            .transform_from_inertial_frame(31008, 17, et_moon440)
+            .unwrap(),
+        moon440_from_eclip
+    );
 
     let earth_seg = &earth_pck.segments()[0];
     let earth_orient = earth_pck
@@ -4418,6 +4493,9 @@ fn body_frames_section(fixtures: &Path) -> Value {
     )
     .unwrap();
     let sample_me_state = moon_pa_to_me_state(sample_pa_state).unwrap();
+    let back_to_pa_state = moon_me_to_pa_state(sample_me_state).unwrap();
+    let pa_to_me_orient = moon_pa_to_me_orientation(&moon440_pa).unwrap();
+    let me_to_pa_orient = moon_me_to_pa_orientation(&moon440_me).unwrap();
 
     // Ellipsoid, planetocentric, planetographic, sub-observer, illumination
     let phobos_ell = BodyEllipsoid::from_iau_body(IauBody::Phobos);
@@ -4502,6 +4580,14 @@ fn body_frames_section(fixtures: &Path) -> Value {
         site_pg,
     )
     .unwrap();
+    let local_enu = surface_obs.local_enu_basis().unwrap();
+    let fixed_target_km = [1800.0, 900.0, 400.0];
+    let fixed_target = BodyFixedPositionKm::new(
+        BodyFixedFrame::MoonMe(MoonFrameSeries::De440),
+        fixed_target_km,
+    )
+    .unwrap();
+    let look_from_fixed = surface_obs.look_angle_from_body_fixed(fixed_target).unwrap();
     let obs_app = observe_from_body_surface(
         &surface_obs,
         &obs_orient,
@@ -4571,7 +4657,17 @@ fn body_frames_section(fixtures: &Path) -> Value {
         },
         "marsRotHex": hex_slice(&mars_orient.rotation_icrf_to_fixed.iter().flatten().copied().collect::<Vec<_>>()),
         "marsRateHex": hex_slice(&mars_orient.rotation_rate_icrf_to_fixed.iter().flatten().copied().collect::<Vec<_>>()),
+        "marsStateTransform6x6Hex": hex_slice(&mars_state_6x6.iter().flatten().copied().collect::<Vec<_>>()),
         "marsAvIcrfHex": hex_slice(&mars_orient.angular_velocity_icrf_rad_s()),
+        "marsAvFixedHex": hex_slice(&mars_av_fixed),
+        "marsStateTransforms": {
+            "icrfPosKm": mars_icrf_state.position_km,
+            "icrfVelKmS": mars_icrf_state.velocity_km_s,
+            "fixedPosHex": hex_slice(&mars_fixed_state.position_km),
+            "fixedVelHex": hex_slice(&mars_fixed_state.velocity_km_s),
+            "backIcrfPosHex": hex_slice(&mars_back_icrf_state.position_km),
+            "backIcrfVelHex": hex_slice(&mars_back_icrf_state.velocity_km_s),
+        },
         "venusRotHex": hex_slice(&venus_orient.rotation_icrf_to_fixed.iter().flatten().copied().collect::<Vec<_>>()),
         "phobosRotHex": hex_slice(&phobos_orient.rotation_icrf_to_fixed.iter().flatten().copied().collect::<Vec<_>>()),
         "pck": {
@@ -4587,6 +4683,12 @@ fn body_frames_section(fixtures: &Path) -> Value {
             "moon440MeRotHex": hex_slice(&moon440_me.rotation_icrf_to_fixed.iter().flatten().copied().collect::<Vec<_>>()),
             "moon421MeRotHex": hex_slice(&moon421_me.rotation_icrf_to_fixed.iter().flatten().copied().collect::<Vec<_>>()),
             "poolMeRotHex": hex_slice(&pool_me.rotation_icrf_to_fixed.iter().flatten().copied().collect::<Vec<_>>()),
+            "poolPaRotHex": hex_slice(&pool_pa.rotation_icrf_to_fixed.iter().flatten().copied().collect::<Vec<_>>()),
+            "poolPaRateHex": hex_slice(&pool_pa.rotation_rate_icrf_to_fixed.iter().flatten().copied().collect::<Vec<_>>()),
+            "moon440FromEclipRotHex": hex_slice(&moon440_from_eclip.rotation.iter().flatten().copied().collect::<Vec<_>>()),
+            "moon440FromEclipRateHex": hex_slice(&moon440_from_eclip.rotation_rate.iter().flatten().copied().collect::<Vec<_>>()),
+            "moon440FromEclipState6x6Hex": hex_slice(&moon440_from_eclip.state_transform_6x6().iter().flatten().copied().collect::<Vec<_>>()),
+            "moon440FromEclipAvBaseHex": hex_slice(&moon440_from_eclip.angular_velocity_base_rad_s()),
             "earthRotHex": hex_slice(&earth_orient.rotation_icrf_to_fixed.iter().flatten().copied().collect::<Vec<_>>()),
             "t3RotHex": hex_slice(&t3_tf.rotation.iter().flatten().copied().collect::<Vec<_>>()),
             "t20RotHex": hex_slice(&t20_tf.rotation.iter().flatten().copied().collect::<Vec<_>>()),
@@ -4597,6 +4699,12 @@ fn body_frames_section(fixtures: &Path) -> Value {
             "mePosHex": hex_slice(&sample_me_pos.position_km),
             "backToPaPosHex": hex_slice(&back_to_pa.position_km),
             "meVelHex": hex_slice(&sample_me_state.velocity_km_s),
+            "backToPaStatePosHex": hex_slice(&back_to_pa_state.position_km),
+            "backToPaStateVelHex": hex_slice(&back_to_pa_state.velocity_km_s),
+            "paToMeOrientRotHex": hex_slice(&pa_to_me_orient.rotation_icrf_to_fixed.iter().flatten().copied().collect::<Vec<_>>()),
+            "paToMeOrientRateHex": hex_slice(&pa_to_me_orient.rotation_rate_icrf_to_fixed.iter().flatten().copied().collect::<Vec<_>>()),
+            "meToPaOrientRotHex": hex_slice(&me_to_pa_orient.rotation_icrf_to_fixed.iter().flatten().copied().collect::<Vec<_>>()),
+            "meToPaOrientRateHex": hex_slice(&me_to_pa_orient.rotation_rate_icrf_to_fixed.iter().flatten().copied().collect::<Vec<_>>()),
         },
         "surface": {
             "pcFixedHex": hex_slice(&pc_fixed.position_km),
@@ -4635,14 +4743,26 @@ fn body_frames_section(fixtures: &Path) -> Value {
             "geomElHex": f64_hex(obs_geom.look_angle.elevation_deg),
             "baryStateAzHex": f64_hex(obs_bary_state.look_angle.azimuth_deg),
             "directAzHex": f64_hex(obs_direct.look_angle.azimuth_deg),
+            "localEnuEastHex": hex_slice(&local_enu.east),
+            "localEnuNorthHex": hex_slice(&local_enu.north),
+            "localEnuUpHex": hex_slice(&local_enu.up),
+            "fixedTargetKm": fixed_target_km,
+            "lookFromFixedAzHex": f64_hex(look_from_fixed.azimuth_deg),
+            "lookFromFixedElHex": f64_hex(look_from_fixed.elevation_deg),
+            "lookFromFixedRangeHex": f64_hex(look_from_fixed.range_km),
+            "lookFromFixedEnuHex": hex_slice(&look_from_fixed.topocentric_enu_km),
         },
     })
 }
 
 fn modern_nav_section(fixtures: &Path) -> Value {
-    use sidereon_core::positioning::solve_broadcast;
+    use sidereon_core::positioning::{
+        solve_broadcast, solve_rtklib, RtklibSppError, RtklibSppOptions, SppError,
+        SppInputErrorKind,
+    };
     use sidereon_core::rinex::nav::{
-        encode_nav_file, NavEntry, NavFile, NavHeader, NavMessagePreference, NavVersion,
+        encode_nav_file, parse_nav, ModernNavMessage, ModernNavParameters, NavEntry, NavFile,
+        NavHeader, NavMessagePreference, NavVersion,
     };
     use sidereon_core::GnssSatelliteId;
 
@@ -4676,6 +4796,28 @@ fn modern_nav_section(fixtures: &Path) -> Value {
         .unwrap();
     let c19_if_b1c_b2a = c19_cnv1
         .beidou_ionosphere_free_delay_s(BeidouSppSignal::B1cPilot, BeidouSppSignal::B2aPilot);
+    let c19_if_b1c_b3i = c19_cnv1
+        .beidou_ionosphere_free_delay_s(BeidouSppSignal::B1cPilot, BeidouSppSignal::B3i)
+        .unwrap();
+    let legacy_recs = parse_nav(&beidou_text).unwrap();
+    let legacy_beidou = legacy_recs
+        .iter()
+        .find(|r| r.satellite_id.to_string().starts_with('C'))
+        .unwrap();
+    let legacy_try_b1i_m = legacy_beidou
+        .group_delays
+        .try_beidou_code_delay_m(BeidouSppSignal::B1i)
+        .unwrap();
+    let legacy_try_b3i_m = legacy_beidou
+        .group_delays
+        .try_beidou_code_delay_m(BeidouSppSignal::B3i)
+        .unwrap();
+    assert!(matches!(
+        legacy_beidou
+            .group_delays
+            .try_beidou_code_delay_m(BeidouSppSignal::B2bI),
+        Err(sidereon_core::Error::MissingBroadcastGroupDelay(_))
+    ));
 
     let navic_rec = &navic_modern[0];
     let (navic_state0, navic_vel0) = navic_rec.evaluate(0.0, 0.0).unwrap();
@@ -4719,6 +4861,25 @@ fn modern_nav_section(fixtures: &Path) -> Value {
         .unwrap();
     let selected_legacy = store_legacy.select_modern_record_at(c19_sat, t_bdt).is_some();
     let selected_modern = store_modern.select_modern_record_at(c19_sat, t_bdt).is_some();
+    let c19_issue = match c19_cnv1.parameters {
+        ModernNavParameters::Beidou(fields) => fields.iode.expect("C19 CNV1 IODE"),
+        _ => panic!("expected BeiDou CNAV fields"),
+    };
+    let c19_by_issue = store_modern
+        .select_modern_by_issue_at(c19_sat, ModernNavMessage::BeidouCnav1, c19_issue, t_bdt)
+        .unwrap();
+    let (c19_by_issue_state, _) = c19_by_issue.evaluate(0.0, 0.0).unwrap();
+    let c19_sf_delay_legacy = store_legacy
+        .single_frequency_group_delay_s(c19_sat, t_bdt)
+        .unwrap();
+    let c19_sf_delay_modern = store_modern
+        .single_frequency_group_delay_s(c19_sat, t_bdt)
+        .unwrap();
+    let store_modern_records: Vec<[String; 2]> = store_modern
+        .modern_records()
+        .iter()
+        .map(|r| [r.satellite_id.to_string(), r.message.rinex_token().to_string()])
+        .collect();
 
     // Station SPP on NICO00CYP (C1P = B1cPilot)
     let mut station_store = BroadcastEphemeris::from_nav(&station_nav_text).unwrap();
@@ -4748,6 +4909,37 @@ fn modern_nav_section(fixtures: &Path) -> Value {
     };
     let station_sol = solve_broadcast(&station_store, &spp_inputs, true).unwrap();
 
+    // Missing group delay in positioning: station.rnx only carries CNV1 (no B2bI TGD).
+    let mut station_store_missing = BroadcastEphemeris::from_nav(&station_nav_text).unwrap();
+    station_store_missing.set_message_preference(NavMessagePreference::PreferModern);
+    station_store_missing
+        .set_beidou_spp_signals(BeidouSppSignal::B2bI, BeidouSppSignal::B3i)
+        .unwrap();
+    assert!(matches!(
+        solve_broadcast(&station_store_missing, &spp_inputs, true),
+        Err(SppError::InvalidInput {
+            kind: SppInputErrorKind::Missing,
+            ..
+        })
+    ));
+    let rtk_epoch = RtklibEpoch::from_civil(2026, 1, 4, 0, 0, 0.0).unwrap();
+    assert!(matches!(
+        solve_rtklib(
+            &station_store_missing,
+            &spp_inputs,
+            rtk_epoch,
+            RtklibSppOptions::default()
+        ),
+        Err(RtklibSppError::MissingGroupDelay)
+    ));
+    let station_rtk_sol = solve_rtklib(
+        &station_store,
+        &spp_inputs,
+        rtk_epoch,
+        RtklibSppOptions::default(),
+    )
+    .unwrap();
+
     json!({
         "beidouModernCount": beidou_modern.len(),
         "navicModernCount": navic_modern.len(),
@@ -4765,6 +4957,20 @@ fn modern_nav_section(fixtures: &Path) -> Value {
         "c19B1cDataSHex": f64_hex(c19_b1c_data),
         "c19B1cPilotSHex": f64_hex(c19_b1c_pilot),
         "c19IfB1cB2aOk": c19_if_b1c_b2a.is_ok(),
+        "c19IfB1cPilotB3iSHex": f64_hex(c19_if_b1c_b3i),
+        "legacyTryB1iMHex": f64_hex(legacy_try_b1i_m),
+        "legacyTryB3iMHex": f64_hex(legacy_try_b3i_m),
+        "rtRinexText": rt_text,
+        "storeModernRecords": store_modern_records,
+        "c19Issue": c19_issue,
+        "c19ByIssuePosHex": hex_slice(&[
+            c19_by_issue_state.orbit.x_m,
+            c19_by_issue_state.orbit.y_m,
+            c19_by_issue_state.orbit.z_m,
+        ]),
+        "c19ByIssueClockHex": f64_hex(c19_by_issue_state.clock.dt_clock_total_s),
+        "c19SfGroupDelayLegacySHex": f64_hex(c19_sf_delay_legacy),
+        "c19SfGroupDelayModernSHex": f64_hex(c19_sf_delay_modern),
         "navicState0": {
             "posHex": hex_slice(&[navic_state0.orbit.x_m, navic_state0.orbit.y_m, navic_state0.orbit.z_m]),
             "velHex": hex_slice(&navic_vel0),
@@ -4788,6 +4994,16 @@ fn modern_nav_section(fixtures: &Path) -> Value {
             ]),
             "rxClockHex": f64_hex(station_sol.rx_clock_s),
             "usedSats": station_sol.used_sats.iter().map(ToString::to_string).collect::<Vec<_>>(),
+        },
+        "stationRtklibSpp": {
+            "posHex": hex_slice(&station_rtk_sol.position_m),
+            "gpsClockHex": f64_hex(station_rtk_sol.gps_clock_s),
+            "interSystemClockHex": hex_slice(&station_rtk_sol.inter_system_clock_s),
+            "usedSats": station_rtk_sol
+                .used_satellites
+                .iter()
+                .map(ToString::to_string)
+                .collect::<Vec<_>>(),
         },
     })
 }
