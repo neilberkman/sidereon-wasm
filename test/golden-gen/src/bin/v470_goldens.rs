@@ -4,6 +4,7 @@ use std::collections::BTreeMap;
 use std::f64::consts::PI;
 use std::path::Path;
 use std::str::FromStr;
+use std::sync::Arc;
 
 use serde_json::{json, Value};
 use sidereon_core::astro::almanac::{
@@ -72,8 +73,39 @@ use trust_region_least_squares::trf::{
     DiffStep, FiniteDiffScaling, TrfSolveOptions, TrustRegionSubproblem, XScale,
 };
 use sidereon_core::atmosphere::{
-    ionex_slant_delay_results, Ionex, IonexSlantPolicy, IonexSlantRequest,
+    ionex_slant_delay, ionex_slant_delay_results, ionex_slant_delay_with_policy,
+    GalileoNequickCoeffs, Ionex, IonexCoveragePolicy, IonexSlantPolicy, IonexSlantRequest,
+    IonoModel, KlobucharParams,
 };
+use sidereon_core::atmosphere::troposphere::{
+    tropo_mapping, tropo_slant, tropo_zenith, tropo_zwd_delay_xyz, zwd_zenith_wet_delay,
+    AltitudeClamp, MappingModel, Met, TropoModel, ZwdEpoch, ZwdProfile, ZwdSlantOptions,
+};
+use sidereon_core::astro::covariance::Covariance6;
+use sidereon_core::astro::forces::{DragParameters, SpaceWeather, SpaceWeatherSource};
+use sidereon_core::astro::frames::{Iers2010EarthOrientationProvider, Iers2010EopSample};
+use sidereon_core::astro::propagator::decay::{
+    estimate_decay, estimate_decay_with_context, estimate_decay_with_source,
+    estimate_decay_with_source_and_context, DecayConfig,
+};
+use sidereon_core::astro::propagator::{
+    CovarianceFrame, CovariancePropagationOptions, ForceModelKind, IntegrationMethod,
+    IntegratorKind, IntegratorOptions, LabeledCovariance6, PropagationContext, PropagationForceModel,
+    StatePropagator,
+};
+use sidereon_core::astro::space_weather::{parse as parse_space_weather, SpaceWeatherPolicy};
+use sidereon_core::dgnss::{solve_position as dgnss_solve_position, CodeObservation};
+use sidereon_core::ephemeris::{
+    check_continuity, merge as merge_sp3, ContinuityOptions, EpochWindow, MergeOptions,
+    PreciseEphemerisSample, SpeedBound, StencilExtent,
+};
+use sidereon_core::observables::{
+    emission_media_batch_at_j2000_s, EmissionMediaBatchOptions, ObservableIonosphereCorrection,
+    ObservableTroposphereCorrection,
+};
+use sidereon_core::orbit_determination::{fit_precise_ephemeris_sample_orbit, OrbitFitOptions};
+use sidereon_core::positioning::{RobustConfig, SolvePolicy};
+use sidereon_core::quality::SolutionValidationOptions;
 use sidereon_core::frame::{ItrfPositionM, Wgs84Geodetic};
 use sidereon_core::frame_catalog::{
     plate_displacement, plate_motion_origin_rate_bias, plate_motion_poles, plate_rotation_pole,
@@ -2522,6 +2554,728 @@ fn extended_surface_section(fixtures: &Path) -> Value {
     })
 }
 
+fn option_contracts_section(fixtures: &Path) -> Value {
+    // --- 1. Single-query IONEX heightM (0 m, 3000 m, 10000 m, and policy Hold at 3000 m) ---
+    let ionex_bytes = std::fs::read(fixtures.join("synthetic_2map_7x7.20i")).unwrap();
+    let ionex = Ionex::parse(&ionex_bytes).unwrap();
+    let map0_j2000 = j2000_seconds(2020, 6, 24, 1, 0, 0.0);
+    let map0_instant = Instant::from_nanos(TimeScale::Utc, (map0_j2000 as i128) * 1_000_000_000);
+    let f_l1 = 1_575_420_000.0_f64;
+    let rx_h = |h: f64| Wgs84Geodetic::new(40.0 * DEG_TO_RAD, 0.0, h).unwrap();
+    let ionex_h0 =
+        ionex_slant_delay(&ionex, rx_h(0.0), 10.0 * DEG_TO_RAD, 0.0, map0_instant, f_l1).unwrap();
+    let ionex_h3000 =
+        ionex_slant_delay(&ionex, rx_h(3000.0), 10.0 * DEG_TO_RAD, 0.0, map0_instant, f_l1)
+            .unwrap();
+    let ionex_h10000 =
+        ionex_slant_delay(&ionex, rx_h(10000.0), 10.0 * DEG_TO_RAD, 0.0, map0_instant, f_l1)
+            .unwrap();
+    let after_epoch_j2000 = map0_j2000 + 7_200.0;
+    let after_instant =
+        Instant::from_nanos(TimeScale::Utc, (after_epoch_j2000 as i128) * 1_000_000_000);
+    let hold_policy = IonexSlantPolicy::default().with_coverage(IonexCoveragePolicy::Hold);
+    let ionex_hold_h3000 = ionex_slant_delay_with_policy(
+        &ionex,
+        rx_h(3000.0),
+        10.0 * DEG_TO_RAD,
+        0.0,
+        after_instant,
+        f_l1,
+        hold_policy,
+    )
+    .unwrap();
+
+    // --- 2. EmissionMediaBatchOptions (custom Met at h=2km, VMF1, Klobuchar, GalileoNequickG, IonexWithPolicy) ---
+    let sp3_bytes =
+        std::fs::read(fixtures.join("GRG0MGXFIN_20201760000_01D_15M_ORB.SP3")).unwrap();
+    let sp3 = Sp3::parse(&sp3_bytes).unwrap();
+    let instant_j2000 = |inst: Instant| match inst.repr {
+        sidereon_core::astro::time::model::InstantRepr::JulianDate(jd) => {
+            ((jd.jd_whole - 2_451_545.0) + jd.fraction) * 86_400.0
+        }
+        sidereon_core::astro::time::model::InstantRepr::Nanos(ns) => (ns as f64) / 1.0e9,
+    };
+    let em_epoch_j2000 = instant_j2000(sp3.epochs[40]);
+    let (rx2k_x, rx2k_y, rx2k_z) =
+        sidereon_core::astro::frames::transforms::geodetic_to_itrs(40.0, 11.0, 2.0).unwrap();
+    let rx2k_ecef = [rx2k_x * 1000.0, rx2k_y * 1000.0, rx2k_z * 1000.0];
+    let em_sats = [
+        GnssSatelliteId::from_str("G16").unwrap(),
+        GnssSatelliteId::from_str("E01").unwrap(),
+    ];
+    let em_epochs = [em_epoch_j2000, em_epoch_j2000];
+    let mut opts_std_tropo = EmissionMediaBatchOptions::default();
+    opts_std_tropo.media.troposphere = Some(ObservableTroposphereCorrection::default());
+    let em_std_tropo =
+        emission_media_batch_at_j2000_s(&sp3, &em_sats, &em_epochs, rx2k_ecef, opts_std_tropo)
+            .unwrap();
+
+    let local_met = Met::new(795.0, 275.0, 0.20).unwrap();
+    let mut opts_local_met = EmissionMediaBatchOptions::default();
+    opts_local_met.media.troposphere = Some(ObservableTroposphereCorrection {
+        met: local_met,
+        mapping: MappingModel::Niell,
+    });
+    let em_local_met =
+        emission_media_batch_at_j2000_s(&sp3, &em_sats, &em_epochs, rx2k_ecef, opts_local_met)
+            .unwrap();
+
+    let vmf1_mapping = MappingModel::Vmf1 {
+        ah: 0.00123203,
+        aw: 0.00055655,
+    };
+    let mut opts_vmf1 = EmissionMediaBatchOptions::default();
+    opts_vmf1.media.troposphere = Some(ObservableTroposphereCorrection {
+        met: local_met,
+        mapping: vmf1_mapping,
+    });
+    let em_vmf1 =
+        emission_media_batch_at_j2000_s(&sp3, &em_sats, &em_epochs, rx2k_ecef, opts_vmf1).unwrap();
+
+    let klob_params = KlobucharParams {
+        alpha: [1.1176e-8, 7.4506e-9, -5.9605e-8, -5.9605e-8],
+        beta: [9.0112e4, 0.0, -1.9661e5, 6.5536e4],
+    };
+    let mut opts_klob = EmissionMediaBatchOptions::default();
+    opts_klob.media.ionosphere = Some(ObservableIonosphereCorrection::Broadcast(
+        IonoModel::Klobuchar(klob_params),
+    ));
+    let em_klob =
+        emission_media_batch_at_j2000_s(&sp3, &em_sats, &em_epochs, rx2k_ecef, opts_klob).unwrap();
+
+    let neq_coeffs = GalileoNequickCoeffs {
+        ai0: 63.7,
+        ai1: 0.52,
+        ai2: 0.001,
+    };
+    let mut opts_neq = EmissionMediaBatchOptions::default();
+    opts_neq.media.ionosphere = Some(ObservableIonosphereCorrection::Broadcast(
+        IonoModel::GalileoNequickG(neq_coeffs),
+    ));
+    let em_neq =
+        emission_media_batch_at_j2000_s(&sp3, &em_sats, &em_epochs, rx2k_ecef, opts_neq).unwrap();
+
+    let mut opts_ionex_hold = EmissionMediaBatchOptions::default();
+    opts_ionex_hold.media.ionosphere = Some(ObservableIonosphereCorrection::IonexWithPolicy(
+        &ionex,
+        hold_policy,
+    ));
+    let em_ionex_hold =
+        emission_media_batch_at_j2000_s(&sp3, &em_sats, &em_epochs, rx2k_ecef, opts_ionex_hold)
+            .unwrap();
+
+    // --- 3. DGNSS robust + qzssClock: "separate" ---
+    let cod_sp3_bytes =
+        std::fs::read(fixtures.join("sp3/COD0MGXFIN_20201770000_01D_05M_ORB.SP3")).unwrap();
+    let cod_sp3 = Sp3::parse(&cod_sp3_bytes).unwrap();
+    let dgnss_epoch_idx = 144usize;
+    let dgnss_t_rx = instant_j2000(cod_sp3.epochs[dgnss_epoch_idx]);
+    let (tbx, tby, tbz) =
+        sidereon_core::astro::frames::transforms::geodetic_to_itrs(35.68, 139.76, 0.1).unwrap();
+    let dgnss_base = [tbx * 1000.0, tby * 1000.0, tbz * 1000.0];
+    let dgnss_rover = [
+        dgnss_base[0] + 1500.0,
+        dgnss_base[1] - 1200.0,
+        dgnss_base[2] + 900.0,
+    ];
+    let c_m_s = 299_792_458.0_f64;
+    let synth_dgnss = |rx: [f64; 3], rx_clk_gps: f64, rx_clk_qzss_extra: f64| {
+        let r_norm = (rx[0] * rx[0] + rx[1] * rx[1] + rx[2] * rx[2]).sqrt();
+        let up = [rx[0] / r_norm, rx[1] / r_norm, rx[2] / r_norm];
+        let mut out = Vec::new();
+        for sat in cod_sp3.satellites() {
+            if !matches!(sat.system, GnssSystem::Gps | GnssSystem::Qzss) {
+                continue;
+            }
+            let Ok(state) = cod_sp3.state(*sat, dgnss_epoch_idx) else {
+                continue;
+            };
+            let Some(sat_clk) = state.clock_s else {
+                continue;
+            };
+            let pos = state.position.as_array();
+            let los = [pos[0] - rx[0], pos[1] - rx[1], pos[2] - rx[2]];
+            let range = (los[0] * los[0] + los[1] * los[1] + los[2] * los[2]).sqrt();
+            let sin_el = (los[0] * up[0] + los[1] * up[1] + los[2] * up[2]) / range;
+            if sin_el.asin().to_degrees() < 10.0 {
+                continue;
+            }
+            let extra = if sat.system == GnssSystem::Qzss {
+                rx_clk_qzss_extra
+            } else {
+                0.0
+            };
+            out.push(CodeObservation::new(
+                sat.to_string(),
+                range + c_m_s * (rx_clk_gps + extra - sat_clk),
+            ));
+        }
+        out
+    };
+    let base_obs = synth_dgnss(dgnss_base, 1.0e-6, 0.0);
+    let rover_obs_clean = synth_dgnss(dgnss_rover, -2.0e-6, 0.0);
+    let mut rover_obs_fault = rover_obs_clean.clone();
+    rover_obs_fault[0].pseudorange_m += 300.0;
+    let rover_obs_qzss_bias = synth_dgnss(dgnss_rover, -2.0e-6, 5.0e-7); // +150 m QZSS clock offset on rover!
+
+    let make_dgnss_inputs = |robust: Option<RobustConfig>, qzss_clock: QzssClock| SolveInputs {
+        observations: Vec::new(),
+        t_rx_j2000_s: dgnss_t_rx,
+        t_rx_second_of_day_s: 43_200.0,
+        day_of_year: 177.0,
+        initial_guess: [dgnss_rover[0], dgnss_rover[1], dgnss_rover[2], 0.0],
+        corrections: Corrections::NONE,
+        klobuchar: KlobucharCoeffs {
+            alpha: [0.0; 4],
+            beta: [0.0; 4],
+        },
+        beidou_klobuchar: None,
+        galileo_nequick: None,
+        sbas_iono: None,
+        glonass_channels: BTreeMap::new(),
+        met: SurfaceMet::default(),
+        robust,
+        pseudorange_code: PseudorangeCode::SingleFrequency,
+        qzss_clock,
+        troposphere_model: TroposphereModel::Rtklib,
+    };
+    let mut rob_cfg = RobustConfig::default();
+    rob_cfg.huber_k = 1.345;
+    rob_cfg.scale_floor_m = 1.0;
+    rob_cfg.max_outer = 40;
+    rob_cfg.outer_tol_m = 1e-4;
+    let dgnss_robust_sol = dgnss_solve_position(
+        &cod_sp3,
+        dgnss_base,
+        &base_obs,
+        &rover_obs_fault,
+        make_dgnss_inputs(Some(rob_cfg), QzssClock::Gps),
+        true,
+    )
+    .unwrap();
+    let dgnss_qzss_gps_sol = dgnss_solve_position(
+        &cod_sp3,
+        dgnss_base,
+        &base_obs,
+        &rover_obs_qzss_bias,
+        make_dgnss_inputs(None, QzssClock::Gps),
+        true,
+    )
+    .unwrap();
+    let dgnss_qzss_sep_sol = dgnss_solve_position(
+        &cod_sp3,
+        dgnss_base,
+        &base_obs,
+        &rover_obs_qzss_bias,
+        make_dgnss_inputs(None, QzssClock::Separate),
+        true,
+    )
+    .unwrap();
+
+    // --- 4. SolvePolicy / SolutionValidationOptions (spaceborne r = 8_500_000 m) ---
+    let space_rx = [8_500_000.0_f64, 0.0, 0.0];
+    let space_epoch_idx = 48usize;
+    let space_t_rx = instant_j2000(sp3.epochs[space_epoch_idx]);
+    let mut space_obs = Vec::new();
+    for sat in sp3.satellites() {
+        if sat.system != GnssSystem::Gps {
+            continue;
+        }
+        let Ok(state) = sp3.state(*sat, space_epoch_idx) else {
+            continue;
+        };
+        let Some(sat_clk) = state.clock_s else {
+            continue;
+        };
+        let pos = state.position.as_array();
+        let los = [pos[0] - space_rx[0], pos[1] - space_rx[1], pos[2] - space_rx[2]];
+        let range = (los[0] * los[0] + los[1] * los[1] + los[2] * los[2]).sqrt();
+        // Zenith unit vector at [8.5e6, 0, 0] is [1, 0, 0]
+        if (los[0] / range).asin().to_degrees() < 10.0 {
+            continue;
+        }
+        space_obs.push(Observation {
+            satellite_id: *sat,
+            pseudorange_m: range - c_m_s * sat_clk,
+        });
+    }
+    let space_inputs = SolveInputs {
+        observations: space_obs.clone(),
+        t_rx_j2000_s: space_t_rx,
+        t_rx_second_of_day_s: 43_200.0,
+        day_of_year: 176.0,
+        initial_guess: [space_rx[0], space_rx[1], space_rx[2], 0.0],
+        corrections: Corrections::NONE,
+        klobuchar: KlobucharCoeffs {
+            alpha: [0.0; 4],
+            beta: [0.0; 4],
+        },
+        beidou_klobuchar: None,
+        galileo_nequick: None,
+        sbas_iono: None,
+        glonass_channels: BTreeMap::new(),
+        met: SurfaceMet::default(),
+        robust: None,
+        pseudorange_code: PseudorangeCode::SingleFrequency,
+        qzss_clock: QzssClock::Gps,
+        troposphere_model: TroposphereModel::Rtklib,
+    };
+    let mut space_validation = SolutionValidationOptions::default();
+    space_validation.max_plausible_radius_m = 10_000_000.0;
+    let space_policy = SolvePolicy {
+        validation: space_validation,
+        coarse_search_seeds: None,
+    };
+    let space_sol = sidereon::solve_spp(&sp3, &space_inputs, true, space_policy).unwrap();
+
+    // --- 5. Troposphere ZwdAltitudeScaled, VMF1, zwd_zenith_wet_delay, tropo_zwd_delay_xyz ---
+    let zwd_profile = ZwdProfile {
+        altitude_clamp: AltitudeClamp {
+            min_m: -200.0,
+            max_m: 8_000.0,
+        },
+        sea_level_zenith_wet_delay_m: 0.30,
+        wet_scale_height_m: 2_200.0,
+    };
+    let tropo_rx = Wgs84Geodetic::new(45.0 * DEG_TO_RAD, 0.0, 1_500.0).unwrap();
+    let tropo_met = Met::new(850.0, 280.0, 0.45).unwrap();
+    let tropo_zenith_zwd =
+        tropo_zenith(TropoModel::ZwdAltitudeScaled(zwd_profile), tropo_rx, tropo_met).unwrap();
+    let tropo_epoch =
+        Instant::from_julian_date(TimeScale::Gpst, JulianDateSplit::new(2459242.5, 0.0).unwrap());
+    let tropo_map_vmf1 = tropo_mapping(
+        vmf1_mapping,
+        5.0 * DEG_TO_RAD,
+        Wgs84Geodetic::new(45.0 * DEG_TO_RAD, 0.0, 500.0).unwrap(),
+        tropo_epoch,
+    )
+    .unwrap();
+    let tropo_map_niell = tropo_mapping(
+        MappingModel::Niell,
+        5.0 * DEG_TO_RAD,
+        Wgs84Geodetic::new(45.0 * DEG_TO_RAD, 0.0, 500.0).unwrap(),
+        tropo_epoch,
+    )
+    .unwrap();
+    let zwd_wet_1500 = zwd_zenith_wet_delay(zwd_profile, 1_500.0).unwrap();
+    let zwd_opts = ZwdSlantOptions::new(ZwdEpoch::new(12_345, 180).unwrap(), zwd_profile).unwrap();
+    let zwd_rx_xyz = [rx2k_ecef[0], rx2k_ecef[1], rx2k_ecef[2]];
+    let zwd_sat_xyz = [
+        zwd_rx_xyz[0] + 12_000_000.0,
+        zwd_rx_xyz[1] + 8_000_000.0,
+        zwd_rx_xyz[2] + 15_000_000.0,
+    ];
+    let zwd_xyz_delay = tropo_zwd_delay_xyz(zwd_opts, &zwd_sat_xyz, &zwd_rx_xyz, |xyz| {
+        let (lat, lon, alt_km) = sidereon_core::astro::frames::transforms::itrs_to_geodetic_compute(
+            xyz[0] / 1000.0,
+            xyz[1] / 1000.0,
+            xyz[2] / 1000.0,
+        )
+        .unwrap();
+        [lon, lat, alt_km * 1000.0]
+    })
+    .unwrap();
+    let tropo_slant_sub = tropo_slant(
+        -5.0 * DEG_TO_RAD,
+        Wgs84Geodetic::new(45.0 * DEG_TO_RAD, 10.0 * DEG_TO_RAD, 0.0).unwrap(),
+        Met::new(1013.25, 288.15, 0.5).unwrap(),
+        tropo_epoch,
+    )
+    .unwrap();
+
+    // --- 6. Covariance propagation DP54 (method = None) vs DP853 ---
+    let cov0 = Covariance6::from_diagonal([1e-4, 2e-4, 3e-4, 1e-8, 2e-8, 3e-8]).unwrap();
+    let cov_times = [0.0, 600.0, 1200.0];
+    let cov_opts = CovariancePropagationOptions::default();
+    let mut dp54_coarse_opts = IntegratorOptions::default();
+    dp54_coarse_opts.method = None;
+    dp54_coarse_opts.rel_tol = 1e-3;
+    dp54_coarse_opts.initial_step = 100.0;
+    dp54_coarse_opts.dense_output = false;
+    let cov_dp54_coarse = StatePropagator::new(
+        0.0,
+        [7000.0, 0.0, 0.0],
+        [0.0, 7.546049108166282, 0.0],
+        ForceModelKind::two_body(),
+        IntegratorKind::Dp54,
+    )
+    .with_options(dp54_coarse_opts)
+    .propagate_covariance(
+        LabeledCovariance6 {
+            covariance: cov0,
+            frame: CovarianceFrame::Inertial,
+        },
+        &cov_times,
+        &cov_opts,
+    )
+    .unwrap();
+
+    let mut dp54_fine_opts = IntegratorOptions::default();
+    dp54_fine_opts.method = None;
+    dp54_fine_opts.rel_tol = 1e-12;
+    dp54_fine_opts.initial_step = 1.0;
+    dp54_fine_opts.dense_output = false;
+    let cov_dp54_fine = StatePropagator::new(
+        0.0,
+        [7000.0, 0.0, 0.0],
+        [0.0, 7.546049108166282, 0.0],
+        ForceModelKind::two_body(),
+        IntegratorKind::Dp54,
+    )
+    .with_options(dp54_fine_opts)
+    .propagate_covariance(
+        LabeledCovariance6 {
+            covariance: cov0,
+            frame: CovarianceFrame::Inertial,
+        },
+        &cov_times,
+        &cov_opts,
+    )
+    .unwrap();
+
+    let mut dp853_opts = IntegratorOptions::default();
+    dp853_opts.method = Some(IntegrationMethod::DormandPrince853);
+    dp853_opts.dense_output = false;
+    let cov_dp853 = StatePropagator::new(
+        0.0,
+        [7000.0, 0.0, 0.0],
+        [0.0, 7.546049108166282, 0.0],
+        ForceModelKind::two_body(),
+        IntegratorKind::Dp54,
+    )
+    .with_options(dp853_opts)
+    .propagate_covariance(
+        LabeledCovariance6 {
+            covariance: cov0,
+            frame: CovarianceFrame::Inertial,
+        },
+        &cov_times,
+        &cov_opts,
+    )
+    .unwrap();
+
+    // --- 7. DecayConfig muKm3S2 + integratorOptions + explicit DP54 ---
+    let decay_sw = SpaceWeather {
+        f107: 150.0,
+        f107a: 150.0,
+        ap: 12.0,
+    };
+    let decay_drag = DragParameters::from_bc_factor_m2_kg(0.02, decay_sw, 100.0).unwrap();
+    let decay_init = CartesianState::new(
+        j2000_seconds(2003, 10, 30, 12, 0, 0.0),
+        [6478.3, 0.0, 0.13],
+        [0.0, 7.85, 0.01],
+    );
+    let decay_mu_cfg = DecayConfig::new(decay_drag)
+        .with_force_model(PropagationForceModel::TwoBody)
+        .with_mu_km3_s2(Some(398_600.0))
+        .with_scan_step_s(30.0)
+        .with_max_duration_s(7200.0)
+        .with_max_scan_samples(300)
+        .with_reentry_altitude_km(100.0)
+        .with_crossing_tolerance_s(1.0);
+    let decay_mu_est = estimate_decay(decay_init, &decay_mu_cfg).unwrap();
+
+    let decay_method_init = CartesianState::new(
+        decay_init.epoch_tdb_seconds,
+        [6485.0, 0.0, 0.13],
+        [0.0, 7.85, 0.01],
+    );
+    let mut decay_dp54_a_opts = IntegratorOptions::default();
+    decay_dp54_a_opts.method = None;
+    decay_dp54_a_opts.rel_tol = 1e-4;
+    decay_dp54_a_opts.initial_step = 20.0;
+    let decay_dp54_a_cfg = DecayConfig::new(decay_drag)
+        .with_integrator(IntegratorKind::Dp54)
+        .with_options(decay_dp54_a_opts)
+        .with_scan_step_s(30.0)
+        .with_max_duration_s(7200.0)
+        .with_max_scan_samples(300)
+        .with_reentry_altitude_km(101.0)
+        .with_crossing_tolerance_s(1e-6);
+    let decay_dp54_a_est = estimate_decay(decay_method_init, &decay_dp54_a_cfg).unwrap();
+
+    let mut decay_dp54_b_opts = IntegratorOptions::default();
+    decay_dp54_b_opts.method = None;
+    decay_dp54_b_opts.rel_tol = 1e-11;
+    decay_dp54_b_opts.initial_step = 1.0;
+    let decay_dp54_b_cfg = DecayConfig::new(decay_drag)
+        .with_integrator(IntegratorKind::Dp54)
+        .with_options(decay_dp54_b_opts)
+        .with_scan_step_s(30.0)
+        .with_max_duration_s(7200.0)
+        .with_max_scan_samples(300)
+        .with_reentry_altitude_km(101.0)
+        .with_crossing_tolerance_s(1e-6);
+    let decay_dp54_b_est = estimate_decay(decay_method_init, &decay_dp54_b_cfg).unwrap();
+
+    let mut decay_dp853_opts = IntegratorOptions::default();
+    decay_dp853_opts.method = Some(IntegrationMethod::DormandPrince853);
+    let decay_dp853_cfg = DecayConfig::new(decay_drag)
+        .with_integrator(IntegratorKind::Dp54)
+        .with_options(decay_dp853_opts)
+        .with_scan_step_s(30.0)
+        .with_max_duration_s(7200.0)
+        .with_max_scan_samples(300)
+        .with_reentry_altitude_km(101.0)
+        .with_crossing_tolerance_s(1e-6);
+    let decay_dp853_est = estimate_decay(decay_method_init, &decay_dp853_cfg).unwrap();
+    assert!(decay_dp54_a_est.time_to_decay_s > 0.0);
+    assert!(decay_dp54_b_est.time_to_decay_s > 0.0);
+    assert!(decay_dp853_est.time_to_decay_s > 0.0);
+    assert_ne!(
+        decay_dp54_a_est.reentry_state.position_array()[0].to_bits(),
+        decay_dp54_b_est.reentry_state.position_array()[0].to_bits()
+    );
+    assert_ne!(
+        decay_dp54_b_est.reentry_state.position_array()[0].to_bits(),
+        decay_dp853_est.reentry_state.position_array()[0].to_bits()
+    );
+
+    let eop_samples = [52941, 52942, 52943]
+        .map(|mjd_utc| Iers2010EopSample {
+            mjd_utc,
+            xp_arcsec: 0.25,
+            yp_arcsec: 0.35,
+            ut1_minus_utc_s: -0.35,
+            lod_s: 0.001,
+            dx_arcsec: 0.0,
+            dy_arcsec: 0.0,
+            pole_rates_rad_s: None,
+        })
+        .to_vec();
+    let eop_provider = Arc::new(Iers2010EarthOrientationProvider::new(eop_samples).unwrap());
+    let eop_dyn: Arc<dyn EarthOrientationProvider> = eop_provider.clone();
+    let custom_ctx = PropagationContext::new().with_body_fixed_frame_provider(eop_dyn);
+    let decay_ctx_mu = estimate_decay_with_context(decay_init, &decay_mu_cfg, &custom_ctx).unwrap();
+
+    let sw_bytes = std::fs::read(fixtures.join("space_weather/SW-All-20260702-trim.csv")).unwrap();
+    let sw_table = Arc::new(parse_space_weather(&sw_bytes).unwrap().value);
+    let sw_source = SpaceWeatherSource::Table(Arc::clone(&sw_table));
+    let decay_sw_mu = estimate_decay_with_source(decay_init, &decay_mu_cfg, &sw_source).unwrap();
+    let decay_sw_ctx_mu =
+        estimate_decay_with_source_and_context(decay_init, &decay_mu_cfg, &sw_source, &custom_ctx)
+            .unwrap();
+
+    // --- 8. OrbitFitOptions spaceWeather + propagationContext ---
+    let fit_epoch0 = j2000_seconds(2003, 10, 30, 12, 0, 0.0);
+    let fit_epochs: Vec<f64> = (0..7).map(|i| fit_epoch0 + (i as f64) * 60.0).collect();
+    let leo_prop = StatePropagator::new(
+        fit_epoch0,
+        [6678.0, 0.0, 0.0],
+        [0.0, 7.725, 0.15],
+        ForceModelKind::earth_phase_b(4, 4, None).unwrap(),
+        IntegratorKind::Rk4,
+    )
+    .with_drag(DragParameters::from_bc_factor_m2_kg(0.02, decay_sw, 100.0).unwrap());
+    let leo_states = leo_prop
+        .ephemeris_with_context(&fit_epochs, &custom_ctx)
+        .unwrap();
+    let fit_sat = GnssSatelliteId::from_str("G01").unwrap();
+    let mut fit_samples = Vec::new();
+    let mut fit_samples_json = Vec::new();
+    for state in &leo_states {
+        let orient = eop_provider
+            .orientation_at_tdb_seconds(state.epoch_tdb_seconds)
+            .unwrap();
+        let r = orient.gcrf_to_itrf_matrix();
+        let p = state.position_array();
+        let ecef_m = [
+            (r[0][0] * p[0] + r[0][1] * p[1] + r[0][2] * p[2]) * 1000.0,
+            (r[1][0] * p[0] + r[1][1] * p[1] + r[1][2] * p[2]) * 1000.0,
+            (r[2][0] * p[0] + r[2][1] * p[1] + r[2][2] * p[2]) * 1000.0,
+        ];
+        let inst = Instant::from_julian_date(
+            TimeScale::Gpst,
+            carry_jd_split(2_451_545.0, state.epoch_tdb_seconds / 86_400.0),
+        );
+        fit_samples.push(PreciseEphemerisSample::new(
+            fit_sat,
+            inst,
+            ecef_m,
+            None,
+        ));
+        fit_samples_json.push(json!({
+            "sat": "G01",
+            "epochHex": f64_hex(state.epoch_tdb_seconds),
+            "positionEcefMHex": hex_slice(&ecef_m),
+        }));
+    }
+
+    let mut fit_opts_sw_default = OrbitFitOptions::default();
+    fit_opts_sw_default.force_model = ForceModelKind::two_body();
+    fit_opts_sw_default.integrator = IntegratorKind::Rk4;
+    fit_opts_sw_default.integrator_options.initial_step = 10.0;
+    fit_opts_sw_default.integrator_options.max_step = 10.0;
+    fit_opts_sw_default.drag =
+        Some(DragParameters::from_bc_factor_m2_kg(0.02, decay_sw, 100.0).unwrap());
+    let fit_sw_none =
+        fit_precise_ephemeris_sample_orbit(&fit_samples, fit_sat, &fit_opts_sw_default).unwrap();
+
+    let mut fit_opts_sw_table = fit_opts_sw_default.clone();
+    fit_opts_sw_table.space_weather = Some(SpaceWeatherSource::Table(Arc::clone(&sw_table)));
+    let fit_sw_table =
+        fit_precise_ephemeris_sample_orbit(&fit_samples, fit_sat, &fit_opts_sw_table).unwrap();
+
+    let mut fit_opts_sw_policy = fit_opts_sw_default.clone();
+    fit_opts_sw_policy.space_weather = Some(SpaceWeatherSource::TableWithPolicy(
+        Arc::clone(&sw_table),
+        SpaceWeatherPolicy::lenient(),
+    ));
+    let fit_sw_policy =
+        fit_precise_ephemeris_sample_orbit(&fit_samples, fit_sat, &fit_opts_sw_policy).unwrap();
+
+    let mut fit_opts_sw_fixed = fit_opts_sw_default.clone();
+    fit_opts_sw_fixed.space_weather = Some(SpaceWeatherSource::Fixed(SpaceWeather {
+        f107: 220.0,
+        f107a: 200.0,
+        ap: 80.0,
+    }));
+    let fit_sw_fixed =
+        fit_precise_ephemeris_sample_orbit(&fit_samples, fit_sat, &fit_opts_sw_fixed).unwrap();
+
+    let mut fit_opts_ctx_default = OrbitFitOptions::default();
+    fit_opts_ctx_default.force_model = ForceModelKind::earth_phase_b(4, 4, None).unwrap();
+    fit_opts_ctx_default.integrator = IntegratorKind::Rk4;
+    fit_opts_ctx_default.integrator_options.initial_step = 10.0;
+    fit_opts_ctx_default.integrator_options.max_step = 10.0;
+    assert!(fit_precise_ephemeris_sample_orbit(&fit_samples, fit_sat, &fit_opts_ctx_default).is_err());
+
+    let mut fit_opts_ctx_custom = fit_opts_ctx_default.clone();
+    fit_opts_ctx_custom.propagation_context = custom_ctx.clone();
+    let fit_ctx_custom =
+        fit_precise_ephemeris_sample_orbit(&fit_samples, fit_sat, &fit_opts_ctx_custom).unwrap();
+
+    let mut fit_opts_drag_ctx_custom = fit_opts_sw_default.clone();
+    fit_opts_drag_ctx_custom.propagation_context = custom_ctx.clone();
+    let fit_drag_ctx_custom =
+        fit_precise_ephemeris_sample_orbit(&fit_samples, fit_sat, &fit_opts_drag_ctx_custom)
+            .unwrap();
+
+    // --- 9. SP3 ContinuityOptions SpeedBound::ExplicitMaxSpeed(f64) ---
+    let sp3_samples = sp3.precise_ephemeris_samples();
+    let cont_opts =
+        ContinuityOptions::new(Some(SpeedBound::ExplicitMaxSpeed(1500.0)), None).unwrap();
+    let cont_report = check_continuity(&sp3_samples, &cont_opts).unwrap();
+    let first_speed_defect = cont_report
+        .defects
+        .iter()
+        .find_map(|d| match d {
+            sidereon_core::ephemeris::ContinuityDefect::SpeedBound {
+                implied_speed_m_s,
+                bound_m_s,
+                ..
+            } => Some((*implied_speed_m_s, *bound_m_s)),
+            _ => None,
+        })
+        .unwrap();
+    let win_from = instant_j2000(sp3.epochs[10]);
+    let win_to = instant_j2000(sp3.epochs[14]);
+    let stencil = StencilExtent::for_sp3(&sp3).unwrap();
+    let cont_verdict =
+        cont_report.verdict_for_window(EpochWindow::new(win_from, win_to).unwrap(), stencil);
+    let mut merge_opts = MergeOptions::default();
+    merge_opts.min_agree = 1;
+    merge_opts.clock_min_common = 1;
+    merge_opts.verify_continuity = Some(cont_opts);
+    let combined = merge_sp3(&[sp3.clone()], &merge_opts).unwrap();
+    let merge_cont = combined.1.continuity.as_ref().unwrap();
+
+    json!({
+        "ionexSingleHeight": {
+            "epochJ2000Hex": f64_hex(map0_j2000),
+            "afterEpochJ2000Hex": f64_hex(after_epoch_j2000),
+            "h0Hex": f64_hex(ionex_h0),
+            "h3000Hex": f64_hex(ionex_h3000),
+            "h10000Hex": f64_hex(ionex_h10000),
+            "holdH3000Hex": f64_hex(ionex_hold_h3000.delay_m),
+        },
+        "emissionMedia": {
+            "epochJ2000Hex": f64_hex(em_epoch_j2000),
+            "rx2kEcefHex": hex_slice(&rx2k_ecef),
+            "stdTropoHex": em_std_tropo.troposphere_delays_m.iter().map(|v| f64_hex(v.unwrap())).collect::<Vec<_>>(),
+            "localMetTropoHex": em_local_met.troposphere_delays_m.iter().map(|v| f64_hex(v.unwrap())).collect::<Vec<_>>(),
+            "vmf1TropoHex": em_vmf1.troposphere_delays_m.iter().map(|v| f64_hex(v.unwrap())).collect::<Vec<_>>(),
+            "klobIonoHex": em_klob.ionosphere_slant_delays_m.iter().map(|v| f64_hex(v.unwrap())).collect::<Vec<_>>(),
+            "nequickIonoHex": em_neq.ionosphere_slant_delays_m.iter().map(|v| f64_hex(v.unwrap())).collect::<Vec<_>>(),
+            "ionexHoldIonoHex": em_ionex_hold.ionosphere_slant_delays_m.iter().map(|v| f64_hex(v.unwrap())).collect::<Vec<_>>(),
+        },
+        "dgnss": {
+            "tRxHex": f64_hex(dgnss_t_rx),
+            "baseEcefHex": hex_slice(&dgnss_base),
+            "roverEcefHex": hex_slice(&dgnss_rover),
+            "baseObs": base_obs.iter().map(|o| json!({ "satelliteId": o.satellite_id, "pseudorangeMHex": f64_hex(o.pseudorange_m) })).collect::<Vec<_>>(),
+            "roverFaultObs": rover_obs_fault.iter().map(|o| json!({ "satelliteId": o.satellite_id, "pseudorangeMHex": f64_hex(o.pseudorange_m) })).collect::<Vec<_>>(),
+            "roverQzssBiasObs": rover_obs_qzss_bias.iter().map(|o| json!({ "satelliteId": o.satellite_id, "pseudorangeMHex": f64_hex(o.pseudorange_m) })).collect::<Vec<_>>(),
+            "robustPosHex": hex_slice(&dgnss_robust_sol.solution.position.as_array()),
+            "robustClockHex": f64_hex(dgnss_robust_sol.solution.rx_clock_s),
+            "qzssGpsPosHex": hex_slice(&dgnss_qzss_gps_sol.solution.position.as_array()),
+            "qzssSeparatePosHex": hex_slice(&dgnss_qzss_sep_sol.solution.position.as_array()),
+            "qzssSeparateClockHex": f64_hex(dgnss_qzss_sep_sol.solution.rx_clock_s),
+        },
+        "sppValidation": {
+            "tRxHex": f64_hex(space_t_rx),
+            "rxHex": hex_slice(&space_rx),
+            "obs": space_obs.iter().map(|o| json!({ "satelliteId": o.satellite_id.to_string(), "pseudorangeMHex": f64_hex(o.pseudorange_m) })).collect::<Vec<_>>(),
+            "posHex": hex_slice(&space_sol.position.as_array()),
+            "clockHex": f64_hex(space_sol.rx_clock_s),
+        },
+        "troposphere": {
+            "zwdZenithDryHex": f64_hex(tropo_zenith_zwd.dry_m),
+            "zwdZenithWetHex": f64_hex(tropo_zenith_zwd.wet_m),
+            "vmf1DryHex": f64_hex(tropo_map_vmf1.dry),
+            "vmf1WetHex": f64_hex(tropo_map_vmf1.wet),
+            "niellDryHex": f64_hex(tropo_map_niell.dry),
+            "niellWetHex": f64_hex(tropo_map_niell.wet),
+            "zwdWet1500Hex": f64_hex(zwd_wet_1500),
+            "zwdRxXyzHex": hex_slice(&zwd_rx_xyz),
+            "zwdSatXyzHex": hex_slice(&zwd_sat_xyz),
+            "zwdXyzDelayHex": f64_hex(zwd_xyz_delay),
+            "slantSubHorizonHex": f64_hex(tropo_slant_sub),
+        },
+        "covarianceMethod": {
+            "dp54CoarsePosHex": hex_slice(&cov_dp54_coarse.nodes()[2].state.position_array()),
+            "dp54CoarseCov00Hex": f64_hex(cov_dp54_coarse.nodes()[2].covariance.as_matrix()[0][0]),
+            "dp54FinePosHex": hex_slice(&cov_dp54_fine.nodes()[2].state.position_array()),
+            "dp54FineCov00Hex": f64_hex(cov_dp54_fine.nodes()[2].covariance.as_matrix()[0][0]),
+            "dp853PosHex": hex_slice(&cov_dp853.nodes()[2].state.position_array()),
+            "dp853Cov00Hex": f64_hex(cov_dp853.nodes()[2].covariance.as_matrix()[0][0]),
+        },
+        "decayConfig": {
+            "epochHex": f64_hex(decay_init.epoch_tdb_seconds),
+            "muTimeHex": f64_hex(decay_mu_est.time_to_decay_s),
+            "muPosHex": hex_slice(&decay_mu_est.reentry_state.position_array()),
+            "dp54ATimeHex": f64_hex(decay_dp54_a_est.time_to_decay_s),
+            "dp54APosHex": hex_slice(&decay_dp54_a_est.reentry_state.position_array()),
+            "dp54BTimeHex": f64_hex(decay_dp54_b_est.time_to_decay_s),
+            "dp54BPosHex": hex_slice(&decay_dp54_b_est.reentry_state.position_array()),
+            "dp853TimeHex": f64_hex(decay_dp853_est.time_to_decay_s),
+            "dp853PosHex": hex_slice(&decay_dp853_est.reentry_state.position_array()),
+            "ctxMuTimeHex": f64_hex(decay_ctx_mu.time_to_decay_s),
+            "swMuTimeHex": f64_hex(decay_sw_mu.time_to_decay_s),
+            "swCtxMuTimeHex": f64_hex(decay_sw_ctx_mu.time_to_decay_s),
+        },
+        "orbitFitOptions": {
+            "samples": fit_samples_json,
+            "swNonePosHex": hex_slice(&fit_sw_none.fits[&fit_sat].initial_state.position_array()),
+            "swTablePosHex": hex_slice(&fit_sw_table.fits[&fit_sat].initial_state.position_array()),
+            "swPolicyPosHex": hex_slice(&fit_sw_policy.fits[&fit_sat].initial_state.position_array()),
+            "swFixedPosHex": hex_slice(&fit_sw_fixed.fits[&fit_sat].initial_state.position_array()),
+            "ctxCustomPosHex": hex_slice(&fit_ctx_custom.fits[&fit_sat].initial_state.position_array()),
+            "dragCtxCustomPosHex": hex_slice(&fit_drag_ctx_custom.fits[&fit_sat].initial_state.position_array()),
+        },
+        "sp3Continuity": {
+            "defectCount": cont_report.defects.len(),
+            "firstImpliedSpeedHex": f64_hex(first_speed_defect.0),
+            "firstBoundHex": f64_hex(first_speed_defect.1),
+            "winFromHex": f64_hex(win_from),
+            "winToHex": f64_hex(win_to),
+            "verdictInfluencingCount": cont_verdict.influencing_defects.len(),
+            "mergeContinuityDefectCount": merge_cont.report.defects.len(),
+        },
+    })
+}
+
 fn main() {
     let fixtures = Path::new(env!("CARGO_MANIFEST_DIR")).join("../fixtures");
     let doc = json!({
@@ -2537,6 +3291,7 @@ fn main() {
         "astro": astro_section(&fixtures),
         "navIlsLsq": nav_ils_lsq_section(&fixtures),
         "extendedSurface": extended_surface_section(&fixtures),
+        "optionContracts": option_contracts_section(&fixtures),
     });
     println!("{}", serde_json::to_string_pretty(&doc).unwrap());
 }

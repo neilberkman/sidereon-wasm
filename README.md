@@ -861,9 +861,13 @@ The package provides these APIs:
   `lunarSolarEclipsesJd`, and `lunarSolarEclipsesSpkJd`), planetary
   conjunctions and oppositions, Sun/Moon/planet meridian transits.
 - **Atmosphere and Earth models:** Klobuchar and NeQuick-G ionosphere, IONEX
-  slant delay (with optional receiver `heightM` in `slantDelaysBatchResults`
-  and `ionexSlantDelayResults`),
-  troposphere models, geoid undulation (`GeoidGrid`, `egm96Grid`), PROJ EGM96
+  slant delay (with optional receiver `heightM` across single-query
+  `Ionex.slantDelay` / `ionexSlantDelay` / `IonexSelection.slantDelay` and batch
+  `slantDelaysBatchResults` / `ionexSlantDelayResults`),
+  troposphere models (`tropoZenithDelay` supporting Saastamoinen and
+  altitude-scaled ZWD, `tropoMappingFactors` supporting Niell and VMF1,
+  `tropoSlantDelay`, `zwdZenithWetDelay`, and `tropoZwdDelayXyz`), geoid
+  undulation (`GeoidGrid`, `egm96Grid`), PROJ EGM96
   GTX interpolation with explicit fused/separate arithmetic and typed
   coordinate errors, solid Earth and pole tides, ocean tide loading, DTED
   terrain elevation lookup with batch queries, memory-mappable terrain stores,
@@ -987,7 +991,7 @@ PPP snapshot RAIM protection levels are Brown fault-mode levels and require posi
 
 PPP FDE status `untested` means a solve succeeded without positive redundancy. PPP RAIM error details distinguish `UNSUPPORTED_NONCENTRALITY` (the bias root exceeds the supported noncentrality), `UNSUPPORTED_DOF` (with `dof` and `max`), and `NUMERICAL_PROTECTION_LEVEL` (failure of the numerical probability calculation). SPP reports invalid measurements as `nonFinitePseudorange` or `nonPositivePseudorange`; GDOP validation failures use `DEGENERATE_GEOMETRY_GDOP`. A PPP posterior variance factor is an estimate only when `posteriorVarianceFactorEstimated` is true.
 
-FDE applies `maxGdop` to every candidate solution. Batch SPP accepts it in the shared options; per-epoch values, and values supplied to static, Doppler, broadcast-only, SBAS, or fallback paths without that policy, are rejected. FDE rejects the unsupported `coarseSearchSeeds` option.
+FDE applies `maxGdop` and solution validation limits to every candidate solution. Single and batch SPP accept `maxGdop`, `minPlausibleRadiusM`, `maxPlausibleRadiusM`, `maxConvergedResidualRmsM`, and nested `validation` (`SolutionValidationOptionsInput`) in their shared options; per-epoch batch values, and values supplied to static, Doppler, placement-only, broadcast-only, SBAS, or fallback paths without that policy, are rejected. FDE rejects the unsupported `coarseSearchSeeds` option. `Sp3.checkContinuity`, `Sp3.continuityVerdict`, and `mergeSp3` (`verifyContinuity`) also accept an explicit maximum speed bound (`{ explicitMaxSpeedMS }` / `explicitMaxSpeedMS`).
 
 ## Live demo
 
