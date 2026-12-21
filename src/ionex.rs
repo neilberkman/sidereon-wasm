@@ -17,9 +17,12 @@ use sidereon_core::astro::time::civil::{
     j2000_seconds_from_split, split_julian_date_from_j2000_seconds,
 };
 use sidereon_core::astro::time::model::{Instant, InstantRepr, JulianDateSplit, TimeScale};
+use sidereon_core::astro::time::RtklibEpoch as CoreRtklibEpoch;
 use sidereon_core::atmosphere::{
+    ionex_slant_delay_at_rtklib_epoch as core_ionex_slant_delay_at_rtklib_epoch,
     ionex_slant_delay_results as core_ionex_slant_delay_results,
     ionex_slant_delay_with_policy as core_ionex_slant_delay_with_policy,
+    ionex_slant_delay_with_policy_at_rtklib_epoch as core_ionex_slant_delay_with_policy_at_rtklib_epoch,
     regular_tec_grid_delay_xyz as core_iono_delay_xyz,
     regular_tec_grid_delay_xyz_with_policy as core_iono_delay_xyz_with_policy,
     regular_tec_xyz as core_tec_xyz, regular_tec_xyz_with_policy as core_tec_xyz_with_policy,
@@ -1686,6 +1689,66 @@ pub(crate) fn slant_delay_deg(
     .map_err(ionex_core_error_to_js)
 }
 
+fn slant_query_geometry(
+    lat_deg: f64,
+    lon_deg: f64,
+    height_m: f64,
+    azimuth_deg: f64,
+    elevation_deg: f64,
+    frequency_hz: f64,
+) -> Result<Wgs84Geodetic, String> {
+    for (value, field) in [
+        (lat_deg, "latDeg"),
+        (lon_deg, "lonDeg"),
+        (height_m, "heightM"),
+        (azimuth_deg, "azimuthDeg"),
+        (elevation_deg, "elevationDeg"),
+        (frequency_hz, "frequencyHz"),
+    ] {
+        if !value.is_finite() {
+            return Err(format!("{field} must be a finite number"));
+        }
+    }
+    if frequency_hz <= 0.0 {
+        return Err("frequencyHz must be positive".to_string());
+    }
+    Wgs84Geodetic::new(lat_deg * DEG_TO_RAD, lon_deg * DEG_TO_RAD, height_m)
+        .map_err(|err| format!("invalid receiver coordinates: {err}"))
+}
+
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn slant_delay_at_rtklib_epoch_deg(
+    inner: &CoreIonex,
+    lat_deg: f64,
+    lon_deg: f64,
+    azimuth_deg: f64,
+    elevation_deg: f64,
+    epoch: CoreRtklibEpoch,
+    frequency_hz: f64,
+    height_m: Option<f64>,
+) -> Result<f64, JsValue> {
+    let height_m = height_m.unwrap_or(0.0);
+    let receiver = slant_query_geometry(
+        lat_deg,
+        lon_deg,
+        height_m,
+        azimuth_deg,
+        elevation_deg,
+        frequency_hz,
+    )
+    .map_err(|message| range_error(&message))?;
+
+    core_ionex_slant_delay_at_rtklib_epoch(
+        inner,
+        receiver,
+        elevation_deg * DEG_TO_RAD,
+        azimuth_deg * DEG_TO_RAD,
+        epoch,
+        frequency_hz,
+    )
+    .map_err(ionex_core_error_to_js)
+}
+
 #[wasm_bindgen]
 impl Ionex {
     /// Parse an IONEX vertical-TEC product from bytes.
@@ -1916,6 +1979,73 @@ impl Ionex {
             elevation_deg * DEG_TO_RAD,
             azimuth_deg * DEG_TO_RAD,
             epoch,
+            frequency_hz,
+            policy,
+        )
+        .map_err(ionex_core_error_to_js)?;
+
+        to_js(&IonexSlantDelayEvaluationJs::from_core(evaluation))
+    }
+
+    /// IONEX slant ionospheric group delay, positive metres, at a UTC [`RtklibEpoch`].
+    #[wasm_bindgen(js_name = slantDelayAtRtklibEpoch)]
+    #[allow(clippy::too_many_arguments)]
+    pub fn slant_delay_at_rtklib_epoch(
+        &self,
+        lat_deg: f64,
+        lon_deg: f64,
+        azimuth_deg: f64,
+        elevation_deg: f64,
+        epoch: &crate::frames::RtklibEpoch,
+        frequency_hz: f64,
+        height_m: Option<f64>,
+    ) -> Result<f64, JsValue> {
+        slant_delay_at_rtklib_epoch_deg(
+            &self.inner,
+            lat_deg,
+            lon_deg,
+            azimuth_deg,
+            elevation_deg,
+            epoch.0,
+            frequency_hz,
+            height_m,
+        )
+    }
+
+    /// Policy-aware IONEX slant-delay query at a UTC [`RtklibEpoch`].
+    #[wasm_bindgen(
+        js_name = slantDelayWithPolicyAtRtklibEpoch,
+        unchecked_return_type = "IonexSlantDelayEvaluation"
+    )]
+    #[allow(clippy::too_many_arguments)]
+    pub fn slant_delay_with_policy_at_rtklib_epoch(
+        &self,
+        lat_deg: f64,
+        lon_deg: f64,
+        azimuth_deg: f64,
+        elevation_deg: f64,
+        epoch: &crate::frames::RtklibEpoch,
+        frequency_hz: f64,
+        #[wasm_bindgen(unchecked_optional_param_type = "IonexSlantPolicyLike")] policy: JsValue,
+        #[wasm_bindgen(unchecked_optional_param_type = "number | null")] height_m: Option<f64>,
+    ) -> Result<JsValue, JsValue> {
+        let receiver = slant_query_geometry(
+            lat_deg,
+            lon_deg,
+            height_m.unwrap_or(0.0),
+            azimuth_deg,
+            elevation_deg,
+            frequency_hz,
+        )
+        .map_err(|message| range_error(&message))?;
+        let policy = parse_slant_policy(policy)?;
+
+        let evaluation = core_ionex_slant_delay_with_policy_at_rtklib_epoch(
+            &self.inner,
+            receiver,
+            elevation_deg * DEG_TO_RAD,
+            azimuth_deg * DEG_TO_RAD,
+            epoch.0,
             frequency_hz,
             policy,
         )
@@ -2254,6 +2384,59 @@ pub fn ionex_slant_delay_results(
     #[wasm_bindgen(unchecked_optional_param_type = "IonexSlantPolicyLike")] policy: JsValue,
 ) -> Result<JsValue, JsValue> {
     ionex.slant_delays_batch_results(requests, policy)
+}
+
+/// Scalar IONEX slant-delay convenience at a UTC [`RtklibEpoch`].
+#[wasm_bindgen(js_name = ionexSlantDelayAtRtklibEpoch)]
+#[allow(clippy::too_many_arguments)]
+pub fn ionex_slant_delay_at_rtklib_epoch(
+    ionex: &Ionex,
+    lat_deg: f64,
+    lon_deg: f64,
+    azimuth_deg: f64,
+    elevation_deg: f64,
+    epoch: &crate::frames::RtklibEpoch,
+    frequency_hz: f64,
+    height_m: Option<f64>,
+) -> Result<f64, JsValue> {
+    ionex.slant_delay_at_rtklib_epoch(
+        lat_deg,
+        lon_deg,
+        azimuth_deg,
+        elevation_deg,
+        epoch,
+        frequency_hz,
+        height_m,
+    )
+}
+
+/// Policy-aware IONEX slant-delay convenience at a UTC [`RtklibEpoch`].
+#[wasm_bindgen(
+    js_name = ionexSlantDelayWithPolicyAtRtklibEpoch,
+    unchecked_return_type = "IonexSlantDelayEvaluation"
+)]
+#[allow(clippy::too_many_arguments)]
+pub fn ionex_slant_delay_with_policy_at_rtklib_epoch(
+    ionex: &Ionex,
+    lat_deg: f64,
+    lon_deg: f64,
+    azimuth_deg: f64,
+    elevation_deg: f64,
+    epoch: &crate::frames::RtklibEpoch,
+    frequency_hz: f64,
+    #[wasm_bindgen(unchecked_optional_param_type = "IonexSlantPolicyLike")] policy: JsValue,
+    #[wasm_bindgen(unchecked_optional_param_type = "number | null")] height_m: Option<f64>,
+) -> Result<JsValue, JsValue> {
+    ionex.slant_delay_with_policy_at_rtklib_epoch(
+        lat_deg,
+        lon_deg,
+        azimuth_deg,
+        elevation_deg,
+        epoch,
+        frequency_hz,
+        policy,
+        height_m,
+    )
 }
 
 // --- Standalone TecGrid, shell geometry, and XYZ evaluators ------------------

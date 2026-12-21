@@ -22,16 +22,27 @@ use sidereon::tle::{
     ChecksumWarning as CoreChecksumWarning, ChecksumWarningKind, TleElements, TlePolicy,
 };
 use sidereon_core::astro::passes::{
+    find_exact_passes_batch_serial_with_opsmode, find_exact_passes_batch_serial_with_validity,
+    find_exact_passes_for_satellite, find_exact_passes_for_satellite_with_validity,
+    find_exact_passes_with_opsmode, find_exact_passes_with_validity,
     find_passes_for_satellite_with_validity, ground_track_with_validity,
-    look_angle_arc_with_validity, visible_from_satellites_with_validity, LookAngle,
+    look_angle_arc_at_instants, look_angle_arc_at_instants_with_validity,
+    look_angle_arc_with_validity, look_angle_at_instant as core_look_angle_at_instant,
+    look_angle_at_instant_with_validity as core_look_angle_at_instant_with_validity,
+    look_angle_batch_at_instants_serial, look_angle_batch_at_instants_serial_with_validity,
+    pass_instant_to_utc_epoch as core_pass_instant_to_utc_epoch,
+    visible_from_satellites_with_validity, ExactSatellitePass as CoreExactSatellitePass,
+    LookAngle as CoreLookAngle,
 };
 use sidereon_core::frame::Wgs84Geodetic;
 use sidereon_core::geometry::visible_at_elevation_mask;
 
 use crate::error::{range_error, to_plain_js, type_error, ut1_validity, validated_object};
+use crate::frames::RtklibEpoch;
 use crate::marshal::{instants, unix_us_to_sgp4_jd, utc_instant, utc_instants, vec3_finite};
 use crate::ndm_error::omm_error;
 use crate::omm::Omm;
+use crate::rinex_clock::ClockInstant;
 use crate::sgp4_error::{
     decay_latched_error, fit_error, indexed_sgp4_error, look_angle_error, pass_error,
     record_issue_cause, sgp4_error, tle_error,
@@ -87,11 +98,47 @@ impl GroundStation {
     }
 }
 
-fn look_angles_js(looks: &[LookAngle]) -> LookAngles {
+fn look_angles_js(looks: &[CoreLookAngle]) -> LookAngles {
     LookAngles {
         azimuth_deg: looks.iter().map(|l| l.azimuth_deg).collect(),
         elevation_deg: looks.iter().map(|l| l.elevation_deg).collect(),
         range_km: looks.iter().map(|l| l.range_km).collect(),
+    }
+}
+
+fn look_angle_arc_value(looks: &[CoreLookAngle]) -> Result<JsValue, JsValue> {
+    let value = js_sys::Object::new();
+    let azimuth = js_sys::Float64Array::from(
+        looks
+            .iter()
+            .map(|l| l.azimuth_deg)
+            .collect::<Vec<_>>()
+            .as_slice(),
+    );
+    let elevation = js_sys::Float64Array::from(
+        looks
+            .iter()
+            .map(|l| l.elevation_deg)
+            .collect::<Vec<_>>()
+            .as_slice(),
+    );
+    let range = js_sys::Float64Array::from(
+        looks
+            .iter()
+            .map(|l| l.range_km)
+            .collect::<Vec<_>>()
+            .as_slice(),
+    );
+    js_sys::Reflect::set(&value, &JsValue::from_str("azimuthDeg"), &azimuth.into())?;
+    js_sys::Reflect::set(&value, &JsValue::from_str("elevationDeg"), &elevation.into())?;
+    js_sys::Reflect::set(&value, &JsValue::from_str("rangeKm"), &range.into())?;
+    Ok(value.into())
+}
+
+fn degraded_js(reason: Option<sidereon_core::astro::time::DegradeReason>) -> JsValue {
+    match reason {
+        Some(r) => JsValue::from_str(crate::spp::degrade_reason_label(r)),
+        None => JsValue::NULL,
     }
 }
 
@@ -288,6 +335,116 @@ impl SatellitePass {
     }
 }
 
+/// Topocentric look angle (azimuth, elevation, slant range) at a single instant.
+#[wasm_bindgen]
+#[derive(Clone, Copy, PartialEq)]
+pub struct LookAngle {
+    inner: CoreLookAngle,
+}
+
+impl From<CoreLookAngle> for LookAngle {
+    fn from(inner: CoreLookAngle) -> Self {
+        Self { inner }
+    }
+}
+
+#[wasm_bindgen]
+impl LookAngle {
+    /// Azimuth, degrees clockwise from north.
+    #[wasm_bindgen(getter, js_name = azimuthDeg)]
+    pub fn azimuth_deg(&self) -> f64 {
+        self.inner.azimuth_deg
+    }
+
+    /// Elevation, degrees above the horizon.
+    #[wasm_bindgen(getter, js_name = elevationDeg)]
+    pub fn elevation_deg(&self) -> f64 {
+        self.inner.elevation_deg
+    }
+
+    /// Slant range from the ground station, kilometres.
+    #[wasm_bindgen(getter, js_name = rangeKm)]
+    pub fn range_km(&self) -> f64 {
+        self.inner.range_km
+    }
+
+    /// Compare two look-angle samples for exact equality.
+    pub fn equals(&self, other: &LookAngle) -> bool {
+        self.inner == other.inner
+    }
+}
+
+/// A satellite pass over a ground station with full-precision split-Julian-date
+/// [`ClockInstant`] event times (in TT) instead of rounded microseconds.
+#[wasm_bindgen]
+#[derive(Clone, Copy, PartialEq)]
+pub struct ExactSatellitePass {
+    inner: CoreExactSatellitePass,
+}
+
+impl From<&CoreExactSatellitePass> for ExactSatellitePass {
+    fn from(pass: &CoreExactSatellitePass) -> Self {
+        Self { inner: *pass }
+    }
+}
+
+impl From<CoreExactSatellitePass> for ExactSatellitePass {
+    fn from(inner: CoreExactSatellitePass) -> Self {
+        Self { inner }
+    }
+}
+
+#[wasm_bindgen]
+impl ExactSatellitePass {
+    /// Acquisition of signal (rise above the mask) as a full-precision [`ClockInstant`].
+    #[wasm_bindgen(getter)]
+    pub fn aos(&self) -> ClockInstant {
+        ClockInstant(self.inner.aos)
+    }
+
+    /// Loss of signal (set below the mask) as a full-precision [`ClockInstant`].
+    #[wasm_bindgen(getter)]
+    pub fn los(&self) -> ClockInstant {
+        ClockInstant(self.inner.los)
+    }
+
+    /// Culmination (maximum elevation) instant as a full-precision [`ClockInstant`].
+    #[wasm_bindgen(getter)]
+    pub fn culmination(&self) -> ClockInstant {
+        ClockInstant(self.inner.culmination)
+    }
+
+    /// Elevation at culmination, degrees.
+    #[wasm_bindgen(getter, js_name = maxElevationDeg)]
+    pub fn max_elevation_deg(&self) -> f64 {
+        self.inner.max_elevation_deg
+    }
+
+    /// Project this pass's event instants onto microsecond UTC timestamps.
+    /// Returns `undefined` if any event instant cannot be converted.
+    #[wasm_bindgen(js_name = toUtcPass)]
+    pub fn to_utc_pass(&self) -> Option<SatellitePass> {
+        self.inner.to_utc_pass().map(|p| SatellitePass::from(&p))
+    }
+
+    /// Compare two full-precision passes for exact equality.
+    pub fn equals(&self, other: &ExactSatellitePass) -> bool {
+        self.inner == other.inner
+    }
+}
+
+/// Convert a full-precision pass event [`ClockInstant`] into a UTC
+/// [`RtklibEpoch`] (whole J2000 seconds plus binary64 second fraction) for
+/// direct use with troposphere and IONEX delay evaluators.
+///
+/// Returns `undefined` when the instant is invalid, falls during an inserted
+/// leap second, lies before 1972 in a scale requiring the integer leap-second
+/// table, or falls outside the signed 64-bit second range.
+#[wasm_bindgen(js_name = passInstantToUtcEpoch)]
+pub fn pass_instant_to_utc_epoch(instant: &ClockInstant) -> Option<RtklibEpoch> {
+    core_pass_instant_to_utc_epoch(instant.0).map(RtklibEpoch)
+}
+
 /// A parsed two-line element set with an initialized SGP4 satellite.
 #[wasm_bindgen]
 #[derive(Clone)]
@@ -377,6 +534,197 @@ impl Sgp4Satellite {
     pub fn epoch_jd(&self) -> Vec<f64> {
         let jd = self.satellite.epoch_jd();
         vec![jd.0, jd.1]
+    }
+
+    /// Topocentric look angle from `station` at a full-precision [`ClockInstant`].
+    #[wasm_bindgen(js_name = lookAngleAtInstant)]
+    pub fn look_angle_at_instant(
+        &self,
+        station: &GroundStation,
+        instant: &ClockInstant,
+    ) -> Result<LookAngle, JsValue> {
+        let looks = look_angle_arc_at_instants(&self.satellite, station.inner, &[instant.0])
+            .map_err(look_angle_error)?;
+        Ok(LookAngle::from(looks[0]))
+    }
+
+    /// [`lookAngleAtInstant`] under a UT1 validity policy (`"strict"` or `"permissive"`).
+    #[wasm_bindgen(
+        js_name = lookAngleAtInstantWithValidity,
+        unchecked_return_type = "Ut1Validated<LookAngle>"
+    )]
+    pub fn look_angle_at_instant_with_validity(
+        &self,
+        station: &GroundStation,
+        instant: &ClockInstant,
+        ut1: Option<String>,
+    ) -> Result<JsValue, JsValue> {
+        let validated = look_angle_arc_at_instants_with_validity(
+            &self.satellite,
+            station.inner,
+            &[instant.0],
+            ut1_validity(ut1)?,
+        )
+        .map_err(look_angle_error)?;
+        validated_object(
+            &JsValue::from(LookAngle::from(validated.value[0])),
+            validated.degraded,
+        )
+    }
+
+    /// Topocentric azimuth/elevation/range from `station` over an array of
+    /// full-precision [`ClockInstant`]s.
+    #[wasm_bindgen(js_name = lookAngleArcAtInstants)]
+    pub fn look_angle_arc_at_instants(
+        &self,
+        station: &GroundStation,
+        instants: Vec<ClockInstant>,
+    ) -> Result<LookAngles, JsValue> {
+        let core_instants: Vec<_> = instants.into_iter().map(|i| i.0).collect();
+        let looks = look_angle_arc_at_instants(&self.satellite, station.inner, &core_instants)
+            .map_err(look_angle_error)?;
+        Ok(look_angles_js(&looks))
+    }
+
+    /// [`lookAngleArcAtInstants`] under a UT1 validity policy (`"strict"` or `"permissive"`).
+    #[wasm_bindgen(
+        js_name = lookAngleArcAtInstantsWithValidity,
+        unchecked_return_type = "Ut1Validated<LookAngles>"
+    )]
+    pub fn look_angle_arc_at_instants_with_validity(
+        &self,
+        station: &GroundStation,
+        instants: Vec<ClockInstant>,
+        ut1: Option<String>,
+    ) -> Result<JsValue, JsValue> {
+        let core_instants: Vec<_> = instants.into_iter().map(|i| i.0).collect();
+        let validated = look_angle_arc_at_instants_with_validity(
+            &self.satellite,
+            station.inner,
+            &core_instants,
+            ut1_validity(ut1)?,
+        )
+        .map_err(look_angle_error)?;
+        validated_object(
+            &JsValue::from(look_angles_js(&validated.value)),
+            validated.degraded,
+        )
+    }
+
+    /// Find passes over `station` within `[startUnixUs, endUnixUs)`.
+    #[wasm_bindgen(js_name = findPasses)]
+    pub fn find_passes(
+        &self,
+        station: &GroundStation,
+        start_unix_us: i64,
+        end_unix_us: i64,
+        elevation_mask_deg: Option<f64>,
+        step_seconds: Option<f64>,
+        time_tolerance_s: Option<f64>,
+    ) -> Result<Vec<SatellitePass>, JsValue> {
+        let options = pass_options(elevation_mask_deg, step_seconds, time_tolerance_s)?;
+        if end_unix_us <= start_unix_us {
+            return Err(range_error("endUnixUs must be after startUnixUs"));
+        }
+        let passes = find_passes_for_satellite(
+            &self.satellite,
+            station.inner,
+            utc_instant("startUnixUs", start_unix_us)?,
+            utc_instant("endUnixUs", end_unix_us)?,
+            options,
+        )
+        .map_err(pass_error)?;
+        Ok(passes.iter().map(SatellitePass::from).collect())
+    }
+
+    /// [`findPasses`] under a UT1 validity policy (`"strict"` or `"permissive"`).
+    #[wasm_bindgen(
+        js_name = findPassesWithValidity,
+        unchecked_return_type = "Ut1Validated<SatellitePass[]>"
+    )]
+    #[allow(clippy::too_many_arguments)]
+    pub fn find_passes_with_validity(
+        &self,
+        station: &GroundStation,
+        start_unix_us: i64,
+        end_unix_us: i64,
+        elevation_mask_deg: Option<f64>,
+        step_seconds: Option<f64>,
+        time_tolerance_s: Option<f64>,
+        ut1: Option<String>,
+    ) -> Result<JsValue, JsValue> {
+        let options = pass_options(elevation_mask_deg, step_seconds, time_tolerance_s)?;
+        if end_unix_us <= start_unix_us {
+            return Err(range_error("endUnixUs must be after startUnixUs"));
+        }
+        let validated = find_passes_for_satellite_with_validity(
+            &self.satellite,
+            station.inner,
+            utc_instant("startUnixUs", start_unix_us)?,
+            utc_instant("endUnixUs", end_unix_us)?,
+            options,
+            ut1_validity(ut1)?,
+        )
+        .map_err(pass_error)?;
+        validated_object(
+            &js_array(validated.value.iter().map(SatellitePass::from)),
+            validated.degraded,
+        )
+    }
+
+    /// Find full-precision passes over `station` within `[startUnixUs, endUnixUs)`.
+    #[wasm_bindgen(js_name = findExactPasses)]
+    pub fn find_exact_passes(
+        &self,
+        station: &GroundStation,
+        start_unix_us: i64,
+        end_unix_us: i64,
+        elevation_mask_deg: Option<f64>,
+        step_seconds: Option<f64>,
+        time_tolerance_s: Option<f64>,
+    ) -> Result<Vec<ExactSatellitePass>, JsValue> {
+        let options = pass_options(elevation_mask_deg, step_seconds, time_tolerance_s)?;
+        let passes = find_exact_passes_for_satellite(
+            &self.satellite,
+            station.inner,
+            utc_instant("startUnixUs", start_unix_us)?,
+            utc_instant("endUnixUs", end_unix_us)?,
+            options,
+        )
+        .map_err(pass_error)?;
+        Ok(passes.into_iter().map(ExactSatellitePass::from).collect())
+    }
+
+    /// [`findExactPasses`] under a UT1 validity policy (`"strict"` or `"permissive"`).
+    #[wasm_bindgen(
+        js_name = findExactPassesWithValidity,
+        unchecked_return_type = "Ut1Validated<ExactSatellitePass[]>"
+    )]
+    #[allow(clippy::too_many_arguments)]
+    pub fn find_exact_passes_with_validity(
+        &self,
+        station: &GroundStation,
+        start_unix_us: i64,
+        end_unix_us: i64,
+        elevation_mask_deg: Option<f64>,
+        step_seconds: Option<f64>,
+        time_tolerance_s: Option<f64>,
+        ut1: Option<String>,
+    ) -> Result<JsValue, JsValue> {
+        let options = pass_options(elevation_mask_deg, step_seconds, time_tolerance_s)?;
+        let validated = find_exact_passes_for_satellite_with_validity(
+            &self.satellite,
+            station.inner,
+            utc_instant("startUnixUs", start_unix_us)?,
+            utc_instant("endUnixUs", end_unix_us)?,
+            options,
+            ut1_validity(ut1)?,
+        )
+        .map_err(pass_error)?;
+        validated_object(
+            &js_array(validated.value.into_iter().map(ExactSatellitePass::from)),
+            validated.degraded,
+        )
     }
 }
 
@@ -898,6 +1246,139 @@ impl Tle {
         .map_err(pass_error)?;
         validated_object(
             &js_array(validated.value.iter().map(SatellitePass::from)),
+            validated.degraded,
+        )
+    }
+
+    /// Topocentric look angle from `station` at a full-precision [`ClockInstant`],
+    /// honoring this `Tle`'s opsmode.
+    #[wasm_bindgen(js_name = lookAngleAtInstant)]
+    pub fn look_angle_at_instant(
+        &self,
+        station: &GroundStation,
+        instant: &ClockInstant,
+    ) -> Result<LookAngle, JsValue> {
+        let looks = look_angle_arc_at_instants(&self.satellite, station.inner, &[instant.0])
+            .map_err(look_angle_error)?;
+        Ok(LookAngle::from(looks[0]))
+    }
+
+    /// [`lookAngleAtInstant`] under a UT1 validity policy (`"strict"` or `"permissive"`).
+    #[wasm_bindgen(
+        js_name = lookAngleAtInstantWithValidity,
+        unchecked_return_type = "Ut1Validated<LookAngle>"
+    )]
+    pub fn look_angle_at_instant_with_validity(
+        &self,
+        station: &GroundStation,
+        instant: &ClockInstant,
+        ut1: Option<String>,
+    ) -> Result<JsValue, JsValue> {
+        let validated = look_angle_arc_at_instants_with_validity(
+            &self.satellite,
+            station.inner,
+            &[instant.0],
+            ut1_validity(ut1)?,
+        )
+        .map_err(look_angle_error)?;
+        validated_object(
+            &JsValue::from(LookAngle::from(validated.value[0])),
+            validated.degraded,
+        )
+    }
+
+    /// Topocentric azimuth/elevation/range from `station` over an array of
+    /// full-precision [`ClockInstant`]s.
+    #[wasm_bindgen(js_name = lookAngleArcAtInstants)]
+    pub fn look_angle_arc_at_instants(
+        &self,
+        station: &GroundStation,
+        instants: Vec<ClockInstant>,
+    ) -> Result<LookAngles, JsValue> {
+        let core_instants: Vec<_> = instants.into_iter().map(|i| i.0).collect();
+        let looks = look_angle_arc_at_instants(&self.satellite, station.inner, &core_instants)
+            .map_err(look_angle_error)?;
+        Ok(look_angles_js(&looks))
+    }
+
+    /// [`lookAngleArcAtInstants`] under a UT1 validity policy (`"strict"` or `"permissive"`).
+    #[wasm_bindgen(
+        js_name = lookAngleArcAtInstantsWithValidity,
+        unchecked_return_type = "Ut1Validated<LookAngles>"
+    )]
+    pub fn look_angle_arc_at_instants_with_validity(
+        &self,
+        station: &GroundStation,
+        instants: Vec<ClockInstant>,
+        ut1: Option<String>,
+    ) -> Result<JsValue, JsValue> {
+        let core_instants: Vec<_> = instants.into_iter().map(|i| i.0).collect();
+        let validated = look_angle_arc_at_instants_with_validity(
+            &self.satellite,
+            station.inner,
+            &core_instants,
+            ut1_validity(ut1)?,
+        )
+        .map_err(look_angle_error)?;
+        validated_object(
+            &JsValue::from(look_angles_js(&validated.value)),
+            validated.degraded,
+        )
+    }
+
+    /// Find full-precision passes over `station` within `[startUnixUs, endUnixUs)`.
+    /// Returns [`ExactSatellitePass`] instances whose `aos`, `los`, and
+    /// `culmination` keep full split-Julian-date TT precision.
+    #[wasm_bindgen(js_name = findExactPasses)]
+    pub fn find_exact_passes(
+        &self,
+        station: &GroundStation,
+        start_unix_us: i64,
+        end_unix_us: i64,
+        elevation_mask_deg: Option<f64>,
+        step_seconds: Option<f64>,
+        time_tolerance_s: Option<f64>,
+    ) -> Result<Vec<ExactSatellitePass>, JsValue> {
+        let options = pass_options(elevation_mask_deg, step_seconds, time_tolerance_s)?;
+        let passes = find_exact_passes_for_satellite(
+            &self.satellite,
+            station.inner,
+            utc_instant("startUnixUs", start_unix_us)?,
+            utc_instant("endUnixUs", end_unix_us)?,
+            options,
+        )
+        .map_err(pass_error)?;
+        Ok(passes.into_iter().map(ExactSatellitePass::from).collect())
+    }
+
+    /// [`findExactPasses`] under a UT1 validity policy (`"strict"` or `"permissive"`).
+    #[wasm_bindgen(
+        js_name = findExactPassesWithValidity,
+        unchecked_return_type = "Ut1Validated<ExactSatellitePass[]>"
+    )]
+    #[allow(clippy::too_many_arguments)]
+    pub fn find_exact_passes_with_validity(
+        &self,
+        station: &GroundStation,
+        start_unix_us: i64,
+        end_unix_us: i64,
+        elevation_mask_deg: Option<f64>,
+        step_seconds: Option<f64>,
+        time_tolerance_s: Option<f64>,
+        ut1: Option<String>,
+    ) -> Result<JsValue, JsValue> {
+        let options = pass_options(elevation_mask_deg, step_seconds, time_tolerance_s)?;
+        let validated = find_exact_passes_for_satellite_with_validity(
+            &self.satellite,
+            station.inner,
+            utc_instant("startUnixUs", start_unix_us)?,
+            utc_instant("endUnixUs", end_unix_us)?,
+            options,
+            ut1_validity(ut1)?,
+        )
+        .map_err(pass_error)?;
+        validated_object(
+            &js_array(validated.value.into_iter().map(ExactSatellitePass::from)),
             validated.degraded,
         )
     }
@@ -2094,6 +2575,649 @@ impl Constellation {
         }
         Ok(outcomes)
     }
+
+    /// Full-precision passes over `station` within `[startUnixUs, endUnixUs)` for
+    /// every satellite, flattened across the constellation.
+    #[wasm_bindgen(js_name = exactPasses)]
+    pub fn exact_passes(
+        &self,
+        station: &GroundStation,
+        start_unix_us: i64,
+        end_unix_us: i64,
+        elevation_mask_deg: Option<f64>,
+        step_seconds: Option<f64>,
+        time_tolerance_s: Option<f64>,
+    ) -> Result<Vec<FleetExactPass>, JsValue> {
+        let options = pass_options(elevation_mask_deg, step_seconds, time_tolerance_s)?;
+        if end_unix_us <= start_unix_us {
+            return Err(range_error("endUnixUs must be after startUnixUs"));
+        }
+        let start = utc_instant("startUnixUs", start_unix_us)?;
+        let end = utc_instant("endUnixUs", end_unix_us)?;
+        let mut out = Vec::new();
+        for (index, satellite) in self.satellites.iter().enumerate() {
+            let passes = match find_exact_passes_for_satellite(
+                satellite,
+                station.inner,
+                start,
+                end,
+                options,
+            ) {
+                Ok(passes) => passes,
+                Err(_) => continue,
+            };
+            for pass in passes {
+                out.push(FleetExactPass {
+                    satellite_index: index as u32,
+                    pass: ExactSatellitePass::from(pass),
+                });
+            }
+        }
+        Ok(out)
+    }
+
+    /// Per-satellite detailed outcomes for [`exactPasses`].
+    #[wasm_bindgen(
+        js_name = exactPassOutcomes,
+        unchecked_return_type = "FleetExactPassOutcome[]"
+    )]
+    pub fn exact_pass_outcomes(
+        &self,
+        station: &GroundStation,
+        start_unix_us: i64,
+        end_unix_us: i64,
+        elevation_mask_deg: Option<f64>,
+        step_seconds: Option<f64>,
+        time_tolerance_s: Option<f64>,
+    ) -> Result<js_sys::Array, JsValue> {
+        let options = pass_options(elevation_mask_deg, step_seconds, time_tolerance_s)?;
+        let start = utc_instant("startUnixUs", start_unix_us)?;
+        let end = utc_instant("endUnixUs", end_unix_us)?;
+        let outcomes = js_sys::Array::new();
+        for (satellite_index, satellite) in self.satellites.iter().enumerate() {
+            let outcome = js_sys::Object::new();
+            js_sys::Reflect::set(
+                &outcome,
+                &JsValue::from_str("satelliteIndex"),
+                &JsValue::from_f64(satellite_index as f64),
+            )?;
+            match find_exact_passes_for_satellite(satellite, station.inner, start, end, options) {
+                Ok(passes) => {
+                    js_sys::Reflect::set(
+                        &outcome,
+                        &JsValue::from_str("value"),
+                        &js_array(passes.into_iter().map(ExactSatellitePass::from)),
+                    )?;
+                    js_sys::Reflect::set(&outcome, &JsValue::from_str("error"), &JsValue::NULL)?;
+                }
+                Err(error) => {
+                    js_sys::Reflect::set(&outcome, &JsValue::from_str("value"), &JsValue::NULL)?;
+                    js_sys::Reflect::set(
+                        &outcome,
+                        &JsValue::from_str("error"),
+                        &pass_error(error),
+                    )?;
+                }
+            }
+            outcomes.push(&outcome);
+        }
+        Ok(outcomes)
+    }
+
+    /// Per-satellite detailed outcomes for [`exactPasses`] under an explicit UT1
+    /// validity policy (`"strict"` or `"permissive"`).
+    #[wasm_bindgen(
+        js_name = exactPassOutcomesWithValidity,
+        unchecked_return_type = "FleetExactPassValidatedOutcome[]"
+    )]
+    #[allow(clippy::too_many_arguments)]
+    pub fn exact_pass_outcomes_with_validity(
+        &self,
+        station: &GroundStation,
+        start_unix_us: i64,
+        end_unix_us: i64,
+        elevation_mask_deg: Option<f64>,
+        step_seconds: Option<f64>,
+        time_tolerance_s: Option<f64>,
+        ut1: Option<String>,
+    ) -> Result<js_sys::Array, JsValue> {
+        let options = pass_options(elevation_mask_deg, step_seconds, time_tolerance_s)?;
+        let start = utc_instant("startUnixUs", start_unix_us)?;
+        let end = utc_instant("endUnixUs", end_unix_us)?;
+        let mode = ut1_validity(ut1)?;
+        let outcomes = js_sys::Array::new();
+        for (satellite_index, satellite) in self.satellites.iter().enumerate() {
+            let outcome = js_sys::Object::new();
+            js_sys::Reflect::set(
+                &outcome,
+                &JsValue::from_str("satelliteIndex"),
+                &JsValue::from_f64(satellite_index as f64),
+            )?;
+            match find_exact_passes_for_satellite_with_validity(
+                satellite,
+                station.inner,
+                start,
+                end,
+                options,
+                mode,
+            ) {
+                Ok(validated) => {
+                    js_sys::Reflect::set(
+                        &outcome,
+                        &JsValue::from_str("value"),
+                        &js_array(validated.value.into_iter().map(ExactSatellitePass::from)),
+                    )?;
+                    js_sys::Reflect::set(
+                        &outcome,
+                        &JsValue::from_str("ut1Degraded"),
+                        &degraded_js(validated.degraded),
+                    )?;
+                    js_sys::Reflect::set(&outcome, &JsValue::from_str("error"), &JsValue::NULL)?;
+                }
+                Err(error) => {
+                    js_sys::Reflect::set(&outcome, &JsValue::from_str("value"), &JsValue::NULL)?;
+                    js_sys::Reflect::set(
+                        &outcome,
+                        &JsValue::from_str("ut1Degraded"),
+                        &JsValue::NULL,
+                    )?;
+                    js_sys::Reflect::set(
+                        &outcome,
+                        &JsValue::from_str("error"),
+                        &pass_error(error),
+                    )?;
+                }
+            }
+            outcomes.push(&outcome);
+        }
+        Ok(outcomes)
+    }
+
+    /// Topocentric look-angle arcs from `station` for every satellite over a
+    /// shared array of full-precision [`ClockInstant`]s.
+    #[wasm_bindgen(js_name = lookAngleArcsAtInstants)]
+    pub fn look_angle_arcs_at_instants(
+        &self,
+        station: &GroundStation,
+        instants: Vec<ClockInstant>,
+    ) -> Result<Vec<LookAngles>, JsValue> {
+        let core_instants: Vec<_> = instants.into_iter().map(|i| i.0).collect();
+        let results =
+            look_angle_batch_at_instants_serial(&self.satellites, station.inner, &core_instants);
+        Ok(results
+            .into_iter()
+            .map(|arc| match arc {
+                Ok(looks) => look_angles_js(&looks),
+                Err(_) => LookAngles {
+                    azimuth_deg: Vec::new(),
+                    elevation_deg: Vec::new(),
+                    range_km: Vec::new(),
+                },
+            })
+            .collect())
+    }
+
+    /// Per-satellite detailed outcomes for [`lookAngleArcsAtInstants`].
+    #[wasm_bindgen(
+        js_name = lookAngleArcOutcomesAtInstants,
+        unchecked_return_type = "FleetLookAngleOutcome[]"
+    )]
+    pub fn look_angle_arc_outcomes_at_instants(
+        &self,
+        station: &GroundStation,
+        instants: Vec<ClockInstant>,
+    ) -> Result<js_sys::Array, JsValue> {
+        let core_instants: Vec<_> = instants.into_iter().map(|i| i.0).collect();
+        look_angle_outcomes_array(look_angle_batch_at_instants_serial(
+            &self.satellites,
+            station.inner,
+            &core_instants,
+        ))
+    }
+
+    /// Per-satellite detailed outcomes for [`lookAngleArcsAtInstants`] under a
+    /// UT1 validity policy (`"strict"` or `"permissive"`).
+    #[wasm_bindgen(
+        js_name = lookAngleArcOutcomesAtInstantsWithValidity,
+        unchecked_return_type = "FleetLookAngleValidatedOutcome[]"
+    )]
+    pub fn look_angle_arc_outcomes_at_instants_with_validity(
+        &self,
+        station: &GroundStation,
+        instants: Vec<ClockInstant>,
+        ut1: Option<String>,
+    ) -> Result<js_sys::Array, JsValue> {
+        let core_instants: Vec<_> = instants.into_iter().map(|i| i.0).collect();
+        let mode = ut1_validity(ut1)?;
+        look_angle_validated_outcomes_array(look_angle_batch_at_instants_serial_with_validity(
+            &self.satellites,
+            station.inner,
+            &core_instants,
+            mode,
+        ))
+    }
+}
+
+fn look_angle_outcomes_array(
+    results: Vec<Result<Vec<CoreLookAngle>, sidereon::passes::LookAngleError>>,
+) -> Result<js_sys::Array, JsValue> {
+    let outcomes = js_sys::Array::new();
+    for (satellite_index, result) in results.into_iter().enumerate() {
+        let outcome = js_sys::Object::new();
+        js_sys::Reflect::set(
+            &outcome,
+            &JsValue::from_str("satelliteIndex"),
+            &JsValue::from_f64(satellite_index as f64),
+        )?;
+        match result {
+            Ok(looks) => {
+                js_sys::Reflect::set(
+                    &outcome,
+                    &JsValue::from_str("value"),
+                    &look_angle_arc_value(&looks)?,
+                )?;
+                js_sys::Reflect::set(&outcome, &JsValue::from_str("error"), &JsValue::NULL)?;
+            }
+            Err(error) => {
+                js_sys::Reflect::set(&outcome, &JsValue::from_str("value"), &JsValue::NULL)?;
+                js_sys::Reflect::set(
+                    &outcome,
+                    &JsValue::from_str("error"),
+                    &look_angle_error(error),
+                )?;
+            }
+        }
+        outcomes.push(&outcome);
+    }
+    Ok(outcomes)
+}
+
+fn look_angle_validated_outcomes_array(
+    results: Vec<
+        Result<
+            sidereon_core::astro::time::Validated<Vec<CoreLookAngle>>,
+            sidereon::passes::LookAngleError,
+        >,
+    >,
+) -> Result<js_sys::Array, JsValue> {
+    let outcomes = js_sys::Array::new();
+    for (satellite_index, result) in results.into_iter().enumerate() {
+        let outcome = js_sys::Object::new();
+        js_sys::Reflect::set(
+            &outcome,
+            &JsValue::from_str("satelliteIndex"),
+            &JsValue::from_f64(satellite_index as f64),
+        )?;
+        match result {
+            Ok(validated) => {
+                js_sys::Reflect::set(
+                    &outcome,
+                    &JsValue::from_str("value"),
+                    &look_angle_arc_value(&validated.value)?,
+                )?;
+                js_sys::Reflect::set(
+                    &outcome,
+                    &JsValue::from_str("ut1Degraded"),
+                    &degraded_js(validated.degraded),
+                )?;
+                js_sys::Reflect::set(&outcome, &JsValue::from_str("error"), &JsValue::NULL)?;
+            }
+            Err(error) => {
+                js_sys::Reflect::set(&outcome, &JsValue::from_str("value"), &JsValue::NULL)?;
+                js_sys::Reflect::set(
+                    &outcome,
+                    &JsValue::from_str("ut1Degraded"),
+                    &JsValue::NULL,
+                )?;
+                js_sys::Reflect::set(
+                    &outcome,
+                    &JsValue::from_str("error"),
+                    &look_angle_error(error),
+                )?;
+            }
+        }
+        outcomes.push(&outcome);
+    }
+    Ok(outcomes)
+}
+
+/// One full-precision pass in a [`Constellation.exactPasses`] result.
+#[wasm_bindgen]
+pub struct FleetExactPass {
+    satellite_index: u32,
+    pass: ExactSatellitePass,
+}
+
+#[wasm_bindgen]
+impl FleetExactPass {
+    /// Fleet-order index of the satellite this pass belongs to.
+    #[wasm_bindgen(getter, js_name = satelliteIndex)]
+    pub fn satellite_index(&self) -> u32 {
+        self.satellite_index
+    }
+
+    /// Acquisition of signal as a full-precision [`ClockInstant`].
+    #[wasm_bindgen(getter)]
+    pub fn aos(&self) -> ClockInstant {
+        self.pass.aos()
+    }
+
+    /// Loss of signal as a full-precision [`ClockInstant`].
+    #[wasm_bindgen(getter)]
+    pub fn los(&self) -> ClockInstant {
+        self.pass.los()
+    }
+
+    /// Culmination instant as a full-precision [`ClockInstant`].
+    #[wasm_bindgen(getter)]
+    pub fn culmination(&self) -> ClockInstant {
+        self.pass.culmination()
+    }
+
+    /// Peak elevation during the pass, degrees.
+    #[wasm_bindgen(getter, js_name = maxElevationDeg)]
+    pub fn max_elevation_deg(&self) -> f64 {
+        self.pass.max_elevation_deg()
+    }
+
+    /// Project this pass's event instants onto microsecond UTC timestamps.
+    #[wasm_bindgen(js_name = toUtcPass)]
+    pub fn to_utc_pass(&self) -> Option<SatellitePass> {
+        self.pass.to_utc_pass()
+    }
+}
+
+fn parse_element_set_list(
+    elements_list: JsValue,
+) -> Result<Vec<sidereon_core::astro::sgp4::ElementSet>, JsValue> {
+    use wasm_bindgen::JsCast;
+    if !js_sys::Array::is_array(&elements_list) {
+        return Err(type_error(
+            "elementsList must be an array of ElementSet objects",
+        ));
+    }
+    let array = elements_list.unchecked_ref::<js_sys::Array>();
+    let mut out = Vec::with_capacity(array.length() as usize);
+    for i in 0..array.length() {
+        out.push(crate::tca::parse_element_set(
+            array.get(i),
+            &format!("elementsList[{i}]"),
+        )?);
+    }
+    Ok(out)
+}
+
+/// Find full-precision satellite passes from an `ElementSet` object.
+#[wasm_bindgen(js_name = findExactPasses)]
+#[allow(clippy::too_many_arguments)]
+pub fn find_exact_passes(
+    #[wasm_bindgen(unchecked_param_type = "ElementSet")] elements: JsValue,
+    station: &GroundStation,
+    start_unix_us: i64,
+    end_unix_us: i64,
+    elevation_mask_deg: Option<f64>,
+    step_seconds: Option<f64>,
+    time_tolerance_s: Option<f64>,
+    ops_mode_label: Option<String>,
+) -> Result<Vec<ExactSatellitePass>, JsValue> {
+    let elements = crate::tca::parse_element_set(elements, "elements")?;
+    let options = pass_options(elevation_mask_deg, step_seconds, time_tolerance_s)?;
+    let mode = ops_mode(ops_mode_label)?;
+    let passes = find_exact_passes_with_opsmode(
+        &elements,
+        station.inner,
+        utc_instant("startUnixUs", start_unix_us)?,
+        utc_instant("endUnixUs", end_unix_us)?,
+        options,
+        mode,
+    )
+    .map_err(pass_error)?;
+    Ok(passes.into_iter().map(ExactSatellitePass::from).collect())
+}
+
+/// [`findExactPasses`] under an explicit UT1 validity policy (`"strict"` or `"permissive"`).
+#[wasm_bindgen(
+    js_name = findExactPassesWithValidity,
+    unchecked_return_type = "Ut1Validated<ExactSatellitePass[]>"
+)]
+#[allow(clippy::too_many_arguments)]
+pub fn find_exact_passes_with_validity_js(
+    #[wasm_bindgen(unchecked_param_type = "ElementSet")] elements: JsValue,
+    station: &GroundStation,
+    start_unix_us: i64,
+    end_unix_us: i64,
+    elevation_mask_deg: Option<f64>,
+    step_seconds: Option<f64>,
+    time_tolerance_s: Option<f64>,
+    ops_mode_label: Option<String>,
+    ut1: Option<String>,
+) -> Result<JsValue, JsValue> {
+    let elements = crate::tca::parse_element_set(elements, "elements")?;
+    let options = pass_options(elevation_mask_deg, step_seconds, time_tolerance_s)?;
+    let mode = ops_mode(ops_mode_label)?;
+    let validated = find_exact_passes_with_validity(
+        &elements,
+        station.inner,
+        utc_instant("startUnixUs", start_unix_us)?,
+        utc_instant("endUnixUs", end_unix_us)?,
+        options,
+        mode,
+        ut1_validity(ut1)?,
+    )
+    .map_err(pass_error)?;
+    validated_object(
+        &js_array(validated.value.into_iter().map(ExactSatellitePass::from)),
+        validated.degraded,
+    )
+}
+
+/// Find full-precision satellite passes for a batch of `ElementSet` objects, serially.
+#[wasm_bindgen(
+    js_name = findExactPassesBatch,
+    unchecked_return_type = "FleetExactPassOutcome[]"
+)]
+#[allow(clippy::too_many_arguments)]
+pub fn find_exact_passes_batch(
+    #[wasm_bindgen(unchecked_param_type = "ElementSet[]")] elements_list: JsValue,
+    station: &GroundStation,
+    start_unix_us: i64,
+    end_unix_us: i64,
+    elevation_mask_deg: Option<f64>,
+    step_seconds: Option<f64>,
+    time_tolerance_s: Option<f64>,
+    ops_mode_label: Option<String>,
+) -> Result<js_sys::Array, JsValue> {
+    let elements = parse_element_set_list(elements_list)?;
+    let options = pass_options(elevation_mask_deg, step_seconds, time_tolerance_s)?;
+    let mode = ops_mode(ops_mode_label)?;
+    let results = find_exact_passes_batch_serial_with_opsmode(
+        &elements,
+        station.inner,
+        utc_instant("startUnixUs", start_unix_us)?,
+        utc_instant("endUnixUs", end_unix_us)?,
+        options,
+        mode,
+    );
+    let outcomes = js_sys::Array::new();
+    for (satellite_index, result) in results.into_iter().enumerate() {
+        let outcome = js_sys::Object::new();
+        js_sys::Reflect::set(
+            &outcome,
+            &JsValue::from_str("satelliteIndex"),
+            &JsValue::from_f64(satellite_index as f64),
+        )?;
+        match result {
+            Ok(passes) => {
+                js_sys::Reflect::set(
+                    &outcome,
+                    &JsValue::from_str("value"),
+                    &js_array(passes.into_iter().map(ExactSatellitePass::from)),
+                )?;
+                js_sys::Reflect::set(&outcome, &JsValue::from_str("error"), &JsValue::NULL)?;
+            }
+            Err(error) => {
+                js_sys::Reflect::set(&outcome, &JsValue::from_str("value"), &JsValue::NULL)?;
+                js_sys::Reflect::set(
+                    &outcome,
+                    &JsValue::from_str("error"),
+                    &pass_error(error),
+                )?;
+            }
+        }
+        outcomes.push(&outcome);
+    }
+    Ok(outcomes)
+}
+
+/// [`findExactPassesBatch`] under an explicit UT1 validity policy (`"strict"` or `"permissive"`).
+#[wasm_bindgen(
+    js_name = findExactPassesBatchWithValidity,
+    unchecked_return_type = "FleetExactPassValidatedOutcome[]"
+)]
+#[allow(clippy::too_many_arguments)]
+pub fn find_exact_passes_batch_with_validity(
+    #[wasm_bindgen(unchecked_param_type = "ElementSet[]")] elements_list: JsValue,
+    station: &GroundStation,
+    start_unix_us: i64,
+    end_unix_us: i64,
+    elevation_mask_deg: Option<f64>,
+    step_seconds: Option<f64>,
+    time_tolerance_s: Option<f64>,
+    ops_mode_label: Option<String>,
+    ut1: Option<String>,
+) -> Result<js_sys::Array, JsValue> {
+    let elements = parse_element_set_list(elements_list)?;
+    let options = pass_options(elevation_mask_deg, step_seconds, time_tolerance_s)?;
+    let mode = ops_mode(ops_mode_label)?;
+    let results = find_exact_passes_batch_serial_with_validity(
+        &elements,
+        station.inner,
+        utc_instant("startUnixUs", start_unix_us)?,
+        utc_instant("endUnixUs", end_unix_us)?,
+        options,
+        mode,
+        ut1_validity(ut1)?,
+    );
+    let outcomes = js_sys::Array::new();
+    for (satellite_index, result) in results.into_iter().enumerate() {
+        let outcome = js_sys::Object::new();
+        js_sys::Reflect::set(
+            &outcome,
+            &JsValue::from_str("satelliteIndex"),
+            &JsValue::from_f64(satellite_index as f64),
+        )?;
+        match result {
+            Ok(validated) => {
+                js_sys::Reflect::set(
+                    &outcome,
+                    &JsValue::from_str("value"),
+                    &js_array(validated.value.into_iter().map(ExactSatellitePass::from)),
+                )?;
+                js_sys::Reflect::set(
+                    &outcome,
+                    &JsValue::from_str("ut1Degraded"),
+                    &degraded_js(validated.degraded),
+                )?;
+                js_sys::Reflect::set(&outcome, &JsValue::from_str("error"), &JsValue::NULL)?;
+            }
+            Err(error) => {
+                js_sys::Reflect::set(&outcome, &JsValue::from_str("value"), &JsValue::NULL)?;
+                js_sys::Reflect::set(
+                    &outcome,
+                    &JsValue::from_str("ut1Degraded"),
+                    &JsValue::NULL,
+                )?;
+                js_sys::Reflect::set(
+                    &outcome,
+                    &JsValue::from_str("error"),
+                    &pass_error(error),
+                )?;
+            }
+        }
+        outcomes.push(&outcome);
+    }
+    Ok(outcomes)
+}
+
+/// Topocentric look angle from `station` to an `ElementSet` at a full-precision
+/// [`ClockInstant`] (using improved SGP4 mode).
+#[wasm_bindgen(js_name = lookAngleAtInstant)]
+pub fn look_angle_at_instant_js(
+    #[wasm_bindgen(unchecked_param_type = "ElementSet")] elements: JsValue,
+    station: &GroundStation,
+    instant: &ClockInstant,
+) -> Result<LookAngle, JsValue> {
+    let elements = crate::tca::parse_element_set(elements, "elements")?;
+    let look = core_look_angle_at_instant(&elements, station.inner, instant.0)
+        .map_err(look_angle_error)?;
+    Ok(LookAngle::from(look))
+}
+
+/// [`lookAngleAtInstant`] under an explicit UT1 validity policy (`"strict"` or `"permissive"`).
+#[wasm_bindgen(
+    js_name = lookAngleAtInstantWithValidity,
+    unchecked_return_type = "Ut1Validated<LookAngle>"
+)]
+pub fn look_angle_at_instant_with_validity_js(
+    #[wasm_bindgen(unchecked_param_type = "ElementSet")] elements: JsValue,
+    station: &GroundStation,
+    instant: &ClockInstant,
+    ut1: Option<String>,
+) -> Result<JsValue, JsValue> {
+    let elements = crate::tca::parse_element_set(elements, "elements")?;
+    let validated = core_look_angle_at_instant_with_validity(
+        &elements,
+        station.inner,
+        instant.0,
+        ut1_validity(ut1)?,
+    )
+    .map_err(look_angle_error)?;
+    validated_object(
+        &JsValue::from(LookAngle::from(validated.value)),
+        validated.degraded,
+    )
+}
+
+/// Topocentric look-angle arcs for a fleet of [`Tle`] satellites over a shared
+/// array of full-precision [`ClockInstant`]s, serially.
+#[wasm_bindgen(
+    js_name = lookAngleBatchAtInstants,
+    unchecked_return_type = "FleetLookAngleOutcome[]"
+)]
+pub fn look_angle_batch_at_instants_js(
+    satellites: Vec<Tle>,
+    station: &GroundStation,
+    instants: Vec<ClockInstant>,
+) -> Result<js_sys::Array, JsValue> {
+    let sats: Vec<Satellite> = satellites.into_iter().map(|t| t.satellite).collect();
+    let core_instants: Vec<_> = instants.into_iter().map(|i| i.0).collect();
+    look_angle_outcomes_array(look_angle_batch_at_instants_serial(
+        &sats,
+        station.inner,
+        &core_instants,
+    ))
+}
+
+/// [`lookAngleBatchAtInstants`] under an explicit UT1 validity policy (`"strict"` or `"permissive"`).
+#[wasm_bindgen(
+    js_name = lookAngleBatchAtInstantsWithValidity,
+    unchecked_return_type = "FleetLookAngleValidatedOutcome[]"
+)]
+pub fn look_angle_batch_at_instants_with_validity_js(
+    satellites: Vec<Tle>,
+    station: &GroundStation,
+    instants: Vec<ClockInstant>,
+    ut1: Option<String>,
+) -> Result<js_sys::Array, JsValue> {
+    let sats: Vec<Satellite> = satellites.into_iter().map(|t| t.satellite).collect();
+    let core_instants: Vec<_> = instants.into_iter().map(|i| i.0).collect();
+    let mode = ut1_validity(ut1)?;
+    look_angle_validated_outcomes_array(look_angle_batch_at_instants_serial_with_validity(
+        &sats,
+        station.inner,
+        &core_instants,
+        mode,
+    ))
 }
 
 /// One pass in a [`Constellation.passes`] result: the pass geometry plus the
@@ -2211,5 +3335,22 @@ export type FleetPassOutcome = {
     satelliteIndex: number;
     value: FleetPassOutcomeValue[] | null;
     error: FleetPassError | null;
+};
+export type FleetExactPassOutcome = {
+    satelliteIndex: number;
+    value: ExactSatellitePass[] | null;
+    error: FleetPassError | null;
+};
+export type FleetExactPassValidatedOutcome = {
+    satelliteIndex: number;
+    value: ExactSatellitePass[] | null;
+    ut1Degraded: "beforeCoverage" | "afterCoverage" | null;
+    error: FleetPassError | null;
+};
+export type FleetLookAngleValidatedOutcome = {
+    satelliteIndex: number;
+    value: FleetLookAngleArcValue | null;
+    ut1Degraded: "beforeCoverage" | "afterCoverage" | null;
+    error: FleetLookAngleError | null;
 };
 "#;

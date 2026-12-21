@@ -361,10 +361,11 @@ pub use integrity::{
 };
 pub use iod::{iod_gauss_angles, iod_gibbs, iod_herrick_gibbs, IodState, IodVelocity};
 pub use ionex::{
-    ionex_from_node_samples, ionex_from_samples, ionex_slant_delay, ionex_slant_delay_results,
-    ionex_slant_delay_with_policy, iono_delay_xyz, iono_delay_xyz_with_policy, load_ionex,
-    load_ionex_with_warnings, tec_xyz, tec_xyz_with_policy, Ionex, IonexSlantPolicy, TecGrid,
-    TecGridEpoch, TecGridEvalOptions, TecGridShellGeometry,
+    ionex_from_node_samples, ionex_from_samples, ionex_slant_delay,
+    ionex_slant_delay_at_rtklib_epoch, ionex_slant_delay_results, ionex_slant_delay_with_policy,
+    ionex_slant_delay_with_policy_at_rtklib_epoch, iono_delay_xyz, iono_delay_xyz_with_policy,
+    load_ionex, load_ionex_with_warnings, tec_xyz, tec_xyz_with_policy, Ionex, IonexSlantPolicy,
+    TecGrid, TecGridEpoch, TecGridEvalOptions, TecGridShellGeometry,
 };
 pub use ionosphere::{
     galileo_nequick_delay, klobuchar_delay, nequick_g_delay_m_js, nequick_g_stec_tecu_js,
@@ -592,9 +593,13 @@ pub use scenario::{
     simulate_scenario_set, ScenarioSimulation,
 };
 pub use sgp4::{
-    fit_tle, parse_tle_file, propagate_batch, visible_from_satellites_js,
-    visible_from_satellites_with_validity_js, ChecksumWarning, Constellation, DecayLatch,
-    FleetPass, FleetPropagation, GroundStation, GroundTrack, LookAngles, NamedTle, ParsedTleFile,
+    find_exact_passes, find_exact_passes_batch, find_exact_passes_batch_with_validity,
+    find_exact_passes_with_validity_js, fit_tle, look_angle_at_instant_js,
+    look_angle_at_instant_with_validity_js, look_angle_batch_at_instants_js,
+    look_angle_batch_at_instants_with_validity_js, parse_tle_file, pass_instant_to_utc_epoch,
+    propagate_batch, visible_from_satellites_js, visible_from_satellites_with_validity_js,
+    ChecksumWarning, Constellation, DecayLatch, ExactSatellitePass, FleetExactPass, FleetPass,
+    FleetPropagation, GroundStation, GroundTrack, LookAngle, LookAngles, NamedTle, ParsedTleFile,
     SatellitePass, Sgp4Satellite, Tle, TleFit, TlePropagation, VisibilitySeries, VisibleSatellite,
 };
 pub use sidereal::{orbit_repeat_lag, periodicity_strength, repeat_period, sidereal_filter};
@@ -698,7 +703,8 @@ pub use trls::{
     LeastSquaresResult, TrustRegionSubproblem,
 };
 pub use tropo::{
-    tropo_mapping_factors, tropo_slant_delay, tropo_zenith_delay, tropo_zwd_delay_xyz,
+    tropo_mapping_factors, tropo_mapping_factors_at_rtklib_epoch, tropo_slant_delay,
+    tropo_slant_delay_at_rtklib_epoch, tropo_zenith_delay, tropo_zwd_delay_xyz,
     zwd_zenith_wet_delay, MappingFactors, ZenithDelay,
 };
 
