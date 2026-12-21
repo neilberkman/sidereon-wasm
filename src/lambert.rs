@@ -1,10 +1,11 @@
 //! Lambert two-point boundary-value (orbit transfer) solve.
 //!
 //! Thin wrapper over `sidereon_core::astro::lambert`. Battin's method lives in
-//! the crate; this layer only reshapes the position / velocity vectors, maps the
-//! direction-of-motion and direction-of-energy string selectors onto the core
-//! enums, and re-encodes the two transfer velocities. All vectors are kilometres
-//! / kilometres-per-second.
+//! the crate (evaluated from the published equations and compared with Orekit
+//! and high-precision arithmetic); this layer only reshapes the position /
+//! velocity vectors, maps the direction-of-motion and direction-of-energy
+//! string selectors onto the core enums, and re-encodes the two transfer
+//! velocities. All vectors are kilometres / kilometres-per-second.
 
 use wasm_bindgen::prelude::*;
 

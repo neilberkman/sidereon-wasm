@@ -179,7 +179,8 @@ fn epoch_from_j2000(epoch_j2000_s: f64, scale: TimeScale) -> Result<Instant, JsV
     let days = epoch_j2000_s / SECONDS_PER_DAY;
     let whole = J2000_JD + days.floor();
     let fraction = days - days.floor();
-    let split = JulianDateSplit::new(whole, fraction).map_err(|error| {
+    let carried = crate::marshal::carry_split_jd(whole, fraction);
+    let split = JulianDateSplit::new(carried.jd_whole, carried.fraction).map_err(|error| {
         let message = error.to_string();
         crate::tropo::time_model_error_with(error, "Error", &message)
     })?;

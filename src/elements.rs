@@ -1,11 +1,12 @@
 //! Classical orbital element conversions.
 //!
 //! Thin wrappers over `sidereon_core::astro::elements::{rv2coe, coe2rv}`. The
-//! two-body Vallado algorithms live in the crate; this layer only reshapes the
-//! position/velocity vectors, maps the orbit-type discriminant onto a stable JS
-//! string, and marshals the `ClassicalElements` value object to and from an
-//! idiomatic plain object. All lengths are kilometres, speeds kilometres per
-//! second, and angles radians.
+//! two-body classical element conversions live in the crate (evaluated from the
+//! published equations and compared with Orekit and high-precision arithmetic);
+//! this layer only reshapes the position/velocity vectors, maps the orbit-type
+//! discriminant onto a stable JS string, and marshals the `ClassicalElements`
+//! value object to and from an idiomatic plain object. All lengths are
+//! kilometres, speeds kilometres per second, and angles radians.
 
 use serde::{Deserialize, Serialize};
 use wasm_bindgen::prelude::*;

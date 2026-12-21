@@ -28,10 +28,12 @@ use sidereon_core::{GnssSatelliteId, GnssSystem};
 
 use crate::earth_orientation::EarthOrientation;
 use crate::error::{
-    engine_error, index_arg, range_error, type_error, ut1_validity, validated_object,
+    engine_error, index_arg, range_error, reject_unknown_keys, type_error, ut1_validity,
+    validated_object,
 };
 use crate::force_model_input::{
-    force_model_kind, integrator_kind, reject_force_model_property, DragInput, ForceModelInput,
+    force_model_kind, integrator_kind, reject_drag_property, reject_force_model_property,
+    reject_integrator_options_property, reject_object_property_keys, DragInput, ForceModelInput,
     IntegratorOptionsInput,
 };
 use crate::geometry_quality::GeometryQualityJs;
@@ -97,14 +99,16 @@ export interface OrbitFitOptions {
   forceModel?: unknown;
   muKm3S2?: number;
   integrator?: string;
-  /** Numerical integration overrides. Unrecognized keys are ignored. */
-  integratorOptions?: Record<string, number> & {
-    /** Accepted for compatibility and ignored. */
-    denseOutput?: number;
-  };
+  /** Numerical integration overrides. */
+  integratorOptions?:
+    | IntegratorOptions
+    | (Record<string, number> & {
+        /** Accepted for compatibility and ignored. */
+        denseOutput?: number;
+      });
   solverOptions?: { gtol?: number; ftol?: number; xtol?: number; maxNfev?: number };
   linearSolve?: OrbitFitLinearSolve;
-  geometryThresholds?: { condCutoff?: number; gdopCutoff?: number };
+  geometryThresholds?: GeometryQualityThresholdsInput | null;
   minLedgerSamples?: number;
   drag?: unknown;
   /** Optional per-epoch space-weather table (with optional policy) or fixed values for drag. */
@@ -165,13 +169,6 @@ enum OrbitFitEstimatorInput {
 
 #[derive(Deserialize, Default)]
 #[serde(rename_all = "camelCase", default)]
-struct GeometryThresholdsInput {
-    cond_cutoff: Option<f64>,
-    gdop_cutoff: Option<f64>,
-}
-
-#[derive(Deserialize, Default)]
-#[serde(rename_all = "camelCase", default)]
 struct OrbitFitOptionsInput {
     estimator: Option<OrbitFitEstimatorInput>,
     force_model: Option<ForceModelInput>,
@@ -180,7 +177,6 @@ struct OrbitFitOptionsInput {
     integrator_options: Option<IntegratorOptionsInput>,
     solver_options: Option<SolverOptionsInput>,
     linear_solve: Option<String>,
-    geometry_thresholds: Option<GeometryThresholdsInput>,
     min_ledger_samples: Option<usize>,
     drag: Option<DragInput>,
 }
@@ -248,16 +244,100 @@ fn linear_solve(
     }
 }
 
-pub(crate) fn orbit_options(input: JsValue) -> Result<OrbitFitOptions, JsValue> {
-    let (space_weather, propagation_context, input): (
+const ORBIT_FIT_OPTION_KEYS: &[&str] = &[
+    "estimator",
+    "forceModel",
+    "muKm3S2",
+    "integrator",
+    "integratorOptions",
+    "solverOptions",
+    "linearSolve",
+    "geometryThresholds",
+    "minLedgerSamples",
+    "drag",
+    "spaceWeather",
+    "propagationContext",
+];
+
+fn parse_geometry_thresholds(
+    value: &JsValue,
+    defaults: GeometryQualityThresholds,
+) -> Result<GeometryQualityThresholds, JsValue> {
+    if value.is_undefined() || value.is_null() {
+        return Ok(defaults);
+    }
+    if let Ok(ptr) = js_sys::Reflect::get(value, &JsValue::from_str("__wbg_ptr")) {
+        if ptr.as_f64() == Some(0.0) {
+            return Err(type_error("geometryThresholds handle has been freed"));
+        }
+    }
+    reject_unknown_keys(value, "geometryThresholds", &["condCutoff", "gdopCutoff"])?;
+    let cond_val = js_sys::Reflect::get(value, &JsValue::from_str("condCutoff"))?;
+    let cond_cutoff = if cond_val.is_undefined() || cond_val.is_null() {
+        defaults.cond_cutoff
+    } else {
+        let v = cond_val
+            .as_f64()
+            .ok_or_else(|| type_error("geometryThresholds.condCutoff must be a number"))?;
+        if !(v.is_finite() && v > 0.0) {
+            return Err(range_error(
+                "geometryThresholds.condCutoff must be finite and positive",
+            ));
+        }
+        v
+    };
+    let gdop_val = js_sys::Reflect::get(value, &JsValue::from_str("gdopCutoff"))?;
+    let gdop_cutoff = if gdop_val.is_undefined() || gdop_val.is_null() {
+        defaults.gdop_cutoff
+    } else {
+        let v = gdop_val
+            .as_f64()
+            .ok_or_else(|| type_error("geometryThresholds.gdopCutoff must be a number"))?;
+        if !(v.is_finite() && v > 0.0) {
+            return Err(range_error(
+                "geometryThresholds.gdopCutoff must be finite and positive",
+            ));
+        }
+        v
+    };
+    Ok(GeometryQualityThresholds {
+        cond_cutoff,
+        gdop_cutoff,
+    })
+}
+
+fn orbit_options_impl(
+    input: JsValue,
+    strict_keys: bool,
+    default_earth_phase_a: bool,
+) -> Result<OrbitFitOptions, JsValue> {
+    let defaults = OrbitFitOptions::default();
+    let (space_weather, propagation_context, geometry_thresholds, input): (
         Option<sidereon_core::astro::forces::SpaceWeatherSource>,
         Option<sidereon_core::astro::propagator::PropagationContext>,
+        GeometryQualityThresholds,
         OrbitFitOptionsInput,
     ) = if input.is_undefined() || input.is_null() {
-        (None, None, OrbitFitOptionsInput::default())
+        (
+            None,
+            None,
+            defaults.geometry_thresholds,
+            OrbitFitOptionsInput::default(),
+        )
     } else {
         if !input.is_object() || js_sys::Array::is_array(&input) {
             return Err(type_error("invalid orbit-fit options: expected an object"));
+        }
+        if strict_keys {
+            reject_unknown_keys(&input, "gapFit.fit", ORBIT_FIT_OPTION_KEYS)?;
+            reject_integrator_options_property(&input)?;
+            reject_drag_property(&input)?;
+            reject_object_property_keys(
+                &input,
+                "solverOptions",
+                "solver options",
+                &["gtol", "ftol", "xtol", "maxNfev"],
+            )?;
         }
         let sw_val = js_sys::Reflect::get(&input, &JsValue::from_str("spaceWeather"))?;
         let sw = if sw_val.is_undefined() || sw_val.is_null() {
@@ -275,12 +355,13 @@ pub(crate) fn orbit_options(input: JsValue) -> Result<OrbitFitOptions, JsValue> 
                 &ctx_val,
             )?)
         };
+        let gt_val = js_sys::Reflect::get(&input, &JsValue::from_str("geometryThresholds"))?;
+        let gt = parse_geometry_thresholds(&gt_val, defaults.geometry_thresholds)?;
         reject_force_model_property(&input, "forceModel")?;
         let parsed: OrbitFitOptionsInput = serde_wasm_bindgen::from_value(input)
             .map_err(|e| type_error(&format!("invalid orbit-fit options: {e}")))?;
-        (sw, ctx, parsed)
+        (sw, ctx, gt, parsed)
     };
-    let defaults = OrbitFitOptions::default();
     let integrator_options: IntegratorOptions = input
         .integrator_options
         .unwrap_or_default()
@@ -292,22 +373,17 @@ pub(crate) fn orbit_options(input: JsValue) -> Result<OrbitFitOptions, JsValue> 
     }
     let mut options = OrbitFitOptions::default();
     options.estimator = estimator_option(input.estimator, defaults.estimator)?;
-    options.force_model = force_model_kind(input.force_model.as_ref(), input.mu_km3_s2)?;
+    options.force_model =
+        if default_earth_phase_a && input.force_model.is_none() && input.mu_km3_s2.is_none() {
+            defaults.force_model
+        } else {
+            force_model_kind(input.force_model.as_ref(), input.mu_km3_s2)?
+        };
     options.integrator = integrator_kind(input.integrator.as_deref())?;
     options.integrator_options = integrator_options;
     options.solver_options = solver_options(input.solver_options, defaults.solver_options);
     options.linear_solve = linear_solve(input.linear_solve, defaults.linear_solve)?;
-    options.geometry_thresholds = match input.geometry_thresholds {
-        Some(t) => GeometryQualityThresholds {
-            cond_cutoff: t
-                .cond_cutoff
-                .unwrap_or(defaults.geometry_thresholds.cond_cutoff),
-            gdop_cutoff: t
-                .gdop_cutoff
-                .unwrap_or(defaults.geometry_thresholds.gdop_cutoff),
-        },
-        None => GeometryQualityThresholds::default(),
-    };
+    options.geometry_thresholds = geometry_thresholds;
     options.min_ledger_samples = input
         .min_ledger_samples
         .unwrap_or(defaults.min_ledger_samples);
@@ -315,6 +391,14 @@ pub(crate) fn orbit_options(input: JsValue) -> Result<OrbitFitOptions, JsValue> 
     options.space_weather = space_weather;
     options.propagation_context = propagation_context.unwrap_or(defaults.propagation_context);
     Ok(options)
+}
+
+pub(crate) fn orbit_options(input: JsValue) -> Result<OrbitFitOptions, JsValue> {
+    orbit_options_impl(input, false, false)
+}
+
+pub(crate) fn orbit_options_for_gap_fit(input: JsValue) -> Result<OrbitFitOptions, JsValue> {
+    orbit_options_impl(input, true, true)
 }
 
 /// Build `OrbitFitOptions` matching core `OrbitFitOptions::trust_region(linearSolve)`.

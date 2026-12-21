@@ -445,6 +445,13 @@ pub fn araim_lpv_200_allocation() -> Result<JsValue, JsValue> {
 /// Inputs mirror `araim`. The returned priors are probabilities. Excluded
 /// satellites are string tokens such as `"G01"`, and excluded constellations are
 /// labels such as `"GPS"`.
+///
+/// Input limits: fault probabilities (`pSat`, `pConst`) must be `0` or in
+/// `[1e-100, 1)`, effective range sigmas (when supplied) in `[1e-30, 1e30]` m
+/// (`sigmaUraM <= 1e30` m), and nominal biases `bNomM` in `[0, 1e30]` m
+/// (outside these bounds throws `Error` with `detail.kind = "invalidIsm"`);
+/// `allocation.pThresholdUnmonitored` must be `0` or in `[1e-100, 1)` (outside
+/// throws `Error` with `detail.kind = "invalidAllocation"`).
 #[wasm_bindgen(js_name = araimFaultModes)]
 pub fn araim_fault_modes(
     geometry: JsValue,
@@ -462,16 +469,17 @@ pub fn araim_fault_modes(
     to_js(&modes)
 }
 
-/// ARAIM MHSS algorithm variant.
+/// ARAIM MHSS algorithm variant (EU-US Working Group C Reference ADD v3.1).
 #[wasm_bindgen]
 #[derive(Clone, Copy, PartialEq, Eq, Hash)]
 pub enum AraimAlgorithm {
-    /// MAAST 0.4 baseline using the caller's maximum fault order.
+    /// Two-pass WG-C Reference ADD v3.1 MHSS algorithm using the caller's
+    /// maximum fault order.
     Conservative,
-    /// ADD v3.0 first-pass protection-level equations.
+    /// Single-pass WG-C Reference ADD v3.1 / v3.0 protection-level equations.
     AddFirstPass,
-    /// MAAST 0.4 baseline deriving the fault order from event probabilities
-    /// and the unmonitored-risk threshold.
+    /// Two-pass WG-C Reference ADD v3.1 MHSS algorithm deriving the maximum
+    /// fault order from event probabilities and the unmonitored-risk threshold.
     MaastAutomatic,
 }
 
@@ -548,7 +556,8 @@ struct AraimDetailedResultJs {
     mode_statuses: Vec<u32>,
 }
 
-/// Run the default ARAIM MHSS algorithm using the caller's `maxFaultOrder`.
+/// Run the default ARAIM MHSS algorithm (two-pass EU-US WG-C Reference ADD
+/// v3.1) using the caller's `maxFaultOrder`.
 ///
 /// `geometry.rows` contains satellite IDs, ECEF line-of-sight unit vectors,
 /// optional constellation labels, and elevations in radians. `receiver` is WGS84
@@ -558,6 +567,20 @@ struct AraimDetailedResultJs {
 /// to let the core derive them from elevation. `allocation` may be omitted to use
 /// `araimLpv200Allocation()`. Returned `hplM`, `vplM`, `sigmaAccHM`,
 /// `sigmaAccVM`, `emtM`, and per-mode ENU arrays are meters.
+///
+/// Input limits:
+/// - Effective integrity and accuracy range sigmas must lie in `[1e-30, 1e30]` m
+///   (`sigmaUraM <= 1e30` m), with largest-to-smallest integrity and accuracy
+///   sigma ratios across the geometry each at most `1e15`, nominal biases `bNomM`
+///   in `[0, 1e30]` m, and fault probabilities (`pSat`, `pConst`) equal to `0` or
+///   in `[1e-100, 1)`; values outside these bounds throw `Error` with
+///   `detail.kind = "invalidIsm"`.
+/// - Integrity and continuity allocations (`phmiTotal`, `phmiVert`, `phmiHor`,
+///   `pfaVert`, `pfaHor`, `pThresholdUnmonitored`, `pEmt`) must be `0` where
+///   allowed (disabled axis, not both `phmiVert` and `phmiHor` zero; zero
+///   `pThresholdUnmonitored` or `pEmt`; or zero `pfaVert`/`pfaHor` when no fault
+///   modes are monitored) or in `[1e-100, 1)`, with `phmiTotal > 0`; values
+///   outside these bounds throw `Error` with `detail.kind = "invalidAllocation"`.
 #[wasm_bindgen(js_name = araim)]
 pub fn araim(geometry: JsValue, ism: JsValue, allocation: JsValue) -> Result<JsValue, JsValue> {
     let geometry = parse_geometry(geometry)?;
@@ -568,6 +591,10 @@ pub fn araim(geometry: JsValue, ism: JsValue, allocation: JsValue) -> Result<JsV
 }
 
 /// Run the selected ARAIM MHSS algorithm.
+///
+/// Enforces the same ISM range/bias/probability limits (`detail.kind = "invalidIsm"`)
+/// and integrity/continuity allocation limits (`detail.kind = "invalidAllocation"`)
+/// documented on `araim`.
 #[wasm_bindgen(js_name = araimWithAlgorithm, unchecked_return_type = "AraimResult")]
 pub fn araim_with_algorithm(
     #[wasm_bindgen(unchecked_param_type = "AraimGeometry")] geometry: JsValue,
@@ -586,6 +613,10 @@ pub fn araim_with_algorithm(
 }
 
 /// Run the selected ARAIM MHSS algorithm and report per-mode disposition.
+///
+/// Enforces the same ISM range/bias/probability limits (`detail.kind = "invalidIsm"`)
+/// and integrity/continuity allocation limits (`detail.kind = "invalidAllocation"`)
+/// documented on `araim`.
 #[wasm_bindgen(js_name = araimDetailed, unchecked_return_type = "AraimDetailedResult")]
 pub fn araim_detailed(
     #[wasm_bindgen(unchecked_param_type = "AraimGeometry")] geometry: JsValue,
