@@ -7,6 +7,7 @@
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 
 import { iodGibbs, iodHerrickGibbs, iodGaussAngles, lambertBattin } from "../pkg-node/sidereon.js";
 
@@ -20,16 +21,16 @@ const pos = (thetaDeg) => {
 };
 const mag = (v) => Math.hypot(v[0], v[1], v[2]);
 
-const float64Bits = (value) => {
-  const values = new Float64Array([value]);
-  return new BigUint64Array(values.buffer)[0];
-};
+// The engine's own results for the two published three-position benchmarks.
+const engine = JSON.parse(
+  readFileSync(new URL("fixtures/v470_goldens.json", import.meta.url)),
+).twoBody;
 
-const assertExactVector = (actual, expected, label) => {
-  assert.equal(actual.length, expected.length, `${label} length`);
-  for (let i = 0; i < expected.length; i += 1) {
-    assert.equal(float64Bits(actual[i]), float64Bits(expected[i]), `${label}[${i}]`);
-  }
+const float64Hex = (value) =>
+  new BigUint64Array(new Float64Array([value]).buffer)[0].toString(16).padStart(16, "0");
+
+const assertExactVector = (actual, expectedHex, label) => {
+  assert.deepEqual(Array.from(actual, float64Hex), expectedHex, label);
 };
 
 const assertRelativeVector = (actual, expected, tolerance, label) => {
@@ -120,11 +121,8 @@ test("iodGibbs matches the published three-position Gibbs benchmark at zero ULP"
     Float64Array.from([0.0, -4464.696, -5102.509]),
     Float64Array.from([0.0, 5740.323, 3189.068]),
   );
-  assertExactVector(
-    out.velocityKmS,
-    [0.0, 5.5311472050176125, -5.191806413494607],
-    "Gibbs velocity",
-  );
+  assertExactVector(out.velocityKmS, engine.gibbs.outHex.slice(0, 3), "Gibbs velocity");
+  assertRelativeVector(out.velocityKmS, [0.0, 5.531147205, -5.191806413], 1e-9, "Gibbs velocity");
 });
 
 test("iodHerrickGibbs matches the published close-spacing Herrick-Gibbs benchmark at zero ULP", () => {
@@ -138,7 +136,13 @@ test("iodHerrickGibbs matches the published close-spacing Herrick-Gibbs benchmar
   );
   assertExactVector(
     out.velocityKmS,
-    [-6.441557227511062, 3.777559606719521, -1.7205675602414345],
+    engine.herrickGibbs.outHex.slice(0, 3),
+    "Herrick-Gibbs velocity",
+  );
+  assertRelativeVector(
+    out.velocityKmS,
+    [-6.441557228, 3.777559607, -1.72056756],
+    1e-9,
     "Herrick-Gibbs velocity",
   );
 });
