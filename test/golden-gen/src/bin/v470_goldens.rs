@@ -6000,6 +6000,233 @@ fn reworked_models_section(fixtures: &Path) -> Value {
     })
 }
 
+/// NeQuick-G in both arithmetics: the direct calls and every kind of solve.
+fn nequick_g_arithmetic_section(fixtures: &Path) -> Value {
+    use sidereon_core::astro::time::ExactEpoch;
+    use sidereon_core::atmosphere::ionosphere::{
+        nequick_g_delay_m_with_arithmetic, nequick_g_stec_tecu_with_arithmetic, NequickGRayEval,
+    };
+    use sidereon_core::atmosphere::NequickGArithmetic;
+    use sidereon_core::positioning::{
+        solve, solve_spp_from_rinex_obs_exact_with_policy, solve_static, solve_with_exact_epoch,
+        solve_with_exact_epoch_and_policy, solve_with_fallback, solve_with_policy,
+        spp_inputs_from_rinex_obs, ExactSolveInputs, GalileoIonosphereModel,
+        NequickGArithmeticSource, ReceiverSolution, RinexSppOptions, SolvePolicy, StaticEpoch,
+        StaticSolveOptions,
+    };
+    use sidereon_core::quality::spp_robust_fde_driver;
+    use sidereon_core::rinex::observations::RinexObs;
+    use sidereon_core::sbas::{SbasCorrectedEphemeris, SbasCorrectionStore};
+    use sidereon_core::ssr::{
+        MissingCorrectionAction, SsrCorrectedEphemeris, SsrCorrectionStore, SsrFallbackPolicy,
+    };
+    use sidereon_core::staleness::StalenessPolicy;
+    use sidereon_core::GnssSystem;
+
+    let arithmetics = [
+        ("exact", NequickGArithmetic::Exact),
+        ("fast", NequickGArithmetic::Fast),
+    ];
+    let coefficients = GalileoNequickCoeffs {
+        ai0: 63.7,
+        ai1: 0.12,
+        ai2: 0.004,
+    };
+    let ray = NequickGRayEval {
+        month: 6,
+        utc_hours: 12.0,
+        station_lon_deg: 12.5,
+        station_lat_deg: 41.9,
+        station_height_m: 50.0,
+        satellite_lon_deg: 40.0,
+        satellite_lat_deg: 20.0,
+        satellite_height_m: 23_222_000.0,
+    };
+    let direct: serde_json::Map<String, Value> = arithmetics
+        .iter()
+        .map(|(name, arithmetic)| {
+            let stec = nequick_g_stec_tecu_with_arithmetic(&coefficients, &ray, *arithmetic);
+            let delay =
+                nequick_g_delay_m_with_arithmetic(&coefficients, &ray, 1575.42e6, *arithmetic);
+            let bits = json!({
+                "stecHex": f64_hex(stec.unwrap()),
+                "delayL1Hex": f64_hex(delay.unwrap()),
+            });
+            ((*name).to_owned(), bits)
+        })
+        .collect();
+
+    let nav = BroadcastEphemeris::from_nav(
+        &std::fs::read_to_string(fixtures.join("nav/ESBC00DNK_R_20201770000_01D_MN.rnx")).unwrap(),
+    )
+    .unwrap();
+    let obs = RinexObs::parse(
+        &std::fs::read_to_string(fixtures.join("obs/ESBC00DNK_R_20201770000_01D_30S_MO_trim.rnx"))
+            .unwrap(),
+    )
+    .unwrap();
+    let sp3_bytes =
+        std::fs::read(fixtures.join("sp3/COD0MGXFIN_20201770000_01D_05M_ORB.SP3")).unwrap();
+    let sp3 = Sp3::parse(&sp3_bytes).unwrap();
+
+    // The second epoch, six GPS and two Galileo satellites.
+    let options = RinexSppOptions::default_for(&obs)
+        .unwrap()
+        .with_galileo_ionosphere(GalileoIonosphereModel::NequickG);
+    let assembled = spp_inputs_from_rinex_obs(&obs, &nav, &options).unwrap();
+    let mut inputs = assembled[1].inputs.clone();
+    let mut left = [(GnssSystem::Gps, 6), (GnssSystem::Galileo, 2)];
+    inputs.observations.retain(|observation| {
+        left.iter_mut().any(|(system, count)| {
+            let keep = observation.satellite_id.system == *system && *count > 0;
+            *count -= usize::from(keep);
+            keep
+        })
+    });
+    assert_eq!(inputs.observations.len(), 8);
+    let satellites: Vec<_> = inputs.observations.iter().map(|o| o.satellite_id).collect();
+    let exact_inputs = ExactSolveInputs {
+        inputs: inputs.clone(),
+        receive_epoch: ExactEpoch::new(inputs.t_rx_j2000_s as i64, 0).unwrap(),
+    };
+    let codes: BTreeMap<_, _> = inputs
+        .observations
+        .iter()
+        .map(|o| (o.satellite_id, o.pseudorange_m))
+        .collect();
+    let policy = SolvePolicy::default();
+    let doppler = DopplerVelocityOptions::default()
+        .with_earth_rotation(DopplerEarthRotation::RangeDerivative);
+
+    let row = |solution: &ReceiverSolution| {
+        json!({
+            "positionHex": hex_slice(&solution.position.as_array()),
+            "clockHex": f64_hex(solution.rx_clock_s),
+            "variancesHex": hex_slice(&solution.pseudorange_variances_m2),
+        })
+    };
+    let solves = arithmetics.map(|(name, arithmetic)| {
+        let nav_source = NequickGArithmeticSource::new(&nav, arithmetic);
+        let sp3_source = NequickGArithmeticSource::new(&sp3, arithmetic);
+        let place = |source: &dyn PosEph| {
+            let placement = SppPlacementOptions::new(&codes);
+            solve_with_placement_pseudoranges(source, &inputs, placement, true).unwrap()
+        };
+        let fde = |source: &dyn PosEph| {
+            fde_spp(source, &inputs, true, &FdeSppOptions::default())
+                .unwrap()
+                .solution
+        };
+        let robust = spp_robust_fde_driver(
+            &sp3_source,
+            &inputs,
+            true,
+            Default::default(),
+            &FdeSppOptions::default(),
+        )
+        .unwrap()
+        .solution;
+        let fallback = |precise: &[Sp3]| {
+            let stale = StalenessPolicy::default();
+            solve_with_fallback(precise, &nav_source, &inputs, stale, true)
+                .unwrap()
+                .solution
+        };
+        let ssr_store = SsrCorrectionStore::new();
+        let ssr = SsrCorrectedEphemeris::new(&nav, &ssr_store).with_fallback(SsrFallbackPolicy {
+            on_missing_correction: MissingCorrectionAction::FallBackToBroadcast,
+            ..Default::default()
+        });
+        let sbas_store = SbasCorrectionStore::new();
+        let sbas = SbasCorrectedEphemeris::new(&nav, &sbas_store, "S29".parse().unwrap());
+        let static_solution = solve_static(
+            &sp3_source,
+            &[StaticEpoch::from_solve_inputs(inputs.clone())],
+            StaticSolveOptions::from_solve_inputs(&inputs, true),
+        )
+        .unwrap();
+        let rinex = solve_spp_from_rinex_obs_exact_with_policy(
+            &nav,
+            &obs,
+            &options
+                .clone()
+                .with_satellites(satellites.iter().copied())
+                .with_galileo_ionosphere(match arithmetic {
+                    NequickGArithmetic::Fast => GalileoIonosphereModel::NequickGFast,
+                    _ => GalileoIonosphereModel::NequickG,
+                }),
+            true,
+            policy,
+        )
+        .unwrap();
+        let bits = json!({
+            "broadcast": row(&solve(&nav_source, &inputs, true).unwrap()),
+            "broadcastExactEpoch": row(
+                &solve_with_exact_epoch(&nav_source, &exact_inputs, true).unwrap()
+            ),
+            "sp3": row(&solve_with_policy(&sp3_source, &inputs, true, policy).unwrap()),
+            "sp3ExactEpoch": row(
+                &solve_with_exact_epoch_and_policy(&sp3_source, &exact_inputs, true, policy)
+                    .unwrap()
+            ),
+            "ssrExactEpoch": row(
+                &solve_with_exact_epoch_and_policy(
+                    &NequickGArithmeticSource::new(&ssr, arithmetic),
+                    &exact_inputs,
+                    true,
+                    policy,
+                )
+                .unwrap()
+            ),
+            "sbas": row(
+                &solve_with_policy(
+                    &NequickGArithmeticSource::new(&sbas, arithmetic),
+                    &inputs,
+                    true,
+                    policy,
+                )
+                .unwrap()
+            ),
+            "sp3Placement": row(&place(&sp3_source)),
+            "broadcastPlacement": row(&place(&nav_source)),
+            "sp3Doppler": row(
+                &solve_with_doppler_velocity_with_options(
+                    &sp3_source, &inputs, &[], true, doppler,
+                )
+                .unwrap()
+                .receiver
+            ),
+            "broadcastDoppler": row(
+                &solve_with_doppler_velocity_with_options(
+                    &nav_source, &inputs, &[], true, doppler,
+                )
+                .unwrap()
+                .receiver
+            ),
+            "sp3Fde": row(&fde(&sp3_source)),
+            "broadcastFde": row(&fde(&nav_source)),
+            "sp3RobustFde": row(&robust),
+            "fallbackPrecise": row(&fallback(std::slice::from_ref(&sp3))),
+            "fallbackBroadcast": row(&fallback(&[])),
+            "static": {
+                "positionHex": hex_slice(&static_solution.position.as_array()),
+                "baseWeightsHex": static_solution
+                    .residuals_m
+                    .iter()
+                    .map(|residual| f64_hex(residual.base_weight))
+                    .collect::<Vec<_>>(),
+            },
+            "rinex": row(rinex[1].solution.as_ref().unwrap()),
+        });
+        (name.to_owned(), bits)
+    });
+    json!({
+        "satellites": satellites.iter().map(ToString::to_string).collect::<Vec<_>>(),
+        "direct": direct,
+        "solves": solves.into_iter().collect::<serde_json::Map<_, _>>(),
+    })
+}
+
 fn main() {
     let fixtures = Path::new(env!("CARGO_MANIFEST_DIR")).join("../fixtures");
     let doc = json!({
@@ -6025,6 +6252,7 @@ fn main() {
         "spkSegments": spk_segments_section(&fixtures),
         "reworkedModels": reworked_models_section(&fixtures),
         "twoBody": two_body_section(),
+        "nequickGArithmetic": nequick_g_arithmetic_section(&fixtures),
     });
     println!("{}", serde_json::to_string_pretty(&doc).unwrap());
 }
