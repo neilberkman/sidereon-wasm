@@ -59,6 +59,8 @@ use crate::spp::{self, SppSolution};
 struct PolicyInput {
     max_staleness_s: Option<f64>,
     max_staleness_days: Option<f64>,
+    #[serde(default, rename = "nequickGArithmetic")]
+    _nequick_g_arithmetic: crate::ionosphere::MisplacedNequickGArithmetic,
 }
 
 /// Parse the optional `policy` argument into a core [`StalenessPolicy`]. Absent
@@ -698,6 +700,8 @@ impl BroadcastEphemeris {
     /// real-time / offline single-point-positioning mode. `request` is the same
     /// SPP request object [`Sp3.solveSpp`] takes. The result is identical to
     /// solving against this broadcast store as an ephemeris source.
+    ///
+    /// The call is synchronous and blocks its thread; see `SppRequest`.
     #[wasm_bindgen(js_name = solveBroadcast)]
     pub fn solve_broadcast(&self, request: JsValue) -> Result<SppSolution, JsValue> {
         spp::solve_broadcast(self, request)
@@ -708,6 +712,8 @@ impl BroadcastEphemeris {
     /// `request` is the SPP solve request plus the RAIM/exclusion options, the
     /// same object accepted by `Sp3.fde`. Delegates to
     /// `sidereon_core::quality::fde_spp` over the broadcast store.
+    ///
+    /// The call is synchronous and blocks its thread; see `SppRequest`.
     #[wasm_bindgen(js_name = fde)]
     pub fn fde(&self, request: JsValue) -> Result<crate::qc::FdeSolution, JsValue> {
         crate::qc::fde(self.inner.as_ref(), request)
@@ -723,6 +729,8 @@ impl BroadcastEphemeris {
 /// `request` is the SPP request object [`Sp3.solveSpp`] takes. Returns a
 /// [`SourcedSolution`]; throws a typed fallback `Error` if the chosen path's
 /// solve fails.
+///
+/// The call is synchronous and blocks its thread; see `SppRequest`.
 #[wasm_bindgen(js_name = solveWithFallback)]
 pub fn solve_with_fallback_js(
     precise: Vec<Sp3>,

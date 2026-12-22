@@ -6203,9 +6203,13 @@ type _nequickGArithmeticOnRequests = Assert<
       NodeBindings.SppNoPolicyRequest["nequickGArithmetic"],
       NodeBindings.FdeRequest["nequickGArithmetic"],
       NodeBindings.StaticSolveOptions["nequickGArithmetic"],
+      NodeBindings.SppBatchOptions["nequickGArithmetic"],
+      NodeBindings.RinexSppSolveOptions["nequickGArithmetic"],
       NodeBindings.RinexSppOptions["nequickGArithmetic"],
     ],
     [
+      WebBindings.NequickGArithmetic | undefined,
+      WebBindings.NequickGArithmetic | undefined,
       WebBindings.NequickGArithmetic | undefined,
       WebBindings.NequickGArithmetic | undefined,
       WebBindings.NequickGArithmetic | undefined,
@@ -6218,6 +6222,26 @@ type _nequickGArithmeticOnRequests = Assert<
 // @ts-expect-error an unknown arithmetic
 const nequickGUnknown: NodeBindings.StaticSolveOptions = { nequickGArithmetic: "double" };
 void nequickGUnknown;
+type _typedCalls = Assert<
+  Equal<
+    [
+      ReturnType<typeof NodeBindings.iauBodyAll>,
+      Parameters<typeof WebBindings.tropoSlantDelayAtRtklibEpoch>[4],
+    ],
+    [NodeBindings.IauBody[], WebBindings.SurfaceMetInput]
+  >
+>;
+// @ts-expect-error a misspelled name
+void NodeBindings.nequickGStecTecu({ ...nequickGRay, nequickgArithmetic: "fast" });
+type _nequickGCalls = Assert<
+  Equal<
+    [
+      Parameters<typeof NodeBindings.nequickGStecTecu>,
+      Parameters<typeof WebBindings.nequickGDelayM>,
+    ],
+    [[ray: WebBindings.NequickGEval], [ray: NodeBindings.NequickGEval, frequency_hz: number]]
+  >
+>;
 // @ts-expect-error DGNSS does not evaluate NeQuick-G
 type _dgnssNequickG = NodeBindings.DgnssSolveRequest["nequickGArithmetic"];
 

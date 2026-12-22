@@ -1750,6 +1750,8 @@ impl Sp3 {
     ///
     /// `request` is a plain object; see the `SppRequest` TypeScript type. Throws
     /// a `TypeError` for malformed input and an `Error` if the solve fails.
+    ///
+    /// The call is synchronous and blocks its thread; see `SppRequest`.
     #[wasm_bindgen(js_name = solveSpp)]
     pub fn solve_spp(&self, request: JsValue) -> Result<SppSolution, JsValue> {
         spp::solve(&self.inner, request)
@@ -1760,6 +1762,8 @@ impl Sp3 {
     /// `request` is an SPP request without `maxGdop`, which this path rejects. `dopplerObservations` is an
     /// array of `{ satelliteId, dopplerHz, carrierHz, satClockDriftSS? }`. The
     /// returned receiver solution carries `rxClockDriftSS` when velocity solved.
+    ///
+    /// The call is synchronous and blocks its thread; see `SppRequest`.
     #[wasm_bindgen(js_name = solveSppWithDopplerVelocity)]
     pub fn solve_spp_with_doppler_velocity(
         &self,
@@ -1771,6 +1775,8 @@ impl Sp3 {
 
     /// Run SPP with separate raw pseudoranges for satellite placement
     /// (`SppPlacementOptions`).
+    ///
+    /// The call is synchronous and blocks its thread; see `SppRequest`.
     #[wasm_bindgen(js_name = solveSppWithPlacementPseudoranges)]
     pub fn solve_spp_with_placement_pseudoranges(
         &self,
@@ -1781,6 +1787,8 @@ impl Sp3 {
     }
 
     /// Run SPP and Doppler velocity with explicit [`DopplerVelocityOptions`].
+    ///
+    /// The call is synchronous and blocks its thread; see `SppRequest`.
     #[wasm_bindgen(js_name = solveSppWithDopplerVelocityWithOptions)]
     pub fn solve_spp_with_doppler_velocity_with_options(
         &self,
@@ -1801,10 +1809,12 @@ impl Sp3 {
     /// Solve a batch of independent SPP epochs against this ephemeris in one call.
     ///
     /// `epochs` is an array of SPP request objects (the `SppRequest` shape) and
-    /// `options` the shared `{ withGeodetic?, maxPdop?, maxGdop?, coarseSearchSeeds? }`
-    /// applied to every epoch. Returns an `SppBatchSolution` whose per-epoch
+    /// `options` the shared `{ withGeodetic?, maxPdop?, maxGdop?, coarseSearchSeeds?,
+    /// nequickGArithmetic? }` applied to every epoch. Returns an `SppBatchSolution` whose per-epoch
     /// results are index-aligned to `epochs`; each epoch independently converged
     /// or failed. Delegates to the serial reference batch kernel.
+    ///
+    /// The call is synchronous and blocks its thread; see `SppBatchOptions`.
     #[wasm_bindgen(js_name = solveSppBatch)]
     pub fn solve_spp_batch(
         &self,
@@ -1820,6 +1830,8 @@ impl Sp3 {
     /// `{ initialPositionM?, withGeodetic?, robust?, qzssClock?,
     /// troposphereModel?, nequickGArithmetic? }` and returns shared
     /// position, per-epoch clocks, covariance, residual, and influence surfaces.
+    ///
+    /// The call is synchronous and blocks its thread; see `StaticSolveOptions`.
     #[wasm_bindgen(js_name = solveStatic)]
     pub fn solve_static(
         &self,
@@ -1859,6 +1871,8 @@ impl Sp3 {
     /// solution, exclusions, and its detection result; unresolved faults throw a
     /// `PositioningError` with the last solution, exclusions, reason, and RAIM
     /// result.
+    ///
+    /// The call is synchronous and blocks its thread; see `SppRequest`.
     #[wasm_bindgen(js_name = fde)]
     pub fn fde(&self, request: JsValue) -> Result<crate::qc::FdeSolution, JsValue> {
         crate::qc::fde(&self.inner, request)
@@ -1868,6 +1882,8 @@ impl Sp3 {
     ///
     /// `request` is the FDE request with a `robust` object. The implementation
     /// delegates to `sidereon_core::quality::spp_robust_fde_driver`.
+    ///
+    /// The call is synchronous and blocks its thread; see `SppRequest`.
     #[wasm_bindgen(js_name = sppRobustFdeDriver)]
     pub fn spp_robust_fde_driver(
         &self,

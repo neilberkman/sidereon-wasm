@@ -121,6 +121,13 @@ test("solvePppAutoInitFloat honours an explicit initial guess", () => {
   assert.deepEqual(Array.from(sol.positionM), fx.expected.guess_position_m);
 });
 
+test("PPP auto-init refuses the NeQuick-G arithmetic, which it does not use", () => {
+  assert.throws(
+    () => solvePppAutoInitFloat(sp3, epochs, { nequickGArithmetic: "fast" }, floatConfig),
+    { name: "TypeError", message: /nequickGArithmetic/ },
+  );
+});
+
 test("PPP auto-init honors enabled SPP meteorology validation", () => {
   assert.throws(
     () =>

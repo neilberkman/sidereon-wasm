@@ -37,6 +37,8 @@ struct ObservationInput {
 struct CorrectionsInput {
     ionosphere: bool,
     troposphere: bool,
+    #[serde(default, rename = "nequickGArithmetic")]
+    _nequick_g_arithmetic: crate::ionosphere::MisplacedNequickGArithmetic,
 }
 
 #[derive(Deserialize)]

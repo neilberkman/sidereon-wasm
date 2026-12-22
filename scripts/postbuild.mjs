@@ -333,6 +333,13 @@ export interface SbasIonoGridInput {
     varianceModel?: SbasIonoVarianceModelLike | null;
 }
 
+/**
+ * One epoch for a single-point solve.
+ *
+ * The solve is synchronous and blocks its thread. With NeQuick-G in exact
+ * arithmetic, the default, it takes several times as long as with
+ * nequickGArithmetic: "fast". Run long solves in a worker.
+ */
 export interface SppRequest {
     observations: SppObservation[];
     tRxJ2000S: number;
@@ -472,6 +479,12 @@ export type SppNoPolicyRequest = Omit<
     | "validation"
 >;
 
+/**
+ * Settings shared by every epoch of solveSppBatch and solveSppFromRinexObs.
+ *
+ * The call is synchronous and blocks its thread until every epoch is solved. Run
+ * long batches in a worker, or choose nequickGArithmetic: "fast".
+ */
 export interface SppBatchOptions {
     withGeodetic?: boolean;
     coarseSearchSeeds?: number;
@@ -481,6 +494,8 @@ export interface SppBatchOptions {
     maxPlausibleRadiusM?: number;
     maxConvergedResidualRmsM?: number;
     validation?: SolutionValidationOptionsInput;
+    /** Replaces the nequickGArithmetic of the epochs or of the RINEX options. */
+    nequickGArithmetic?: NequickGArithmetic;
 }
 
 export interface CoverageError extends Error {
@@ -566,6 +581,14 @@ export interface AssembledSppEpochInputs extends RinexSppEpochInputs {
     robust?: Required<RobustOptions>;
 }
 
+/**
+ * Options of solveStatic.
+ *
+ * The solve is synchronous and blocks its thread. It repeats the whole solve
+ * without each epoch and without each satellite, so a few epochs with many
+ * satellites can take over a minute. Run it in a worker, or choose
+ * nequickGArithmetic: "fast" where it evaluates NeQuick-G.
+ */
 export interface StaticSolveOptions {
     initialPositionM?: [number, number, number];
     withGeodetic?: boolean;

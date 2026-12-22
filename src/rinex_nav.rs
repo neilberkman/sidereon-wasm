@@ -2845,6 +2845,8 @@ impl BroadcastEphemeris {
 
     /// Solve SPP against this broadcast store using separate raw pseudoranges
     /// for satellite placement (`SppPlacementOptions`).
+    ///
+    /// The call is synchronous and blocks its thread; see `SppRequest`.
     #[wasm_bindgen(js_name = solveSppWithPlacementPseudoranges)]
     pub fn solve_spp_with_placement_pseudoranges(
         &self,
@@ -2860,6 +2862,8 @@ impl BroadcastEphemeris {
 
     /// Solve SPP and Doppler velocity against this broadcast store with
     /// explicit [`DopplerVelocityOptions`].
+    ///
+    /// The call is synchronous and blocks its thread; see `SppRequest`.
     #[wasm_bindgen(js_name = solveSppWithDopplerVelocityWithOptions)]
     pub fn solve_spp_with_doppler_velocity_with_options(
         &self,
