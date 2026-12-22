@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [4.7.0] - 2026-12-22
+
 ### Added
 
 - `nequickGArithmetic: "exact" | "fast"` (`NequickGArithmetic`) selects how NeQuick-G is evaluated, on `nequickGStecTecu` and `nequickGDelayM` (`NequickGEval`), on the requests of every solve that can evaluate it (`SppRequest`, `FdeRequest`, each epoch of a batch), on `StaticSolveOptions`, on `SppBatchOptions` for a whole batch, and on the RINEX options (`RinexSppOptions`) or the solve options of `solveSppFromRinexObs`. The default `"exact"` gives the exact value of the published equations for the given inputs, rounded once. `"fast"` takes about a fifth of the time. Its largest error found in a million random rays from the ground to navigation satellites is about `2e-12` relative and `3e-11` TECU; rare special rays have larger errors, up to `7e-3` relative and 0.5 TECU. An unknown value throws a `TypeError`, as does the option inside a nested object that would ignore it, such as `corrections`. Without NeQuick-G in the solve the option has no effect, and assembled RINEX and RTCM rows do not carry it. Follows the core `NequickGArithmetic`.
@@ -33,6 +35,9 @@
 
 ### Changed
 
+- Engine update to the published `sidereon` and `sidereon-core` 4.7.0 and `trust-region-least-squares` 0.14.0 releases.
+- Scenario results identify the engine as `4.7.0:scenario-observables-v1`. The engine version is included in the determinism fingerprint.
+- The default NTRIP `User-Agent` product contains the engine version and is now `sidereon/4.7.0`.
 - `allowedHosts()` includes the IERS, USNO, and IANA Earth-orientation archive hosts (`datacenter.iers.org`, `hpiers.obspm.fr`, `maia.usno.navy.mil`, `data.iana.org`).
 - Eclipse penumbra and solar-radiation-pressure shadow fractions follow the core apparent-disc occultation fix.
 - `rtklibMaxsat()` increases from `204` to `221` to include BeiDou PRNs C47–C63, expanding `RtklibRelpos` state and covariance vectors accordingly.

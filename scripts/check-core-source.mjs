@@ -5,10 +5,11 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const root = dirname(dirname(fileURLToPath(import.meta.url)));
-const coreVersion = "4.6.0";
-const coreRevision = "78d6e131d72d2341f4e0813afcd3f7ecdf6aed85";
-const trlsVersion = "0.13.1";
-const source = `git+https://github.com/neilberkman/sidereon?rev=${coreRevision}`;
+const registry = "registry+https://github.com/rust-lang/crates.io-index";
+const coreVersion = "4.7.0";
+const coreRevision = "81a7ab3b7d206936c94aaa7c724dad2e216d0a2f";
+const trlsVersion = "0.14.0";
+const trlsRevision = "81a7ab3b7d206936c94aaa7c724dad2e216d0a2f";
 
 for (const manifest of ["Cargo.toml", "test/golden-gen/Cargo.toml"]) {
   const metadata = JSON.parse(
@@ -20,22 +21,23 @@ for (const manifest of ["Cargo.toml", "test/golden-gen/Cargo.toml"]) {
   );
   const owner = metadata.packages.find((pkg) => pkg.manifest_path === join(root, manifest));
   assert.ok(owner, `${manifest}: missing package`);
-  for (const name of ["sidereon", "sidereon-core", "trust-region-least-squares"]) {
-    const requirement = owner.dependencies.find((dependency) => dependency.name === name);
-    assert.equal(requirement.source, source, `${manifest}: ${name} revision requirement`);
-  }
-  for (const [name, version] of [
-    ["sidereon", coreVersion],
-    ["sidereon-core", coreVersion],
-    ["trust-region-least-squares", trlsVersion],
+  for (const [name, version, revision] of [
+    ["sidereon", coreVersion, coreRevision],
+    ["sidereon-core", coreVersion, coreRevision],
+    ["trust-region-least-squares", trlsVersion, trlsRevision],
   ]) {
+    const requirement = owner.dependencies.find((dependency) => dependency.name === name);
+    assert.equal(requirement.req, `=${version}`, `${manifest}: ${name} exact version`);
+    assert.equal(requirement.source, registry, `${manifest}: ${name} registry requirement`);
     const packages = metadata.packages.filter((pkg) => pkg.name === name);
     assert.equal(packages.length, 1, `${manifest}: ${name} package count`);
     const pkg = packages[0];
     assert.equal(pkg.version, version, `${manifest}: ${name} version`);
-    assert.equal(pkg.source, `${source}#${coreRevision}`, `${manifest}: ${name} source`);
-    if (name !== "sidereon-core") continue;
+    assert.equal(pkg.source, registry, `${manifest}: ${name} source`);
     const directory = dirname(pkg.manifest_path);
+    const vcs = JSON.parse(readFileSync(join(directory, ".cargo_vcs_info.json"), "utf8"));
+    assert.equal(vcs.git.sha1, revision, `${name}: published revision`);
+    if (name !== "sidereon-core") continue;
     for (const relpath of [
       "tides/mod.rs",
       "tides/ocean.rs",
@@ -46,7 +48,7 @@ for (const manifest of ["Cargo.toml", "test/golden-gen/Cargo.toml"]) {
       assert.deepEqual(
         readFileSync(join(root, `third_party_source/sidereon-core-${coreVersion}`, relpath)),
         readFileSync(join(directory, "src", relpath)),
-        `pinned IERS-derived source: ${relpath}`,
+        `published IERS-derived source: ${relpath}`,
       );
     }
     for (const [bundled, upstream] of [
@@ -63,7 +65,7 @@ for (const manifest of ["Cargo.toml", "test/golden-gen/Cargo.toml"]) {
       assert.deepEqual(
         readFileSync(join(root, bundled)),
         readFileSync(join(directory, upstream)),
-        `pinned license/notice: ${bundled}`,
+        `published license/notice: ${bundled}`,
       );
     }
   }
@@ -77,4 +79,6 @@ const notices = readFileSync(join(root, "THIRD-PARTY-NOTICES.md"), "utf8");
 assert.ok(notices.includes(`\`sidereon-core\` (\`${coreVersion}\``));
 assert.ok(notices.includes(coreRevision));
 assert.ok(notices.includes("© EU 2011-2026"));
-process.stdout.write("Core versions, locked revisions, and bundled third-party sources match.\n");
+process.stdout.write(
+  "Published core versions, registry sources, revisions, and bundled third-party sources match.\n",
+);

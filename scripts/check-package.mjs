@@ -75,11 +75,11 @@ try {
     "licenses/RTKLIB-LICENSE.txt",
     "licenses/SciPy-BSD-3-Clause.txt",
     "licenses/libloading-ISC.txt",
-    "third_party_source/sidereon-core-4.6.0/igs_erp/zonal_tides.rs",
-    "third_party_source/sidereon-core-4.6.0/rtk_filter/relpos_tide.rs",
-    "third_party_source/sidereon-core-4.6.0/tides/mod.rs",
-    "third_party_source/sidereon-core-4.6.0/tides/ocean.rs",
-    "third_party_source/sidereon-core-4.6.0/tides/ocean_rtklib.rs",
+    "third_party_source/sidereon-core-4.7.0/igs_erp/zonal_tides.rs",
+    "third_party_source/sidereon-core-4.7.0/rtk_filter/relpos_tide.rs",
+    "third_party_source/sidereon-core-4.7.0/tides/mod.rs",
+    "third_party_source/sidereon-core-4.7.0/tides/ocean.rs",
+    "third_party_source/sidereon-core-4.7.0/tides/ocean_rtklib.rs",
     "pkg/sidereon.js",
     "pkg/sidereon.d.ts",
     "pkg/sidereon_bg.wasm",
@@ -102,15 +102,15 @@ try {
   }
 
   const coreSourceDigests = {
-    "third_party_source/sidereon-core-4.6.0/tides/mod.rs":
+    "third_party_source/sidereon-core-4.7.0/tides/mod.rs":
       "4377e370aeadbfae99b4c78d6ab022a042dceddde4fb25821ac00e2ea1fa646f",
-    "third_party_source/sidereon-core-4.6.0/tides/ocean.rs":
+    "third_party_source/sidereon-core-4.7.0/tides/ocean.rs":
       "9462f56d6ce9d77abdd72f3e0a5eb0849f01c8d1801529380bb772e0db6cee53",
-    "third_party_source/sidereon-core-4.6.0/tides/ocean_rtklib.rs":
+    "third_party_source/sidereon-core-4.7.0/tides/ocean_rtklib.rs":
       "b70a22232bd5f442dee78ea70ef9f9638f24e3a87e75895ed19ed667e8b1c7d9",
-    "third_party_source/sidereon-core-4.6.0/igs_erp/zonal_tides.rs":
+    "third_party_source/sidereon-core-4.7.0/igs_erp/zonal_tides.rs":
       "482db6a174a0f35e89764ceac7c722f9668215ce63737123463176aa8c8f2cee",
-    "third_party_source/sidereon-core-4.6.0/rtk_filter/relpos_tide.rs":
+    "third_party_source/sidereon-core-4.7.0/rtk_filter/relpos_tide.rs":
       "e2221ff479e6ced59a06d85c4c5cafbf17e497eabe6ecf6449645f796d520657",
   };
   const exactThirdPartyDigests = {
