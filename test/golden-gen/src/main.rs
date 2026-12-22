@@ -1813,7 +1813,7 @@ fn v450_apis_section() -> Value {
     })
 }
 
-const CORE_REV: &str = "78d6e131d72d2341f4e0813afcd3f7ecdf6aed85";
+const CORE_REV: &str = "81a7ab3b7d206936c94aaa7c724dad2e216d0a2f";
 
 fn esbc() -> Value {
     use sidereon_core::precise_positioning::{
@@ -1876,7 +1876,7 @@ fn main() {
     let (velocity, range_rates) = velocity_section();
     let doc = json!({
         "source": format!(
-            "sidereon-core 4.6.0 ({rev})"
+            "sidereon-core 4.7.0 ({rev})"
         ),
         "coreRev": rev,
         "velocity": velocity,

@@ -1,9 +1,9 @@
 # Third-Party Notices
 
 `@neilberkman/sidereon` (`sidereon-wasm`) is licensed under the MIT License
-(see `LICENSE`). It compiles `sidereon`, `sidereon-core` (`4.6.0` at commit
-`78d6e131d72d2341f4e0813afcd3f7ecdf6aed85`), and `trust-region-least-squares`
-(`0.13.1`), and contains, ports, or derives code and data from the third-party
+(see `LICENSE`). It compiles `sidereon`, `sidereon-core` (`4.7.0` at commit
+`81a7ab3b7d206936c94aaa7c724dad2e216d0a2f`), and `trust-region-least-squares`
+(`0.14.0`), and contains, ports, or derives code and data from the third-party
 sources listed below under their respective licenses, notices, and terms of use
 (including the IERS Conventions Software License, whose source-inclusion and
 non-endorsement terms are stated in its section below). Their attributions and
@@ -163,15 +163,15 @@ including the source code of all derived routines, and stating non-endorsement
 by the IERS Conventions Center. The intact official IERS license text is
 reproduced in `licenses/IERS-Conventions-Software-License.txt`.
 
-The exact source files from `sidereon-core` 4.6.0 at commit
-`78d6e131d72d2341f4e0813afcd3f7ecdf6aed85` are included under
-`third_party_source/sidereon-core-4.6.0/`:
+The exact source files from `sidereon-core` 4.7.0 at commit
+`81a7ab3b7d206936c94aaa7c724dad2e216d0a2f` are included under
+`third_party_source/sidereon-core-4.7.0/`:
 
-- `third_party_source/sidereon-core-4.6.0/tides/mod.rs`
-- `third_party_source/sidereon-core-4.6.0/tides/ocean.rs`
-- `third_party_source/sidereon-core-4.6.0/tides/ocean_rtklib.rs`
-- `third_party_source/sidereon-core-4.6.0/igs_erp/zonal_tides.rs`
-- `third_party_source/sidereon-core-4.6.0/rtk_filter/relpos_tide.rs`
+- `third_party_source/sidereon-core-4.7.0/tides/mod.rs`
+- `third_party_source/sidereon-core-4.7.0/tides/ocean.rs`
+- `third_party_source/sidereon-core-4.7.0/tides/ocean_rtklib.rs`
+- `third_party_source/sidereon-core-4.7.0/igs_erp/zonal_tides.rs`
+- `third_party_source/sidereon-core-4.7.0/rtk_filter/relpos_tide.rs`
 
 This Sidereon derived work is neither distributed by nor endorsed by the IERS
 Conventions Center.
