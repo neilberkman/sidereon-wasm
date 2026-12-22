@@ -735,7 +735,7 @@ impl BroadcastEphemeris {
 pub fn solve_with_fallback_js(
     precise: Vec<Sp3>,
     broadcast: &BroadcastEphemeris,
-    #[wasm_bindgen(unchecked_param_type = "SppInputRequest")] request: JsValue,
+    #[wasm_bindgen(unchecked_param_type = "SppInputRequestArgument")] request: JsValue,
     #[wasm_bindgen(
         unchecked_optional_param_type = "{ maxStalenessS?: number | null; maxStalenessDays?: number | null } | null"
     )]

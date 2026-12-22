@@ -6308,3 +6308,41 @@ function v470GapFitAndAtmosphereDeclarations(
   return { rep, dens, histories };
 }
 void v470GapFitAndAtmosphereDeclarations;
+
+// Requests in a variable without an annotation, whose arrays and strings
+// TypeScript widens.
+export function inferredSppRequests(
+  sp3: NodeBindings.Sp3,
+  nav: NodeBindings.BroadcastEphemeris,
+  epoch: NodeBindings.ExactEpoch,
+  sbas: NodeBindings.SbasCorrectionStore,
+  ssr: NodeBindings.SsrCorrectionStore,
+) {
+  const inferred = {
+    observations: [{ satelliteId: "G01", pseudorangeM: 2e7 }],
+    tRxJ2000S: 0,
+    tRxSecondOfDayS: 0,
+    dayOfYear: 1,
+    initialGuess: [0, 0, 0, 0],
+    klobuchar: { alpha: [0, 0, 0, 0], beta: [0, 0, 0, 0] },
+    galileoNequick: [0, 0, 0],
+  };
+  NodeBindings.solveWithExactEpoch(sp3, inferred, epoch);
+  NodeBindings.solveSppWithSsrExactEpoch(nav, ssr, inferred, epoch, true, null);
+  NodeBindings.solveWithFallback([], nav, inferred);
+  NodeBindings.solveSppSbas(nav, sbas, "S29", inferred);
+  sp3.solveSppWithDopplerVelocity(inferred, [
+    { satelliteId: "G01", dopplerHz: 0, carrierHz: 1575.42e6 },
+  ]);
+  // Every SppRequest is accepted too.
+  const annotated: NodeBindings.SppRequest = {
+    ...inferred,
+    initialGuess: [0, 0, 0, 0],
+    klobuchar: { alpha: [0, 0, 0, 0], beta: [0, 0, 0, 0] },
+    galileoNequick: [0, 0, 0],
+  };
+  NodeBindings.solveWithExactEpoch(sp3, annotated, epoch);
+  const widened = { ...inferred, troposphereModel: "rtklib" };
+  // @ts-expect-error A model is one of the names of TroposphereModel.
+  NodeBindings.solveWithExactEpoch(sp3, widened, epoch);
+}

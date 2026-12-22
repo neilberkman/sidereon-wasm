@@ -424,6 +424,8 @@ export interface SolutionValidationOptionsInput {
 }
 
 export interface FdeRequest extends Omit<SppRequest, "coarseSearchSeeds"> {
+    /** Not read. The solve takes its time from tRxJ2000S. */
+    epoch?: RinexSppEpochTime;
     pFa?: number;
     weights?: RaimWeightsInput | RaimWeights | RaimWeightsMode | {
         mode: "solution" | "unit" | "bySatellite";
@@ -464,6 +466,27 @@ export interface FdeSolution {
 /** Inputs for paths that do not apply an individual GDOP or solution-validation policy. */
 export type SppInputRequest = Omit<
     SppRequest,
+    "maxGdop" | "minPlausibleRadiusM" | "maxPlausibleRadiusM" | "maxConvergedResidualRmsM" | "validation"
+>;
+
+/**
+ * SppRequest whose vectors may also be plain number arrays, as TypeScript infers
+ * them for a variable without a type annotation. The call checks their length.
+ */
+export type SppRequestArgument = Omit<
+    SppRequest,
+    "initialGuess" | "klobuchar" | "beidouKlobuchar" | "galileoNequick"
+> & {
+    initialGuess?: Vec4 | number[];
+    klobuchar?: { alpha?: Vec4 | number[]; beta?: Vec4 | number[] };
+    beidouKlobuchar?: { alpha?: Vec4 | number[]; beta?: Vec4 | number[] };
+    /** Galileo broadcast [ai0, ai1, ai2]. Null or absent selects GPS Klobuchar. */
+    galileoNequick?: Vec3 | number[] | null;
+};
+
+/** SppInputRequest with the vectors of SppRequestArgument. */
+export type SppInputRequestArgument = Omit<
+    SppRequestArgument,
     "maxGdop" | "minPlausibleRadiusM" | "maxPlausibleRadiusM" | "maxConvergedResidualRmsM" | "validation"
 >;
 

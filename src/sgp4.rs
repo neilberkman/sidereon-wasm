@@ -2494,8 +2494,9 @@ impl Constellation {
     /// flattened across the constellation: each [`FleetPass`] carries the
     /// `satelliteIndex` (fleet-order) it belongs to. `elevationMaskDeg` defaults to
     /// 0, `stepSeconds` to 4320, `timeToleranceS` to 0. A satellite that fails to
-    /// scan contributes no passes. Throws a `RangeError` on a non-positive step or
-    /// an end at or before the start.
+    /// scan contributes no passes, also one whose search would take more than `1e8`
+    /// sampling steps; `passOutcomes` returns its error. Throws a `RangeError` on a
+    /// non-positive step or an end at or before the start.
     #[wasm_bindgen]
     pub fn passes(
         &self,
@@ -2602,7 +2603,9 @@ impl Constellation {
     }
 
     /// Full-precision passes over `station` within `[startUnixUs, endUnixUs)` for
-    /// every satellite, flattened across the constellation.
+    /// every satellite, flattened across the constellation. A satellite whose
+    /// search fails contributes no passes, also one that would take more than `1e8`
+    /// sampling steps; `exactPassOutcomes` returns its error.
     #[wasm_bindgen(js_name = exactPasses)]
     pub fn exact_passes(
         &self,
