@@ -832,7 +832,10 @@ export interface AraimFaultMode extends AraimFaultHypothesis {
     sigmaIntEnuM: [number, number, number];
     biasEnuM: [number, number, number];
     thresholdEnuM: [number, number, number];
-    /** False when the remaining satellites give no position; see FaultModeStatus.Unmonitorable. */
+    /**
+     * False when the remaining satellites give no position; see
+     * FaultModeStatus.Unmonitorable. The three arrays then hold Infinity.
+     */
     monitorable: boolean;
 }
 
