@@ -152,8 +152,9 @@ pub fn rv2coe(r: &[f64], v: &[f64], mu: f64) -> Result<JsValue, JsValue> {
 ///
 /// Input range: `p` in `[1e-9, 1e15]` km, `mu` in `[1e-9, 1e15]` km^3/s^2,
 /// eccentricity in `[0, 1e6]`, and angles up to `1e9` rad. With an eccentricity
-/// of 1 or more the true anomaly must lie short of the asymptote. `a` is not
-/// read. Anything else throws an `Error` with `detail.family` `"elements"`, a
+/// of 1 or more the true anomaly must lie short of the asymptote, and
+/// `1 + ecc * cos(nu)` must not be below `5e-31`, which refuses parabolas within
+/// about `1e-15` rad of it. `a` is not read. Anything else throws an `Error` with `detail.family` `"elements"`, a
 /// circular orbit type with an eccentricity of `1e-10` or more with
 /// `detail.cause.kind` `"degenerateOrbit"`.
 #[wasm_bindgen(js_name = coe2rv)]

@@ -128,7 +128,7 @@ fn coe_to_js(coe: ClassicalElements) -> Result<JsValue, JsValue> {
 /// Every result is the double nearest to the exact value for the given inputs.
 ///
 /// Input range: eccentricity in `[0, 1e6]`, elliptic mean anomaly up to `1e9`
-/// rad, and parabolic or hyperbolic mean anomaly up to `1e24` in magnitude.
+/// rad, and parabolic or hyperbolic mean anomaly up to `1e60` in magnitude.
 /// Anything else throws an `Error` with `detail.family` `"anomaly"`.
 #[wasm_bindgen(js_name = solveKepler)]
 pub fn solve_kepler(mean_anomaly_rad: f64, eccentricity: f64) -> Result<JsValue, JsValue> {
@@ -145,7 +145,7 @@ pub fn solve_kepler(mean_anomaly_rad: f64, eccentricity: f64) -> Result<JsValue,
 /// Every result is the double nearest to the exact value for the given inputs.
 ///
 /// Input range: eccentricity in `[0, 1e6]`, elliptic mean anomaly up to `1e9`
-/// rad, and parabolic or hyperbolic mean anomaly up to `1e24` in magnitude.
+/// rad, and parabolic or hyperbolic mean anomaly up to `1e60` in magnitude.
 /// Anything else throws an `Error` with `detail.family` `"anomaly"`.
 #[wasm_bindgen(js_name = meanToEccentric)]
 pub fn mean_to_eccentric(mean_anomaly_rad: f64, eccentricity: f64) -> Result<f64, JsValue> {
@@ -157,8 +157,8 @@ pub fn mean_to_eccentric(mean_anomaly_rad: f64, eccentricity: f64) -> Result<f64
 /// Every result is the double nearest to the exact value for the given inputs.
 ///
 /// Input range: eccentricity in `[0, 1e6]` and, in magnitude, eccentric anomaly
-/// up to `1e9` rad, parabolic (Barker) anomaly up to `1e12`, and hyperbolic
-/// anomaly up to `56`. Anything else throws an `Error` with `detail.family`
+/// up to `1e9` rad, parabolic (Barker) anomaly up to `1e20`, and hyperbolic
+/// anomaly up to `140`. Anything else throws an `Error` with `detail.family`
 /// `"anomaly"`.
 #[wasm_bindgen(js_name = eccentricToMean)]
 pub fn eccentric_to_mean(eccentric_anomaly_rad: f64, eccentricity: f64) -> Result<f64, JsValue> {
@@ -171,8 +171,8 @@ pub fn eccentric_to_mean(eccentric_anomaly_rad: f64, eccentricity: f64) -> Resul
 /// Every result is the double nearest to the exact value for the given inputs.
 ///
 /// Input range: eccentricity in `[0, 1e6]` and, in magnitude, eccentric anomaly
-/// up to `1e9` rad, parabolic (Barker) anomaly up to `1e12`, and hyperbolic
-/// anomaly up to `56`. Anything else throws an `Error` with `detail.family`
+/// up to `1e9` rad, parabolic (Barker) anomaly up to `1e20`, and hyperbolic
+/// anomaly up to `140`. Anything else throws an `Error` with `detail.family`
 /// `"anomaly"`.
 #[wasm_bindgen(js_name = eccentricToTrue)]
 pub fn eccentric_to_true(eccentric_anomaly_rad: f64, eccentricity: f64) -> Result<f64, JsValue> {
@@ -185,9 +185,11 @@ pub fn eccentric_to_true(eccentric_anomaly_rad: f64, eccentricity: f64) -> Resul
 ///
 /// Input range: eccentricity in `[0, 1e6]` and true anomaly up to `1e9` rad in
 /// magnitude. A parabolic or hyperbolic true anomaly must lie short of the
-/// asymptote. At or beyond it the call throws an `Error` with `detail.family`
-/// `"anomaly"` and `detail.cause.kind` `"beyondAsymptote"`, and directly next
-/// to it or otherwise outside the range with `"inconsistentElements"`.
+/// asymptote; every double short of it is accepted, and the double nearest to
+/// `pi` counts as the asymptote of a parabola. At or beyond it the call throws an
+/// `Error` with `detail.family` `"anomaly"` and `detail.cause.kind`
+/// `"beyondAsymptote"`, and otherwise outside the range with
+/// `"inconsistentElements"`.
 #[wasm_bindgen(js_name = trueToEccentric)]
 pub fn true_to_eccentric(true_anomaly_rad: f64, eccentricity: f64) -> Result<f64, JsValue> {
     core_true_to_eccentric(true_anomaly_rad, eccentricity).map_err(anomaly_error)
@@ -198,7 +200,7 @@ pub fn true_to_eccentric(true_anomaly_rad: f64, eccentricity: f64) -> Result<f64
 /// Every result is the double nearest to the exact value for the given inputs.
 ///
 /// Input range: eccentricity in `[0, 1e6]`, elliptic mean anomaly up to `1e9`
-/// rad, and parabolic or hyperbolic mean anomaly up to `1e24` in magnitude.
+/// rad, and parabolic or hyperbolic mean anomaly up to `1e60` in magnitude.
 /// Anything else throws an `Error` with `detail.family` `"anomaly"`.
 #[wasm_bindgen(js_name = meanToTrue)]
 pub fn mean_to_true(mean_anomaly_rad: f64, eccentricity: f64) -> Result<f64, JsValue> {
@@ -211,9 +213,11 @@ pub fn mean_to_true(mean_anomaly_rad: f64, eccentricity: f64) -> Result<f64, JsV
 ///
 /// Input range: eccentricity in `[0, 1e6]` and true anomaly up to `1e9` rad in
 /// magnitude. A parabolic or hyperbolic true anomaly must lie short of the
-/// asymptote. At or beyond it the call throws an `Error` with `detail.family`
-/// `"anomaly"` and `detail.cause.kind` `"beyondAsymptote"`, and directly next
-/// to it or otherwise outside the range with `"inconsistentElements"`.
+/// asymptote; every double short of it is accepted, and the double nearest to
+/// `pi` counts as the asymptote of a parabola. At or beyond it the call throws an
+/// `Error` with `detail.family` `"anomaly"` and `detail.cause.kind`
+/// `"beyondAsymptote"`, and otherwise outside the range with
+/// `"inconsistentElements"`.
 #[wasm_bindgen(js_name = trueToMean)]
 pub fn true_to_mean(true_anomaly_rad: f64, eccentricity: f64) -> Result<f64, JsValue> {
     core_true_to_mean(true_anomaly_rad, eccentricity).map_err(anomaly_error)
@@ -226,11 +230,13 @@ pub fn true_to_mean(true_anomaly_rad: f64, eccentricity: f64) -> Result<f64, JsV
 /// Input range: `p` in `[1e-9, 1e15]` km, the magnitude of the semi-major axis
 /// in `[1e-21, 1e25]` km (`a` of a parabola is not read), `mu_km3_s2` in
 /// `[1e-9, 1e15]` km^3/s^2, `dt_s` zero or of magnitude `[1e-9, 1e15]` s,
-/// eccentricity in `[0, 1e6]`, inclination in `[0, pi]`, angles up to `1e9` rad,
-/// and with an eccentricity of 1 or more a true anomaly short of the asymptote.
-/// The mean anomaly swept by an ellipse must not exceed `1e9` rad, and that
-/// reached on an open orbit must not exceed `1e24`. Anything else throws an
-/// `Error` with `detail.family` `"anomaly"`.
+/// eccentricity in `[0, 1e6]`, angles up to `1e9` rad, and with an eccentricity
+/// of 1 or more a true anomaly short of the asymptote, for which the double
+/// nearest to `pi` counts for a parabola. An inclination less than `1e-10` rad
+/// outside `[0, pi]` is accepted and returned unchanged; one further outside is
+/// refused. The mean anomaly swept by an ellipse must not exceed `1e9` rad, and
+/// that reached on an open orbit must not exceed `1e60`. Anything else throws
+/// an `Error` with `detail.family` `"anomaly"`.
 #[wasm_bindgen(js_name = propagateKepler)]
 pub fn propagate_kepler(coe: JsValue, mu_km3_s2: f64, dt_s: f64) -> Result<JsValue, JsValue> {
     let coe = coe_from_js(coe)?;

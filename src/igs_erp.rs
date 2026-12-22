@@ -951,7 +951,8 @@ impl IgsErpFile {
     }
 
     /// Convert this ERP file into daily midnight-UTC [`Iers2010EopSample`]
-    /// entries spanning the integer UTC MJDs covered by the file.
+    /// entries spanning the integer UTC MJDs covered by the file. Throws when
+    /// adjacent records are out of order or more than 37 days apart.
     #[wasm_bindgen(js_name = toIers2010EopSamples)]
     pub fn to_iers2010_eop_samples(
         &self,
@@ -971,6 +972,7 @@ impl IgsErpFile {
 
     /// Convert this ERP file directly into a strict
     /// [`Iers2010EarthOrientationProvider`] over the covered midnight-UTC days.
+    /// Throws when adjacent records are out of order or more than 37 days apart.
     #[wasm_bindgen(js_name = toIers2010Provider)]
     pub fn to_iers2010_provider(
         &self,
