@@ -580,6 +580,8 @@ impl StaticSolution {
 }
 
 /// Solve one static receiver position from multiple SPP-shaped epochs over SP3.
+///
+/// The call is synchronous and blocks its thread; see `StaticSolveOptions`.
 #[wasm_bindgen(js_name = solveStatic)]
 pub fn solve_static(
     sp3: &Sp3,

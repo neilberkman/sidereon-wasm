@@ -11,7 +11,8 @@
 
 use std::f64::consts::PI;
 
-use serde::Deserialize;
+use serde::de::{Error as _, IgnoredAny};
+use serde::{Deserialize, Deserializer};
 use wasm_bindgen::prelude::*;
 
 use sidereon_core::astro::time::civil::split_julian_date;
@@ -131,8 +132,7 @@ pub fn galileo_nequick_delay(
 
 /// The JS spelling of the core [`NequickGArithmetic`], shared by the direct
 /// calls and every solve that can evaluate NeQuick-G.
-#[derive(Deserialize, Clone, Copy, Debug, Default, PartialEq, Eq)]
-#[serde(rename_all = "camelCase")]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(crate) enum NequickGArithmeticInput {
     #[default]
     Exact,
@@ -148,8 +148,36 @@ impl From<NequickGArithmeticInput> for NequickGArithmetic {
     }
 }
 
+/// Only the two strings name an arithmetic: the derived form of an enum would
+/// also take an object with the name as its key.
+impl<'de> Deserialize<'de> for NequickGArithmeticInput {
+    fn deserialize<D: Deserializer<'de>>(value: D) -> Result<Self, D::Error> {
+        match String::deserialize(value)?.as_str() {
+            "exact" => Ok(Self::Exact),
+            "fast" => Ok(Self::Fast),
+            other => Err(D::Error::unknown_variant(other, &["exact", "fast"])),
+        }
+    }
+}
+
+/// The field of an options object that has no use for `nequickGArithmetic`:
+/// the name is refused there, so that the choice is never dropped unseen.
+#[derive(Default)]
+pub(crate) struct MisplacedNequickGArithmetic;
+
+impl<'de> Deserialize<'de> for MisplacedNequickGArithmetic {
+    fn deserialize<D: Deserializer<'de>>(value: D) -> Result<Self, D::Error> {
+        match Option::<IgnoredAny>::deserialize(value)? {
+            None => Ok(Self),
+            Some(_) => Err(D::Error::custom(
+                "nequickGArithmetic has no effect here; set it on the request of a solve that evaluates NeQuick-G",
+            )),
+        }
+    }
+}
+
 /// An arithmetic given as `undefined` or `null` is the default one.
-pub(crate) fn nequick_g_arithmetic_or_exact<'de, D: serde::Deserializer<'de>>(
+pub(crate) fn nequick_g_arithmetic_or_exact<'de, D: Deserializer<'de>>(
     value: D,
 ) -> Result<NequickGArithmeticInput, D::Error> {
     Ok(Option::deserialize(value)?.unwrap_or_default())
@@ -226,7 +254,9 @@ fn nequick_g_eval(
 /// Throws a `TypeError` for a malformed object and an `Error` for an out-of-domain month,
 /// UTC, latitude, or a geometrically invalid ray.
 #[wasm_bindgen(js_name = nequickGStecTecu)]
-pub fn nequick_g_stec_tecu_js(eval: JsValue) -> Result<f64, JsValue> {
+pub fn nequick_g_stec_tecu_js(
+    #[wasm_bindgen(unchecked_param_type = "NequickGEval")] eval: JsValue,
+) -> Result<f64, JsValue> {
     let (coeffs, ray, arithmetic) = nequick_g_eval(eval)?;
     nequick_g_stec_tecu_with_arithmetic(&coeffs, &ray, arithmetic).map_err(engine_error)
 }
@@ -243,7 +273,10 @@ pub fn nequick_g_stec_tecu_js(eval: JsValue) -> Result<f64, JsValue> {
 /// `TypeError` for a malformed object and an `Error` for an out-of-domain input
 /// or non-positive frequency.
 #[wasm_bindgen(js_name = nequickGDelayM)]
-pub fn nequick_g_delay_m_js(eval: JsValue, frequency_hz: f64) -> Result<f64, JsValue> {
+pub fn nequick_g_delay_m_js(
+    #[wasm_bindgen(unchecked_param_type = "NequickGEval")] eval: JsValue,
+    frequency_hz: f64,
+) -> Result<f64, JsValue> {
     let (coeffs, ray, arithmetic) = nequick_g_eval(eval)?;
     nequick_g_delay_m_with_arithmetic(&coeffs, &ray, frequency_hz, arithmetic).map_err(engine_error)
 }

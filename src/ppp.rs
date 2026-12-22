@@ -522,6 +522,8 @@ struct AutoInitOptionsInput {
     spp_initial_guess: [f64; 4],
     spp_troposphere: bool,
     spp_met: SppMetInput,
+    #[serde(default, rename = "nequickGArithmetic")]
+    _nequick_g_arithmetic: crate::ionosphere::MisplacedNequickGArithmetic,
 }
 
 impl AutoInitOptionsInput {

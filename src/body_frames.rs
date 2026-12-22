@@ -1127,7 +1127,7 @@ impl BodyOrientation {
 // ---- IAU WGCCRE 2015 --------------------------------------------------------
 
 /// All 61 bodies included in the embedded IAU WGCCRE 2015 (`pck00011.tpc`) table.
-#[wasm_bindgen(js_name = iauBodyAll)]
+#[wasm_bindgen(js_name = iauBodyAll, unchecked_return_type = "IauBody[]")]
 pub fn iau_body_all() -> Vec<IauBody> {
     IAU_BODIES.to_vec()
 }

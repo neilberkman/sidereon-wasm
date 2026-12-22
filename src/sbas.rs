@@ -1704,6 +1704,8 @@ pub fn sbas_corrected_state(
 /// The returned solution uses the same units as `solveSpp`: ECEF meters,
 /// receiver clock seconds, residual meters, and optional geodetic radians plus
 /// ellipsoidal height meters.
+///
+/// The call is synchronous and blocks its thread; see `SppRequest`.
 #[wasm_bindgen(js_name = solveSppSbas)]
 pub fn solve_spp_sbas(
     broadcast: &BroadcastEphemeris,

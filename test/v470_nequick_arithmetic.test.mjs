@@ -35,7 +35,7 @@ const CHOICES = [
   [{ nequickGArithmetic: "exact" }, "exact"],
   [{ nequickGArithmetic: "fast" }, "fast"],
 ];
-const UNKNOWN = ["double", "Fast", "", 1, true];
+const UNKNOWN = ["double", "Fast", "", 1, true, ["fast"], { fast: null }, { exact: undefined }];
 
 function hex(value) {
   const view = new DataView(new ArrayBuffer(8));
@@ -226,6 +226,66 @@ test("static options replace the arithmetic of the epochs", () => {
     message: /different nequickGArithmetic values/,
   });
   assert.throws(() => sp3.solveStatic([request], { nequickGArithmetic: "double" }), TypeError);
+});
+
+test("batch options replace the arithmetic of the epochs", () => {
+  const fast = { ...request, nequickGArithmetic: "fast" };
+  for (const [nequickGArithmetic, names] of [
+    ["fast", ["fast", "fast"]],
+    ["exact", ["exact", "exact"]],
+    [undefined, ["exact", "fast"]],
+    [null, ["exact", "fast"]],
+  ]) {
+    using batch = sp3.solveSppBatch([request, fast], { nequickGArithmetic });
+    for (const [index, name] of names.entries()) {
+      assert.deepEqual(solved(batch.solution(index)), golden.solves[name].sp3);
+    }
+  }
+  for (const nequickGArithmetic of UNKNOWN) {
+    assert.throws(() => sp3.solveSppBatch([request], { nequickGArithmetic }), TypeError);
+  }
+});
+
+test("the solve options of the RINEX solve replace the arithmetic of its RINEX options", () => {
+  const run = (inRinex, inSolve) => {
+    using batch = s.solveSppFromRinexObs(
+      nav,
+      obs,
+      {
+        galileoIonosphere: "nequickG",
+        satellites: golden.satellites,
+        nequickGArithmetic: inRinex,
+      },
+      { nequickGArithmetic: inSolve },
+    );
+    return solved(batch.solution(1));
+  };
+  for (const [inRinex, inSolve, name] of [
+    [undefined, "fast", "fast"],
+    ["fast", "exact", "exact"],
+    ["fast", undefined, "fast"],
+  ]) {
+    assert.deepEqual(run(inRinex, inSolve), golden.solves[name].rinex, `${inRinex} ${inSolve}`);
+  }
+  for (const unknown of UNKNOWN) {
+    assert.throws(() => run("fast", unknown), TypeError);
+  }
+});
+
+test("objects that have no use for the arithmetic refuse it", () => {
+  const stray = { nequickGArithmetic: "fast" };
+  const refused = { name: "TypeError", message: /nequickGArithmetic/ };
+  const corrections = { ionosphere: true, troposphere: true, ...stray };
+  const calls = {
+    "SPP corrections": () => sp3.solveSpp({ ...request, corrections }),
+    "fault exclusion corrections": () => sp3.fde({ ...request, corrections }),
+    "RINEX corrections": () => s.solveSppFromRinexObs(nav, obs, { corrections }),
+    placement: () => sp3.solveSppWithPlacementPseudoranges(request, { ...placement, ...stray }),
+    Doppler: () => sp3.solveSppWithDopplerVelocityWithOptions(request, [], stray),
+    validation: () => sp3.solveSpp({ ...request, validation: stray }),
+    "fallback policy": () => s.solveWithFallback([], nav, request, stray),
+  };
+  for (const [name, call] of Object.entries(calls)) assert.throws(call, refused, name);
 });
 
 test("the RINEX solve takes the arithmetic with its NeQuick-G model", () => {

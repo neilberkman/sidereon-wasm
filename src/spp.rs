@@ -141,6 +141,8 @@ struct DopplerObservationInput {
 struct CorrectionsInput {
     ionosphere: Option<bool>,
     troposphere: Option<bool>,
+    #[serde(default, rename = "nequickGArithmetic")]
+    _nequick_g_arithmetic: crate::ionosphere::MisplacedNequickGArithmetic,
 }
 
 /// GPS or BeiDou Klobuchar ionosphere coefficients.
@@ -983,6 +985,7 @@ pub fn solve(eph: &CoreSp3, request: JsValue) -> Result<SppSolution, JsValue> {
     Ok(SppSolution { inner: solution })
 }
 
+/// The call is synchronous and blocks its thread; see `SppRequest`.
 #[wasm_bindgen(js_name = solveWithExactEpoch)]
 pub fn solve_with_exact_epoch_js(
     eph: &crate::sp3::Sp3,
@@ -1009,6 +1012,7 @@ pub fn solve_with_exact_epoch_js(
     Ok(SppSolution { inner: solution })
 }
 
+/// The call is synchronous and blocks its thread; see `SppRequest`.
 #[wasm_bindgen(js_name = solveSppWithSsrExactEpoch)]
 pub fn solve_spp_with_ssr_exact_epoch_js(
     broadcast: &BroadcastEphemeris,
@@ -1131,6 +1135,8 @@ struct SppPlacementOptionsInput {
     pseudoranges_m: PlacementMapInput,
     #[serde(default)]
     beidou_if_bias_corrected: Option<bool>,
+    #[serde(default, rename = "nequickGArithmetic")]
+    _nequick_g_arithmetic: crate::ionosphere::MisplacedNequickGArithmetic,
 }
 
 fn parse_placement_options(
@@ -1261,6 +1267,8 @@ where
 
 /// Solve SPP against any [`EphemerisSource`] using separate raw pseudoranges
 /// for satellite placement (`SppPlacementOptions`).
+///
+/// The call is synchronous and blocks its thread; see `SppRequest`.
 #[wasm_bindgen(js_name = solveSppWithPlacementPseudoranges)]
 pub fn solve_spp_with_placement_pseudoranges(
     ephemeris: &JsEphemerisSource,
@@ -1272,6 +1280,8 @@ pub fn solve_spp_with_placement_pseudoranges(
 
 /// Solve SPP and Doppler velocity against any [`EphemerisSource`] with
 /// explicit [`DopplerVelocityOptions`] (e.g. `DopplerEarthRotation.RangeDerivative`).
+///
+/// The call is synchronous and blocks its thread; see `SppRequest`.
 #[wasm_bindgen(js_name = solveSppWithDopplerVelocityWithOptions)]
 pub fn solve_spp_with_doppler_velocity_with_options(
     ephemeris: &JsEphemerisSource,
@@ -1345,6 +1355,7 @@ struct SppBatchOptions {
     max_plausible_radius_m: Option<f64>,
     max_converged_residual_rms_m: Option<f64>,
     validation: Option<SolutionValidationInput>,
+    nequick_g_arithmetic: Option<NequickGArithmeticInput>,
 }
 
 impl SppBatchOptions {
@@ -1493,25 +1504,30 @@ impl RinexSppOptionsInput {
     }
 }
 
-fn rinex_spp_options(version: f64, value: JsValue) -> Result<CoreRinexSppOptions, JsValue> {
-    let input: RinexSppOptionsInput = if value.is_undefined() || value.is_null() {
+fn rinex_spp_options(
+    version: f64,
+    value: JsValue,
+    nequick_g_arithmetic: Option<NequickGArithmeticInput>,
+) -> Result<CoreRinexSppOptions, JsValue> {
+    let mut input: RinexSppOptionsInput = if value.is_undefined() || value.is_null() {
         RinexSppOptionsInput::default()
     } else {
         serde_wasm_bindgen::from_value(value)
             .map_err(|e| type_error(&format!("invalid RINEX SPP options: {e}")))?
     };
+    if let Some(arithmetic) = nequick_g_arithmetic {
+        input.nequick_g_arithmetic = arithmetic;
+    }
     input.to_core(version)
 }
 
-fn rinex_solve_policy(value: JsValue) -> Result<(bool, SolvePolicy), JsValue> {
-    let options: SppBatchOptions = if value.is_undefined() || value.is_null() {
-        SppBatchOptions::default()
-    } else {
-        validate_nested_validation_keys(&value)?;
-        serde_wasm_bindgen::from_value(value)
-            .map_err(|e| type_error(&format!("invalid RINEX SPP solve options: {e}")))?
-    };
-    Ok((options.with_geodetic.unwrap_or(true), options.to_policy()?))
+fn rinex_solve_options(value: JsValue) -> Result<SppBatchOptions, JsValue> {
+    if value.is_undefined() || value.is_null() {
+        return Ok(SppBatchOptions::default());
+    }
+    validate_nested_validation_keys(&value)?;
+    serde_wasm_bindgen::from_value(value)
+        .map_err(|e| type_error(&format!("invalid RINEX SPP solve options: {e}")))
 }
 
 #[derive(Serialize, Deserialize)]
@@ -1809,7 +1825,7 @@ pub fn spp_inputs_from_rinex_obs_js(
     obs: &RinexObs,
     options: JsValue,
 ) -> Result<JsValue, JsValue> {
-    let options = rinex_spp_options(obs.inner.header().version, options)?;
+    let options = rinex_spp_options(obs.inner.header().version, options, None)?;
     let epochs = match &source.inner {
         RinexSppSourceInner::Broadcast(b) => {
             core_spp_inputs_from_rinex_obs(&obs.inner, b.as_ref(), &options)
@@ -1901,7 +1917,7 @@ pub fn spp_inputs_from_rtcm_msm(
         .into_iter()
         .map(crate::rtcm::checked_msm)
         .collect::<Result<Vec<_>, _>>()?;
-    let options = rinex_spp_options(3.03, options)?;
+    let options = rinex_spp_options(3.03, options, None)?;
     let mut failure = None;
     let mut mapper = |system, raw| {
         if failure.is_some() {
@@ -1946,9 +1962,11 @@ pub fn spp_inputs_from_rtcm_msm(
 /// `rinexOptions` selects `galileoIonosphere`, `qzssClock` and `troposphereModel`.
 /// With `galileoIonosphere: "nequickG"`, `nequickGArithmetic` is `"exact"`
 /// (default) or `"fast"`; with the GPS Klobuchar model it has no effect.
-/// `solveOptions` accepts `withGeodetic`, `maxPdop`, and
-/// `coarseSearchSeeds`. The returned batch keeps per-epoch solve failures, so
+/// `solveOptions` accepts `withGeodetic`, `maxPdop`, `coarseSearchSeeds` and
+/// `nequickGArithmetic`, which replaces that of `rinexOptions`. The returned batch keeps per-epoch solve failures, so
 /// use `isOk(index)` before `solution(index)`.
+///
+/// The call is synchronous and blocks its thread; see `SppBatchOptions`.
 #[wasm_bindgen(js_name = solveSppFromRinexObs)]
 pub fn solve_spp_from_rinex_obs_js(
     source: &RinexSppSource,
@@ -1956,8 +1974,14 @@ pub fn solve_spp_from_rinex_obs_js(
     rinex_options: JsValue,
     solve_options: JsValue,
 ) -> Result<RinexSppSolutionBatch, JsValue> {
-    let rinex_options = rinex_spp_options(obs.inner.header().version, rinex_options)?;
-    let (with_geodetic, policy) = rinex_solve_policy(solve_options)?;
+    let solve_options = rinex_solve_options(solve_options)?;
+    let with_geodetic = solve_options.with_geodetic.unwrap_or(true);
+    let policy = solve_options.to_policy()?;
+    let rinex_options = rinex_spp_options(
+        obs.inner.header().version,
+        rinex_options,
+        solve_options.nequick_g_arithmetic,
+    )?;
     let epochs = match &source.inner {
         RinexSppSourceInner::Broadcast(b) => core_solve_spp_from_rinex_obs_exact_with_policy(
             b.as_ref(),
@@ -2060,7 +2084,8 @@ impl RinexSppSolutionBatch {
 /// `withGeodetic` flag and the `SolvePolicy` (PDOP ceiling, coarse-search seeds)
 /// are shared across the whole batch and taken from `options`, so any
 /// `withGeodetic` / `maxPdop` / `coarseSearchSeeds` set on an individual entry is
-/// ignored; per-entry `maxGdop` is rejected and must be supplied in `options`. Element `i` of the result corresponds to `epochs[i]` and is either a
+/// ignored; per-entry `maxGdop` is rejected and must be supplied in `options`. `nequickGArithmetic` in `options` replaces that
+/// of the entries. Element `i` of the result corresponds to `epochs[i]` and is either a
 /// solution or that epoch's solve error. Delegates to the serial reference batch
 /// kernel `sidereon_core::positioning::solve_spp_batch_serial`; the binding never spawns
 /// the rayon thread pool the parallel variant uses.
@@ -2099,11 +2124,14 @@ pub fn solve_batch(
         inputs.push(input);
     }
 
-    // Each request chooses its NeQuick-G arithmetic, which is the source's, so
-    // the serial kernel takes one epoch at a time.
+    // The epochs can differ in their NeQuick-G arithmetic, which is the source's,
+    // so the serial kernel takes one epoch at a time.
     let mut epochs = Vec::with_capacity(reqs.len());
     for (req, input) in reqs.iter().zip(&inputs) {
-        let source = req.source(eph);
+        let arithmetic = opts
+            .nequick_g_arithmetic
+            .unwrap_or(req.nequick_g_arithmetic);
+        let source = NequickGArithmeticSource::new(eph, arithmetic.into());
         let results =
             solve_spp_batch_serial(&source, std::slice::from_ref(input), with_geodetic, policy);
         for result in results {
