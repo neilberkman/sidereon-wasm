@@ -99,3 +99,50 @@ test("text with characters of more than one byte does not stop the module", () =
   replaceEach(one, one.length, (line) => new s.Tle(line, two).free());
   replaceEach(two, two.length, (line) => new s.Tle(one, line).free());
 });
+
+test("a solution whose cost is beyond the double range is refused", () => {
+  const sensors = [
+    [0, 0],
+    [1000, 0],
+    [0, 800],
+    [900, 900],
+  ].map((positionM) => ({ positionM }));
+  const times = [5.167613720075248, 180, 1e155, 6.580201435230742];
+  const options = { mode: "tdoa", referenceSensor: 0, timingSigmaS: 0.001 };
+  assert.throws(() => s.locateSource(sensors, times, 1e-160, options), RangeError);
+});
+
+test("a period of many sample intervals does not stop the module", () => {
+  const series = [0.5, -1, 2, 0.25, 1];
+  const options = { sampleIntervalS: 1e-9 };
+  assert.deepEqual(s.periodicityStrength(series, [4], 1e-9), [{ periodS: 4, strength: 0 }]);
+  for (const read of [
+    () => s.periodicityStrength(series, [5], 1e-9),
+    () => s.siderealFilter(series, 5, options),
+    () => s.siderealFilter(series, 4, options),
+  ]) {
+    assert.throws(read, (error) => error.name === "Error" && /period/.test(error.message));
+  }
+});
+
+test("sidereal samples near the largest double are filtered or refused", () => {
+  const options = { sampleIntervalS: 1, minCoverage: 1, priorPeriods: 2 };
+  const { filtered, template } = s.siderealFilter([1.5e308, 1.5e308, 1.5e308], 1, options);
+  assert.deepEqual(filtered, [1.5e308, 0, 0]);
+  assert.deepEqual(template, [1.5e308]);
+  assert.throws(() => s.siderealFilter([1.5e308, -1.5e308], 1, options), /finite/);
+});
+
+test("SBAS grid longitudes count modulo a full turn", () => {
+  using receiver = new s.Wgs84Geodetic(0.04, 0.74, 0);
+  const delay = (west) => {
+    const igp = (latDeg, lonDeg, verticalDelayM) => ({ latDeg, lonDeg, verticalDelayM });
+    const igps = [igp(0, west, 1), igp(0, 45, 2), igp(5, west, 3), igp(5, 45, 4)];
+    using grid = new s.SbasIonoGrid(igps, 0);
+    return grid.slantDelayM(receiver, Math.PI / 2, 0, 1575.42e6);
+  };
+  const near = delay(40);
+  assert.ok(near > 1 && near < 4);
+  // 2^600 leaves the remainder 1 on division by 9.
+  for (const west of [400, 3640, -3560, 40 * 2 ** 600]) assert.equal(delay(west), near, `${west}`);
+});

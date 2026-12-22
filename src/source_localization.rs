@@ -370,7 +370,8 @@ pub fn source_solve_mode_tdoa(reference_sensor: usize) -> Result<JsValue, JsValu
 /// `fScaleS`, `ftol`, `xtol`, `gtol`, `maxNfev`, and `includeInfluence`.
 /// `includeInfluence` defaults to `true`; set it to `false` to skip the
 /// per-sensor leave-one-out re-solves and return an empty `perSensorInfluence`
-/// array without changing any other output.
+/// array without changing any other output. A solution whose cost, optimality,
+/// condition number or GDOP is beyond the double range throws `RangeError`.
 #[wasm_bindgen(js_name = locateSource)]
 pub fn locate_source(
     sensors: JsValue,
