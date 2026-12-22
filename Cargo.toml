@@ -36,6 +36,12 @@ flate2 = "1"
 # crate's. Pure-Rust, so it builds for wasm32.
 nalgebra = "0.33"
 
+# This crate mostly converts arguments and results: optimize it for size alone. The
+# engine and the other dependencies keep "s"; "z" slows their parsers noticeably.
 [profile.release]
-opt-level = "s"
+opt-level = "z"
 lto = true
+codegen-units = 1
+
+[profile.release.package."*"]
+opt-level = "s"
