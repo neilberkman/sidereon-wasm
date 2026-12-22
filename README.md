@@ -750,12 +750,32 @@ procedure with the maximum fault order derived from the event probabilities
 and `pThresholdUnmonitored`. `AddFirstPass` runs the single-pass ADD v3.1 /
 v3.0 protection-level equations.
 
+ARAIM results are exact for the given doubles and rounded once. With
+`Conservative` and `MaastAutomatic`, `vplM` is the smallest double at which the
+integrity equation holds and `hplM` is rounded up; all other numbers are rounded
+to the nearest double. The order of the satellites does not matter. When the
+satellites that remain without a fault mode give no position, for example
+because all of them are at one elevation, the mode is not `monitorable`. If the
+integrity allocation cannot be met, `available` is false and the levels are
+infinite. If all satellites together give no position, the call throws `Error`
+with `detail.kind = "insufficientGeometry"`.
+
+An ARAIM call blocks the thread, and its time grows with the number of fault
+modes. In Node.js on an Apple M4 core a solution takes about 0.2 ms for ten
+satellites, 2 ms for thirty with 91 fault modes, 0.2 s for 5,900 fault modes and
+5 s for 149,000. Levels that lie exactly at the jump of a fault mode and
+symmetric skies take up to some tens of milliseconds more, and line-of-sight
+components or nominal biases that are not zero but below `1e-120` up to about a
+second. A list of fault modes that no memory can be reserved for throws `Error`
+with `detail.kind = "numericalFailure"`.
+
 ARAIM input limits: effective integrity and accuracy range sigmas must lie in
 `[1e-30, 1e30]` m (`sigmaUraM <= 1e30` m), with largest-to-smallest integrity
 and accuracy sigma ratios across the geometry each at most `1e15`, nominal
 biases `bNomM` in `[0, 1e30]` m, and fault probabilities (`pSat`, `pConst`)
 equal to `0` or in `[1e-100, 1)` (values outside throw `Error` with
-`detail.kind = "invalidIsm"`). Integrity and continuity allocations
+`detail.kind = "invalidIsm"`). The accuracy sigma of a satellite must not be
+above its integrity sigma. Integrity and continuity allocations
 (`phmiTotal`, `phmiVert`, `phmiHor`, `pfaVert`, `pfaHor`,
 `pThresholdUnmonitored`, `pEmt`) must be `0` where allowed (disabled axis —
 not both `phmiVert` and `phmiHor` zero; zero `pThresholdUnmonitored` or

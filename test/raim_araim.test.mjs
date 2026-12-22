@@ -5,8 +5,12 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
 import {
+  AraimAlgorithm,
   araim,
+  araimDetailed,
+  araimFaultModes,
   araimLpv200Allocation,
+  FaultModeStatus,
   loadSp3,
   RaimWeights,
   raim,
@@ -270,6 +274,96 @@ test("direct araim returns unavailable for sparse GPS geometry", () => {
   assert.equal(result.availability, false);
   assert.equal(result.hplM, Infinity);
   assert.equal(result.vplM, Infinity);
+});
+
+test("a subset with all satellites at one elevation is not monitorable", () => {
+  const row = (number, azimuthDeg, elevationDeg) => {
+    const [az, el] = [azimuthDeg, elevationDeg].map((deg) => (deg * Math.PI) / 180);
+    return {
+      id: `G0${number}`,
+      lineOfSight: [Math.sin(el), Math.cos(el) * Math.sin(az), Math.cos(el) * Math.cos(az)],
+      elevationRad: el,
+    };
+  };
+  const geometry = {
+    receiver: { latRad: 0, lonRad: 0, heightM: 0 },
+    clockSystems: ["GPS"],
+    rows: [0, 50, 110, 170, 230, 310].map((az, index) => row(index + 1, az, 35)),
+  };
+  geometry.rows.push(row(7, 80, 90));
+  for (const rows of [geometry.rows, geometry.rows.toReversed()]) {
+    const { result, modeStatuses } = araimDetailed(
+      { ...geometry, rows },
+      sparseGpsIsm(),
+      araimLpv200Allocation(),
+      AraimAlgorithm.Conservative,
+    );
+    assert.equal(result.available, false);
+    assert.equal(result.hplM, Infinity);
+    assert.equal(result.vplM, Infinity);
+    const mode = result.faultModes.findIndex(({ excluded }) => excluded.join() === "G07");
+    assert.equal(result.faultModes[mode].monitorable, false);
+    assert.equal(modeStatuses[mode], FaultModeStatus.Unmonitorable);
+    const others = result.faultModes.filter(({ excluded }) => excluded.join() !== "G07");
+    assert.ok(others.some(({ excluded, monitorable }) => excluded.length === 1 && monitorable));
+  }
+});
+
+test("ARAIM results do not depend on the order of the satellites", () => {
+  const geometry = wgCGeometry();
+  const reversed = { ...geometry, rows: geometry.rows.toReversed() };
+  const allocation = araimLpv200Allocation();
+  for (const algorithm of [
+    AraimAlgorithm.Conservative,
+    AraimAlgorithm.AddFirstPass,
+    AraimAlgorithm.MaastAutomatic,
+  ]) {
+    assert.deepEqual(
+      araimDetailed(reversed, wgCIsm(), allocation, algorithm),
+      araimDetailed(geometry, wgCIsm(), allocation, algorithm),
+    );
+  }
+  assert.deepEqual(
+    araimFaultModes(reversed, wgCIsm(), allocation),
+    araimFaultModes(geometry, wgCIsm(), allocation),
+  );
+});
+
+test("ARAIM refuses an accuracy sigma above the integrity sigma", () => {
+  const ism = wgCIsm();
+  ism.satellites[0].effectiveSigmaAccM = 1.001 * ism.satellites[0].effectiveSigmaIntM;
+  const error = thrownBy(() => araim(wgCGeometry(), ism, araimLpv200Allocation()));
+  assert.equal(error.detail.kind, "invalidIsm");
+});
+
+test("a list of fault modes beyond the memory throws and leaves the module usable", () => {
+  const systems = { G: "GPS", E: "Galileo", C: "BeiDou" };
+  const rows = Object.entries(systems).flatMap(([letter, system]) =>
+    Array.from({ length: 33 }, (_, index) => ({
+      id: `${letter}${String(index + 1).padStart(2, "0")}`,
+      system,
+      lineOfSight: [0.6, 0.8 * Math.sin(index), 0.8 * Math.cos(index)],
+      elevationRad: 0.6,
+    })),
+  );
+  const geometry = {
+    receiver: { latRad: 0, lonRad: 0, heightM: 0 },
+    clockSystems: Object.values(systems),
+    rows,
+  };
+  const model = { sigmaUraM: 0.75, sigmaUreM: 0.5, bNomM: 0.5, pSat: 0.5 };
+  const ism = {
+    constellations: Object.values(systems).map((system) => ({
+      system,
+      pConst: 1e-4,
+      defaultSat: model,
+    })),
+  };
+  const allocation = { ...araimLpv200Allocation(), pThresholdUnmonitored: 0, maxFaultOrder: 90 };
+  for (const call of [araimFaultModes, araim]) {
+    assert.equal(thrownBy(() => call(geometry, ism, allocation)).detail?.kind, "numericalFailure");
+  }
+  assert.equal(araim(wgCGeometry(), wgCIsm(), araimLpv200Allocation()).available, true);
 });
 
 test("direct araim reports a clear bad lineOfSight length", () => {

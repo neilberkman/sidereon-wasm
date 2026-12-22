@@ -832,18 +832,25 @@ export interface AraimFaultMode extends AraimFaultHypothesis {
     sigmaIntEnuM: [number, number, number];
     biasEnuM: [number, number, number];
     thresholdEnuM: [number, number, number];
+    /** False when the remaining satellites give no position; see FaultModeStatus.Unmonitorable. */
     monitorable: boolean;
 }
 
 export interface AraimResult {
+    /** True when the allocation is met. */
     available: boolean;
+    /** Horizontal protection level, meters. Infinity without a level or with phmiHor 0. */
     hplM: number;
+    /** Vertical protection level, meters. Infinity without a level or with phmiVert 0. */
     vplM: number;
     sigmaAccHM: number;
     sigmaAccVM: number;
     emtM: number;
+    /** The fault-free mode first. */
     faultModes: AraimFaultMode[];
+    /** Probability of the modes that are not listed, not monitorable or removed in the second pass. */
     pUnmonitored: number;
+    /** Same as available. */
     availability: boolean;
 }
 
