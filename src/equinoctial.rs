@@ -256,6 +256,8 @@ fn state_to_js(r: [f64; 3], v: [f64; 3]) -> Result<JsValue, JsValue> {
 
 /// Convert classical elements to equinoctial elements.
 ///
+/// Every result is the double nearest to the exact value for the given inputs.
+///
 /// Input range: `p` in `[1e-9, 1e15]` km, eccentricity in `[0, 1e6]`,
 /// inclination in `[0, pi]`, angles up to `1e9` rad, and an open-orbit true
 /// anomaly as `trueToEccentric`. Parabolic orbits are refused with
@@ -270,6 +272,8 @@ pub fn coe2eq(coe: JsValue, factor: Option<RetrogradeFactor>) -> Result<JsValue,
 
 /// Convert equinoctial elements to classical elements.
 ///
+/// Every result is the double nearest to the exact value for the given inputs.
+///
 /// Input range: semi-major axis of magnitude `[1e-9, 1e15]` km, eccentricity up
 /// to `1e6` and not parabolic, and mean longitude up to `1e9` rad for an
 /// ellipse or `1e24` for a hyperbola. Parabolic orbits are refused with
@@ -282,6 +286,8 @@ pub fn eq2coe(eq: JsValue) -> Result<JsValue, JsValue> {
 }
 
 /// Convert classical elements to modified equinoctial elements.
+///
+/// Every result is the double nearest to the exact value for the given inputs.
 ///
 /// Input range: `p` in `[1e-9, 1e15]` km, eccentricity in `[0, 1e6]`,
 /// inclination in `[0, pi]`, angles up to `1e9` rad, and an open-orbit true
@@ -296,6 +302,8 @@ pub fn coe2mee(coe: JsValue, factor: Option<RetrogradeFactor>) -> Result<JsValue
 
 /// Convert modified equinoctial elements to classical elements.
 ///
+/// Every result is the double nearest to the exact value for the given inputs.
+///
 /// Input range: `p` in `[1e-9, 1e15]` km, eccentricity up to `1e6`, true
 /// longitude up to `1e9` rad, and for an open orbit `1 + f cos(l) + g sin(l)`
 /// of `1e-9` or more. The inclination pole of the retrograde factor is refused
@@ -307,6 +315,8 @@ pub fn mee2coe(mee: JsValue) -> Result<JsValue, JsValue> {
 }
 
 /// Convert an inertial Cartesian state (km, km/s) to equinoctial elements.
+///
+/// Every result is the double nearest to the exact value for the given inputs.
 ///
 /// Input range: as `rv2coe`. Parabolic orbits are refused with
 /// `detail.cause.kind` `"parabolicEquinoctial"`, and the inclination pole of
@@ -326,6 +336,8 @@ pub fn rv2eq(
 
 /// Convert equinoctial elements to an inertial Cartesian state.
 ///
+/// Every result is the double nearest to the exact value for the given inputs.
+///
 /// Input range: semi-major axis of magnitude `[1e-9, 1e15]` km, eccentricity up
 /// to `1e6` and not parabolic, and mean longitude up to `1e9` rad for an
 /// ellipse or `1e24` for a hyperbola, with `mu_km3_s2` in `[1e-9, 1e15]`
@@ -341,6 +353,8 @@ pub fn eq2rv(eq: JsValue, mu_km3_s2: f64) -> Result<JsValue, JsValue> {
 
 /// Convert an inertial Cartesian state (km, km/s) to modified equinoctial
 /// elements.
+///
+/// Every result is the double nearest to the exact value for the given inputs.
 ///
 /// Input range: as `rv2coe`. The inclination pole of the retrograde factor is
 /// refused with `detail.cause.kind` `"retrogradePole"`. Refusals throw an
@@ -358,6 +372,8 @@ pub fn rv2mee(
 }
 
 /// Convert modified equinoctial elements to an inertial Cartesian state.
+///
+/// Every result is the double nearest to the exact value for the given inputs.
 ///
 /// Input range: `p` in `[1e-9, 1e15]` km, eccentricity up to `1e6`, true
 /// longitude up to `1e9` rad, and for an open orbit `1 + f cos(l) + g sin(l)`

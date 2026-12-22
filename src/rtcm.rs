@@ -3870,7 +3870,8 @@ fn ecef_triplet(value: JsValue, field: &str) -> Result<[f64; 3], JsValue> {
 }
 
 /// Evaluate a decoded RTCM SSR VTEC model at an explicit receiver/satellite
-/// geometry. Core VTEC refusals throw RtcmConversionError with the typed cause.
+/// geometry. Every output is the exact value of the equations of IGS SSR Format
+/// Version 1.00, section 4.5.1, rounded once. Core VTEC refusals throw RtcmConversionError with the typed cause.
 #[wasm_bindgen(js_name = evaluateRtcmSsrVtec, unchecked_return_type = "RtcmSsrVtecEvaluation")]
 pub fn evaluate_rtcm_ssr_vtec(
     #[wasm_bindgen(unchecked_param_type = "RtcmMessage")] message: JsValue,

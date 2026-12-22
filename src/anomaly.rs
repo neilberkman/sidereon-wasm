@@ -125,6 +125,8 @@ fn coe_to_js(coe: ClassicalElements) -> Result<JsValue, JsValue> {
 /// anomaly. `iterations` counts the iterations to convergence and is zero for
 /// parabolic and circular orbits.
 ///
+/// Every result is the double nearest to the exact value for the given inputs.
+///
 /// Input range: eccentricity in `[0, 1e6]`, elliptic mean anomaly up to `1e9`
 /// rad, and parabolic or hyperbolic mean anomaly up to `1e24` in magnitude.
 /// Anything else throws an `Error` with `detail.family` `"anomaly"`.
@@ -140,6 +142,8 @@ pub fn solve_kepler(mean_anomaly_rad: f64, eccentricity: f64) -> Result<JsValue,
 
 /// Convert mean anomaly to eccentric, parabolic (Barker) or hyperbolic anomaly.
 ///
+/// Every result is the double nearest to the exact value for the given inputs.
+///
 /// Input range: eccentricity in `[0, 1e6]`, elliptic mean anomaly up to `1e9`
 /// rad, and parabolic or hyperbolic mean anomaly up to `1e24` in magnitude.
 /// Anything else throws an `Error` with `detail.family` `"anomaly"`.
@@ -149,6 +153,8 @@ pub fn mean_to_eccentric(mean_anomaly_rad: f64, eccentricity: f64) -> Result<f64
 }
 
 /// Convert eccentric, parabolic (Barker) or hyperbolic anomaly to mean anomaly.
+///
+/// Every result is the double nearest to the exact value for the given inputs.
 ///
 /// Input range: eccentricity in `[0, 1e6]` and, in magnitude, eccentric anomaly
 /// up to `1e9` rad, parabolic (Barker) anomaly up to `1e12`, and hyperbolic
@@ -162,6 +168,8 @@ pub fn eccentric_to_mean(eccentric_anomaly_rad: f64, eccentricity: f64) -> Resul
 /// Convert eccentric, parabolic (Barker) or hyperbolic anomaly to true anomaly
 /// in `[0, 2*pi)`.
 ///
+/// Every result is the double nearest to the exact value for the given inputs.
+///
 /// Input range: eccentricity in `[0, 1e6]` and, in magnitude, eccentric anomaly
 /// up to `1e9` rad, parabolic (Barker) anomaly up to `1e12`, and hyperbolic
 /// anomaly up to `56`. Anything else throws an `Error` with `detail.family`
@@ -172,6 +180,8 @@ pub fn eccentric_to_true(eccentric_anomaly_rad: f64, eccentricity: f64) -> Resul
 }
 
 /// Convert true anomaly to eccentric, parabolic (Barker) or hyperbolic anomaly.
+///
+/// Every result is the double nearest to the exact value for the given inputs.
 ///
 /// Input range: eccentricity in `[0, 1e6]` and true anomaly up to `1e9` rad in
 /// magnitude. A parabolic or hyperbolic true anomaly must keep `1 + e cos(nu)`
@@ -186,6 +196,8 @@ pub fn true_to_eccentric(true_anomaly_rad: f64, eccentricity: f64) -> Result<f64
 
 /// Convert mean anomaly to true anomaly in `[0, 2*pi)`.
 ///
+/// Every result is the double nearest to the exact value for the given inputs.
+///
 /// Input range: eccentricity in `[0, 1e6]`, elliptic mean anomaly up to `1e9`
 /// rad, and parabolic or hyperbolic mean anomaly up to `1e24` in magnitude.
 /// Anything else throws an `Error` with `detail.family` `"anomaly"`.
@@ -195,6 +207,8 @@ pub fn mean_to_true(mean_anomaly_rad: f64, eccentricity: f64) -> Result<f64, JsV
 }
 
 /// Convert true anomaly to mean anomaly.
+///
+/// Every result is the double nearest to the exact value for the given inputs.
 ///
 /// Input range: eccentricity in `[0, 1e6]` and true anomaly up to `1e9` rad in
 /// magnitude. A parabolic or hyperbolic true anomaly must keep `1 + e cos(nu)`
@@ -208,6 +222,8 @@ pub fn true_to_mean(true_anomaly_rad: f64, eccentricity: f64) -> Result<f64, JsV
 }
 
 /// Propagate classical elements along their two-body orbit by `dt_s` seconds.
+///
+/// Every result is the double nearest to the exact value for the given inputs.
 ///
 /// Input range: `p` and the magnitude of the semi-major axis in `[1e-9, 1e15]`
 /// km, `mu_km3_s2` in `[1e-9, 1e15]` km^3/s^2, `dt_s` zero or of magnitude

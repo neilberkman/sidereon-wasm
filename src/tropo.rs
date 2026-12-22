@@ -447,6 +447,7 @@ pub fn tropo_zenith_delay(
 /// `elevationDeg` and `latDeg` are degrees, `heightM` the WGS84 ellipsoidal
 /// height in metres, (`jdWhole`, `jdFraction`) a split Julian date, and
 /// optional `model` selects `"niell"` (default) or `{ kind: "vmf1", ah, aw }`.
+/// VMF1 factors are the exact values of the published equations, rounded once.
 #[wasm_bindgen(js_name = tropoMappingFactors)]
 pub fn tropo_mapping_factors(
     elevation_deg: f64,
@@ -527,7 +528,7 @@ pub fn tropo_slant_delay_at_rtklib_epoch(
     lat_deg: f64,
     lon_deg: f64,
     height_m: f64,
-    met: JsValue,
+    #[wasm_bindgen(unchecked_param_type = "SurfaceMetInput")] met: JsValue,
     epoch: &crate::frames::RtklibEpoch,
 ) -> Result<f64, JsValue> {
     let met = met_from_js(met)?;

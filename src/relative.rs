@@ -99,6 +99,8 @@ pub fn relative_state(chief: JsValue, deputy: JsValue) -> Result<JsValue, JsValu
     state_to_js(core_relative_state(&chief, &deputy).map_err(rtn_error)?)
 }
 
+/// Clohessy-Wiltshire state transition matrix over `dt_s` seconds at mean motion
+/// `n_rad_s`: 36 row-major entries, each the double nearest to the exact value.
 #[wasm_bindgen(js_name = cwStm)]
 pub fn cw_stm(n_rad_s: f64, dt_s: f64) -> Result<Vec<f64>, JsValue> {
     let matrix = core_cw_stm(n_rad_s, dt_s).map_err(rtn_error)?;
@@ -109,6 +111,8 @@ pub fn cw_stm(n_rad_s: f64, dt_s: f64) -> Result<Vec<f64>, JsValue> {
     Ok(out)
 }
 
+/// Propagate a relative state by the closed-form Clohessy-Wiltshire solution.
+/// Every component is the double nearest to the exact value.
 #[wasm_bindgen(js_name = cwPropagate)]
 pub fn cw_propagate(rel: JsValue, n_rad_s: f64, dt_s: f64) -> Result<JsValue, JsValue> {
     let rel = state_from_js(rel, "relativeState")?;

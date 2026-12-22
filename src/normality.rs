@@ -113,8 +113,8 @@ pub fn jarque_bera(x: &[f64]) -> Result<JsValue, JsValue> {
 /// Shapiro-Wilk normality test on a residual set.
 ///
 /// `x` is a `Float64Array` (at least three values). Returns `{ w, pValue }`,
-/// evaluated from the published Shapiro-Wilk test equations (Shapiro and Wilk
-/// 1965 for `n = 3`; Royston 1992 for `n >= 4`); `w` is in `(0, 1]` (closer to
+/// the exact values of the published equations (Shapiro and Wilk 1965 for
+/// `n = 3`; Royston 1992 for `n >= 4`) for the sample, each rounded once; `w` is in `(0, 1]` (closer to
 /// one is more Gaussian). Delegates to
 /// `sidereon_core::quality::normality::shapiro_wilk`.
 #[wasm_bindgen(js_name = shapiroWilk)]

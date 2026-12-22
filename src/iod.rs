@@ -116,7 +116,8 @@ impl IodState {
 ///
 /// `r1`, `r2`, `r3` are length-3 coplanar geocentric position `Float64Array`s
 /// (km). Returns the velocity at `r2` plus the inter-vector and coplanarity
-/// angles. Delegates to `sidereon_core::astro::iod::gibbs`.
+/// angles, each the double nearest to the exact value for the given positions
+/// and `398600.4415` km^3/s^2. Delegates to `sidereon_core::astro::iod::gibbs`.
 ///
 /// Input range: position lengths in `[1e-9, 1e15]` km with a ratio of at most
 /// `1e9`, and positions within 5 degrees of one plane. Directions closer than
@@ -142,7 +143,9 @@ pub fn iod_gibbs(r1: &[f64], r2: &[f64], r3: &[f64]) -> Result<IodVelocity, JsVa
 ///
 /// `r1`, `r2`, `r3` are length-3 closely-spaced geocentric position
 /// `Float64Array`s (km) and `jd1`/`jd2`/`jd3` their Julian-date epochs (days).
-/// Returns the velocity at `r2` plus the inter-vector and coplanarity angles.
+/// Returns the velocity at `r2` plus the inter-vector and coplanarity angles,
+/// each the double nearest to the exact value for the given positions and times
+/// and `398600.4415` km^3/s^2.
 /// Delegates to `sidereon_core::astro::iod::hgibbs`.
 ///
 /// Input range: positions as `iodGibbs`, and differences between the epochs of
@@ -176,7 +179,8 @@ pub fn iod_herrick_gibbs(
 /// `Float64Array`s (radians), `jd` and `jdf` length-3 split Julian dates (whole
 /// part and fraction, days), and `rseci` a flat row-major `(3, 3)`
 /// `Float64Array` of observer-site ECI positions (km), one row per epoch.
-/// Returns the orbit state at the middle observation. Delegates to
+/// Returns the orbit state at the middle observation, each component the double
+/// nearest to the exact value for the given inputs. Delegates to
 /// `sidereon_core::astro::iod::gauss_angles`.
 ///
 /// Input range: angles up to `1e9` rad in magnitude, differences between the

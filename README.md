@@ -648,7 +648,8 @@ refused by one arithmetic and accepted by the other.
 
 Set it on the object given to `nequickGStecTecu` and `nequickGDelayM`, on the
 request of a single-point, batch, Doppler, placement, fallback, fault-exclusion
-or static solve, or in the RINEX options:
+or static solve, in the options of a batch, or in the RINEX options or the solve
+options of `solveSppFromRinexObs`. In the last three it applies to every epoch:
 
 ```js
 const quick = nav.solveBroadcast({ ...request, nequickGArithmetic: "fast" });
@@ -664,6 +665,22 @@ It has no effect where the solve does not evaluate NeQuick-G: with
 an SBAS grid. Assembled epochs do not carry it: set it again in the request, as
 `nav.solveBroadcast({ ...epoch, nequickGArithmetic: "fast" })`; otherwise the solve
 is exact.
+
+Every solve is synchronous and blocks its thread, and with it the event loop,
+until it returns. Times on an Apple M4 Max core in Node.js for a multi-GNSS epoch
+with 39 satellites, 8 of them Galileo on NeQuick-G:
+
+| Solve | `"exact"` | `"fast"` | 4.6.0 |
+|---|---|---|---|
+| `solveBroadcast`, `solveSpp`, `fde`, one epoch | 42 ms | 8 ms | 8 ms |
+| `solveSppFromRinexObs`, two epochs | 84 ms | 15 ms | 15 ms |
+| `solveSpp` with `robust` | 1.7 s | 0.3 s | 0.7 s |
+| `solveStatic`, two epochs | 51 s | 16 s | 39 s |
+
+The time grows with the number of Galileo satellites and of epochs. In a page or a
+server, run long solves in a `Worker` (`node:worker_threads` in Node.js), which
+loads the module itself, or set `nequickGArithmetic: "fast"`. A static solve is
+long even then.
 
 For RTCM observations, `sppInputsFromRtcmMsm(nav, messages, mapEpoch, options)`
 checks the MSM masks and field widths before calling `mapEpoch(system, epochTime)`
@@ -950,8 +967,8 @@ The package provides these APIs:
   catalog-wide via `screenTcaCatalog` and `defaultCatalogGridMemoryBytes`) with
   GCRS collision probability (`tcaCollisionProbability`), initial orbit
   determination, Lambert transfer solutions, and orbital element / anomaly /
-  equinoctial conversions (evaluated from the published equations and compared
-  with Orekit and high-precision arithmetic), selective zonal-term
+  equinoctial conversions (each result the double nearest to the exact value of
+  the published equations), selective zonal-term
   Eckstein-Hechler propagation (`EcksteinHechlerTerms`).
 - **Observational astronomy:** apparent places (astrometric and apparent
   RA/Dec plus topocentric azimuth/elevation with optional refraction) for the
