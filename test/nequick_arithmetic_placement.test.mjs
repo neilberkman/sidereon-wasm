@@ -254,34 +254,136 @@ for (const [name, strays] of placements) {
 
 // --- the structs behind them ------------------------------------------------
 
-test("every struct below one with the option holds it or refuses it", () => {
-  const SOURCES = join(HERE, "../src");
+/** Names that `use crate::...;` brings into a file, with the file of each. */
+function imports(text) {
+  const names = new Map();
+  const expand = (item, path) => {
+    const group = /^([\w:]*?)(?:::)?\{([^]*)\}$/.exec(item);
+    if (!group) {
+      const [full, alias] = item.split(/\s+as\s+/);
+      const parts = [...path, ...full.split("::")];
+      const name = parts.at(-1);
+      if (parts.length > 1) names.set(alias ?? name, `${parts.at(-2)}::${name}`);
+      return;
+    }
+    const inner = [""];
+    let depth = 0;
+    for (const char of group[2]) {
+      if (char === "{") depth += 1;
+      if (char === "}") depth -= 1;
+      if (char === "," && depth === 0) inner.push("");
+      else inner[inner.length - 1] += char;
+    }
+    const below = [...path, ...group[1].split("::").filter(Boolean)];
+    for (const part of inner) if (part.trim()) expand(part.trim(), below);
+  };
+  for (const [, item] of text.matchAll(/^use (?:crate|super)::([^;]+);/gm)) expand(item.trim(), []);
+  return names;
+}
+
+/** The structs in `files` (`[module, text]`) that can swallow the option. */
+function openStructs(files) {
   const structs = new Map();
-  for (const file of readdirSync(SOURCES).filter((name) => name.endsWith(".rs"))) {
-    const text = readFileSync(join(SOURCES, file), "utf8");
+  const imported = new Map();
+  for (const [module, source] of files) {
+    const text = source.replace(/^[ \t]*\/\/[^\n]*\n/gm, "").replace(/ \/\/ [^\n]*/g, "");
+    imported.set(module, imports(text));
+    // An attribute ends on its line or, after indented lines, at the margin.
     const item =
-      /((?:^#\[[^\n]*\n)*^#\[derive\([^\n]*\bDeserialize\b[^\n]*\n(?:^#\[[^\n]*\n)*)(?:pub(?:\(crate\))? )?struct (\w+) \{\n([^]*?)^\}/gm;
-    for (const [, attributes, name, body] of text.matchAll(item)) {
-      const fields = body.replace(/\/\/[^\n]*/g, "");
-      structs.set(`${file.slice(0, -3)}::${name}`, { attributes, fields });
+      /((?:^#\[(?:[^\n]*\]|[^\n]*\n(?:[ \t][^\n]*\n)*[^\n]*\])\n)+)(?:pub(?:\([^)]*\))? )?struct (\w+)[^{;(]*\{\n([^]*?)^\}/gm;
+    for (const [, attributes, name, fields] of text.matchAll(item)) {
+      if (/\bDeserialize\b/.test(attributes)) {
+        structs.set(`${module}::${name}`, { module, attributes, fields });
+      }
     }
   }
-  const strict = ({ attributes, fields }) =>
-    /\b_?nequick_g_arithmetic:/.test(fields) || attributes.includes("deny_unknown_fields");
-  const below = [...structs].filter(([, { fields }]) => /\b_?nequick_g_arithmetic:/.test(fields));
-  assert.ok(below.length > 30, `${below.length} structs with the option`);
-  const reached = new Set(below.map(([name]) => name));
+  const holds = ({ fields }) => /\b_?nequick_g_arithmetic:/.test(fields);
+  const reached = new Set([...structs].filter(([, item]) => holds(item)).map(([name]) => name));
+  const holders = reached.size;
   const missing = [];
   for (const name of reached) {
-    const module = name.split("::")[0];
-    for (const [, owner = module, type] of structs
-      .get(name)
-      .fields.matchAll(/(?:\b(\w+)::)?\b([A-Z]\w*)/g)) {
-      const next = `${owner}::${type}`;
+    const { module, fields } = structs.get(name);
+    for (const [, owner, type] of fields.matchAll(/(?:\b(\w+)::)?\b([A-Z]\w*)/g)) {
+      const next = owner
+        ? `${owner}::${type}`
+        : (imported.get(module).get(type) ?? `${module}::${type}`);
       if (!structs.has(next) || reached.has(next)) continue;
       reached.add(next);
-      if (!strict(structs.get(next))) missing.push(`${next} in ${name}`);
+      const item = structs.get(next);
+      if (!holds(item) && !item.attributes.includes("deny_unknown_fields")) {
+        missing.push(`${next} in ${name}`);
+      }
     }
   }
+  return { holders, missing };
+}
+
+test("every struct below one with the option holds it or refuses it", () => {
+  const directory = join(HERE, "../src");
+  const files = readdirSync(directory)
+    .filter((name) => name.endsWith(".rs"))
+    .map((name) => [name.slice(0, -3), readFileSync(join(directory, name), "utf8")]);
+  const { holders, missing } = openStructs(files);
+  assert.ok(holders > 30, `${holders} structs with the option`);
   assert.deepEqual(missing, []);
+});
+
+test("the struct search reads every form of a declaration", () => {
+  const request = `use serde::Deserialize;
+use crate::{met::{MetInput, Other as Renamed}, exact};
+use super::robust::RobustInput;
+
+#[derive(Deserialize)]
+struct Request {
+    met: Option<MetInput>, // Vec<Ignored>
+    other: Renamed,
+    robust: RobustInput,
+    local: Vec<Local>,
+    strict: Strict,
+    path: crate::path::ByPath,
+    #[serde(default)]
+    _nequick_g_arithmetic: Misplaced,
+}
+
+#[derive(Clone, Deserialize)]
+#[serde(
+    rename_all = "camelCase",
+    default
+)]
+struct Local {
+    a: f64,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct Strict {
+    a: f64,
+}
+
+#[derive(Deserialize)]
+struct Ignored {
+    a: f64,
+}
+`;
+  const plain = (name) => `#[derive(Deserialize)]\nstruct ${name} {\n    a: f64,\n}\n`;
+  const { holders, missing } = openStructs([
+    ["request", request],
+    [
+      "met",
+      `${plain("MetInput")}\n#[derive(Deserialize)]\n/// Text.\npub(super) struct Other {\n    a: f64,\n}\n`,
+    ],
+    [
+      "robust",
+      `#[derive(\n    Clone,\n    Deserialize,\n)]\npub(crate) struct RobustInput {\n    a: f64,\n}\n`,
+    ],
+    ["path", `#[derive(Deserialize)]\npub(in crate::path) struct ByPath {\n    a: f64,\n}\n`],
+  ]);
+  assert.equal(holders, 1);
+  assert.deepEqual(missing.map((entry) => entry.split(" ")[0]).sort(), [
+    "met::MetInput",
+    "met::Other",
+    "path::ByPath",
+    "request::Local",
+    "robust::RobustInput",
+  ]);
 });

@@ -226,8 +226,9 @@ pub fn true_to_mean(true_anomaly_rad: f64, eccentricity: f64) -> Result<f64, JsV
 /// Input range: `p` in `[1e-9, 1e15]` km, the magnitude of the semi-major axis
 /// in `[1e-21, 1e25]` km (`a` of a parabola is not read), `mu_km3_s2` in
 /// `[1e-9, 1e15]` km^3/s^2, `dt_s` zero or of magnitude `[1e-9, 1e15]` s,
-/// eccentricity in `[0, 1e6]`, inclination in `[0, pi]`, and angles up to `1e9`
-/// rad. The mean anomaly swept by an ellipse must not exceed `1e9` rad, and that
+/// eccentricity in `[0, 1e6]`, inclination in `[0, pi]`, angles up to `1e9` rad,
+/// and with an eccentricity of 1 or more a true anomaly short of the asymptote.
+/// The mean anomaly swept by an ellipse must not exceed `1e9` rad, and that
 /// reached on an open orbit must not exceed `1e24`. Anything else throws an
 /// `Error` with `detail.family` `"anomaly"`.
 #[wasm_bindgen(js_name = propagateKepler)]

@@ -1005,7 +1005,7 @@ pub fn solve(eph: &CoreSp3, request: JsValue) -> Result<SppSolution, JsValue> {
 #[wasm_bindgen(js_name = solveWithExactEpoch)]
 pub fn solve_with_exact_epoch_js(
     eph: &crate::sp3::Sp3,
-    #[wasm_bindgen(unchecked_param_type = "SppRequest")] request: JsValue,
+    #[wasm_bindgen(unchecked_param_type = "SppRequestArgument")] request: JsValue,
     receive_epoch: &ExactEpochValue,
 ) -> Result<SppSolution, JsValue> {
     validate_nested_validation_keys(&request)?;
@@ -1033,7 +1033,7 @@ pub fn solve_with_exact_epoch_js(
 pub fn solve_spp_with_ssr_exact_epoch_js(
     broadcast: &BroadcastEphemeris,
     store: &SsrCorrectionStore,
-    #[wasm_bindgen(unchecked_param_type = "SppRequest")] request: JsValue,
+    #[wasm_bindgen(unchecked_param_type = "SppRequestArgument")] request: JsValue,
     receive_epoch: &ExactEpochValue,
     fallback_to_broadcast: Option<bool>,
     #[wasm_bindgen(unchecked_param_type = "number | null | undefined")]

@@ -1711,7 +1711,7 @@ pub fn solve_spp_sbas(
     broadcast: &BroadcastEphemeris,
     store: &SbasCorrectionStore,
     geo: &str,
-    #[wasm_bindgen(unchecked_param_type = "SppInputRequest")] request: JsValue,
+    #[wasm_bindgen(unchecked_param_type = "SppInputRequestArgument")] request: JsValue,
     mode: Option<String>,
 ) -> Result<SppSolution, JsValue> {
     let geo = parse_sat(geo)?;
