@@ -33,6 +33,7 @@ use sidereon_core::atmosphere::IonexEpochError;
 use sidereon_core::ephemeris::Sp3 as CoreSp3;
 use sidereon_core::positioning::{
     solve_with_fallback as core_solve_with_fallback, BroadcastReason, FallbackError, FixSource,
+    NequickGArithmeticSource,
 };
 use sidereon_core::staleness::{
     select_ionex, select_ionex_over_range, select_sp3, select_sp3_over_range, DegradationKind,
@@ -730,11 +731,12 @@ pub fn solve_with_fallback_js(
     policy: JsValue,
 ) -> Result<SourcedSolution, JsValue> {
     let policy = parse_policy(policy)?;
-    let (inputs, with_geodetic) = spp::build_inputs(request)?;
+    let (inputs, with_geodetic, arithmetic) = spp::build_inputs(request)?;
     let core: Vec<_> = precise.into_iter().map(|p| p.inner).collect();
     let sourced = core_solve_with_fallback(
         &core,
-        broadcast.inner.as_ref(),
+        // The core uses the arithmetic of the broadcast source for both solves.
+        &NequickGArithmeticSource::new(broadcast.inner.as_ref(), arithmetic),
         &inputs,
         policy,
         with_geodetic,

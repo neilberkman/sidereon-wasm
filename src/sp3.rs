@@ -1818,7 +1818,7 @@ impl Sp3 {
     ///
     /// `epochs` is an array of SPP request objects. `options` accepts
     /// `{ initialPositionM?, withGeodetic?, robust?, qzssClock?,
-    /// troposphereModel? }` and returns shared
+    /// troposphereModel?, nequickGArithmetic? }` and returns shared
     /// position, per-epoch clocks, covariance, residual, and influence surfaces.
     #[wasm_bindgen(js_name = solveStatic)]
     pub fn solve_static(

@@ -9,7 +9,7 @@ use wasm_bindgen::JsCast;
 
 use sidereon_core::astro::time::model::{GnssWeekTow, TimeScale};
 use sidereon_core::frame::Wgs84Geodetic;
-use sidereon_core::positioning::EphemerisSource;
+use sidereon_core::positioning::{EphemerisSource, NequickGArithmeticSource};
 use sidereon_core::sbas::message::{
     SbasBlock as CoreSbasBlock, SbasDoNotUse, SbasEncodeError as CoreSbasEncodeError,
     SbasFastCorrections, SbasFastDegradation, SbasGeoAlmanac, SbasGeoNav, SbasIgpMask,
@@ -1713,14 +1713,14 @@ pub fn solve_spp_sbas(
     mode: Option<String>,
 ) -> Result<SppSolution, JsValue> {
     let geo = parse_sat(geo)?;
-    let (mut inputs, with_geodetic) = spp::build_inputs(request)?;
+    let (mut inputs, with_geodetic, arithmetic) = spp::build_inputs(request)?;
     let eph = CoreSbasCorrectedEphemeris::new(broadcast.inner.as_ref(), store.core(), geo)
         .with_mode(parse_mode(mode)?);
     if inputs.sbas_iono.is_none() {
         inputs.sbas_iono = eph.iono_grid().cloned();
     }
     let solution = sidereon::solve_spp(
-        &eph,
+        &NequickGArithmeticSource::new(&eph, arithmetic),
         &inputs,
         with_geodetic,
         sidereon_core::positioning::SolvePolicy::default(),
