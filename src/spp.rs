@@ -12,6 +12,7 @@ use wasm_bindgen::JsCast;
 
 use sidereon_core::astro::math::least_squares::Status as SolveStatus;
 use sidereon_core::astro::time::ExactEpoch;
+use sidereon_core::atmosphere::NequickGArithmetic;
 use sidereon_core::ephemeris::{BroadcastEphemeris as CoreBroadcastStore, Sp3 as CoreSp3};
 use sidereon_core::positioning::{
     solve_spp_batch_serial,
@@ -22,8 +23,8 @@ use sidereon_core::positioning::{
     spp_inputs_from_rinex_obs as core_spp_inputs_from_rinex_obs, Corrections,
     DopplerEarthRotation as CoreDopplerEarthRotation, DopplerObservation,
     DopplerVelocityOptions as CoreDopplerVelocityOptions, EphemerisSource, ExactSolveInputs,
-    GalileoNequickCoeffs, KlobucharCoeffs, Observation, PseudorangeCode, QzssClock,
-    ReceiverSolution, RejectionReason, RinexSppAssemblySource, RinexSppEpochSolution,
+    GalileoNequickCoeffs, KlobucharCoeffs, NequickGArithmeticSource, Observation, PseudorangeCode,
+    QzssClock, ReceiverSolution, RejectionReason, RinexSppAssemblySource, RinexSppEpochSolution,
     RinexSppOptions as CoreRinexSppOptions, RinexSppSource as CoreRinexSppSource, RobustConfig,
     SolveInputs, SolvePolicy, SppDopplerSolution as CoreSppDopplerSolution,
     SppPlacementOptions as CoreSppPlacementOptions, SurfaceMet, TroposphereModel, DEFAULT_HUBER_K,
@@ -45,6 +46,7 @@ use crate::error::{
 };
 use crate::frames::{ExactEpochValue, RtklibEpoch, TimeScale};
 use crate::geometry_quality::GeometryQuality;
+use crate::ionosphere::NequickGArithmeticInput;
 use crate::marshal::mat3_flat;
 use crate::observables::VelocitySolution;
 use crate::positioning_error::{
@@ -427,6 +429,13 @@ struct SppRequest {
     beidou_klobuchar: Option<KlobucharInput>,
     #[serde(default, deserialize_with = "nequick_input")]
     galileo_nequick: Option<GalileoNequickCoeffs>,
+    /// `"exact"` (default) or `"fast"`: how the solve evaluates NeQuick-G where
+    /// `galileoNequick` selects it. Without NeQuick-G it has no effect.
+    #[serde(
+        default,
+        deserialize_with = "crate::ionosphere::nequick_g_arithmetic_or_exact"
+    )]
+    nequick_g_arithmetic: NequickGArithmeticInput,
     #[serde(default)]
     met: SurfaceMetInput,
     /// GLONASS FDMA channel numbers as `[slot, channel]` pairs, e.g.
@@ -583,6 +592,13 @@ struct SppMetadataJs {
     troposphere_applied: bool,
     used_count: usize,
     systems: Vec<&'static str>,
+}
+
+impl SppRequest {
+    /// `eph` with the NeQuick-G arithmetic of this request.
+    fn source<'a, S: ?Sized>(&self, eph: &'a S) -> NequickGArithmeticSource<'a, S> {
+        NequickGArithmeticSource::new(eph, self.nequick_g_arithmetic.into())
+    }
 }
 
 /// The JS label of a UT1 departure a permissive UT1 policy accepted.
@@ -840,6 +856,7 @@ const SPP_NO_POLICY_REQUEST_KEYS: &[&str] = &[
     "klobuchar",
     "beidouKlobuchar",
     "galileoNequick",
+    "nequickGArithmetic",
     "sbasIono",
     "met",
     "glonassChannels",
@@ -908,26 +925,33 @@ fn broadcast_request(request: JsValue) -> Result<(SppRequest, Option<SbasIonoGri
     Ok((req, sbas_iono))
 }
 
-pub(crate) fn build_inputs(request: JsValue) -> Result<(SolveInputs, bool), JsValue> {
+/// The solve inputs, the caller's `withGeodetic` flag and the NeQuick-G
+/// arithmetic, which the inputs do not carry.
+pub(crate) fn build_inputs(
+    request: JsValue,
+) -> Result<(SolveInputs, bool, NequickGArithmetic), JsValue> {
     let (req, sbas_iono) = broadcast_request(request)?;
-    build_solve_inputs(&req, sbas_iono)
+    let (inputs, with_geodetic) = build_solve_inputs(&req, sbas_iono)?;
+    Ok((inputs, with_geodetic, req.nequick_g_arithmetic.into()))
 }
 
 pub(crate) fn solve_broadcast(
     eph: &BroadcastEphemeris,
     request: JsValue,
 ) -> Result<SppSolution, JsValue> {
-    use sidereon_core::positioning::{solve_broadcast, solve_with_exact_epoch};
+    use sidereon_core::positioning::{solve, solve_with_exact_epoch};
 
     let (req, sbas_iono) = broadcast_request(request)?;
     let (inputs, with_geodetic) = build_solve_inputs(&req, sbas_iono)?;
     let epoch = req
         .epoch
-        .and_then(|epoch| epoch.exact())
+        .as_ref()
+        .and_then(RinexSppEpochTimeObject::exact)
         .filter(|epoch| epoch.j2000_seconds() == inputs.t_rx_j2000_s);
+    let source = req.source(eph.inner.as_ref());
     let solution = if let Some(receive_epoch) = epoch {
         solve_with_exact_epoch(
-            eph.inner.as_ref(),
+            &source,
             &ExactSolveInputs {
                 inputs,
                 receive_epoch,
@@ -935,7 +959,7 @@ pub(crate) fn solve_broadcast(
             with_geodetic,
         )
     } else {
-        solve_broadcast(eph.inner.as_ref(), &inputs, with_geodetic)
+        solve(&source, &inputs, with_geodetic)
     };
     solution
         .map(SppSolution::from_inner)
@@ -953,7 +977,7 @@ pub fn solve(eph: &CoreSp3, request: JsValue) -> Result<SppSolution, JsValue> {
     let policy = build_policy(&req)?;
 
     // Serial reference path: solve_spp, never the rayon batch variant.
-    let solution = sidereon::solve_spp(eph as &dyn EphemerisSource, &inputs, with_geodetic, policy)
+    let solution = sidereon::solve_spp(&req.source(eph), &inputs, with_geodetic, policy)
         .map_err(|e| facade_error(&e))?;
 
     Ok(SppSolution { inner: solution })
@@ -976,7 +1000,7 @@ pub fn solve_with_exact_epoch_js(
         receive_epoch: receive_epoch.core(),
     };
     let solution = sidereon::positioning::solve_with_exact_epoch_and_policy(
-        &eph.inner as &dyn EphemerisSource,
+        &req.source(&eph.inner),
         &exact_inputs,
         with_geodetic,
         policy,
@@ -1025,7 +1049,7 @@ pub fn solve_spp_with_ssr_exact_epoch_js(
         receive_epoch: receive_epoch.core(),
     };
     let result = sidereon_core::positioning::solve_with_exact_epoch_and_policy(
-        &source,
+        &req.source(&source),
         &exact_inputs,
         with_geodetic,
         policy,
@@ -1084,9 +1108,13 @@ pub fn solve_with_doppler_velocity(
         .map_err(|e| type_error(&format!("invalid SPP request: {e}")))?;
     let (inputs, with_geodetic) = build_solve_inputs(&req, sbas_iono)?;
     let doppler_observations = build_doppler_observations(doppler_observations, false)?;
-    let inner =
-        core_solve_with_doppler_velocity(eph, &inputs, &doppler_observations, with_geodetic)
-            .map_err(|e| spp_error(&e))?;
+    let inner = core_solve_with_doppler_velocity(
+        &req.source(eph),
+        &inputs,
+        &doppler_observations,
+        with_geodetic,
+    )
+    .map_err(|e| spp_error(&e))?;
     Ok(SppDopplerSolution { inner })
 }
 
@@ -1197,7 +1225,8 @@ pub(crate) fn solve_with_placement_pseudoranges_for_eph(
     let (pseudoranges_m, beidou_if_bias_corrected) = parse_placement_options(placement)?;
     let mut opts = CoreSppPlacementOptions::new(&pseudoranges_m);
     opts.beidou_if_bias_corrected = beidou_if_bias_corrected;
-    let inner = core_solve_with_placement_pseudoranges(eph, &inputs, opts, with_geodetic)
+    let source = req.source(eph);
+    let inner = core_solve_with_placement_pseudoranges(&source, &inputs, opts, with_geodetic)
         .map_err(|e| spp_error(&e))?;
     Ok(SppSolution { inner })
 }
@@ -1220,7 +1249,7 @@ where
     let doppler_observations = build_doppler_observations(doppler_observations, true)?;
     let options = parse_doppler_velocity_options(options)?;
     let inner = core_solve_with_doppler_velocity_with_options(
-        eph,
+        &req.source(eph),
         &inputs,
         &doppler_observations,
         with_geodetic,
@@ -1348,6 +1377,8 @@ impl SppBatchOptions {
 #[serde(rename_all = "camelCase", default)]
 struct RinexSppOptionsInput {
     galileo_ionosphere: Option<GalileoIonosphereModel>,
+    #[serde(deserialize_with = "crate::ionosphere::nequick_g_arithmetic_or_exact")]
+    nequick_g_arithmetic: NequickGArithmeticInput,
     signal_policy: Option<BTreeMap<String, Vec<String>>>,
     corrections: Option<CorrectionsInput>,
     #[serde(default, deserialize_with = "crate::exact::option_vec4")]
@@ -1398,9 +1429,14 @@ impl RinexSppOptionsInput {
         let mut options = CoreRinexSppOptions::new(self.signal_policy(version)?);
         if let Some(model) = &self.galileo_ionosphere {
             use sidereon::GalileoIonosphereModel as CoreModel;
-            options = options.with_galileo_ionosphere(match model {
-                GalileoIonosphereModel::GpsKlobuchar => CoreModel::GpsKlobuchar,
-                GalileoIonosphereModel::NequickG => CoreModel::NequickG,
+            options = options.with_galileo_ionosphere(match (model, self.nequick_g_arithmetic) {
+                (GalileoIonosphereModel::GpsKlobuchar, _) => CoreModel::GpsKlobuchar,
+                (GalileoIonosphereModel::NequickG, NequickGArithmeticInput::Exact) => {
+                    CoreModel::NequickG
+                }
+                (GalileoIonosphereModel::NequickG, NequickGArithmeticInput::Fast) => {
+                    CoreModel::NequickGFast
+                }
             });
         }
         if let Some(corrections) = &self.corrections {
@@ -1763,8 +1799,10 @@ impl RinexSppSource {
 /// `BroadcastEphemeris`, `Sp3`, or [`RinexSppSource`].
 ///
 /// `options` accepts `signalPolicy`, `corrections`, `initialGuess`,
-/// `satellites`, `met`, `robust`, `qzssClock`, `galileoIonosphere`, and
-/// `troposphereModel`.
+/// `satellites`, `met`, `robust`, `qzssClock`, `galileoIonosphere`,
+/// `nequickGArithmetic`, and `troposphereModel`. The rows do not carry
+/// `nequickGArithmetic`: set it again in the request of the solve that takes a
+/// row, which is exact otherwise.
 #[wasm_bindgen(js_name = sppInputsFromRinexObs)]
 pub fn spp_inputs_from_rinex_obs_js(
     source: &RinexSppSource,
@@ -1848,7 +1886,9 @@ fn map_msm_epoch(
 /// station, system and raw epoch. The callback maps each group's system and raw
 /// epoch to its civil label and receive time, or skips the group with null.
 /// The civil label uses UTC, including valid positive leap seconds.
-/// The default signal preferences are those of RINEX 3.03.
+/// The default signal preferences are those of RINEX 3.03. The rows do not
+/// carry `nequickGArithmetic`: set it again in the request of the solve that
+/// takes a row, which is exact otherwise.
 #[wasm_bindgen(js_name = sppInputsFromRtcmMsm, unchecked_return_type = "RtcmSppEpochInputs[]")]
 pub fn spp_inputs_from_rtcm_msm(
     source: &RinexSppSource,
@@ -1904,6 +1944,8 @@ pub fn spp_inputs_from_rtcm_msm(
 /// `Sp3`, or [`RinexSppSource`].
 ///
 /// `rinexOptions` selects `galileoIonosphere`, `qzssClock` and `troposphereModel`.
+/// With `galileoIonosphere: "nequickG"`, `nequickGArithmetic` is `"exact"`
+/// (default) or `"fast"`; with the GPS Klobuchar model it has no effect.
 /// `solveOptions` accepts `withGeodetic`, `maxPdop`, and
 /// `coarseSearchSeeds`. The returned batch keeps per-epoch solve failures, so
 /// use `isOk(index)` before `solution(index)`.
@@ -2057,15 +2099,16 @@ pub fn solve_batch(
         inputs.push(input);
     }
 
-    let results =
-        solve_spp_batch_serial(eph as &dyn EphemerisSource, &inputs, with_geodetic, policy);
-
-    let mut epochs = Vec::with_capacity(results.len());
-    for result in results {
-        epochs.push(match result {
-            Ok(solution) => Ok(solution),
-            Err(error) => Err(solve_policy_detail(&error)),
-        });
+    // Each request chooses its NeQuick-G arithmetic, which is the source's, so
+    // the serial kernel takes one epoch at a time.
+    let mut epochs = Vec::with_capacity(reqs.len());
+    for (req, input) in reqs.iter().zip(&inputs) {
+        let source = req.source(eph);
+        let results =
+            solve_spp_batch_serial(&source, std::slice::from_ref(input), with_geodetic, policy);
+        for result in results {
+            epochs.push(result.map_err(|error| solve_policy_detail(&error)));
+        }
     }
 
     Ok(SppBatchSolution { epochs })

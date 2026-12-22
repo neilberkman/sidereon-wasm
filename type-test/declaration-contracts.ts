@@ -4433,7 +4433,7 @@ function assembleMsm(
     source,
     observations,
     resolve,
-    { galileoIonosphere: "nequickG" },
+    { galileoIonosphere: "nequickG", nequickGArithmetic: "fast" },
   );
   const coefficients: [number, number, number] | null = rows[0].galileoNequick;
   return [coefficients, source.solveBroadcast(rows[0])];
@@ -6177,6 +6177,49 @@ type _PckErrorDetailNotAny = Assert<Equal<IsAny<NodeBindings.PckErrorDetail>, fa
 type _BodyObserveErrorDetailNotAny = Assert<
   Equal<IsAny<NodeBindings.BodyObserveErrorDetail>, false>
 >;
+
+const nequickGRay: WebBindings.NequickGEval = {
+  ai0: 63.7,
+  ai1: 0,
+  ai2: 0,
+  month: 6,
+  utcHours: 12,
+  stationLonDeg: 0,
+  stationLatDeg: 40,
+  stationHeightM: 0,
+  satelliteLonDeg: 10,
+  satelliteLatDeg: 50,
+  satelliteHeightM: 20_200_000,
+  nequickGArithmetic: "fast",
+};
+void NodeBindings.nequickGStecTecu(nequickGRay);
+void NodeBindings.nequickGDelayM({ ...nequickGRay, nequickGArithmetic: "exact" }, 1575.42e6);
+type _nequickGArithmetic = Assert<Equal<NodeBindings.NequickGArithmetic, "exact" | "fast">>;
+type _nequickGArithmeticOnRequests = Assert<
+  Equal<
+    [
+      NodeBindings.SppRequest["nequickGArithmetic"],
+      NodeBindings.SppInputRequest["nequickGArithmetic"],
+      NodeBindings.SppNoPolicyRequest["nequickGArithmetic"],
+      NodeBindings.FdeRequest["nequickGArithmetic"],
+      NodeBindings.StaticSolveOptions["nequickGArithmetic"],
+      NodeBindings.RinexSppOptions["nequickGArithmetic"],
+    ],
+    [
+      WebBindings.NequickGArithmetic | undefined,
+      WebBindings.NequickGArithmetic | undefined,
+      WebBindings.NequickGArithmetic | undefined,
+      WebBindings.NequickGArithmetic | undefined,
+      WebBindings.NequickGArithmetic | undefined,
+      WebBindings.NequickGArithmetic | undefined,
+    ]
+  >
+>;
+// @ts-expect-error an unknown arithmetic
+const nequickGUnknown: NodeBindings.StaticSolveOptions = { nequickGArithmetic: "double" };
+void nequickGUnknown;
+// @ts-expect-error DGNSS does not evaluate NeQuick-G
+type _dgnssNequickG = NodeBindings.DgnssSolveRequest["nequickGArithmetic"];
 
 function v470GapFitRefusal(error: NodeBindings.SatelliteEventError) {
   if (error.detail.kind === "GAP_FIT_OPTIONS") {

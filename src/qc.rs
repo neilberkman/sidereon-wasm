@@ -13,9 +13,9 @@ use serde::Deserialize;
 use wasm_bindgen::prelude::*;
 
 use sidereon_core::positioning::{
-    Corrections, EphemerisSource, GalileoNequickCoeffs, Observation, ReceiverSolution,
-    RobustConfig, SolveInputs, SurfaceMet, DEFAULT_HUBER_K, DEFAULT_ROBUST_MAX_OUTER,
-    DEFAULT_ROBUST_OUTER_TOL_M, DEFAULT_ROBUST_SCALE_FLOOR_M,
+    Corrections, EphemerisSource, GalileoNequickCoeffs, NequickGArithmeticSource, Observation,
+    ReceiverSolution, RobustConfig, SolveInputs, SurfaceMet, DEFAULT_HUBER_K,
+    DEFAULT_ROBUST_MAX_OUTER, DEFAULT_ROBUST_OUTER_TOL_M, DEFAULT_ROBUST_SCALE_FLOOR_M,
 };
 use sidereon_core::quality::{
     self, FdeError, FdeOptions, FdeSppError, FdeSppOptions, SolutionValidationOptions,
@@ -75,6 +75,12 @@ struct FdeRequest {
     beidou_klobuchar: Option<KlobucharInput>,
     #[serde(default, deserialize_with = "crate::spp::nequick_input")]
     galileo_nequick: Option<GalileoNequickCoeffs>,
+    /// `"exact"` (default) or `"fast"` NeQuick-G, as on `solveSpp`.
+    #[serde(
+        default,
+        deserialize_with = "crate::ionosphere::nequick_g_arithmetic_or_exact"
+    )]
+    nequick_g_arithmetic: crate::ionosphere::NequickGArithmeticInput,
     #[serde(default)]
     met: SurfaceMetInput,
     #[serde(default)]
@@ -339,16 +345,17 @@ pub fn fde(eph: &dyn EphemerisSource, request: JsValue) -> Result<FdeSolution, J
     }
     let options = FdeSppOptions::new(fde, validation);
 
+    let source = NequickGArithmeticSource::new(eph, req.nequick_g_arithmetic.into());
     let result = if let Some(robust) = &req.robust {
         quality::spp_robust_fde_driver(
-            eph,
+            &source,
             &inputs,
             req.with_geodetic,
             robust.to_config()?,
             &options,
         )
     } else {
-        quality::fde_spp(eph, &inputs, req.with_geodetic, &options)
+        quality::fde_spp(&source, &inputs, req.with_geodetic, &options)
     }
     .map_err(fde_error_to_js)?;
 

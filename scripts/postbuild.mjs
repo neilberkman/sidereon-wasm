@@ -346,6 +346,11 @@ export interface SppRequest {
     beidouKlobuchar?: { alpha?: Vec4; beta?: Vec4 };
     /** Galileo broadcast [ai0, ai1, ai2]. Null or absent selects GPS Klobuchar. */
     galileoNequick?: Vec3 | null;
+    /**
+     * How the solve evaluates NeQuick-G where galileoNequick selects it. Defaults
+     * to "exact". Without NeQuick-G it has no effect.
+     */
+    nequickGArithmetic?: NequickGArithmetic;
     /** Optional SBAS ionospheric grid handle or plain object. */
     sbasIono?: SbasIonoGrid | SbasIonoGridInput | null;
     met?: SurfaceMetInput;
@@ -363,6 +368,40 @@ export interface SppRequest {
     pseudorangeCode?: PseudorangeCode;
     qzssClock?: QzssClock;
     troposphereModel?: TroposphereModel;
+}
+
+/**
+ * The arithmetic that evaluates NeQuick-G. Both values follow the same equations
+ * and the same integration rule.
+ *
+ * "exact", the default, gives the exact value of the published equations for the
+ * given inputs, rounded once to the nearest double.
+ *
+ * "fast" uses double arithmetic and takes about a fifth of the time. In a million
+ * random rays from the ground to navigation satellites the largest error found was
+ * about 2e-12 relative and 3e-11 TECU. Rare special rays have larger errors, up to
+ * 7e-3 relative and 0.5 TECU, where rounding makes the adaptive integration choose
+ * other panels. These are the largest errors found, not bounds.
+ */
+export type NequickGArithmetic = "exact" | "fast";
+
+/** One ray for nequickGStecTecu and nequickGDelayM: degrees and metres. */
+export interface NequickGEval {
+    ai0: number;
+    ai1: number;
+    ai2: number;
+    /** 1 to 12. */
+    month: number;
+    /** UTC time of day in hours, 0 to 24. */
+    utcHours: number;
+    stationLonDeg: number;
+    stationLatDeg: number;
+    stationHeightM: number;
+    satelliteLonDeg: number;
+    satelliteLatDeg: number;
+    satelliteHeightM: number;
+    /** Defaults to "exact". */
+    nequickGArithmetic?: NequickGArithmetic;
 }
 
 export type PseudorangeCode = "singleFrequency" | "ionosphereFree";
@@ -468,6 +507,12 @@ export type GalileoIonosphereModel = "gpsKlobuchar" | "nequickG";
 export interface RinexSppOptions {
     /** Defaults to gpsKlobuchar. nequickG requires GAL coefficients for Galileo. */
     galileoIonosphere?: GalileoIonosphereModel;
+    /**
+     * How the solve evaluates NeQuick-G. Defaults to "exact". It has no effect
+     * with gpsKlobuchar, and assembled rows do not carry it: set it again in the
+     * request of the solve that takes a row.
+     */
+    nequickGArithmetic?: NequickGArithmetic;
     signalPolicy?: Record<string, string[]>;
     corrections?: SppCorrections;
     initialGuess?: Vec4;
@@ -527,6 +572,8 @@ export interface StaticSolveOptions {
     robust?: RobustOptions;
     qzssClock?: QzssClock;
     troposphereModel?: TroposphereModel;
+    /** Replaces the epochs' nequickGArithmetic. Required if the epochs differ. */
+    nequickGArithmetic?: NequickGArithmetic;
 }
 
 export interface PppCodeBiasOption extends CodeBiasOptions {

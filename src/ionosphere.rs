@@ -17,8 +17,9 @@ use wasm_bindgen::prelude::*;
 use sidereon_core::astro::time::civil::split_julian_date;
 use sidereon_core::astro::time::model::{Instant, JulianDateSplit, TimeScale};
 use sidereon_core::atmosphere::ionosphere::{
-    ionosphere_delay, klobuchar_native, nequick_g_delay_m, nequick_g_stec_tecu,
-    GalileoNequickCoeffs, IonoModel, KlobucharParams, NequickGRayEval,
+    ionosphere_delay, klobuchar_native, nequick_g_delay_m_with_arithmetic,
+    nequick_g_stec_tecu_with_arithmetic, GalileoNequickCoeffs, IonoModel, KlobucharParams,
+    NequickGArithmetic, NequickGRayEval,
 };
 use sidereon_core::Wgs84Geodetic;
 
@@ -128,6 +129,32 @@ pub fn galileo_nequick_delay(
 
 // --- NeQuick-G full three-dimensional slant model ---------------------------
 
+/// The JS spelling of the core [`NequickGArithmetic`], shared by the direct
+/// calls and every solve that can evaluate NeQuick-G.
+#[derive(Deserialize, Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub(crate) enum NequickGArithmeticInput {
+    #[default]
+    Exact,
+    Fast,
+}
+
+impl From<NequickGArithmeticInput> for NequickGArithmetic {
+    fn from(value: NequickGArithmeticInput) -> Self {
+        match value {
+            NequickGArithmeticInput::Exact => Self::Exact,
+            NequickGArithmeticInput::Fast => Self::Fast,
+        }
+    }
+}
+
+/// An arithmetic given as `undefined` or `null` is the default one.
+pub(crate) fn nequick_g_arithmetic_or_exact<'de, D: serde::Deserializer<'de>>(
+    value: D,
+) -> Result<NequickGArithmeticInput, D::Error> {
+    Ok(Option::deserialize(value)?.unwrap_or_default())
+}
+
 /// One receiver-to-satellite ray for the full NeQuick-G slant evaluation.
 ///
 /// This is the JS object marshalled into `sidereon_core::atmosphere::ionosphere::
@@ -135,7 +162,7 @@ pub fn galileo_nequick_delay(
 /// coefficients (`ai0`/`ai1`/`ai2`) are carried alongside the ray geometry and
 /// epoch. Geodetic longitudes and latitudes are degrees; heights are metres
 /// above the reference sphere. `month` is `1..=12` and `utcHours` is the UTC time
-/// of day in `[0, 24]`.
+/// of day in `[0, 24]`. `nequickGArithmetic` is `"exact"` (default) or `"fast"`.
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct NequickGEvalInput {
@@ -150,10 +177,12 @@ struct NequickGEvalInput {
     satellite_lon_deg: f64,
     satellite_lat_deg: f64,
     satellite_height_m: f64,
+    #[serde(default, deserialize_with = "nequick_g_arithmetic_or_exact")]
+    nequick_g_arithmetic: NequickGArithmeticInput,
 }
 
 impl NequickGEvalInput {
-    fn split(&self) -> (GalileoNequickCoeffs, NequickGRayEval) {
+    fn split(&self) -> (GalileoNequickCoeffs, NequickGRayEval, NequickGArithmetic) {
         let coeffs = GalileoNequickCoeffs {
             ai0: self.ai0,
             ai1: self.ai1,
@@ -169,11 +198,13 @@ impl NequickGEvalInput {
             satellite_lat_deg: self.satellite_lat_deg,
             satellite_height_m: self.satellite_height_m,
         };
-        (coeffs, ray)
+        (coeffs, ray, self.nequick_g_arithmetic.into())
     }
 }
 
-fn nequick_g_eval(eval: JsValue) -> Result<(GalileoNequickCoeffs, NequickGRayEval), JsValue> {
+fn nequick_g_eval(
+    eval: JsValue,
+) -> Result<(GalileoNequickCoeffs, NequickGRayEval, NequickGArithmetic), JsValue> {
     let input: NequickGEvalInput = serde_wasm_bindgen::from_value(eval)
         .map_err(|e| type_error(&format!("invalid NeQuick-G evaluation: {e}")))?;
     Ok(input.split())
@@ -185,14 +216,19 @@ fn nequick_g_eval(eval: JsValue) -> Result<(GalileoNequickCoeffs, NequickGRayEva
 /// the complete three-dimensional NeQuick 2 electron-density profiler integrated
 /// along the receiver-to-satellite ray with the reference adaptive
 /// Gauss-Kronrod quadrature. `eval` is a plain object; see the `NequickGEval`
-/// TypeScript type. Delegates to
-/// `sidereon_core::atmosphere::ionosphere::nequick_g_stec_tecu`. Throws a
-/// `TypeError` for a malformed object and an `Error` for an out-of-domain month,
+/// TypeScript type.
+///
+/// By default the result is the exact value of the model's equations for the
+/// given numbers, rounded once. `eval.nequickGArithmetic: "fast"` evaluates them
+/// in double arithmetic, in about a fifth of the time; see the `NequickGArithmetic`
+/// TypeScript type for its errors. Delegates to
+/// `sidereon_core::atmosphere::ionosphere::nequick_g_stec_tecu_with_arithmetic`.
+/// Throws a `TypeError` for a malformed object and an `Error` for an out-of-domain month,
 /// UTC, latitude, or a geometrically invalid ray.
 #[wasm_bindgen(js_name = nequickGStecTecu)]
 pub fn nequick_g_stec_tecu_js(eval: JsValue) -> Result<f64, JsValue> {
-    let (coeffs, ray) = nequick_g_eval(eval)?;
-    nequick_g_stec_tecu(&coeffs, &ray).map_err(engine_error)
+    let (coeffs, ray, arithmetic) = nequick_g_eval(eval)?;
+    nequick_g_stec_tecu_with_arithmetic(&coeffs, &ray, arithmetic).map_err(engine_error)
 }
 
 /// Full NeQuick-G slant ionospheric group delay (positive metres) on
@@ -200,12 +236,14 @@ pub fn nequick_g_stec_tecu_js(eval: JsValue) -> Result<f64, JsValue> {
 ///
 /// The slant TEC from [`nequick_g_stec_tecu_js`] mapped to a group delay with the
 /// dispersive `40.3e16 / f^2` relation. `eval` is a plain object; see the
-/// `NequickGEval` TypeScript type. Delegates to
-/// `sidereon_core::atmosphere::ionosphere::nequick_g_delay_m`. Throws a
+/// `NequickGEval` TypeScript type. By default the delay is formed from the exact
+/// slant TEC and rounded once; `eval.nequickGArithmetic: "fast"` uses double
+/// arithmetic. Delegates to
+/// `sidereon_core::atmosphere::ionosphere::nequick_g_delay_m_with_arithmetic`. Throws a
 /// `TypeError` for a malformed object and an `Error` for an out-of-domain input
 /// or non-positive frequency.
 #[wasm_bindgen(js_name = nequickGDelayM)]
 pub fn nequick_g_delay_m_js(eval: JsValue, frequency_hz: f64) -> Result<f64, JsValue> {
-    let (coeffs, ray) = nequick_g_eval(eval)?;
-    nequick_g_delay_m(&coeffs, &ray, frequency_hz).map_err(engine_error)
+    let (coeffs, ray, arithmetic) = nequick_g_eval(eval)?;
+    nequick_g_delay_m_with_arithmetic(&coeffs, &ray, frequency_hz, arithmetic).map_err(engine_error)
 }
