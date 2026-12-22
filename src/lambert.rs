@@ -64,15 +64,16 @@ impl LambertTransfer {
 /// 180-degree transfer where the transfer-plane normal is otherwise undefined.
 /// `directionOfMotion` is `"short"` or `"long"`, `directionOfEnergy` is `"low"`
 /// or `"high"`, and `nrev` is the number of complete revolutions. Returns the
-/// departure and arrival transfer velocities. Delegates to
+/// departure and arrival transfer velocities, each component the exact value for
+/// the given inputs and `398600.4415` km^3/s^2, rounded once. Delegates to
 /// `sidereon_core::astro::lambert::battin`.
 ///
 /// Input range: `r1` and `r2` lengths in `[1e-9, 1e15]` km with a ratio of at
-/// most `1e9`, `dtsec` in `[1e-9, 1e15]` s, `v1` zero or of length `[1e-9,
-/// 1e9]` km/s, and `nrev >= 0`. Directions closer than `1e-15` rad count as the
-/// same: parallel endpoints are refused, and antipodal endpoints take the
-/// transfer plane from `v1`, which is read only then. Anything else throws an
-/// `Error`.
+/// most `1e9`, `dtsec` in `[1e-9, 1e15]` s, finite `v1`, and `nrev >= 0`.
+/// Directions closer than `1e-15` rad count as the same: parallel endpoints are
+/// refused, and antipodal endpoints take the transfer plane from `v1`, whose
+/// length must then be in `[1e-9, 1e9]` km/s. Anything else throws an `Error`,
+/// as does a time of flight below the least one for `nrev` revolutions.
 #[wasm_bindgen(js_name = lambertBattin)]
 #[allow(clippy::too_many_arguments)]
 pub fn lambert_battin(
