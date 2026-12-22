@@ -52,7 +52,19 @@ export interface QpConstraintBlock {
 }
 
 export interface QpOptions {
+  /**
+   * If the equalities, inequalities and bounds have no common point, the right-hand
+   * sides of all equalities and inequalities are relaxed by this tolerance, relative
+   * to the size of their numbers. Bounds stay as they are. It is at least zero and
+   * below one, and `64 * Number.EPSILON` by default. Zero refuses every
+   * contradiction. It changes no result of a feasible problem.
+   */
   tolerance?: number | null;
+  /**
+   * Maximum number of active-set changes across all phases, a positive integer,
+   * 10000 by default. Nearly singular Hessians with hundreds of variables can take
+   * more, which throws a `QpError` with `detail.kind` `"STEP_LIMIT"`.
+   */
   maxSteps?: number | null;
 }
 
@@ -89,11 +101,11 @@ export type QpErrorDetail =
 pub enum BvlsStatus {
     /// Exhausted `maxIter` before reaching optimality.
     IterationLimit = 0,
-    /// First-order optimality conditions satisfied within `tol`.
+    /// The minimum is reached and at least one parameter is at a bound.
     Optimality = 1,
-    /// Relative cost change satisfied within `tol`.
+    /// Not returned by `lsqLinearBvls`.
     CostChange = 2,
-    /// Unconstrained least-squares solution already lay strictly inside bounds.
+    /// The minimum is reached and no parameter is at a bound.
     Unconstrained = 3,
 }
 
@@ -141,6 +153,9 @@ pub fn bvls_status_label(
 pub enum QpStatus {
     /// A finite optimal point was found.
     Optimal = 0,
+    /// The constraints have no common point. The result is optimal with all equalities and
+    /// inequalities relaxed by `QpOptions.tolerance`.
+    Relaxed = 1,
 }
 
 impl TryFrom<CoreQpStatus> for QpStatus {
@@ -149,6 +164,7 @@ impl TryFrom<CoreQpStatus> for QpStatus {
     fn try_from(status: CoreQpStatus) -> Result<Self, JsValue> {
         match status {
             CoreQpStatus::Optimal => Ok(Self::Optimal),
+            CoreQpStatus::Relaxed => Ok(Self::Relaxed),
             _ => Err(range_error("unsupported QpStatus value")),
         }
     }
@@ -159,9 +175,15 @@ impl TryFrom<CoreQpStatus> for QpStatus {
 pub fn qp_status_label(
     #[wasm_bindgen(unchecked_param_type = "QpStatus")] status: f64,
 ) -> Result<String, JsValue> {
-    let status = enum_arg(status, "status", "QpStatus", &[QpStatus::Optimal])?;
+    let status = enum_arg(
+        status,
+        "status",
+        "QpStatus",
+        &[QpStatus::Optimal, QpStatus::Relaxed],
+    )?;
     Ok(match status {
         QpStatus::Optimal => "optimal",
+        QpStatus::Relaxed => "relaxed",
     }
     .to_owned())
 }
@@ -391,7 +413,8 @@ impl BvlsResult {
         self.inner.fun.clone()
     }
 
-    /// Maximum violation of the first-order optimality conditions.
+    /// Maximum violation of the first-order optimality conditions. It is zero unless
+    /// `maxIter` ended the solve.
     #[wasm_bindgen(getter)]
     pub fn optimality(&self) -> f64 {
         self.inner.optimality
@@ -517,7 +540,9 @@ impl QpResult {
         self.inner.upper_multipliers.clone()
     }
 
-    /// Working set of active constraints at termination.
+    /// The constraints that hold as equations at the exact minimizer: equalities and
+    /// fixed bounds first, then inequalities and bounds. Rows without a nonzero
+    /// coefficient are left out.
     #[wasm_bindgen(getter, js_name = activeSet, unchecked_return_type = "QpConstraint[]")]
     pub fn active_set(&self) -> Result<JsValue, JsValue> {
         let out: Vec<QpConstraintJs> = self
@@ -530,13 +555,15 @@ impl QpResult {
         to_plain_js(&out, "QpConstraint[]")
     }
 
-    /// Number of active-set additions and deletions across all phases.
+    /// Number of active-set changes, including those of attempts in doubles or with
+    /// fewer bits that had to be continued with exact decisions.
     #[wasm_bindgen(getter)]
     pub fn steps(&self) -> usize {
         self.inner.steps
     }
 
-    /// Termination status (`QpStatus.Optimal`).
+    /// Termination status: `QpStatus.Optimal`, or `QpStatus.Relaxed` if the
+    /// constraints have no common point and were relaxed by `QpOptions.tolerance`.
     #[wasm_bindgen(getter)]
     pub fn status(&self) -> Result<QpStatus, JsValue> {
         self.inner.status.try_into()
@@ -547,7 +574,19 @@ impl QpResult {
 ///
 /// `a` is an `m`-by-`n` row-major `Float64Array`. Pass `-Infinity` / `Infinity`
 /// for omitted lower/upper bounds, or equal finite bounds to fix a variable.
-/// Supports optional warm starts via `options.start`.
+/// Supports optional warm starts via `options.start`; a start changes only the
+/// work, and whether `maxIter` or the limit of work is reached. Parameters,
+/// residuals and cost are those of the exact minimizer for the given doubles, each
+/// rounded once. Dependent columns give the minimizer of least norm. If
+/// `maxIter` ends the solve, the result holds the values of the last step and
+/// the status `BvlsStatus.IterationLimit`.
+///
+/// A result beyond the double range, or a solve beyond a fixed limit of work,
+/// throws a `LinearLeastSquaresError` with `detail.kind` `"NUMERICAL_FAILURE"`.
+/// Designs with hundreds of nearly dependent columns, and numbers that differ
+/// in size by hundreds of orders of magnitude, can reach that limit. The
+/// call blocks the thread; hundreds of parameters can take seconds, and with nearly
+/// dependent columns half a minute or more.
 #[wasm_bindgen(js_name = lsqLinearBvls)]
 pub fn lsq_linear_bvls(
     a: &[f64],
@@ -567,8 +606,12 @@ pub fn lsq_linear_bvls(
 
 /// Minimize `||A x - b||_2` subject to `x >= 0` with the Lawson-Hanson method.
 ///
-/// `a` is an `m`-by-`n` row-major `Float64Array`. `maxIter` defaults to `3 * n`
-/// when omitted or zero.
+/// `a` is an `m`-by-`n` row-major `Float64Array`. A positive `maxIter` that
+/// is reached throws a `LinearLeastSquaresError` with `detail.kind`
+/// `"ITERATION_LIMIT"`. Omitted or zero sets no limit. Parameters and residual
+/// norm are those of the exact minimizer for the given doubles, each rounded
+/// once, and dependent columns give the minimizer of least norm. The range, the
+/// limit of work and the times stated on `lsqLinearBvls` apply here too.
 #[wasm_bindgen(js_name = nnls)]
 pub fn nnls(
     a: &[f64],
@@ -585,7 +628,8 @@ pub fn nnls(
 }
 
 /// Minimize `||A x - b||_2` subject to `x >= 0`, optionally starting from a
-/// prior parameter estimate or active mask (`options.start`).
+/// prior parameter estimate or active mask (`options.start`). A start changes only
+/// the work, and whether `maxIter` or the limit of work is reached.
 #[wasm_bindgen(js_name = nnlsWithOptions)]
 pub fn nnls_with_options(
     a: &[f64],
@@ -606,6 +650,25 @@ pub fn nnls_with_options(
 ///
 /// `h` is symmetric row-major `n`-by-`n`. `eq` and `ineq` are optional
 /// `{ matrix, rhs }` objects (or `null`/`undefined`).
+///
+/// Solution, objective and multipliers are those of the exact minimizer for the
+/// given doubles, each rounded once; multipliers that are not unique have the
+/// least norm. If the equalities, inequalities and bounds have no common point and
+/// `options.tolerance` is not zero, every equality `a x = b` and inequality
+/// `a x >= b` is relaxed by `tolerance * (|b| + max |a_j| + sum |a_j| m_j)`, where
+/// `m_j` is the least size that the bounds of `x_j` admit: zero if they admit zero,
+/// and the size of the value of a fixed variable. Bounds stay as they are. The
+/// result then has the status `QpStatus.Relaxed`. Constraints that still contradict
+/// each other throw a `QpError` with `detail.kind` `"INFEASIBLE"`.
+///
+/// A result beyond the double range, or a solve beyond a fixed limit of work,
+/// throws a `QpError` with `detail.kind` `"NUMERICAL_FAILURE"`. That limit can be
+/// reached for numbers that differ in size by hundreds of orders of magnitude, for
+/// hundreds of active constraints that nearly depend on each other, for nearly
+/// singular matrices, and for programs with hundreds of variables and thousands of
+/// rows whose equalities depend on each other or whose constraints are relaxed.
+/// The call blocks the thread; programs with hundreds of variables can take
+/// seconds, and those that need exact steps can take minutes.
 #[wasm_bindgen(js_name = solveDenseQp)]
 pub fn solve_dense_qp(
     h: &[f64],

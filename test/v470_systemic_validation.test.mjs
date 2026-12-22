@@ -1723,11 +1723,11 @@ test("split-JD and microsecond windows: all 86,400 seconds of a day and microsec
 });
 
 // ============================================================================
-// leastSquaresDropOne extended options returns the same typed error as the
-// engine for undefined inf - inf cost deltas, never NaN.
+// Least-squares results are finite: a cost beyond the double range throws, with
+// and without the extended options.
 // ============================================================================
 
-test("leastSquaresDropOne: refuses undefined inf-inf cost deltas under extended options", () => {
+test("leastSquares and leastSquaresDropOne: refuse a cost beyond the double range", () => {
   const baseReq = {
     kind: "linear",
     a: [1, 0, 0, 1, 1, 1],
@@ -1737,8 +1737,8 @@ test("leastSquaresDropOne: refuses undefined inf-inf cost deltas under extended 
     x0: [0, 0],
     maxNfev: 1,
   };
-  assert.throws(() => s.leastSquaresDropOne(baseReq), /undefined cost difference/);
   for (const ext of [
+    {},
     { subproblem: "minpackLmpar" },
     { diffStep: 1e-6 },
     { diffStepScaling: "fromXScale" },
@@ -1748,11 +1748,56 @@ test("leastSquaresDropOne: refuses undefined inf-inf cost deltas under extended 
       diffStepScaling: 1,
     },
   ]) {
-    assert.throws(
-      () => s.leastSquaresDropOne({ ...baseReq, ...ext }),
-      /undefined cost difference/,
-      `expected undefined cost difference error for ${JSON.stringify(ext)}`,
-    );
+    for (const solve of [s.leastSquares, s.leastSquaresDropOne]) {
+      assert.throws(
+        () => solve({ ...baseReq, ...ext }),
+        /beyond the range of f64/,
+        JSON.stringify(ext),
+      );
+    }
+  }
+
+  // The message names the number that is beyond the range.
+  const one = { kind: "linear", a: [1], m: 1, n: 1 };
+  for (const [request, message] of [
+    [{ ...one, b: [1e160], x0: [0] }, /^the cost at the initial parameters is beyond/],
+    [
+      { kind: "polynomial", degree: 1, t: [0, 3e67, 0], y: [3e-77, 2e64, 0], x0: [1e115, 0] },
+      /^the cost at a step is beyond/,
+    ],
+    [{ ...one, a: [3e297], b: [1e44], x0: [0] }, /^the gradient is beyond/],
+    [
+      {
+        kind: "linear",
+        a: [1, 1, 1, 1],
+        b: [6, 8],
+        m: 2,
+        n: 2,
+        x0: [1, 1],
+        xScaleValues: [1e-160, 1e-160],
+      },
+      /^the sum of the squares of the parameters or of a step, as they are or divided by x_scale, is/,
+    ],
+    [{ ...one, a: [1e70], b: [1e70], x0: [1e-100] }, /^a number inside a step is beyond/],
+    [{ ...one, b: [3], x0: [1], xScaleValues: [1e155] }, /^a number inside a step is beyond/],
+  ]) {
+    for (const solve of [s.leastSquares, s.leastSquaresDropOne]) {
+      assert.throws(
+        () => solve(request),
+        (err) => err.constructor === Error && message.test(err.message),
+        JSON.stringify(request),
+      );
+    }
+  }
+
+  // Only the squares of the first residuals are beyond the double range.
+  const problem = { kind: "linear", a: [1e200, 2e200, 0], b: [3e200, 6e200, -0.5], m: 3, n: 1 };
+  for (const ext of [{}, { subproblem: "minpackLmpar" }, { diffStep: 1e-6 }]) {
+    using fit = s.leastSquares({ ...problem, x0: [1], ...ext });
+    assert.deepEqual([...fit.x], [3], JSON.stringify(ext));
+    assert.equal(fit.cost, 0.125, JSON.stringify(ext));
+    using report = s.leastSquaresDropOne({ ...problem, x0: [1], ...ext });
+    assert.deepEqual([...report.costDeltas], [0, 0, -0.125], JSON.stringify(ext));
   }
 });
 

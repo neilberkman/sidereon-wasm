@@ -7,7 +7,7 @@
 //! numbers it returns are what `sidereon-core` produces.
 //!
 //! Only the serial engine paths are used (`solve_spp`, `propagate_teme_arc`,
-//! `look_angle_arc`, `predict_batch`, `solve_data_problem`). The rayon
+//! `look_angle_arc`, `predict_batch`, `solve_model_with_options`). The rayon
 //! `*_parallel` batch variants are never called, so no thread pool is ever
 //! spawned; the data-driven leave-one-out sweep, whose core entry point
 //! (`solve_data_problem_drop_one`) fans across rayon, is driven serially here

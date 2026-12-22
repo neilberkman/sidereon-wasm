@@ -304,7 +304,7 @@
   ],
   "anomaly": {
     "solved": "0x3fea58d1b5d51cee",
-    "iterations": 4,
+    "iterations": 3,
     "eccentric": "0x3fea58d1b5d51cee",
     "mean": "0x3fe8000000000000",
     "nu": "0x3fecc8184d95c93d",

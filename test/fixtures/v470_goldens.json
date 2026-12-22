@@ -972,22 +972,22 @@
   },
   "astro": {
     "almanacJd": {
-      "bceSeasonsCount": 4,
-      "bceSeason0Hex": [
-        "c0c3628000000000",
-        "3fe16dc800000000"
+      "earlySeasonsCount": 4,
+      "earlySeason0Hex": [
+        "414225a780000000",
+        "3fd6709000000000"
       ],
-      "bcePhasesCount": 5,
-      "bcePhase0Hex": [
-        "c0c3858000000000",
-        "3fab9180077417aa"
+      "earlyPhasesCount": 5,
+      "earlyPhase0Hex": [
+        "4142258100000000",
+        "3fdca59000df94c7"
       ],
-      "bcePhaseDegHex": "4038ada3dfce0d64",
-      "bceEclipsesCount": 2,
-      "bceEclipse0Hex": [
-        "c0c36b8000000000",
-        "3fd69efc1a4cb8a2",
-        "3ff0553c59d52ce4"
+      "earlyPhaseDegHex": "404ab0ab3e47c878",
+      "earlyEclipsesCount": 4,
+      "earlyEclipse0Hex": [
+        "414225b180000000",
+        "3fc67726fcd83f48",
+        "3fdf89811c913aef"
       ],
       "spkSeasonsCount": 4,
       "spkSeason0Hex": [
@@ -1118,43 +1118,43 @@
     },
     "lsq": {
       "bvlsXHex": [
-        "3fd68700944a8df0",
-        "3ff4b40c672d48e6",
-        "3fe2d747ffba3747"
+        "3fd68700944a8df4",
+        "3ff4b40c672d48e3",
+        "3fe2d747ffba3745"
       ],
-      "bvlsCostHex": "3fa5b260f9b23e1b",
+      "bvlsCostHex": "3fa5b260f9b23e15",
       "bvlsActive": [
         0,
         0,
         0
       ],
       "bvlsWarmXHex": [
-        "3fd68700944a8df0",
-        "3ff4b40c672d48e6",
-        "3fe2d747ffba3747"
+        "3fd68700944a8df4",
+        "3ff4b40c672d48e3",
+        "3fe2d747ffba3745"
       ],
       "nnlsXHex": [
-        "3fd68700944a8df6",
-        "3ff4b40c672d48e2",
-        "3fe2d747ffba3746"
+        "3fd68700944a8df4",
+        "3ff4b40c672d48e3",
+        "3fe2d747ffba3745"
       ],
-      "nnlsNormHex": "3fd2a1c5eb1f3157",
+      "nnlsNormHex": "3fd2a1c5eb1f3151",
       "nnlsWarmXHex": [
-        "3fd68700944a8df0",
-        "3ff4b40c672d48e6",
-        "3fe2d747ffba3747"
+        "3fd68700944a8df4",
+        "3ff4b40c672d48e3",
+        "3fe2d747ffba3745"
       ],
       "qpXHex": [
         "3fe4545454545454",
-        "3fdbdbdbdbdbdbdb",
-        "3fdb7b7b7b7b7b7a"
+        "3fdbdbdbdbdbdbdc",
+        "3fdb7b7b7b7b7b7b"
       ],
       "qpObjHex": "bff9c4f82b5e91c5",
       "qpEqMultHex": [
-        "bfa5151515151532"
+        "bfa5151515151514"
       ],
       "qpIneqMultHex": [
-        "3fcdbdbdbdbdbdbc"
+        "3fcdbdbdbdbdbdbe"
       ],
       "trfLmparXHex": [
         "4004106c5782828a",
@@ -2218,8 +2218,8 @@
     "troposphere": {
       "zwdZenithDryHex": "3ffefa3cd207585c",
       "zwdZenithWetHex": "3fc36b336f0554b3",
-      "vmf1DryHex": "402447cfa1f35124",
-      "vmf1WetHex": "40258f40395a4e1f",
+      "vmf1DryHex": "402447cfa1f35123",
+      "vmf1WetHex": "40258f40395a4e1e",
       "niellDryHex": "40245353acfa52bb",
       "niellWetHex": "40258073e52d7054",
       "zwdWet1500Hex": "3fc36b336f0554b3",
@@ -2639,7 +2639,7 @@
     "tropoNiellDryHex": "4002d46b1939fa6e",
     "tropoNiellWetHex": "4002e152c1488d89",
     "tropoVmf1DryHex": "4002d3331166d2dc",
-    "tropoVmf1WetHex": "4002e1352f383225",
+    "tropoVmf1WetHex": "4002e1352f383226",
     "tropoSlantHex": "4016956b80af6b31",
     "ionexEpochWholeS": 646230600,
     "ionexEpochFracHex": "3fd0000000000000",
@@ -4837,8 +4837,8 @@
           2.0,
           5.0
         ],
-        "wHex": "3fe1456d7fb1e855",
-        "pValueHex": "3f00332db7417ce5"
+        "wHex": "3fe1456d7fb1e856",
+        "pValueHex": "3f00332db7417cdd"
       },
       {
         "name": "bound3",
@@ -4868,7 +4868,7 @@
           "satelliteHeightM": 20200000.0
         },
         "stecHex": "4034a6277f9ffdce",
-        "delayL1Hex": "400ad29b425e2e16"
+        "delayL1Hex": "400ad29b425e2e17"
       },
       {
         "name": "northPole",
@@ -4885,8 +4885,8 @@
           "satelliteLonDeg": 40.0,
           "satelliteHeightM": 23222000.0
         },
-        "stecHex": "402863705c0ded05",
-        "delayL1Hex": "3fffae1982723f63"
+        "stecHex": "402863705c0dec38",
+        "delayL1Hex": "3fffae1982723e59"
       },
       {
         "name": "largeLon",
@@ -4904,7 +4904,7 @@
           "satelliteHeightM": 20200000.0
         },
         "stecHex": "4034a6277f9ffdce",
-        "delayL1Hex": "400ad29b425e2e16"
+        "delayL1Hex": "400ad29b425e2e17"
       }
     ],
     "nrlmsise00": [
@@ -5332,25 +5332,25 @@
             20000000.0,
             0.0
           ],
-          "stecTecuHex": "40ab3f2cd7be029c",
-          "pseudorangeDelayMHex": "4081b24e18114410",
-          "phaseRangeAdvanceMHex": "c081b24e18114410",
+          "stecTecuHex": "40ab3f2cd7be0290",
+          "pseudorangeDelayMHex": "4081b24e18114408",
+          "phaseRangeAdvanceMHex": "c081b24e18114408",
           "layers": [
             {
               "pierceLatitudeRadHex": "0000000000000000",
-              "pierceLongitudeRadHex": "3fd12d9f7d84fbf1",
+              "pierceLongitudeRadHex": "3fd12d9f7d84fbf2",
               "sunFixedLongitudeRadHex": "40004c8a7dce1f67",
               "mappingFactorHex": "3ff7f0039e7692fa",
-              "vtecTecuHex": "40a080e998070370",
-              "stecTecuHex": "40a8b0e136119bb8"
+              "vtecTecuHex": "40a080e998070367",
+              "stecTecuHex": "40a8b0e136119bab"
             },
             {
               "pierceLatitudeRadHex": "0000000000000000",
-              "pierceLongitudeRadHex": "3fd9b99ac71519e2",
-              "sunFixedLongitudeRadHex": "40015e09e7002325",
+              "pierceLongitudeRadHex": "3fd9b99ac71519e4",
+              "sunFixedLongitudeRadHex": "40015e09e7002326",
               "mappingFactorHex": "3ff502ef84cd2bb9",
-              "vtecTecuHex": "406f23d1e0c67108",
-              "stecTecuHex": "4074725d0d633722"
+              "vtecTecuHex": "406f23d1e0c6710d",
+              "stecTecuHex": "4074725d0d633726"
             }
           ]
         },
@@ -5368,22 +5368,22 @@
             20000000.0,
             0.0
           ],
-          "stecTecuHex": "40b1befa14a69110",
+          "stecTecuHex": "40b1befa14a69111",
           "pseudorangeDelayMHex": "4092fb809fc5d1e7",
           "phaseRangeAdvanceMHex": "c092fb809fc5d1e7",
           "layers": [
             {
               "pierceLatitudeRadHex": "0000000000000000",
-              "pierceLongitudeRadHex": "3fc4c38d7c24fa6e",
+              "pierceLongitudeRadHex": "3fc4c38d7c24fa6f",
               "sunFixedLongitudeRadHex": "4006f2d44926a45e",
               "mappingFactorHex": "3ffb501a0b59f4ac",
-              "vtecTecuHex": "40a4ca962773f7c5",
-              "stecTecuHex": "40b1befa14a69110"
+              "vtecTecuHex": "40a4ca962773f7c6",
+              "stecTecuHex": "40b1befa14a69111"
             },
             {
               "pierceLatitudeRadHex": "0000000000000000",
               "pierceLongitudeRadHex": "3fbff8db3576a175",
-              "sunFixedLongitudeRadHex": "4006a6624b1009c3",
+              "sunFixedLongitudeRadHex": "4006a6624b1009c2",
               "mappingFactorHex": "3ffcd22b9079a9e4",
               "vtecTecuHex": "0000000000000000",
               "stecTecuHex": "0000000000000000"
@@ -5404,24 +5404,24 @@
             20000000.0,
             0.0
           ],
-          "stecTecuHex": "409f1eebf43cb983",
-          "pseudorangeDelayMHex": "40821f946925d0a9",
-          "phaseRangeAdvanceMHex": "c0821f946925d0a9",
+          "stecTecuHex": "409f1eebf43cb988",
+          "pseudorangeDelayMHex": "40821f946925d0ab",
+          "phaseRangeAdvanceMHex": "c0821f946925d0ab",
           "layers": [
             {
               "pierceLatitudeRadHex": "0000000000000000",
-              "pierceLongitudeRadHex": "3fd12d9f7d84fbf1",
+              "pierceLongitudeRadHex": "3fd12d9f7d84fbf2",
               "sunFixedLongitudeRadHex": "4007175ab5e96fbd",
               "mappingFactorHex": "3ff7f0039e7692fa",
-              "vtecTecuHex": "408ddd8721d69884",
-              "stecTecuHex": "40965739f6792788"
+              "vtecTecuHex": "408ddd8721d6988a",
+              "stecTecuHex": "40965739f679278d"
             },
             {
               "pierceLatitudeRadHex": "0000000000000000",
-              "pierceLongitudeRadHex": "3fd9b99ac71519e2",
+              "pierceLongitudeRadHex": "3fd9b99ac71519e4",
               "sunFixedLongitudeRadHex": "400828da1f1b737b",
               "mappingFactorHex": "3ff502ef84cd2bb9",
-              "vtecTecuHex": "407abe61625cbf76",
+              "vtecTecuHex": "407abe61625cbf75",
               "stecTecuHex": "40818f63fb8723f6"
             }
           ]
@@ -5446,16 +5446,16 @@
           "layers": [
             {
               "pierceLatitudeRadHex": "0000000000000000",
-              "pierceLongitudeRadHex": "3fd12d9f7d84fbf1",
-              "sunFixedLongitudeRadHex": "3fd12d9f7d84fbf1",
+              "pierceLongitudeRadHex": "3fd12d9f7d84fbf2",
+              "sunFixedLongitudeRadHex": "3fd12d9f7d84fbf2",
               "mappingFactorHex": "3ff7f0039e7692fa",
               "vtecTecuHex": "0000000000000000",
               "stecTecuHex": "0000000000000000"
             },
             {
               "pierceLatitudeRadHex": "0000000000000000",
-              "pierceLongitudeRadHex": "3fd9b99ac71519e2",
-              "sunFixedLongitudeRadHex": "3fd9b99ac71519e2",
+              "pierceLongitudeRadHex": "3fd9b99ac71519e4",
+              "sunFixedLongitudeRadHex": "3fd9b99ac71519e4",
               "mappingFactorHex": "3ff502ef84cd2bb9",
               "vtecTecuHex": "0000000000000000",
               "stecTecuHex": "0000000000000000"
@@ -5476,25 +5476,25 @@
             20000000.0,
             0.0
           ],
-          "stecTecuHex": "409f189f448bacc5",
-          "pseudorangeDelayMHex": "40821be941128c99",
-          "phaseRangeAdvanceMHex": "c0821be941128c99",
+          "stecTecuHex": "409f189f448bacee",
+          "pseudorangeDelayMHex": "40821be941128cb0",
+          "phaseRangeAdvanceMHex": "c0821be941128cb0",
           "layers": [
             {
               "pierceLatitudeRadHex": "0000000000000000",
-              "pierceLongitudeRadHex": "3fd12d9f7d84fbf1",
-              "sunFixedLongitudeRadHex": "400717349552c01d",
+              "pierceLongitudeRadHex": "3fd12d9f7d84fbf2",
+              "sunFixedLongitudeRadHex": "400717349552c01e",
               "mappingFactorHex": "3ff7f0039e7692fa",
-              "vtecTecuHex": "408dd4fb3f05ddb6",
-              "stecTecuHex": "409650d55156942d"
+              "vtecTecuHex": "408dd4fb3f05dded",
+              "stecTecuHex": "409650d551569456"
             },
             {
               "pierceLatitudeRadHex": "0000000000000000",
-              "pierceLongitudeRadHex": "3fd9b99ac71519e2",
-              "sunFixedLongitudeRadHex": "400828b3fe84c3db",
+              "pierceLongitudeRadHex": "3fd9b99ac71519e4",
+              "sunFixedLongitudeRadHex": "400828b3fe84c3dc",
               "mappingFactorHex": "3ff502ef84cd2bb9",
-              "vtecTecuHex": "407abeaa5c8f4f87",
-              "stecTecuHex": "40818f93e66a3130"
+              "vtecTecuHex": "407abeaa5c8f4f84",
+              "stecTecuHex": "40818f93e66a312e"
             }
           ]
         },
@@ -5512,13 +5512,13 @@
             20000000.0,
             0.0
           ],
-          "stecTecuHex": "409896d45f23c973",
-          "pseudorangeDelayMHex": "406ff0dae68b932e",
-          "phaseRangeAdvanceMHex": "c06ff0dae68b932e",
+          "stecTecuHex": "409896d45f23c974",
+          "pseudorangeDelayMHex": "406ff0dae68b932f",
+          "phaseRangeAdvanceMHex": "c06ff0dae68b932f",
           "layers": [
             {
               "pierceLatitudeRadHex": "0000000000000000",
-              "pierceLongitudeRadHex": "3fc4c38d7c24fa6e",
+              "pierceLongitudeRadHex": "3fc4c38d7c24fa6f",
               "sunFixedLongitudeRadHex": "4011676ea40e9b39",
               "mappingFactorHex": "3ffb501a0b59f4ac",
               "vtecTecuHex": "40894b5f8b35f30c",
@@ -5529,8 +5529,8 @@
               "pierceLongitudeRadHex": "3fbff8db3576a175",
               "sunFixedLongitudeRadHex": "40114135a5034deb",
               "mappingFactorHex": "3ffcd22b9079a9e4",
-              "vtecTecuHex": "405aa4f5cb4a06c0",
-              "stecTecuHex": "4067ff55e4dcc429"
+              "vtecTecuHex": "405aa4f5cb4a06c8",
+              "stecTecuHex": "4067ff55e4dcc430"
             }
           ]
         },
@@ -5548,25 +5548,25 @@
             20000000.0,
             0.0
           ],
-          "stecTecuHex": "40aa83e7865f232e",
-          "pseudorangeDelayMHex": "408138acb2925e5d",
-          "phaseRangeAdvanceMHex": "c08138acb2925e5d",
+          "stecTecuHex": "40aa83e7865f2328",
+          "pseudorangeDelayMHex": "408138acb2925e58",
+          "phaseRangeAdvanceMHex": "c08138acb2925e58",
           "layers": [
             {
               "pierceLatitudeRadHex": "0000000000000000",
-              "pierceLongitudeRadHex": "3fc4c38d7c24fa6e",
+              "pierceLongitudeRadHex": "3fc4c38d7c24fa6f",
               "sunFixedLongitudeRadHex": "3ff359c3e7b212b3",
               "mappingFactorHex": "3ffb501a0b59f4ac",
-              "vtecTecuHex": "409cd5dd2dffb74c",
-              "stecTecuHex": "40a89ca0bfc10aa3"
+              "vtecTecuHex": "409cd5dd2dffb744",
+              "stecTecuHex": "40a89ca0bfc10a9d"
             },
             {
               "pierceLatitudeRadHex": "0000000000000000",
               "pierceLongitudeRadHex": "3fbff8db3576a175",
-              "sunFixedLongitudeRadHex": "3ff2c0dfeb84dd7c",
+              "sunFixedLongitudeRadHex": "3ff2c0dfeb84dd7d",
               "mappingFactorHex": "3ffcd22b9079a9e4",
-              "vtecTecuHex": "4060e8319ed0cf83",
-              "stecTecuHex": "406e746c69e188ac"
+              "vtecTecuHex": "4060e8319ed0cf84",
+              "stecTecuHex": "406e746c69e188ae"
             }
           ]
         },
@@ -5620,22 +5620,22 @@
             0.0,
             0.0
           ],
-          "stecTecuHex": "409b38920a8fb3de",
-          "pseudorangeDelayMHex": "407d1e188b4b5309",
-          "phaseRangeAdvanceMHex": "c07d1e188b4b5309",
+          "stecTecuHex": "409b38920a8fb3e6",
+          "pseudorangeDelayMHex": "407d1e188b4b5311",
+          "phaseRangeAdvanceMHex": "c07d1e188b4b5311",
           "layers": [
             {
               "pierceLatitudeRadHex": "0000000000000000",
-              "pierceLongitudeRadHex": "bea3ec2b74240303",
+              "pierceLongitudeRadHex": "bea3ec2b74240302",
               "sunFixedLongitudeRadHex": "4005a69b21b3a6e6",
               "mappingFactorHex": "3ff00000000120d9",
-              "vtecTecuHex": "409b38920a8dc873",
-              "stecTecuHex": "409b38920a8fb3de"
+              "vtecTecuHex": "409b38920a8dc87a",
+              "stecTecuHex": "409b38920a8fb3e6"
             },
             {
               "pierceLatitudeRadHex": "0000000000000000",
-              "pierceLongitudeRadHex": "be9dbd5d932d3813",
-              "sunFixedLongitudeRadHex": "4005a69b35e99991",
+              "pierceLongitudeRadHex": "be9dbd5d932d3812",
+              "sunFixedLongitudeRadHex": "4005a69b35e99990",
               "mappingFactorHex": "3ff000000001303a",
               "vtecTecuHex": "0000000000000000",
               "stecTecuHex": "0000000000000000"
@@ -5656,25 +5656,25 @@
             0.0,
             0.0
           ],
-          "stecTecuHex": "40815f95ee3c5070",
-          "pseudorangeDelayMHex": "40643c26a1807f65",
-          "phaseRangeAdvanceMHex": "c0643c26a1807f65",
+          "stecTecuHex": "40815f95ee3c5061",
+          "pseudorangeDelayMHex": "40643c26a1807f54",
+          "phaseRangeAdvanceMHex": "c0643c26a1807f54",
           "layers": [
             {
               "pierceLatitudeRadHex": "0000000000000000",
               "pierceLongitudeRadHex": "beb1de530ed5aac2",
               "sunFixedLongitudeRadHex": "4004f1a6374637c8",
               "mappingFactorHex": "3ff000000000f34a",
-              "vtecTecuHex": "405c497b0948878d",
-              "stecTecuHex": "405c497b094a35ac"
+              "vtecTecuHex": "405c497b09488718",
+              "stecTecuHex": "405c497b094a3537"
             },
             {
               "pierceLatitudeRadHex": "0000000000000000",
               "pierceLongitudeRadHex": "bebd361f1854707f",
               "sunFixedLongitudeRadHex": "4004f1a5dc87d77c",
               "mappingFactorHex": "3ff000000000b8c2",
-              "vtecTecuHex": "407baccd1a24d3e1",
-              "stecTecuHex": "407baccd1a261374"
+              "vtecTecuHex": "407baccd1a24d3e2",
+              "stecTecuHex": "407baccd1a261375"
             }
           ]
         },
@@ -5728,25 +5728,25 @@
             0.0,
             0.0
           ],
-          "stecTecuHex": "408165602e70dac8",
-          "pseudorangeDelayMHex": "406442e5063a95a9",
-          "phaseRangeAdvanceMHex": "c06442e5063a95a9",
+          "stecTecuHex": "408165602e70daa2",
+          "pseudorangeDelayMHex": "406442e5063a957d",
+          "phaseRangeAdvanceMHex": "c06442e5063a957d",
           "layers": [
             {
               "pierceLatitudeRadHex": "0000000000000000",
               "pierceLongitudeRadHex": "beb1de530ed5aac2",
-              "sunFixedLongitudeRadHex": "4004f18016af8828",
+              "sunFixedLongitudeRadHex": "4004f18016af8829",
               "mappingFactorHex": "3ff000000000f34a",
-              "vtecTecuHex": "405c78af2654fd84",
-              "stecTecuHex": "405c78af2656ae71"
+              "vtecTecuHex": "405c78af2654fc56",
+              "stecTecuHex": "405c78af2656ad43"
             },
             {
               "pierceLatitudeRadHex": "0000000000000000",
               "pierceLongitudeRadHex": "bebd361f1854707f",
-              "sunFixedLongitudeRadHex": "4004f17fbbf127dc",
+              "sunFixedLongitudeRadHex": "4004f17fbbf127dd",
               "mappingFactorHex": "3ff000000000b8c2",
-              "vtecTecuHex": "407bac94934aca63",
-              "stecTecuHex": "407bac94934c09f3"
+              "vtecTecuHex": "407bac94934aca64",
+              "stecTecuHex": "407bac94934c09f4"
             }
           ]
         },
@@ -5764,25 +5764,25 @@
             0.0,
             0.0
           ],
-          "stecTecuHex": "40a3a44fb694b427",
-          "pseudorangeDelayMHex": "407983ac7e7581be",
-          "phaseRangeAdvanceMHex": "c07983ac7e7581be",
+          "stecTecuHex": "40a3a44fb694b428",
+          "pseudorangeDelayMHex": "407983ac7e7581bf",
+          "phaseRangeAdvanceMHex": "c07983ac7e7581bf",
           "layers": [
             {
               "pierceLatitudeRadHex": "0000000000000000",
-              "pierceLongitudeRadHex": "bea3ec2b74240303",
+              "pierceLongitudeRadHex": "bea3ec2b74240302",
               "sunFixedLongitudeRadHex": "4010c15210551c7d",
               "mappingFactorHex": "3ff00000000120d9",
-              "vtecTecuHex": "40a34a0e7fed51f4",
-              "stecTecuHex": "40a34a0e7feeae2f"
+              "vtecTecuHex": "40a34a0e7fed51f5",
+              "stecTecuHex": "40a34a0e7feeae30"
             },
             {
               "pierceLatitudeRadHex": "0000000000000000",
-              "pierceLongitudeRadHex": "be9dbd5d932d3813",
+              "pierceLongitudeRadHex": "be9dbd5d932d3812",
               "sunFixedLongitudeRadHex": "4010c1521a7015d2",
               "mappingFactorHex": "3ff000000001303a",
-              "vtecTecuHex": "4046904da97fd0e8",
-              "stecTecuHex": "4046904da9817df0"
+              "vtecTecuHex": "4046904da97fd100",
+              "stecTecuHex": "4046904da9817e08"
             }
           ]
         },
@@ -5800,25 +5800,25 @@
             0.0,
             0.0
           ],
-          "stecTecuHex": "4097b1909bb6efba",
-          "pseudorangeDelayMHex": "406ec70b7f984560",
-          "phaseRangeAdvanceMHex": "c06ec70b7f984560",
+          "stecTecuHex": "4097b1909bb6efc0",
+          "pseudorangeDelayMHex": "406ec70b7f984567",
+          "phaseRangeAdvanceMHex": "c06ec70b7f984567",
           "layers": [
             {
               "pierceLatitudeRadHex": "0000000000000000",
-              "pierceLongitudeRadHex": "bea3ec2b74240303",
+              "pierceLongitudeRadHex": "bea3ec2b74240302",
               "sunFixedLongitudeRadHex": "3ff0c15198cc17c4",
               "mappingFactorHex": "3ff00000000120d9",
-              "vtecTecuHex": "4096059dd03ab9f7",
-              "stecTecuHex": "4096059dd03c4787"
+              "vtecTecuHex": "4096059dd03ab9fc",
+              "stecTecuHex": "4096059dd03c478c"
             },
             {
               "pierceLatitudeRadHex": "0000000000000000",
-              "pierceLongitudeRadHex": "be9dbd5d932d3813",
-              "sunFixedLongitudeRadHex": "3ff0c151c137fd18",
+              "pierceLongitudeRadHex": "be9dbd5d932d3812",
+              "sunFixedLongitudeRadHex": "3ff0c151c137fd19",
               "mappingFactorHex": "3ff000000001303a",
-              "vtecTecuHex": "405abf2cb7a886a7",
-              "stecTecuHex": "405abf2cb7aa8338"
+              "vtecTecuHex": "405abf2cb7a886a8",
+              "stecTecuHex": "405abf2cb7aa833a"
             }
           ]
         }
@@ -5937,8 +5937,8 @@
           "40c12a0a7759a809",
           "bfc5d1d4e6c8e31b",
           "3f9056c3da28112f",
-          "c010452698890508",
-          "bff119441a4401f5",
+          "c010452698890507",
+          "bff119441a4401f4",
           "40149fc536318b0d"
         ],
         "eq2coe": [
@@ -5970,8 +5970,8 @@
           "40c0a93cb7f56336",
           "3f9056c3da28112f",
           "bfc5d1d4e6c8e31b",
-          "bff119441a4401f5",
-          "c010452698890508",
+          "bff119441a4401f4",
+          "c010452698890507",
           "40153571d97882ec"
         ],
         "mee2coe": [
@@ -6051,7 +6051,7 @@
           "40bb44856b027cc1",
           "40bb44a2be450c25",
           "3f7097b194368bc3",
-          "3fc31c58de581afd",
+          "3fc31c58de581afc",
           "40186cf0ab954cf1",
           "400fa87897218056",
           "400427201629fb62"
@@ -6084,7 +6084,7 @@
           "40bb44856b027cc1",
           "40bb44a2be450c25",
           "3f7097b194368bc3",
-          "3fc31c58de581afd",
+          "3fc31c58de581afc",
           "40186cf0ab954cf1",
           "400fa87897218056",
           "400427201629fb62"
@@ -6150,7 +6150,7 @@
           "bfd9d58510f0a95b",
           "3ff616025a860fd4",
           "bfb0f0a67719e25e",
-          "3fac3bc01bd5cea3",
+          "3fac3bc01bd5cea4",
           "bfd0f077ccc4079a"
         ],
         "eq2coe": [
@@ -6182,7 +6182,7 @@
           "40d36eea84a537ff",
           "3ff616025a860fd4",
           "bfd9d58510f0a95b",
-          "3fac3bc01bd5cea3",
+          "3fac3bc01bd5cea4",
           "bfb0f0a67719e25e",
           "40186ba853715ae7"
         ],
@@ -6211,13 +6211,13 @@
         "mean": 0.75,
         "ecc": 0.3,
         "anomalyHex": "3ff00bedbe7bc969",
-        "iterations": 4
+        "iterations": 3
       },
       {
         "mean": 3.0,
         "ecc": 0.99,
         "anomalyHex": "4008903378093174",
-        "iterations": 4
+        "iterations": 3
       },
       {
         "mean": 2.5,
@@ -6229,7 +6229,7 @@
         "mean": 12.0,
         "ecc": 1.8,
         "anomalyHex": "40066e72376ca824",
-        "iterations": 3
+        "iterations": 4
       },
       {
         "mean": 0.0,
@@ -6259,7 +6259,7 @@
       "outHex": [
         "0000000000000000",
         "40161fe50d8ba65a",
-        "c014c468e6847d54",
+        "c014c468e6847d53",
         "400361d159966df9",
         "40065fb147fce7ad",
         "0000000000000000"
@@ -6289,12 +6289,12 @@
         0.0017712962962962962
       ],
       "outHex": [
-        "c019c42793ede3c8",
-        "400e38712bcc6860",
-        "bffb8771d99cba40",
+        "c019c42793ede3c9",
+        "400e38712bcc6849",
+        "bffb8771d99cba4b",
         "3fb41b2e55d0b024",
-        "3fb41b2efed667b1",
-        "be6907975b3e7803"
+        "3fb41b2efed667b0",
+        "be6907975b6bae23"
       ]
     },
     "gauss": {
@@ -6336,12 +6336,12 @@
         ]
       ],
       "stateHex": [
-        "40b8a960cd24374a",
-        "40b47f8171319704",
-        "40b943b508ba6ad8",
-        "c010bdf0a3c91227",
-        "4013276aafecaf52",
-        "3ffb8c24abc4c134"
+        "40b8a960cd243745",
+        "40b47f81713196ff",
+        "40b943b508ba6ad3",
+        "c010bdf0a3c9121e",
+        "4013276aafecaf47",
+        "3ffb8c24abc4c122"
       ]
     },
     "lambert": {
@@ -6363,10 +6363,10 @@
           "dtS": 4560.0,
           "velocitiesHex": [
             "400078a7903ee428",
-            "400753e51e27499f",
+            "400753e51e2749a1",
             "0000000000000000",
             "c00b9cce0747fc91",
-            "3fed214b590992ca",
+            "3fed214b590992d2",
             "0000000000000000"
           ]
         },
@@ -6374,15 +6374,585 @@
           "motion": "long",
           "dtS": 21000.0,
           "velocitiesHex": [
-            "3fc40ff32d1510c8",
-            "c014e1041a5ff2ca",
+            "3fc40ff32d1510a4",
+            "c014e1041a5ff2cb",
             "0000000000000000",
-            "4009e185b06efd6f",
+            "4009e185b06efd70",
             "c01065afab3a83c9",
             "0000000000000000"
           ]
         }
       ]
+    }
+  },
+  "nequickGArithmetic": {
+    "satellites": [
+      "G02",
+      "G05",
+      "G07",
+      "G08",
+      "G09",
+      "G13",
+      "E01",
+      "E03"
+    ],
+    "direct": {
+      "exact": {
+        "stecHex": "40363984e59f4b7a",
+        "delayL1Hex": "400cde91b50c4106"
+      },
+      "fast": {
+        "stecHex": "40363984e59f4b82",
+        "delayL1Hex": "400cde91b50c4111"
+      }
+    },
+    "solves": {
+      "exact": {
+        "broadcast": {
+          "positionHex": [
+            "414b544bed4df7b3",
+            "412040dbb019bb84",
+            "4153f61ca1f79625"
+          ],
+          "clockHex": "3f3f84957ec00486",
+          "variancesHex": [
+            "4020c2c0c30ab083",
+            "4021607fdbc37854",
+            "402d3aac906b72dc",
+            "4021e6c2d1e5fb3b",
+            "402dba96eb7ac9b4",
+            "402c2b29704a7da4"
+          ]
+        },
+        "broadcastExactEpoch": {
+          "positionHex": [
+            "414b544bed4df7b3",
+            "412040dbb019bb84",
+            "4153f61ca1f79625"
+          ],
+          "clockHex": "3f3f84957ec00486",
+          "variancesHex": [
+            "4020c2c0c30ab083",
+            "4021607fdbc37854",
+            "402d3aac906b72dc",
+            "4021e6c2d1e5fb3b",
+            "402dba96eb7ac9b4",
+            "402c2b29704a7da4"
+          ]
+        },
+        "sp3": {
+          "positionHex": [
+            "414b544ca20d3a67",
+            "412040dbff585efe",
+            "4153f61dc7645f87"
+          ],
+          "clockHex": "3f3f8495f6f9e491",
+          "variancesHex": [
+            "4004f85e0a837f58",
+            "40076f5a3ac9ded1",
+            "4021b604229a3fb8",
+            "400988663f33f800",
+            "401486129f45dcc0",
+            "401167377f463be7"
+          ]
+        },
+        "sp3ExactEpoch": {
+          "positionHex": [
+            "414b544ca20d3a67",
+            "412040dbff585efe",
+            "4153f61dc7645f87"
+          ],
+          "clockHex": "3f3f8495f6f9e491",
+          "variancesHex": [
+            "4004f85e0a837f58",
+            "40076f5a3ac9ded1",
+            "4021b604229a3fb8",
+            "400988663f33f800",
+            "401486129f45dcc0",
+            "401167377f463be7"
+          ]
+        },
+        "ssrExactEpoch": {
+          "positionHex": [
+            "414b544bebaa6529",
+            "412040dbba70f876",
+            "4153f61ca4639c07"
+          ],
+          "clockHex": "3f3f8495bd04bff2",
+          "variancesHex": [
+            "4020c2c0c362c8c1",
+            "4021607fdb5bd91e",
+            "402d3aac8f2ceea4",
+            "4021e6c2d25b308c",
+            "402dba96e99a69e9",
+            "402c2b297161bb20"
+          ]
+        },
+        "sbas": {
+          "positionHex": [
+            "414b544bebaa6529",
+            "412040dbba70f876",
+            "4153f61ca4639c07"
+          ],
+          "clockHex": "3f3f8495bd04bff2",
+          "variancesHex": [
+            "4020c2c0c362c8c1",
+            "4021607fdb5bd91e",
+            "402d3aac8f2ceea4",
+            "4021e6c2d25b308c",
+            "402dba96e99a69e9",
+            "402c2b297161bb20"
+          ]
+        },
+        "sp3Placement": {
+          "positionHex": [
+            "414b544ca20d3a67",
+            "412040dbff585efe",
+            "4153f61dc7645f87"
+          ],
+          "clockHex": "3f3f8495f6f9e491",
+          "variancesHex": [
+            "4004f85e0a837f58",
+            "40076f5a3ac9ded1",
+            "4021b604229a3fb8",
+            "400988663f33f800",
+            "401486129f45dcc0",
+            "401167377f463be7"
+          ]
+        },
+        "broadcastPlacement": {
+          "positionHex": [
+            "414b544bed4df7b3",
+            "412040dbb019bb84",
+            "4153f61ca1f79625"
+          ],
+          "clockHex": "3f3f84957ec00486",
+          "variancesHex": [
+            "4020c2c0c30ab083",
+            "4021607fdbc37854",
+            "402d3aac906b72dc",
+            "4021e6c2d1e5fb3b",
+            "402dba96eb7ac9b4",
+            "402c2b29704a7da4"
+          ]
+        },
+        "sp3Doppler": {
+          "positionHex": [
+            "414b544ca20d3a67",
+            "412040dbff585efe",
+            "4153f61dc7645f87"
+          ],
+          "clockHex": "3f3f8495f6f9e491",
+          "variancesHex": [
+            "4004f85e0a837f58",
+            "40076f5a3ac9ded1",
+            "4021b604229a3fb8",
+            "400988663f33f800",
+            "401486129f45dcc0",
+            "401167377f463be7"
+          ]
+        },
+        "broadcastDoppler": {
+          "positionHex": [
+            "414b544bed4df7b3",
+            "412040dbb019bb84",
+            "4153f61ca1f79625"
+          ],
+          "clockHex": "3f3f84957ec00486",
+          "variancesHex": [
+            "4020c2c0c30ab083",
+            "4021607fdbc37854",
+            "402d3aac906b72dc",
+            "4021e6c2d1e5fb3b",
+            "402dba96eb7ac9b4",
+            "402c2b29704a7da4"
+          ]
+        },
+        "sp3Fde": {
+          "positionHex": [
+            "414b544ca20d3a1e",
+            "412040dbff585ec0",
+            "4153f61dc7645f64"
+          ],
+          "clockHex": "3f3f8495f6f9d7f2",
+          "variancesHex": [
+            "4004f85e0a827996",
+            "40076f5a3acab1c6",
+            "4021b6042297db1b",
+            "400988663f344e34",
+            "401486129f4b7110",
+            "401167377f481a4b"
+          ]
+        },
+        "broadcastFde": {
+          "positionHex": [
+            "414b544bed4df7b3",
+            "412040dbb019bb84",
+            "4153f61ca1f79625"
+          ],
+          "clockHex": "3f3f84957ec00486",
+          "variancesHex": [
+            "4020c2c0c30ab083",
+            "4021607fdbc37854",
+            "402d3aac906b72dc",
+            "4021e6c2d1e5fb3b",
+            "402dba96eb7ac9b4",
+            "402c2b29704a7da4"
+          ]
+        },
+        "sp3RobustFde": {
+          "positionHex": [
+            "414b544ca217b8ac",
+            "412040dbff674ac0",
+            "4153f61dc76a929f"
+          ],
+          "clockHex": "3f3f8495f8546a6f",
+          "variancesHex": [
+            "4004f85e0a83130f",
+            "40076f5a3acb4108",
+            "4021b60422999b7a",
+            "400988663f378b58",
+            "401486129f5698ed",
+            "401167377f514753"
+          ]
+        },
+        "fallbackPrecise": {
+          "positionHex": [
+            "414b544ca20d3a67",
+            "412040dbff585efe",
+            "4153f61dc7645f87"
+          ],
+          "clockHex": "3f3f8495f6f9e491",
+          "variancesHex": [
+            "4004f85e0a837f58",
+            "40076f5a3ac9ded1",
+            "4021b604229a3fb8",
+            "400988663f33f800",
+            "401486129f45dcc0",
+            "401167377f463be7"
+          ]
+        },
+        "fallbackBroadcast": {
+          "positionHex": [
+            "414b544bed4df7b3",
+            "412040dbb019bb84",
+            "4153f61ca1f79625"
+          ],
+          "clockHex": "3f3f84957ec00486",
+          "variancesHex": [
+            "4020c2c0c30ab083",
+            "4021607fdbc37854",
+            "402d3aac906b72dc",
+            "4021e6c2d1e5fb3b",
+            "402dba96eb7ac9b4",
+            "402c2b29704a7da4"
+          ]
+        },
+        "static": {
+          "positionHex": [
+            "414b544ca20d3a1e",
+            "412040dbff585ec0",
+            "4153f61dc7645f64"
+          ],
+          "baseWeightsHex": [
+            "3fd86a65dccdfd04",
+            "3fd5d9024a8a2126",
+            "3fbce89926d25415",
+            "3fd40d792c1d67a0",
+            "3fc8f25db80f251c",
+            "3fcd6b7e174a3241"
+          ]
+        },
+        "rinex": {
+          "positionHex": [
+            "414b544bed4df7b3",
+            "412040dbb019bb84",
+            "4153f61ca1f79625"
+          ],
+          "clockHex": "3f3f84957ec00486",
+          "variancesHex": [
+            "4020c2c0c30ab083",
+            "4021607fdbc37854",
+            "402d3aac906b72dc",
+            "4021e6c2d1e5fb3b",
+            "402dba96eb7ac9b4",
+            "402c2b29704a7da4"
+          ]
+        }
+      },
+      "fast": {
+        "broadcast": {
+          "positionHex": [
+            "414b544bed4df7b3",
+            "412040dbb019bb84",
+            "4153f61ca1f79625"
+          ],
+          "clockHex": "3f3f84957ec00486",
+          "variancesHex": [
+            "4020c2c0c30ab083",
+            "4021607fdbc37854",
+            "402d3aac906b72dc",
+            "4021e6c2d1e5fb3b",
+            "402dba96eb7ac9af",
+            "402c2b29704a7da2"
+          ]
+        },
+        "broadcastExactEpoch": {
+          "positionHex": [
+            "414b544bed4df7b3",
+            "412040dbb019bb84",
+            "4153f61ca1f79625"
+          ],
+          "clockHex": "3f3f84957ec00486",
+          "variancesHex": [
+            "4020c2c0c30ab083",
+            "4021607fdbc37854",
+            "402d3aac906b72dc",
+            "4021e6c2d1e5fb3b",
+            "402dba96eb7ac9af",
+            "402c2b29704a7da2"
+          ]
+        },
+        "sp3": {
+          "positionHex": [
+            "414b544ca20d3a67",
+            "412040dbff585efe",
+            "4153f61dc7645f87"
+          ],
+          "clockHex": "3f3f8495f6f9e491",
+          "variancesHex": [
+            "4004f85e0a837f58",
+            "40076f5a3ac9ded1",
+            "4021b604229a3fb8",
+            "400988663f33f800",
+            "401486129f45dcba",
+            "401167377f463be4"
+          ]
+        },
+        "sp3ExactEpoch": {
+          "positionHex": [
+            "414b544ca20d3a67",
+            "412040dbff585efe",
+            "4153f61dc7645f87"
+          ],
+          "clockHex": "3f3f8495f6f9e491",
+          "variancesHex": [
+            "4004f85e0a837f58",
+            "40076f5a3ac9ded1",
+            "4021b604229a3fb8",
+            "400988663f33f800",
+            "401486129f45dcba",
+            "401167377f463be4"
+          ]
+        },
+        "ssrExactEpoch": {
+          "positionHex": [
+            "414b544bebaa6529",
+            "412040dbba70f876",
+            "4153f61ca4639c07"
+          ],
+          "clockHex": "3f3f8495bd04bff2",
+          "variancesHex": [
+            "4020c2c0c362c8c1",
+            "4021607fdb5bd91e",
+            "402d3aac8f2ceea4",
+            "4021e6c2d25b308c",
+            "402dba96e99a69dd",
+            "402c2b297161bb17"
+          ]
+        },
+        "sbas": {
+          "positionHex": [
+            "414b544bebaa6529",
+            "412040dbba70f876",
+            "4153f61ca4639c07"
+          ],
+          "clockHex": "3f3f8495bd04bff2",
+          "variancesHex": [
+            "4020c2c0c362c8c1",
+            "4021607fdb5bd91e",
+            "402d3aac8f2ceea4",
+            "4021e6c2d25b308c",
+            "402dba96e99a69dd",
+            "402c2b297161bb17"
+          ]
+        },
+        "sp3Placement": {
+          "positionHex": [
+            "414b544ca20d3a67",
+            "412040dbff585efe",
+            "4153f61dc7645f87"
+          ],
+          "clockHex": "3f3f8495f6f9e491",
+          "variancesHex": [
+            "4004f85e0a837f58",
+            "40076f5a3ac9ded1",
+            "4021b604229a3fb8",
+            "400988663f33f800",
+            "401486129f45dcba",
+            "401167377f463be4"
+          ]
+        },
+        "broadcastPlacement": {
+          "positionHex": [
+            "414b544bed4df7b3",
+            "412040dbb019bb84",
+            "4153f61ca1f79625"
+          ],
+          "clockHex": "3f3f84957ec00486",
+          "variancesHex": [
+            "4020c2c0c30ab083",
+            "4021607fdbc37854",
+            "402d3aac906b72dc",
+            "4021e6c2d1e5fb3b",
+            "402dba96eb7ac9af",
+            "402c2b29704a7da2"
+          ]
+        },
+        "sp3Doppler": {
+          "positionHex": [
+            "414b544ca20d3a67",
+            "412040dbff585efe",
+            "4153f61dc7645f87"
+          ],
+          "clockHex": "3f3f8495f6f9e491",
+          "variancesHex": [
+            "4004f85e0a837f58",
+            "40076f5a3ac9ded1",
+            "4021b604229a3fb8",
+            "400988663f33f800",
+            "401486129f45dcba",
+            "401167377f463be4"
+          ]
+        },
+        "broadcastDoppler": {
+          "positionHex": [
+            "414b544bed4df7b3",
+            "412040dbb019bb84",
+            "4153f61ca1f79625"
+          ],
+          "clockHex": "3f3f84957ec00486",
+          "variancesHex": [
+            "4020c2c0c30ab083",
+            "4021607fdbc37854",
+            "402d3aac906b72dc",
+            "4021e6c2d1e5fb3b",
+            "402dba96eb7ac9af",
+            "402c2b29704a7da2"
+          ]
+        },
+        "sp3Fde": {
+          "positionHex": [
+            "414b544ca20d3a29",
+            "412040dbff585ee0",
+            "4153f61dc7645f63"
+          ],
+          "clockHex": "3f3f8495f6f9d8c6",
+          "variancesHex": [
+            "4004f85e0a827996",
+            "40076f5a3acab1c6",
+            "4021b6042297db0e",
+            "400988663f344e3a",
+            "401486129f4b7129",
+            "401167377f481a62"
+          ]
+        },
+        "broadcastFde": {
+          "positionHex": [
+            "414b544bed4df7b3",
+            "412040dbb019bb84",
+            "4153f61ca1f79625"
+          ],
+          "clockHex": "3f3f84957ec00486",
+          "variancesHex": [
+            "4020c2c0c30ab083",
+            "4021607fdbc37854",
+            "402d3aac906b72dc",
+            "4021e6c2d1e5fb3b",
+            "402dba96eb7ac9af",
+            "402c2b29704a7da2"
+          ]
+        },
+        "sp3RobustFde": {
+          "positionHex": [
+            "414b544ca217ba3e",
+            "412040dbff674df1",
+            "4153f61dc76a92cc"
+          ],
+          "clockHex": "3f3f8495f8548488",
+          "variancesHex": [
+            "4004f85e0a8312fe",
+            "40076f5a3acb4112",
+            "4021b60422999ad0",
+            "400988663f378be8",
+            "401486129f569a80",
+            "401167377f5148b0"
+          ]
+        },
+        "fallbackPrecise": {
+          "positionHex": [
+            "414b544ca20d3a67",
+            "412040dbff585efe",
+            "4153f61dc7645f87"
+          ],
+          "clockHex": "3f3f8495f6f9e491",
+          "variancesHex": [
+            "4004f85e0a837f58",
+            "40076f5a3ac9ded1",
+            "4021b604229a3fb8",
+            "400988663f33f800",
+            "401486129f45dcba",
+            "401167377f463be4"
+          ]
+        },
+        "fallbackBroadcast": {
+          "positionHex": [
+            "414b544bed4df7b3",
+            "412040dbb019bb84",
+            "4153f61ca1f79625"
+          ],
+          "clockHex": "3f3f84957ec00486",
+          "variancesHex": [
+            "4020c2c0c30ab083",
+            "4021607fdbc37854",
+            "402d3aac906b72dc",
+            "4021e6c2d1e5fb3b",
+            "402dba96eb7ac9af",
+            "402c2b29704a7da2"
+          ]
+        },
+        "static": {
+          "positionHex": [
+            "414b544ca20d3a29",
+            "412040dbff585ee0",
+            "4153f61dc7645f63"
+          ],
+          "baseWeightsHex": [
+            "3fd86a65dccdfd04",
+            "3fd5d9024a8a2126",
+            "3fbce89926d2542b",
+            "3fd40d792c1d679b",
+            "3fc8f25db80f24fe",
+            "3fcd6b7e174a321a"
+          ]
+        },
+        "rinex": {
+          "positionHex": [
+            "414b544bed4df7b3",
+            "412040dbb019bb84",
+            "4153f61ca1f79625"
+          ],
+          "clockHex": "3f3f84957ec00486",
+          "variancesHex": [
+            "4020c2c0c30ab083",
+            "4021607fdbc37854",
+            "402d3aac906b72dc",
+            "4021e6c2d1e5fb3b",
+            "402dba96eb7ac9af",
+            "402c2b29704a7da2"
+          ]
+        }
+      }
     }
   }
 }

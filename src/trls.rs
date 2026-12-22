@@ -3,7 +3,7 @@
 //! Thin wrapper over the `trust-region-least-squares` crate's data path: the JS
 //! caller selects a built-in residual kind (`linear`, `polynomial`,
 //! `exponential`), hands over the data arrays, and the whole trust-region
-//! iteration runs in Rust through [`solve_data_problem`]. The residual and
+//! iteration runs in Rust through [`solve_model_with_options`]. The residual and
 //! Jacobian for every iteration are evaluated Rust-side, so the call pays one
 //! boundary crossing in and one out, not one per function evaluation.
 //!
@@ -14,21 +14,20 @@
 //!
 //! The leave-one-out helper drives the same trust-region engine **serially**:
 //! the core `solve_data_problem_drop_one` fans its re-solves across a rayon
-//! pool, which wasm cannot enter, so this binding calls the core's serial twin
-//! `solve_data_problem_drop_one_serial`, which runs the identical re-solves one
-//! masked row at a time and is byte-identical to the parallel version.
+//! pool, which wasm cannot enter, so this binding solves again with one masked
+//! row at a time.
 
 use serde::Deserialize;
 use wasm_bindgen::prelude::*;
 use wasm_bindgen::JsCast;
 
-use trust_region_least_squares::batch::{solve_data_problem_drop_one_serial, DropOneReport};
-use trust_region_least_squares::data::{solve_data_problem, BuiltinResidual, DataProblem};
+use trust_region_least_squares::batch::DropOneReport;
+use trust_region_least_squares::data::{BuiltinResidual, DataProblem};
 use trust_region_least_squares::loss::Loss;
 use trust_region_least_squares::model::{solve_model_with_options, ResidualModel};
 use trust_region_least_squares::trf::{
-    BackendError, DiffStep, FiniteDiffScaling as CoreFiniteDiffScaling, TrfError, TrfResult,
-    TrfSolveOptions, TrustRegionSubproblem as CoreTrustRegionSubproblem, XScale,
+    DiffStep, FiniteDiffScaling as CoreFiniteDiffScaling, TrfError, TrfResult, TrfSolveOptions,
+    TrustRegionSubproblem as CoreTrustRegionSubproblem, XScale,
 };
 
 use crate::error::{
@@ -200,7 +199,7 @@ fn trf_err(err: TrfError) -> JsValue {
 /// `fScale = 1`, unit `xScale`, `ftol = xtol = 1e-8`, `gtol = 1e-10`,
 /// `maxNfev = 100 * n`). `xScale` is `"unit"` or `"jac"`; for per-parameter
 /// scales pass a positive `xScaleValues` `Float64Array` of length `n` instead
-/// (it takes precedence over `xScale`).
+/// of `xScale`; both together throw.
 #[derive(Deserialize)]
 #[serde(untagged)]
 enum EnumOrLabel {
@@ -385,10 +384,6 @@ struct BuiltProblem {
 }
 
 impl BuiltProblem {
-    fn has_extended_options(&self) -> bool {
-        self.subproblem.is_some() || self.diff_step.is_some() || self.diff_step_scaling.is_some()
-    }
-
     fn solve_options(&self) -> TrfSolveOptions {
         let mut opts = TrfSolveOptions::from_trf(self.problem.options());
         if let Some(sub) = self.subproblem {
@@ -641,28 +636,34 @@ impl LeastSquaresResult {
 /// `"polynomial"`, `"exponential"`) carrying its data arrays, the `x0` starting
 /// point, and the SciPy `least_squares` options. The whole trust-region
 /// iteration runs in Rust through
-/// `trust_region_least_squares::data::solve_data_problem` (the serial entry, the
+/// `trust_region_least_squares::model::solve_model_with_options` (serial, the
 /// default in-crate SVD backend); no rayon thread pool is entered.
+///
+/// All numbers of a result are finite. A solve that ends because a number is
+/// beyond the double range throws an `Error` whose message names it: the cost, the
+/// gradient, the sum of the squares of the parameters or of a step (as they are or
+/// divided by `x_scale`, which is `xScaleValues` here), or another number inside a
+/// step. Residuals or parameters above about `1e154` can cause that although the
+/// minimum is in range, and so can a residual of `1e70` with a start very close to
+/// zero, or an extreme scale. Scale the residuals and the parameters of such a
+/// problem to ordinary sizes. A Jacobian that is not finite throws an `Error` too,
+/// and residuals that are not finite at `x0` throw a `RangeError`.
 #[wasm_bindgen(js_name = leastSquares)]
 pub fn least_squares(
     #[wasm_bindgen(unchecked_param_type = "LeastSquaresRequest")] request: JsValue,
 ) -> Result<LeastSquaresResult, JsValue> {
     let built = build_problem(request)?;
-    let inner = if built.has_extended_options() {
-        built
-            .problem
-            .kind
-            .validate(&built.problem.x0)
-            .map_err(trf_err)?;
-        solve_model_with_options(
-            &built.problem.kind,
-            &built.problem.x0,
-            &built.solve_options(),
-        )
-        .map_err(trf_err)?
-    } else {
-        solve_data_problem(&built.problem).map_err(trf_err)?
-    };
+    built
+        .problem
+        .kind
+        .validate(&built.problem.x0)
+        .map_err(trf_err)?;
+    let inner = solve_model_with_options(
+        &built.problem.kind,
+        &built.problem.x0,
+        &built.solve_options(),
+    )
+    .map_err(trf_err)?;
     Ok(LeastSquaresResult { inner })
 }
 
@@ -712,56 +713,40 @@ impl LeastSquaresDropOneReport {
 
 /// Serial leave-one-out (jackknife) over a data-driven least-squares problem.
 ///
-/// Delegates to the core's serial leave-one-out entry
-/// `trust_region_least_squares::batch::solve_data_problem_drop_one_serial`: the
-/// full problem is solved once, then re-solved with each residual row masked in
-/// turn. The core's default `solve_data_problem_drop_one` fans these re-solves
-/// across a rayon pool that wasm has no threads for, so this binding takes the
-/// serial twin, which runs the identical re-solves one row at a time and is
-/// byte-identical to the parallel version.
+/// The full problem is solved once, then solved again with each residual row
+/// masked in turn, one row at a time. Each solve is that of `leastSquares`: all its
+/// numbers are finite, and one that ends because a number is beyond the double
+/// range throws the `Error` described there.
 #[wasm_bindgen(js_name = leastSquaresDropOne)]
 pub fn least_squares_drop_one(
     #[wasm_bindgen(unchecked_param_type = "LeastSquaresRequest")] request: JsValue,
 ) -> Result<LeastSquaresDropOneReport, JsValue> {
     let built = build_problem(request)?;
-    let inner = if built.has_extended_options() {
-        built
-            .problem
-            .kind
-            .validate(&built.problem.x0)
-            .map_err(trf_err)?;
-        let solve_opts = built.solve_options();
-        let base = solve_model_with_options(&built.problem.kind, &built.problem.x0, &solve_opts)
-            .map_err(trf_err)?;
-        let m = base.fun.len();
-        let mut drops = Vec::with_capacity(m);
-        for drop in 0..m {
-            let masked = DropRow {
-                inner: &built.problem.kind,
-                drop,
-            };
-            drops.push(
-                solve_model_with_options(&masked, &built.problem.x0, &solve_opts)
-                    .map_err(trf_err)?,
-            );
-        }
-        let mut cost_delta = Vec::with_capacity(drops.len());
-        for d in &drops {
-            let delta = d.cost - base.cost;
-            if delta.is_nan() {
-                return Err(trf_err(
-                    BackendError::Failed("undefined cost difference".to_string()).into(),
-                ));
-            }
-            cost_delta.push(delta);
-        }
-        DropOneReport {
-            base,
-            drops,
-            cost_delta,
-        }
-    } else {
-        solve_data_problem_drop_one_serial(&built.problem).map_err(trf_err)?
+    built
+        .problem
+        .kind
+        .validate(&built.problem.x0)
+        .map_err(trf_err)?;
+    let solve_opts = built.solve_options();
+    let base = solve_model_with_options(&built.problem.kind, &built.problem.x0, &solve_opts)
+        .map_err(trf_err)?;
+    let m = base.fun.len();
+    let mut drops = Vec::with_capacity(m);
+    for drop in 0..m {
+        let masked = DropRow {
+            inner: &built.problem.kind,
+            drop,
+        };
+        drops.push(
+            solve_model_with_options(&masked, &built.problem.x0, &solve_opts).map_err(trf_err)?,
+        );
+    }
+    // Every cost is finite and not negative, so the differences are finite.
+    let cost_delta = drops.iter().map(|d| d.cost - base.cost).collect();
+    let inner = DropOneReport {
+        base,
+        drops,
+        cost_delta,
     };
     Ok(LeastSquaresDropOneReport { inner })
 }
