@@ -770,6 +770,10 @@ fn seasons_jd_with_source(
 }
 
 /// Find seasonal equinoxes and solstices over a split-Julian-date window in TT or TDB.
+///
+/// The analytic Sun and Moon series cover two centuries on each side of
+/// J2000.0, TT Julian dates 2378495.0 to 2524595.0. A window that reaches
+/// beyond them throws an `Error`; use the SPK variant for it.
 #[wasm_bindgen(js_name = seasonsJd, unchecked_return_type = "SeasonEventJd[]")]
 pub fn seasons_jd(
     #[wasm_bindgen(unchecked_param_type = "AlmanacTimeScale")] scale: f64,
@@ -827,6 +831,10 @@ fn moon_phases_jd_with_source(
 }
 
 /// Find principal lunar phases over a split-Julian-date window in TT or TDB.
+///
+/// The analytic Sun and Moon series cover two centuries on each side of
+/// J2000.0, TT Julian dates 2378495.0 to 2524595.0. A window that reaches
+/// beyond them throws an `Error`; use the SPK variant for it.
 #[wasm_bindgen(js_name = moonPhasesJd, unchecked_return_type = "MoonPhaseEventJd[]")]
 pub fn moon_phases_jd(
     #[wasm_bindgen(unchecked_param_type = "AlmanacTimeScale")] scale: f64,
@@ -860,6 +868,10 @@ pub fn moon_phases_spk_jd(
 
 /// Continuous Moon phase angle (`wrap360(L_moon - L_sun)`, degrees) at a split
 /// Julian date in TT or TDB.
+///
+/// The analytic Sun and Moon series cover two centuries on each side of
+/// J2000.0, TT Julian dates 2378495.0 to 2524595.0. A date beyond them throws
+/// an `Error`; use the SPK variant for it.
 #[wasm_bindgen(js_name = moonPhaseDegJd)]
 pub fn moon_phase_deg_jd(
     #[wasm_bindgen(unchecked_param_type = "AlmanacTimeScale")] scale: f64,
@@ -912,6 +924,10 @@ fn eclipses_jd_with_source(
 }
 
 /// Find lunar and solar eclipses over a split-Julian-date window in TT or TDB.
+///
+/// The analytic Sun and Moon series cover two centuries on each side of
+/// J2000.0, TT Julian dates 2378495.0 to 2524595.0. A window that reaches
+/// beyond them throws an `Error`; use the SPK variant for it.
 #[wasm_bindgen(js_name = lunarSolarEclipsesJd, unchecked_return_type = "EclipseEventJd[]")]
 pub fn lunar_solar_eclipses_jd(
     #[wasm_bindgen(unchecked_param_type = "AlmanacTimeScale")] scale: f64,

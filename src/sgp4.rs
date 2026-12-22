@@ -618,6 +618,7 @@ impl Sgp4Satellite {
     }
 
     /// Find passes over `station` within `[startUnixUs, endUnixUs)`.
+    /// A search takes at most `1e8` sampling steps, a century at one step a minute.
     #[wasm_bindgen(js_name = findPasses)]
     pub fn find_passes(
         &self,
@@ -643,6 +644,7 @@ impl Sgp4Satellite {
     }
 
     /// [`findPasses`] under a UT1 validity policy (`"strict"` or `"permissive"`).
+    /// A search takes at most `1e8` sampling steps, a century at one step a minute.
     #[wasm_bindgen(
         js_name = findPassesWithValidity,
         unchecked_return_type = "Ut1Validated<SatellitePass[]>"
@@ -677,6 +679,7 @@ impl Sgp4Satellite {
     }
 
     /// Find full-precision passes over `station` within `[startUnixUs, endUnixUs)`.
+    /// A search takes at most `1e8` sampling steps, a century at one step a minute.
     #[wasm_bindgen(js_name = findExactPasses)]
     pub fn find_exact_passes(
         &self,
@@ -702,6 +705,7 @@ impl Sgp4Satellite {
     }
 
     /// [`findExactPasses`] under a UT1 validity policy (`"strict"` or `"permissive"`).
+    /// A search takes at most `1e8` sampling steps, a century at one step a minute.
     #[wasm_bindgen(
         js_name = findExactPassesWithValidity,
         unchecked_return_type = "Ut1Validated<ExactSatellitePass[]>"
@@ -1203,6 +1207,7 @@ impl Tle {
     /// The default mask is zero degrees. A zero or omitted `timeToleranceS`
     /// selects orbital-period sampling capped by `stepSeconds` (default 4320).
     /// A positive tolerance selects bisection.
+    /// A search takes at most `1e8` sampling steps, a century at one step a minute.
     #[wasm_bindgen(js_name = findPasses)]
     pub fn find_passes(
         &self,
@@ -1232,6 +1237,7 @@ impl Tle {
     /// instant it evaluates, so under `"strict"` (the default) a window
     /// reaching past the UT1 table is refused rather than cut short. Returns
     /// `{ value, ut1Degraded }` with `value` the `SatellitePass[]`.
+    /// A search takes at most `1e8` sampling steps, a century at one step a minute.
     #[wasm_bindgen(js_name = findPassesWithValidity, unchecked_return_type = "Ut1Validated<SatellitePass[]>")]
     #[allow(clippy::too_many_arguments)]
     pub fn find_passes_with_validity(
@@ -1342,6 +1348,7 @@ impl Tle {
     /// Find full-precision passes over `station` within `[startUnixUs, endUnixUs)`.
     /// Returns [`ExactSatellitePass`] instances whose `aos`, `los`, and
     /// `culmination` keep full split-Julian-date TT precision.
+    /// A search takes at most `1e8` sampling steps, a century at one step a minute.
     #[wasm_bindgen(js_name = findExactPasses)]
     pub fn find_exact_passes(
         &self,
@@ -1367,6 +1374,7 @@ impl Tle {
     }
 
     /// [`findExactPasses`] under a UT1 validity policy (`"strict"` or `"permissive"`).
+    /// A search takes at most `1e8` sampling steps, a century at one step a minute.
     #[wasm_bindgen(
         js_name = findExactPassesWithValidity,
         unchecked_return_type = "Ut1Validated<ExactSatellitePass[]>"
@@ -2964,6 +2972,7 @@ fn parse_element_set_list(
 }
 
 /// Find full-precision satellite passes from an `ElementSet` object.
+/// A search takes at most `1e8` sampling steps, a century at one step a minute.
 #[wasm_bindgen(js_name = findExactPasses)]
 #[allow(clippy::too_many_arguments)]
 pub fn find_exact_passes(
@@ -2994,6 +3003,7 @@ pub fn find_exact_passes(
 }
 
 /// [`findExactPasses`] under an explicit UT1 validity policy (`"strict"` or `"permissive"`).
+/// A search takes at most `1e8` sampling steps, a century at one step a minute.
 #[wasm_bindgen(
     js_name = findExactPassesWithValidity,
     unchecked_return_type = "Ut1Validated<ExactSatellitePass[]>"
@@ -3032,6 +3042,7 @@ pub fn find_exact_passes_with_validity_js(
 }
 
 /// Find full-precision satellite passes for a batch of `ElementSet` objects, serially.
+/// A search takes at most `1e8` sampling steps, a century at one step a minute.
 #[wasm_bindgen(
     js_name = findExactPassesBatch,
     unchecked_return_type = "FleetExactPassOutcome[]"
@@ -3088,6 +3099,7 @@ pub fn find_exact_passes_batch(
 }
 
 /// [`findExactPassesBatch`] under an explicit UT1 validity policy (`"strict"` or `"permissive"`).
+/// A search takes at most `1e8` sampling steps, a century at one step a minute.
 #[wasm_bindgen(
     js_name = findExactPassesBatchWithValidity,
     unchecked_return_type = "FleetExactPassValidatedOutcome[]"

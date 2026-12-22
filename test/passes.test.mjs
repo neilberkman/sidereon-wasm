@@ -102,6 +102,23 @@ test("default pass sampling and zero time tolerance agree with the orbital-perio
   assert.throws(() => t.findPasses(site, start, end, 0, 10, -1), RangeError);
 });
 
+test("a pass search of more than 1e8 sampling steps is refused", () => {
+  using t = tle();
+  using site = station();
+  const start = BigInt(FX.window.start_unix_us);
+  const end = start + 86_400_000_000n;
+  for (const search of ["findPasses", "findExactPasses"]) {
+    assert.throws(
+      () => t[search](site, start, end, 0, 8e-4, 1e-3),
+      (err) =>
+        err.detail.family === "pass" &&
+        err.detail.cause.field === "step_seconds" &&
+        err.detail.cause.reason === "too many samples",
+      search,
+    );
+  }
+});
+
 test("higher mask keeps fewer passes", () => {
   const t = tle();
   const s = station();
