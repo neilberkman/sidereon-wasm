@@ -143,11 +143,13 @@ pub enum QpStatus {
     Optimal = 0,
 }
 
-impl From<CoreQpStatus> for QpStatus {
-    fn from(status: CoreQpStatus) -> Self {
+impl TryFrom<CoreQpStatus> for QpStatus {
+    type Error = JsValue;
+
+    fn try_from(status: CoreQpStatus) -> Result<Self, JsValue> {
         match status {
-            CoreQpStatus::Optimal => Self::Optimal,
-            _ => Self::Optimal,
+            CoreQpStatus::Optimal => Ok(Self::Optimal),
+            _ => Err(range_error("unsupported QpStatus value")),
         }
     }
 }
@@ -536,8 +538,8 @@ impl QpResult {
 
     /// Termination status (`QpStatus.Optimal`).
     #[wasm_bindgen(getter)]
-    pub fn status(&self) -> QpStatus {
-        self.inner.status.into()
+    pub fn status(&self) -> Result<QpStatus, JsValue> {
+        self.inner.status.try_into()
     }
 }
 
