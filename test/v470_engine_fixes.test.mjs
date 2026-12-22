@@ -1,0 +1,86 @@
+// Inputs on which calls of 4.6.0 returned wrong or non-finite values or stopped
+// the module.
+
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { test } from "node:test";
+
+import * as s from "../pkg-node/sidereon.js";
+
+const fixture = (name) => readFileSync(new URL(`fixtures/${name}`, import.meta.url));
+
+test("a tide displacement beyond the double range is refused", () => {
+  const station = Float64Array.of(4075578.385, 931852.89, 4801570.154);
+  const moon = Float64Array.of(-179996231.92, -312468450.131, -169288918.592);
+  assert.throws(
+    () => s.solidEarthTide(station, 2020, 6, 24, 1, Float64Array.of(1e-200, 0, 0), moon),
+    Error,
+  );
+});
+
+test("calendar dates of any second count are proleptic Gregorian", () => {
+  // The Gregorian calendar repeats every 400 years of 146,097 days.
+  const cycle = 146_097n * 86_400n;
+  using near = s.j2000SecondsToCivil(1_000_000_000n);
+  for (const cycles of [20n, 1_000n, 100_000n]) {
+    using far = s.j2000SecondsToCivil(1_000_000_000n - cycles * cycle);
+    assert.equal(BigInt(near.year) - BigInt(far.year), cycles * 400n);
+    for (const field of ["month", "day", "hour", "minute", "second"]) {
+      assert.equal(far[field], near[field], `${field} ${cycles}`);
+    }
+  }
+});
+
+test("a regional geoid grid is finite at every finite longitude", () => {
+  using grid = new s.GeoidGrid(40, 10, 1, 1, 2, 3, new Float64Array(6).fill(7.5));
+  const latitude = (41 * Math.PI) / 180;
+  for (const longitude of [3e306, -1e308, Number.MAX_VALUE]) {
+    assert.equal(grid.undulationRad(latitude, longitude), 7.5);
+    assert.deepEqual([...grid.undulationsRad(Float64Array.of(latitude, longitude))], [7.5]);
+  }
+});
+
+test("RAIM returns finite results or throws", () => {
+  const rows = [1, 2, 3, 4, 5].map((k) => ({
+    id: `m${k}`,
+    residualM: 1e200 * (k % 2 ? 1 : -1),
+    designRow: [1, k],
+    weight: 1e200,
+  }));
+  let result;
+  try {
+    result = s.raimFdeDesign(rows, undefined);
+  } catch (error) {
+    assert.equal(error.name, "Error");
+    return;
+  }
+  assert.ok(result.stateCorrection.every(Number.isFinite));
+  assert.ok(Number.isFinite(result.globalTest.weightedSumSquares));
+});
+
+test("text with characters of more than one byte does not stop the module", () => {
+  const replaceEach = (text, count, read) => {
+    for (let i = 0; i < Math.min(text.length, count); i += 1) {
+      for (const wide of ["é", "€", "😀"]) {
+        try {
+          read(text.slice(0, i) + wide + text.slice(i + 1));
+        } catch (error) {
+          assert.ok(!(error instanceof WebAssembly.RuntimeError), `${i} ${wide}: ${error}`);
+        }
+      }
+    }
+  };
+  const rinex = fixture("obs/ESBC00DNK_R_20201770000_01D_30S_MO_trim.rnx").toString();
+  const header = rinex.indexOf("END OF HEADER");
+  replaceEach(rinex.slice(header + 14, header + 400), 120, (epoch) =>
+    s.encodeCrinex(rinex.slice(0, header + 14) + epoch),
+  );
+  const name = "COD0OPSPRD_20261220000_01D_01H_GIM.INX.gz";
+  replaceEach(name, name.length, (path) => s.newestPublishedProduct("cod_prd1", "ionex", path));
+  const [one, two] = [
+    "1 25544U 98067A   18184.80969102  .00001614  00000-0  31745-4 0  9993",
+    "2 25544  51.6414 295.8524 0003435 262.6267 204.2868 15.54005638121106",
+  ];
+  replaceEach(one, one.length, (line) => new s.Tle(line, two).free());
+  replaceEach(two, two.length, (line) => new s.Tle(one, line).free());
+});
