@@ -1105,38 +1105,38 @@ fn eop_and_data_section(fixtures: &Path) -> Value {
 }
 
 fn astro_section(fixtures: &Path) -> Value {
-    // 8. Almanac split-JD (analytic BCE / negative JD + SPK 2025)
-    let bce_start = JulianDateSplit::new(-10_000.0, 0.0).unwrap();
-    let bce_end = JulianDateSplit::new(-9_630.0, 0.0).unwrap();
-    let bce_seasons = seasons_jd(
+    // 8. Almanac split-JD (analytic from the start of its span + SPK 2025)
+    let early_start = JulianDateSplit::new(2_378_496.0, 0.0).unwrap();
+    let early_end = JulianDateSplit::new(2_378_866.0, 0.0).unwrap();
+    let early_seasons = seasons_jd(
         EphemerisSource::Analytic,
         AlmanacTimeScale::Tt,
-        bce_start,
-        bce_end,
+        early_start,
+        early_end,
         21_600.0,
         1.0,
     )
     .unwrap();
-    let bce_phases = moon_phases_jd(
+    let early_phases = moon_phases_jd(
         EphemerisSource::Analytic,
         AlmanacTimeScale::Tdb,
-        JulianDateSplit::new(-10_000.0, 0.0).unwrap(),
-        JulianDateSplit::new(-9_965.0, 0.0).unwrap(),
+        JulianDateSplit::new(2_378_496.0, 0.0).unwrap(),
+        JulianDateSplit::new(2_378_531.0, 0.0).unwrap(),
         21_600.0,
         1.0,
     )
     .unwrap();
-    let bce_phase_deg = moon_phase_deg_jd(
+    let early_phase_deg = moon_phase_deg_jd(
         EphemerisSource::Analytic,
         AlmanacTimeScale::Tt,
-        JulianDateSplit::new(-10_000.0, 0.25).unwrap(),
+        JulianDateSplit::new(2_378_495.0, 0.25).unwrap(),
     )
     .unwrap();
-    let bce_eclipses = lunar_solar_eclipses_jd(
+    let early_eclipses = lunar_solar_eclipses_jd(
         EphemerisSource::Analytic,
         AlmanacTimeScale::Tt,
-        JulianDateSplit::new(-9_960.0, 0.0).unwrap(),
-        JulianDateSplit::new(-9_925.0, 0.0).unwrap(),
+        JulianDateSplit::new(2_378_496.0, 0.0).unwrap(),
+        JulianDateSplit::new(2_378_866.0, 0.0).unwrap(),
         21_600.0,
         1.0,
     )
@@ -1287,16 +1287,16 @@ fn astro_section(fixtures: &Path) -> Value {
 
     json!({
         "almanacJd": {
-            "bceSeasonsCount": bce_seasons.len(),
-            "bceSeason0Hex": [f64_hex(bce_seasons[0].time.jd_whole), f64_hex(bce_seasons[0].time.fraction)],
-            "bcePhasesCount": bce_phases.len(),
-            "bcePhase0Hex": [f64_hex(bce_phases[0].time.jd_whole), f64_hex(bce_phases[0].time.fraction)],
-            "bcePhaseDegHex": f64_hex(bce_phase_deg),
-            "bceEclipsesCount": bce_eclipses.len(),
-            "bceEclipse0Hex": [
-                f64_hex(bce_eclipses[0].time_maximum.jd_whole),
-                f64_hex(bce_eclipses[0].time_maximum.fraction),
-                f64_hex(bce_eclipses[0].magnitude),
+            "earlySeasonsCount": early_seasons.len(),
+            "earlySeason0Hex": [f64_hex(early_seasons[0].time.jd_whole), f64_hex(early_seasons[0].time.fraction)],
+            "earlyPhasesCount": early_phases.len(),
+            "earlyPhase0Hex": [f64_hex(early_phases[0].time.jd_whole), f64_hex(early_phases[0].time.fraction)],
+            "earlyPhaseDegHex": f64_hex(early_phase_deg),
+            "earlyEclipsesCount": early_eclipses.len(),
+            "earlyEclipse0Hex": [
+                f64_hex(early_eclipses[0].time_maximum.jd_whole),
+                f64_hex(early_eclipses[0].time_maximum.fraction),
+                f64_hex(early_eclipses[0].magnitude),
             ],
             "spkSeasonsCount": spk_seasons.len(),
             "spkSeason0Hex": [f64_hex(spk_seasons[0].time.jd_whole), f64_hex(spk_seasons[0].time.fraction)],

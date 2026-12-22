@@ -128,6 +128,9 @@ fn elements_to_object(coe: &ClassicalElements) -> Result<JsValue, JsValue> {
 /// km/s, and `mu` in `[1e-9, 1e15]` km^3/s^2. Position and velocity within
 /// `1e-15` rad of one line are a rectilinear trajectory and are refused.
 /// Refusals throw an `Error` with `detail.family` `"elements"`.
+///
+/// `a` comes from the orbital energy, positive for an ellipse and negative for
+/// a hyperbola. It is `Infinity` only where the energy is exactly zero.
 #[wasm_bindgen(js_name = rv2coe)]
 pub fn rv2coe(r: &[f64], v: &[f64], mu: f64) -> Result<JsValue, JsValue> {
     let r = vec3_finite("r", r)?;
@@ -148,10 +151,11 @@ pub fn rv2coe(r: &[f64], v: &[f64], mu: f64) -> Result<JsValue, JsValue> {
 /// Every result is the double nearest to the exact value for the given inputs.
 ///
 /// Input range: `p` in `[1e-9, 1e15]` km, `mu` in `[1e-9, 1e15]` km^3/s^2,
-/// eccentricity in `[0, 1e6]`, and angles up to `1e9` rad. A parabolic or
-/// hyperbolic true anomaly must keep `1 + e cos(nu)` at `1e-9` or more, which
-/// excludes the asymptote. Anything else throws an `Error` with `detail.family`
-/// `"elements"`.
+/// eccentricity in `[0, 1e6]`, and angles up to `1e9` rad. With an eccentricity
+/// of 1 or more the true anomaly must lie short of the asymptote. `a` is not
+/// read. Anything else throws an `Error` with `detail.family` `"elements"`, a
+/// circular orbit type with an eccentricity of `1e-10` or more with
+/// `detail.cause.kind` `"degenerateOrbit"`.
 #[wasm_bindgen(js_name = coe2rv)]
 pub fn coe2rv(coe: JsValue, mu: f64) -> Result<JsValue, JsValue> {
     let input: ElementsInput = serde_wasm_bindgen::from_value(coe)

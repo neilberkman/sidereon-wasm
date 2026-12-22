@@ -37,51 +37,55 @@ function assertBitsArray(actual, expectedHexes, label) {
   }
 }
 
-test("almanac JD: negative/BCE and SPK split-JD seasons, phases, phaseDeg, and eclipses match engine bits", () => {
+test("almanac JD: early analytic and SPK split-JD seasons, phases, phaseDeg, and eclipses match engine bits", () => {
   const fx = fixtureJson("v470_goldens.json").astro.almanacJd;
 
   assert.equal(s.almanacTimeScaleLabel(s.AlmanacTimeScale.Tt), "tt");
   assert.equal(s.almanacTimeScaleLabel(s.AlmanacTimeScale.Tdb), "tdb");
 
-  const bceStart = { jdWhole: -10000.0, fraction: 0.0 };
-  const bceEnd = { jdWhole: -9630.0, fraction: 0.0 };
-  const bceSeasons = s.seasonsJd(s.AlmanacTimeScale.Tt, bceStart, bceEnd, 21600.0, 1.0);
-  assert.equal(bceSeasons.length, fx.bceSeasonsCount);
-  assert.equal(bceSeasons[0].scale, s.AlmanacTimeScale.Tt);
-  assert.equal(bceSeasons[0].scaleLabel, "tt");
-  assertBits(bceSeasons[0].time.jdWhole, fx.bceSeason0Hex[0], "bceSeason0.jdWhole");
-  assertBits(bceSeasons[0].time.fraction, fx.bceSeason0Hex[1], "bceSeason0.fraction");
+  const earlyStart = { jdWhole: 2378496.0, fraction: 0.0 };
+  const earlyEnd = { jdWhole: 2378866.0, fraction: 0.0 };
+  const earlySeasons = s.seasonsJd(s.AlmanacTimeScale.Tt, earlyStart, earlyEnd, 21600.0, 1.0);
+  assert.equal(earlySeasons.length, fx.earlySeasonsCount);
+  assert.equal(earlySeasons[0].scale, s.AlmanacTimeScale.Tt);
+  assert.equal(earlySeasons[0].scaleLabel, "tt");
+  assertBits(earlySeasons[0].time.jdWhole, fx.earlySeason0Hex[0], "earlySeason0.jdWhole");
+  assertBits(earlySeasons[0].time.fraction, fx.earlySeason0Hex[1], "earlySeason0.fraction");
 
-  const bcePhases = s.moonPhasesJd(
+  const earlyPhases = s.moonPhasesJd(
     s.AlmanacTimeScale.Tdb,
-    [-10000.0, 0.0],
-    [-9965.0, 0.0],
+    [2378496.0, 0.0],
+    [2378531.0, 0.0],
     21600.0,
     1.0,
   );
-  assert.equal(bcePhases.length, fx.bcePhasesCount);
-  assert.equal(bcePhases[0].scale, s.AlmanacTimeScale.Tdb);
-  assert.equal(bcePhases[0].scaleLabel, "tdb");
-  assertBits(bcePhases[0].time.jdWhole, fx.bcePhase0Hex[0], "bcePhase0.jdWhole");
-  assertBits(bcePhases[0].time.fraction, fx.bcePhase0Hex[1], "bcePhase0.fraction");
+  assert.equal(earlyPhases.length, fx.earlyPhasesCount);
+  assert.equal(earlyPhases[0].scale, s.AlmanacTimeScale.Tdb);
+  assert.equal(earlyPhases[0].scaleLabel, "tdb");
+  assertBits(earlyPhases[0].time.jdWhole, fx.earlyPhase0Hex[0], "earlyPhase0.jdWhole");
+  assertBits(earlyPhases[0].time.fraction, fx.earlyPhase0Hex[1], "earlyPhase0.fraction");
 
-  const bcePhaseDeg = s.moonPhaseDegJd(s.AlmanacTimeScale.Tt, {
-    jdWhole: -10000.0,
+  const earlyPhaseDeg = s.moonPhaseDegJd(s.AlmanacTimeScale.Tt, {
+    jdWhole: 2378495.0,
     fraction: 0.25,
   });
-  assertBits(bcePhaseDeg, fx.bcePhaseDegHex, "bcePhaseDeg");
+  assertBits(earlyPhaseDeg, fx.earlyPhaseDegHex, "earlyPhaseDeg");
 
-  const bceEclipses = s.lunarSolarEclipsesJd(
+  const earlyEclipses = s.lunarSolarEclipsesJd(
     s.AlmanacTimeScale.Tt,
-    { jdWhole: -9960.0, fraction: 0.0 },
-    { jdWhole: -9925.0, fraction: 0.0 },
+    { jdWhole: 2378496.0, fraction: 0.0 },
+    { jdWhole: 2378866.0, fraction: 0.0 },
     21600.0,
     1.0,
   );
-  assert.equal(bceEclipses.length, fx.bceEclipsesCount);
-  assertBits(bceEclipses[0].timeMaximum.jdWhole, fx.bceEclipse0Hex[0], "bceEclipse0.jdWhole");
-  assertBits(bceEclipses[0].timeMaximum.fraction, fx.bceEclipse0Hex[1], "bceEclipse0.fraction");
-  assertBits(bceEclipses[0].magnitude, fx.bceEclipse0Hex[2], "bceEclipse0.magnitude");
+  assert.equal(earlyEclipses.length, fx.earlyEclipsesCount);
+  assertBits(earlyEclipses[0].timeMaximum.jdWhole, fx.earlyEclipse0Hex[0], "earlyEclipse0.jdWhole");
+  assertBits(
+    earlyEclipses[0].timeMaximum.fraction,
+    fx.earlyEclipse0Hex[1],
+    "earlyEclipse0.fraction",
+  );
+  assertBits(earlyEclipses[0].magnitude, fx.earlyEclipse0Hex[2], "earlyEclipse0.magnitude");
 
   using spk = new s.Spk(readFixtureBytes("almanac/almanac_de421.spk"));
   using spkStartJd = s.JulianDate.fromUtcCivil(2025, 1, 1, 0, 0, 0);
@@ -135,6 +139,20 @@ test("almanac JD: negative/BCE and SPK split-JD seasons, phases, phaseDeg, and e
     () => s.moonPhaseDegJd(s.AlmanacTimeScale.Tt, { jdWhole: 1e12, fraction: 0 }),
     Error,
   );
+  // The analytic series end two centuries from J2000.0.
+  for (const [start, end] of [
+    [2378494, 2378600],
+    [2524500, 2524596],
+    [-10000, -9630],
+  ]) {
+    for (const find of [s.seasonsJd, s.moonPhasesJd, s.lunarSolarEclipsesJd]) {
+      assert.throws(
+        () => find(s.AlmanacTimeScale.Tt, [start, 0], [end, 0], 21600, 1),
+        (err) => err.name === "Error" && err.detail.family === "almanac",
+        `${find.name} ${start}`,
+      );
+    }
+  }
 });
 
 test("tca catalog and sgp4 getters: all-against-all screening, NamedTle handles, errors, and opsmode/elements/epochJd", () => {

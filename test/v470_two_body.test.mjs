@@ -75,6 +75,23 @@ test("initial orbits and Lambert transfers match the engine", () => {
   }
 });
 
+test("an energy next to zero keeps a finite semi-major axis", () => {
+  const r = Float64Array.from([7000, 0, 0]);
+  const escape = Math.sqrt((2 * MU) / 7000);
+  for (const [factor, sign] of [
+    [1 - 5e-13, 1],
+    [1 + 5e-13, -1],
+  ]) {
+    const v = Float64Array.from([0, escape * factor, 0]);
+    const { a } = s.rv2coe(r, v, MU);
+    assert.ok(Number.isFinite(a) && Math.sign(a) === sign, `a = ${a}`);
+    if (sign > 0) {
+      const n = s.meanMotionFromState(r, v);
+      assert.ok(Math.abs(n / Math.sqrt(MU / a ** 3) - 1) < 1e-12, `n = ${n}`);
+    }
+  }
+});
+
 test("conversions refuse inputs outside their documented range", () => {
   const R = Float64Array.from([7000, 100, 200]);
   const V = Float64Array.from([0.1, 7.4, 1.0]);
@@ -119,6 +136,9 @@ test("conversions refuse inputs outside their documented range", () => {
     [s.trueToEccentric, 3, 2, "beyondAsymptote"],
     [s.trueToMean, 1e10, 0.1, "inconsistentElements"],
     [s.trueToMean, 3, 2, "beyondAsymptote"],
+    // 1 + e cos(nu) is about 1.3e-10.
+    [s.trueToEccentric, Math.acos(-1 / 1.5) - 1e-10, 1.5, "inconsistentElements"],
+    [s.trueToMean, Math.acos(-1 / 1.5) - 1e-10, 1.5, "inconsistentElements"],
   ]) {
     refused(
       () => convert(anomaly, ecc),
@@ -136,6 +156,26 @@ test("conversions refuse inputs outside their documented range", () => {
   refused(() => s.mee2rv(mee, MU), pole, "mee2rv pole");
   refused(() => s.eq2coe(eq), pole, "eq2coe pole");
   refused(() => s.eq2rv(eq, MU), pole, "eq2rv pole");
+  refused(() => s.coe2mee({ ...coe, incl: Math.PI - 1e-11 }), pole, "coe2mee pole");
+  assert.ok(s.coe2mee({ ...coe, incl: Math.PI - 1e-9 }).h > 1e8);
+
+  const circular = { ...coe, ecc: 1e-9, orbitType: "circularInclined", arglat: 1 };
+  refused(() => s.coe2rv(circular, MU), { family: "elements", cause: "degenerateOrbit" }, "coe2rv");
+  for (const [name, convert, input] of [
+    ["coe2eq", s.coe2eq, circular],
+    ["coe2mee", s.coe2mee, circular],
+    ["coe2eq sign of a", s.coe2eq, { ...coe, a: -coe.a }],
+    ["coe2eq inclination", s.coe2eq, { ...coe, incl: 4 }],
+    ["coe2mee inclination", s.coe2mee, { ...coe, incl: 4 }],
+  ]) {
+    assert.throws(
+      () => convert(input),
+      (err) => err.detail.cause.cause?.kind === "inconsistentElements",
+      name,
+    );
+  }
+  assert.deepEqual(s.coe2mee({ ...coe, a: 1 }), s.coe2mee(coe));
+  assert.equal(s.propagateKepler({ ...coe, ecc: 1, a: 7000 }, MU, 60).p, coe.p);
 
   const next = Float64Array.from([0, 8000, 500]);
   const iod = (kind) => ({ family: "IodError", kind });
