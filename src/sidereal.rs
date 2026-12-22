@@ -145,7 +145,10 @@ pub fn orbit_repeat_lag(
 ///
 /// `series` is a JS number array, `periodS` is seconds, and `options` may set
 /// `sampleIntervalS`, `priorPeriods`, `minCoverage`, and `templateMethod`.
-/// Returns `{ filtered, template, coverage, underCovered }`.
+/// Returns `{ filtered, template, coverage, underCovered }`, the last three with
+/// one entry for each phase bin, that is for each sample interval of the period.
+/// Throws an `Error` for more phase bins than memory can be allocated for, and for
+/// a series with a filtered sample beyond the double range.
 #[wasm_bindgen(js_name = siderealFilter)]
 pub fn sidereal_filter(
     series: JsValue,
@@ -178,6 +181,7 @@ pub fn sidereal_filter(
 ///
 /// `series` and `candidatePeriodsS` are JS number arrays. `sampleIntervalS`
 /// defaults to one second. The result is an array of `{ periodS, strength }`.
+/// A period of `2^32` sample intervals or more throws an `Error`.
 #[wasm_bindgen(js_name = periodicityStrength)]
 pub fn periodicity_strength(
     series: JsValue,
