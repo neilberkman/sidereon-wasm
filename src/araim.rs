@@ -444,14 +444,16 @@ pub fn araim_lpv_200_allocation() -> Result<JsValue, JsValue> {
 ///
 /// Inputs mirror `araim`. The returned priors are probabilities. Excluded
 /// satellites are string tokens such as `"G01"`, and excluded constellations are
-/// labels such as `"GPS"`.
+/// labels such as `"GPS"`. Each prior is the exact one rounded to the nearest
+/// double, and the list does not depend on the order of the satellites.
 ///
 /// Input limits: fault probabilities (`pSat`, `pConst`) must be `0` or in
 /// `[1e-100, 1)`, effective range sigmas (when supplied) in `[1e-30, 1e30]` m
 /// (`sigmaUraM <= 1e30` m), and nominal biases `bNomM` in `[0, 1e30]` m
 /// (outside these bounds throws `Error` with `detail.kind = "invalidIsm"`);
 /// `allocation.pThresholdUnmonitored` must be `0` or in `[1e-100, 1)` (outside
-/// throws `Error` with `detail.kind = "invalidAllocation"`).
+/// throws `Error` with `detail.kind = "invalidAllocation"`). A list that no memory
+/// can be reserved for throws `Error` with `detail.kind = "numericalFailure"`.
 #[wasm_bindgen(js_name = araimFaultModes)]
 pub fn araim_fault_modes(
     geometry: JsValue,
@@ -477,6 +479,7 @@ pub enum AraimAlgorithm {
     /// maximum fault order.
     Conservative,
     /// Single-pass WG-C Reference ADD v3.1 / v3.0 protection-level equations.
+    /// `hplM` and `vplM` are the exact levels rounded to the nearest double.
     AddFirstPass,
     /// Two-pass WG-C Reference ADD v3.1 MHSS algorithm deriving the maximum
     /// fault order from event probabilities and the unmonitored-risk threshold.
@@ -530,7 +533,9 @@ fn parse_algorithm(value: f64) -> Result<CoreAraimAlgorithm, JsValue> {
 pub enum FaultModeStatus {
     /// Fault mode was monitored in the protection-level calculation.
     Monitored,
-    /// Fault mode had insufficient geometry to monitor.
+    /// The remaining satellites give no position: along some direction, the
+    /// line-of-sight components of the satellites of each clock deviate from
+    /// their mean by at most `2^-46` (root sum of squares).
     Unmonitorable,
     /// Fault mode was removed during integrity allocation.
     RemovedInAllocation,
@@ -568,6 +573,16 @@ struct AraimDetailedResultJs {
 /// `araimLpv200Allocation()`. Returned `hplM`, `vplM`, `sigmaAccHM`,
 /// `sigmaAccVM`, `emtM`, and per-mode ENU arrays are meters.
 ///
+/// The results are exact for the given doubles and rounded once: `vplM` is the
+/// smallest double at which the integrity equation holds, `hplM` is rounded up,
+/// and all other numbers are rounded to the nearest double. They do not depend on
+/// the order of the satellites. `available` is false and the levels are infinite
+/// if the integrity allocation cannot be met.
+///
+/// The call blocks the thread, and its time grows with the number of fault modes;
+/// the README has times. A list of fault modes that no memory can be reserved for
+/// throws `Error` with `detail.kind = "numericalFailure"`.
+///
 /// Input limits:
 /// - Effective integrity and accuracy range sigmas must lie in `[1e-30, 1e30]` m
 ///   (`sigmaUraM <= 1e30` m), with largest-to-smallest integrity and accuracy
@@ -575,6 +590,8 @@ struct AraimDetailedResultJs {
 ///   in `[0, 1e30]` m, and fault probabilities (`pSat`, `pConst`) equal to `0` or
 ///   in `[1e-100, 1)`; values outside these bounds throw `Error` with
 ///   `detail.kind = "invalidIsm"`.
+/// - An accuracy sigma above the integrity sigma of the same satellite throws
+///   `Error` with `detail.kind = "invalidIsm"`.
 /// - Integrity and continuity allocations (`phmiTotal`, `phmiVert`, `phmiHor`,
 ///   `pfaVert`, `pfaHor`, `pThresholdUnmonitored`, `pEmt`) must be `0` where
 ///   allowed (disabled axis, not both `phmiVert` and `phmiHor` zero; zero
@@ -591,6 +608,9 @@ pub fn araim(geometry: JsValue, ism: JsValue, allocation: JsValue) -> Result<JsV
 }
 
 /// Run the selected ARAIM MHSS algorithm.
+///
+/// Results are exact and rounded once, as described on `araim`; the levels of
+/// `AraimAlgorithm.AddFirstPass` are rounded to the nearest double.
 ///
 /// Enforces the same ISM range/bias/probability limits (`detail.kind = "invalidIsm"`)
 /// and integrity/continuity allocation limits (`detail.kind = "invalidAllocation"`)
@@ -613,6 +633,9 @@ pub fn araim_with_algorithm(
 }
 
 /// Run the selected ARAIM MHSS algorithm and report per-mode disposition.
+///
+/// Results are exact and rounded once, as described on `araim`; the levels of
+/// `AraimAlgorithm.AddFirstPass` are rounded to the nearest double.
 ///
 /// Enforces the same ISM range/bias/probability limits (`detail.kind = "invalidIsm"`)
 /// and integrity/continuity allocation limits (`detail.kind = "invalidAllocation"`)
