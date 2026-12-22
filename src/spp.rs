@@ -121,6 +121,8 @@ impl From<&sidereon_core::positioning::RejectedSat> for RejectedSatJs {
 struct ObservationInput {
     satellite_id: String,
     pseudorange_m: f64,
+    #[serde(default, rename = "nequickGArithmetic")]
+    _nequick_g_arithmetic: crate::ionosphere::MisplacedNequickGArithmetic,
 }
 
 /// One Doppler observation: `{ satelliteId, dopplerHz, carrierHz, satClockDriftSS? }`.
@@ -132,6 +134,8 @@ struct DopplerObservationInput {
     carrier_hz: f64,
     #[serde(default)]
     sat_clock_drift_s_s: f64,
+    #[serde(default, rename = "nequickGArithmetic")]
+    _nequick_g_arithmetic: crate::ionosphere::MisplacedNequickGArithmetic,
 }
 
 /// Boolean correction switches. Omitted switches retain the core RINEX SPP
@@ -152,6 +156,8 @@ pub(crate) struct KlobucharInput {
     alpha: [f64; 4],
     #[serde(default, deserialize_with = "crate::exact::vec4")]
     beta: [f64; 4],
+    #[serde(default, rename = "nequickGArithmetic", skip_serializing)]
+    _nequick_g_arithmetic: crate::ionosphere::MisplacedNequickGArithmetic,
 }
 
 impl From<KlobucharInput> for KlobucharCoeffs {
@@ -168,6 +174,7 @@ impl From<KlobucharCoeffs> for KlobucharInput {
         Self {
             alpha: value.alpha,
             beta: value.beta,
+            _nequick_g_arithmetic: Default::default(),
         }
     }
 }
@@ -191,6 +198,8 @@ struct SurfaceMetInput {
     pressure_hpa: f64,
     temperature_k: f64,
     relative_humidity: f64,
+    #[serde(default, rename = "nequickGArithmetic", skip_serializing)]
+    _nequick_g_arithmetic: crate::ionosphere::MisplacedNequickGArithmetic,
 }
 
 impl Default for SurfaceMetInput {
@@ -199,6 +208,7 @@ impl Default for SurfaceMetInput {
             pressure_hpa: 1013.25,
             temperature_k: 288.15,
             relative_humidity: 0.5,
+            _nequick_g_arithmetic: Default::default(),
         }
     }
 }
@@ -214,6 +224,8 @@ pub(crate) struct RobustInput {
     pub(crate) scale_floor_m: Option<f64>,
     pub(crate) max_outer: Option<usize>,
     pub(crate) outer_tol_m: Option<f64>,
+    #[serde(default, rename = "nequickGArithmetic", skip_serializing)]
+    _nequick_g_arithmetic: crate::ionosphere::MisplacedNequickGArithmetic,
 }
 
 impl RobustInput {
@@ -264,6 +276,8 @@ pub(crate) struct SbasIgpInput {
     give_variance_m2: Option<f64>,
     #[serde(default)]
     t0_j2000_s: f64,
+    #[serde(default, rename = "nequickGArithmetic")]
+    _nequick_g_arithmetic: crate::ionosphere::MisplacedNequickGArithmetic,
 }
 
 #[wasm_bindgen(typescript_custom_section)]
@@ -684,6 +698,8 @@ struct SolutionValidationInput {
     min_plausible_radius_m: Option<f64>,
     max_plausible_radius_m: Option<f64>,
     max_converged_residual_rms_m: Option<f64>,
+    #[serde(default, rename = "nequickGArithmetic")]
+    _nequick_g_arithmetic: crate::ionosphere::MisplacedNequickGArithmetic,
 }
 
 const VALIDATION_OPTIONS_KEYS: &[&str] = &[
@@ -989,7 +1005,7 @@ pub fn solve(eph: &CoreSp3, request: JsValue) -> Result<SppSolution, JsValue> {
 #[wasm_bindgen(js_name = solveWithExactEpoch)]
 pub fn solve_with_exact_epoch_js(
     eph: &crate::sp3::Sp3,
-    request: JsValue,
+    #[wasm_bindgen(unchecked_param_type = "SppRequest")] request: JsValue,
     receive_epoch: &ExactEpochValue,
 ) -> Result<SppSolution, JsValue> {
     validate_nested_validation_keys(&request)?;
@@ -1017,7 +1033,7 @@ pub fn solve_with_exact_epoch_js(
 pub fn solve_spp_with_ssr_exact_epoch_js(
     broadcast: &BroadcastEphemeris,
     store: &SsrCorrectionStore,
-    request: JsValue,
+    #[wasm_bindgen(unchecked_param_type = "SppRequest")] request: JsValue,
     receive_epoch: &ExactEpochValue,
     fallback_to_broadcast: Option<bool>,
     #[wasm_bindgen(unchecked_param_type = "number | null | undefined")]
@@ -1539,6 +1555,8 @@ struct RinexSppEpochTimeObject {
     hour: u8,
     minute: u8,
     second: f64,
+    #[serde(default, rename = "nequickGArithmetic", skip_serializing)]
+    _nequick_g_arithmetic: crate::ionosphere::MisplacedNequickGArithmetic,
 }
 
 impl RinexSppEpochTimeObject {
@@ -1563,6 +1581,7 @@ impl From<CoreObsEpochTime> for RinexSppEpochTimeObject {
             hour: epoch.hour,
             minute: epoch.minute,
             second: epoch.second,
+            _nequick_g_arithmetic: Default::default(),
         }
     }
 }
@@ -1635,12 +1654,14 @@ impl RinexSppEpochInputsObject {
                 pressure_hpa: inputs.met.pressure_hpa,
                 temperature_k: inputs.met.temperature_k,
                 relative_humidity: inputs.met.relative_humidity,
+                _nequick_g_arithmetic: Default::default(),
             },
             robust: inputs.robust.map(|r| RobustInput {
                 huber_k: Some(r.huber_k),
                 scale_floor_m: Some(r.scale_floor_m),
                 max_outer: Some(r.max_outer),
                 outer_tol_m: Some(r.outer_tol_m),
+                _nequick_g_arithmetic: Default::default(),
             }),
             glonass_channels: inputs
                 .glonass_channels
@@ -1853,6 +1874,8 @@ pub fn spp_inputs_from_rinex_obs_js(
 struct MappedEpoch {
     epoch: RinexSppEpochTimeObject,
     t_rx_j2000_s: f64,
+    #[serde(default, rename = "nequickGArithmetic")]
+    _nequick_g_arithmetic: crate::ionosphere::MisplacedNequickGArithmetic,
 }
 
 fn map_msm_epoch(
@@ -2760,6 +2783,8 @@ struct RtklibSppRequestInput {
     klobuchar: KlobucharInput,
     #[serde(default)]
     pseudorange_code: PseudorangeCodeInput,
+    #[serde(default, rename = "nequickGArithmetic")]
+    _nequick_g_arithmetic: crate::ionosphere::MisplacedNequickGArithmetic,
 }
 
 fn rtklib_spp_error(error: sidereon_core::positioning::RtklibSppError) -> JsValue {

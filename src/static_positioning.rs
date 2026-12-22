@@ -230,6 +230,8 @@ struct RobustInput {
     scale_floor_m: Option<f64>,
     max_outer: Option<usize>,
     outer_tol_m: Option<f64>,
+    #[serde(default, rename = "nequickGArithmetic")]
+    _nequick_g_arithmetic: crate::ionosphere::MisplacedNequickGArithmetic,
 }
 
 #[derive(Serialize)]

@@ -3274,6 +3274,8 @@ struct MsmHeaderInput {
     external_clock: u8,
     divergence_free_smoothing: bool,
     smoothing_interval: u8,
+    #[serde(default, rename = "nequickGArithmetic")]
+    _nequick_g_arithmetic: crate::ionosphere::MisplacedNequickGArithmetic,
 }
 
 impl MsmHeaderInput {
@@ -3303,6 +3305,8 @@ struct MsmSatelliteInput {
     extended_info: Option<u8>,
     #[serde(default)]
     rough_phase_range_rate_m_s: Option<i16>,
+    #[serde(default, rename = "nequickGArithmetic")]
+    _nequick_g_arithmetic: crate::ionosphere::MisplacedNequickGArithmetic,
 }
 
 impl MsmSatelliteInput {
@@ -3334,6 +3338,8 @@ struct MsmSignalInput {
     cnr: Option<u16>,
     #[serde(default)]
     fine_phase_range_rate: Option<i16>,
+    #[serde(default, rename = "nequickGArithmetic")]
+    _nequick_g_arithmetic: crate::ionosphere::MisplacedNequickGArithmetic,
 }
 
 impl MsmSignalInput {
@@ -3364,6 +3370,8 @@ struct MsmInput {
     signals: Vec<MsmSignalInput>,
     #[serde(default)]
     trailing_bits: Vec<bool>,
+    #[serde(default, rename = "nequickGArithmetic")]
+    _nequick_g_arithmetic: crate::ionosphere::MisplacedNequickGArithmetic,
 }
 
 impl MsmInput {

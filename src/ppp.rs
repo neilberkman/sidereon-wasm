@@ -65,6 +65,8 @@ struct CivilInput {
     hour: u8,
     minute: u8,
     second: f64,
+    #[serde(default, rename = "nequickGArithmetic")]
+    _nequick_g_arithmetic: crate::ionosphere::MisplacedNequickGArithmetic,
 }
 
 impl CivilInput {
@@ -100,6 +102,8 @@ struct ObservationInput {
     /// an observation whose signals are not stated.
     #[serde(default)]
     signals: Option<ObservationSignalsInput>,
+    #[serde(default, rename = "nequickGArithmetic")]
+    _nequick_g_arithmetic: crate::ionosphere::MisplacedNequickGArithmetic,
 }
 
 #[derive(Deserialize)]
@@ -109,6 +113,8 @@ struct ObservationSignalsInput {
     code2: String,
     phase1: String,
     phase2: String,
+    #[serde(default, rename = "nequickGArithmetic")]
+    _nequick_g_arithmetic: crate::ionosphere::MisplacedNequickGArithmetic,
 }
 
 fn signal_code(text: &str, field: &str) -> Result<SignalCode, JsValue> {
@@ -161,6 +167,8 @@ pub(crate) struct EpochInput {
     jd_fraction: f64,
     t_rx_j2000_s: f64,
     observations: Vec<ObservationInput>,
+    #[serde(default, rename = "nequickGArithmetic")]
+    _nequick_g_arithmetic: crate::ionosphere::MisplacedNequickGArithmetic,
 }
 
 impl EpochInput {
@@ -206,6 +214,8 @@ pub(crate) struct StateInput {
     tropo_gradient_east_m: f64,
     #[serde(default)]
     residual_ionosphere_m: BTreeMap<String, f64>,
+    #[serde(default, rename = "nequickGArithmetic")]
+    _nequick_g_arithmetic: crate::ionosphere::MisplacedNequickGArithmetic,
 }
 
 impl StateInput {
@@ -229,6 +239,8 @@ pub(crate) struct WeightsInput {
     code: f64,
     phase: f64,
     elevation_weighting: bool,
+    #[serde(default, rename = "nequickGArithmetic")]
+    _nequick_g_arithmetic: crate::ionosphere::MisplacedNequickGArithmetic,
 }
 
 impl Default for WeightsInput {
@@ -237,6 +249,7 @@ impl Default for WeightsInput {
             code: 1.0,
             phase: 100.0,
             elevation_weighting: false,
+            _nequick_g_arithmetic: Default::default(),
         }
     }
 }
@@ -261,6 +274,8 @@ struct VmfSampleInput {
     mjd: f64,
     ah: f64,
     aw: f64,
+    #[serde(default, rename = "nequickGArithmetic")]
+    _nequick_g_arithmetic: crate::ionosphere::MisplacedNequickGArithmetic,
 }
 
 impl VmfSampleInput {
@@ -288,6 +303,8 @@ pub(crate) struct TroposphereInput {
     temperature_k: f64,
     relative_humidity: f64,
     vmf1: Vec<VmfSampleInput>,
+    #[serde(default, rename = "nequickGArithmetic")]
+    _nequick_g_arithmetic: crate::ionosphere::MisplacedNequickGArithmetic,
 }
 
 impl Default for TroposphereInput {
@@ -301,6 +318,7 @@ impl Default for TroposphereInput {
             temperature_k: met.temperature_k,
             relative_humidity: met.relative_humidity,
             vmf1: Vec::new(),
+            _nequick_g_arithmetic: Default::default(),
         }
     }
 }
@@ -342,6 +360,8 @@ struct OptionsInput {
     clock_tolerance_m: f64,
     ambiguity_tolerance_m: f64,
     ztd_tolerance_m: f64,
+    #[serde(default, rename = "nequickGArithmetic")]
+    _nequick_g_arithmetic: crate::ionosphere::MisplacedNequickGArithmetic,
 }
 
 impl Default for OptionsInput {
@@ -352,6 +372,7 @@ impl Default for OptionsInput {
             clock_tolerance_m: CLOCK_TOLERANCE_M,
             ambiguity_tolerance_m: AMBIGUITY_TOLERANCE_M,
             ztd_tolerance_m: ZTD_TOLERANCE_M,
+            _nequick_g_arithmetic: Default::default(),
         }
     }
 }
@@ -378,6 +399,8 @@ pub(crate) struct FloatConfigInput {
     elevation_cutoff_deg: Option<f64>,
     residual_screen: bool,
     estimate_residual_ionosphere: bool,
+    #[serde(default, rename = "nequickGArithmetic")]
+    _nequick_g_arithmetic: crate::ionosphere::MisplacedNequickGArithmetic,
 }
 
 impl FloatConfigInput {
@@ -409,6 +432,8 @@ struct FixedAmbiguityInput {
     offsets_m: BTreeMap<String, f64>,
     #[serde(default = "default_ratio_threshold")]
     ratio_threshold: f64,
+    #[serde(default, rename = "nequickGArithmetic")]
+    _nequick_g_arithmetic: crate::ionosphere::MisplacedNequickGArithmetic,
 }
 
 fn default_ratio_threshold() -> f64 {
@@ -439,6 +464,8 @@ struct FixedConfigInput {
     elevation_cutoff_deg: Option<f64>,
     #[serde(default)]
     estimate_residual_ionosphere: bool,
+    #[serde(default, rename = "nequickGArithmetic")]
+    _nequick_g_arithmetic: crate::ionosphere::MisplacedNequickGArithmetic,
 }
 
 impl FixedConfigInput {
@@ -471,6 +498,8 @@ struct InitialGuessInput {
     #[serde(deserialize_with = "crate::exact::vec3")]
     position_m: [f64; 3],
     clock_m: f64,
+    #[serde(default, rename = "nequickGArithmetic")]
+    _nequick_g_arithmetic: crate::ionosphere::MisplacedNequickGArithmetic,
 }
 
 impl InitialGuessInput {
@@ -489,6 +518,8 @@ struct SppMetInput {
     pressure_hpa: f64,
     temperature_k: f64,
     relative_humidity: f64,
+    #[serde(default, rename = "nequickGArithmetic")]
+    _nequick_g_arithmetic: crate::ionosphere::MisplacedNequickGArithmetic,
 }
 
 impl Default for SppMetInput {
@@ -498,6 +529,7 @@ impl Default for SppMetInput {
             pressure_hpa: met.pressure_hpa,
             temperature_k: met.temperature_k,
             relative_humidity: met.relative_humidity,
+            _nequick_g_arithmetic: Default::default(),
         }
     }
 }

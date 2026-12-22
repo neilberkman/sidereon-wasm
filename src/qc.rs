@@ -30,6 +30,8 @@ use crate::spp::KlobucharInput;
 struct ObservationInput {
     satellite_id: String,
     pseudorange_m: f64,
+    #[serde(default, rename = "nequickGArithmetic")]
+    _nequick_g_arithmetic: crate::ionosphere::MisplacedNequickGArithmetic,
 }
 
 #[derive(Deserialize, Default)]
@@ -47,6 +49,8 @@ struct SurfaceMetInput {
     pressure_hpa: f64,
     temperature_k: f64,
     relative_humidity: f64,
+    #[serde(default, rename = "nequickGArithmetic")]
+    _nequick_g_arithmetic: crate::ionosphere::MisplacedNequickGArithmetic,
 }
 
 impl Default for SurfaceMetInput {
@@ -56,6 +60,7 @@ impl Default for SurfaceMetInput {
             pressure_hpa: met.pressure_hpa,
             temperature_k: met.temperature_k,
             relative_humidity: met.relative_humidity,
+            _nequick_g_arithmetic: Default::default(),
         }
     }
 }
@@ -133,6 +138,8 @@ struct ValidationOptionsInput {
     min_plausible_radius_m: Option<f64>,
     max_plausible_radius_m: Option<f64>,
     max_converged_residual_rms_m: Option<f64>,
+    #[serde(default, rename = "nequickGArithmetic")]
+    _nequick_g_arithmetic: crate::ionosphere::MisplacedNequickGArithmetic,
 }
 
 #[derive(Deserialize, Default)]
@@ -142,6 +149,8 @@ struct RobustInput {
     scale_floor_m: Option<f64>,
     max_outer: Option<usize>,
     outer_tol_m: Option<f64>,
+    #[serde(default, rename = "nequickGArithmetic")]
+    _nequick_g_arithmetic: crate::ionosphere::MisplacedNequickGArithmetic,
 }
 
 impl RobustInput {
@@ -273,6 +282,10 @@ pub fn fde(eph: &dyn EphemerisSource, request: JsValue) -> Result<FdeSolution, J
         ));
     }
     crate::spp::reject_request_policy_fields(&request, &["coarseSearchSeeds"])?;
+    // The solve takes its time from `tRxJ2000S` and does not read `epoch`.
+    if let Ok(epoch) = js_sys::Reflect::get(&request, &JsValue::from_str("epoch")) {
+        crate::ionosphere::refuse_misplaced_nequick_g_arithmetic(&epoch)?;
+    }
     let sbas_iono = crate::spp::parse_sbas_iono_from_request(&request)?;
     let req: FdeRequest = serde_wasm_bindgen::from_value(request.clone())
         .map_err(|e| type_error(&format!("invalid FDE request: {e}")))?;
