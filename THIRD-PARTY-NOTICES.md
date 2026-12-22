@@ -2,7 +2,7 @@
 
 `@neilberkman/sidereon` (`sidereon-wasm`) is licensed under the MIT License
 (see `LICENSE`). It compiles `sidereon`, `sidereon-core` (`4.6.0` at commit
-`4ffa8c41f4f44da4548cddd043e8d7d4dcff51f7`), and `trust-region-least-squares`
+`78d6e131d72d2341f4e0813afcd3f7ecdf6aed85`), and `trust-region-least-squares`
 (`0.13.1`), and contains, ports, or derives code and data from the third-party
 sources listed below under their respective licenses, notices, and terms of use
 (including the IERS Conventions Software License, whose source-inclusion and
@@ -164,7 +164,7 @@ by the IERS Conventions Center. The intact official IERS license text is
 reproduced in `licenses/IERS-Conventions-Software-License.txt`.
 
 The exact source files from `sidereon-core` 4.6.0 at commit
-`4ffa8c41f4f44da4548cddd043e8d7d4dcff51f7` are included under
+`78d6e131d72d2341f4e0813afcd3f7ecdf6aed85` are included under
 `third_party_source/sidereon-core-4.6.0/`:
 
 - `third_party_source/sidereon-core-4.6.0/tides/mod.rs`

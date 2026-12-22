@@ -373,6 +373,7 @@ test("linear_least_squares and trls: BVLS, NNLS, dense QP, MinpackLmpar, diffSte
 
   assert.equal(s.bvlsStatusLabel(s.BvlsStatus.Optimality), "optimality");
   assert.equal(s.qpStatusLabel(s.QpStatus.Optimal), "optimal");
+  assert.equal(s.qpStatusLabel(s.QpStatus.Relaxed), "relaxed");
   assert.equal(s.trustRegionSubproblemLabel(s.TrustRegionSubproblem.SciPy), "scipy");
   assert.equal(s.trustRegionSubproblemLabel(s.TrustRegionSubproblem.MinpackLmpar), "minpackLmpar");
   assert.equal(s.finiteDiffScalingLabel(s.FiniteDiffScaling.Unscaled), "unscaled");
@@ -431,6 +432,78 @@ test("linear_least_squares and trls: BVLS, NNLS, dense QP, MinpackLmpar, diffSte
         qpLb,
         qpUb,
       ),
+    (err) => err.name === "QpError" && err.detail?.kind === "INFEASIBLE",
+  );
+
+  // A limit that is reached is an error for nnls, where omitted or zero sets none.
+  const nnlsLimited = (maxIter) =>
+    s.nnls(new Float64Array([1, 0, 0, 1]), new Float64Array([1, 2]), 2, 2, maxIter);
+  assert.throws(
+    () => nnlsLimited(1),
+    (err) => err.name === "LinearLeastSquaresError" && err.detail?.kind === "ITERATION_LIMIT",
+  );
+  // lsqLinearBvls returns the values of the last step instead.
+  using bvlsLimited = s.lsqLinearBvls(
+    new Float64Array([-2, -2.5, -0.75, -0.75, 0.25, -2.5, -0.5, 0, 0.25]),
+    new Float64Array([-1.75, -2, 1.75]),
+    3,
+    3,
+    new Float64Array([0, 0, 0]),
+    new Float64Array([1, 1, 1]),
+    { maxIter: 1 },
+  );
+  assert.equal(bvlsLimited.status, s.BvlsStatus.IterationLimit);
+  assert.equal(bvlsLimited.success, false);
+  assert.ok(bvlsLimited.optimality > 0.1);
+  for (const maxIter of [undefined, 0]) {
+    using unlimited = nnlsLimited(maxIter);
+    assert.deepEqual([...unlimited.x], [1, 2]);
+  }
+
+  // x = 0.1, y = 0.2 and x + y = 0.3 have no common point in doubles.
+  const contradiction = {
+    matrix: new Float64Array([1, 0, 0, 1, 1, 1]),
+    rhs: new Float64Array([0.1, 0.2, 0.3]),
+  };
+  const solveContradiction = (options) =>
+    s.solveDenseQp(
+      new Float64Array([2, 0.5, 0.5, 1]),
+      new Float64Array([-1, 3]),
+      contradiction,
+      null,
+      new Float64Array([-Infinity, -Infinity]),
+      new Float64Array([Infinity, Infinity]),
+      options,
+    );
+  assert.throws(
+    () => solveContradiction({ maxSteps: 1 }),
+    (err) => err.name === "QpError" && err.detail?.kind === "STEP_LIMIT" && err.detail.limit === 1,
+  );
+  using relaxed = solveContradiction();
+  assert.equal(relaxed.status, s.QpStatus.Relaxed);
+  assert.ok(Math.abs(relaxed.x[0] - 0.1) < 1e-6 && Math.abs(relaxed.x[1] - 0.2) < 1e-6);
+  assert.throws(
+    () => solveContradiction({ tolerance: 0 }),
+    (err) => err.name === "QpError" && err.detail?.kind === "INFEASIBLE",
+  );
+
+  // Variables fixed at 1000.1, 2000.2 and 3000.3 miss x + y - z = 0 by rounding.
+  const fixed = new Float64Array([1000.1, 2000.2, 3000.3]);
+  const solveFixed = (options) =>
+    s.solveDenseQp(
+      new Float64Array([1, 0, 0, 0, 1, 0, 0, 0, 1]),
+      new Float64Array(3),
+      { matrix: new Float64Array([1, 1, -1]), rhs: new Float64Array([0]) },
+      null,
+      fixed,
+      fixed,
+      options,
+    );
+  using relaxedByBounds = solveFixed();
+  assert.equal(relaxedByBounds.status, s.QpStatus.Relaxed);
+  assert.deepEqual([...relaxedByBounds.x], [...fixed]);
+  assert.throws(
+    () => solveFixed({ tolerance: 0 }),
     (err) => err.name === "QpError" && err.detail?.kind === "INFEASIBLE",
   );
 

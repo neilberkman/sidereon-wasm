@@ -103,7 +103,7 @@ try {
 
   const coreSourceDigests = {
     "third_party_source/sidereon-core-4.6.0/tides/mod.rs":
-      "d2b1ddc1677d68de51e4fdb3394e79ce1012cca7b5585f1818d7fe62a8ccff5b",
+      "4377e370aeadbfae99b4c78d6ab022a042dceddde4fb25821ac00e2ea1fa646f",
     "third_party_source/sidereon-core-4.6.0/tides/ocean.rs":
       "9462f56d6ce9d77abdd72f3e0a5eb0849f01c8d1801529380bb772e0db6cee53",
     "third_party_source/sidereon-core-4.6.0/tides/ocean_rtklib.rs":

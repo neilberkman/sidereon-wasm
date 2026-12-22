@@ -5462,6 +5462,7 @@ function release470Contracts(
     ub,
   );
   const qpStatus: NodeBindings.QpStatus = qpRes.status;
+  const relaxedStatus: NodeBindings.QpStatus = NodeBindings.QpStatus.Relaxed;
   using trfRes: NodeBindings.LeastSquaresResult = NodeBindings.leastSquares({
     kind: "linear",
     a: [1, 0, 0, 1],
@@ -5572,6 +5573,7 @@ function release470Contracts(
     bvlsStatus,
     nnlsOptsRes,
     qpStatus,
+    relaxedStatus,
     trfRes,
     trfDropRes,
   };

@@ -1,6 +1,6 @@
 {
-  "source": "sidereon-core 4.6.0 (4ffa8c41f4f44da4548cddd043e8d7d4dcff51f7)",
-  "coreRev": "4ffa8c41f4f44da4548cddd043e8d7d4dcff51f7",
+  "source": "sidereon-core 4.6.0 (78d6e131d72d2341f4e0813afcd3f7ecdf6aed85)",
+  "coreRev": "78d6e131d72d2341f4e0813afcd3f7ecdf6aed85",
   "velocity": {
     "tRxJ2000S": "0x41c342aa00000000",
     "receiverEcefM": [
@@ -600,12 +600,12 @@
       "pierceLongitudeRad": "0xbe955cfdfcc81a76",
       "sunFixedLongitudeRad": "0x401921fb3ee72f1b",
       "vtecTecu": "0x3fe0000000000000",
-      "mappingFactor": "0x3ff000000000b9bb",
-      "stecTecu": "0x3fe000000000b9bb"
+      "mappingFactor": "0x3ff000000000b9ba",
+      "stecTecu": "0x3fe000000000b9ba"
     },
-    "stecTecu": "0x3fe000000000b9bb",
-    "pseudorangeDelayM": "0x3fb4c89ecfebe2ba",
-    "phaseRangeAdvanceM": "0xbfb4c89ecfebe2ba"
+    "stecTecu": "0x3fe000000000b9ba",
+    "pseudorangeDelayM": "0x3fb4c89ecfebe2b8",
+    "phaseRangeAdvanceM": "0xbfb4c89ecfebe2b8"
   },
   "rtcmGpsEphemeris": {
     "satellite": "G08",
