@@ -1767,7 +1767,8 @@ impl Sp3 {
     #[wasm_bindgen(js_name = solveSppWithDopplerVelocity)]
     pub fn solve_spp_with_doppler_velocity(
         &self,
-        request: JsValue,
+        #[wasm_bindgen(unchecked_param_type = "SppInputRequest")] request: JsValue,
+        #[wasm_bindgen(unchecked_param_type = "SppDopplerObservation[]")]
         doppler_observations: JsValue,
     ) -> Result<crate::spp::SppDopplerSolution, JsValue> {
         spp::solve_with_doppler_velocity(&self.inner, request, doppler_observations)

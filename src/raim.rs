@@ -208,6 +208,13 @@ fn parse_weights_value(value: JsValue) -> Result<CoreRaimWeights, JsValue> {
             ))),
         };
     }
+    // The untagged forms below would lose the reason of the refusal.
+    crate::ionosphere::refuse_misplaced_nequick_g_arithmetic(&value)?;
+    if js_sys::Array::is_array(&value) {
+        for entry in js_sys::Array::from(&value).iter() {
+            crate::ionosphere::refuse_misplaced_nequick_g_arithmetic(&entry)?;
+        }
+    }
     if let Some(mode) = optional_property(&value, "mode")? {
         let mode = mode
             .as_string()
@@ -311,6 +318,8 @@ impl RaimWeightsInput {
 struct WeightPairInput {
     satellite_id: String,
     weight: f64,
+    #[serde(default, rename = "nequickGArithmetic")]
+    _nequick_g_arithmetic: crate::ionosphere::MisplacedNequickGArithmetic,
 }
 
 fn weights_from_pairs<I>(pairs: I) -> Result<CoreRaimWeights, JsValue>
@@ -348,6 +357,8 @@ struct WeightEntryInput {
     elevation_deg: f64,
     #[serde(default)]
     cn0_dbhz: Option<f64>,
+    #[serde(default, rename = "nequickGArithmetic")]
+    _nequick_g_arithmetic: crate::ionosphere::MisplacedNequickGArithmetic,
 }
 
 impl WeightEntryInput {
@@ -368,6 +379,8 @@ struct PseudorangeVarianceOptionsInput {
     model: Option<String>,
     cn0_dbhz: Option<f64>,
     cn0_scale_m2: Option<f64>,
+    #[serde(default, rename = "nequickGArithmetic")]
+    _nequick_g_arithmetic: crate::ionosphere::MisplacedNequickGArithmetic,
 }
 
 impl PseudorangeVarianceOptionsInput {

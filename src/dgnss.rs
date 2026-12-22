@@ -66,6 +66,8 @@ const ROBUST_KEYS: &[&str] = &["huberK", "scaleFloorM", "maxOuter", "outerTolM"]
 struct CodeObsInput {
     satellite_id: String,
     pseudorange_m: f64,
+    #[serde(default, rename = "nequickGArithmetic")]
+    _nequick_g_arithmetic: crate::ionosphere::MisplacedNequickGArithmetic,
 }
 
 impl From<&CodeObsInput> for CodeObservation {
@@ -80,6 +82,8 @@ impl From<&CodeObsInput> for CodeObservation {
 pub struct CorrectionEntry {
     satellite_id: String,
     correction_m: f64,
+    #[serde(default, rename = "nequickGArithmetic", skip_serializing)]
+    _nequick_g_arithmetic: crate::ionosphere::MisplacedNequickGArithmetic,
 }
 
 /// Request for [`Sp3.dgnssCorrections`]: the surveyed base and its observations.
@@ -90,6 +94,8 @@ struct CorrectionsRequest {
     base_position_m: [f64; 3],
     base_observations: Vec<CodeObsInput>,
     t_rx_j2000_s: f64,
+    #[serde(default, rename = "nequickGArithmetic")]
+    _nequick_g_arithmetic: crate::ionosphere::MisplacedNequickGArithmetic,
 }
 
 /// Request for [`Sp3.dgnssSolve`]: base + rover observations and the receive-time
@@ -122,6 +128,8 @@ struct SolveRequest {
     /// Optional GLONASS `(slot, frequencyChannel)` pairs.
     #[serde(default)]
     glonass_channels: Vec<(u8, i8)>,
+    #[serde(default, rename = "nequickGArithmetic")]
+    _nequick_g_arithmetic: crate::ionosphere::MisplacedNequickGArithmetic,
 }
 
 fn default_true() -> bool {
@@ -142,6 +150,7 @@ fn corrections_to_js(map: BTreeMap<String, f64>) -> Result<JsValue, JsValue> {
         .map(|(satellite_id, correction_m)| CorrectionEntry {
             satellite_id,
             correction_m,
+            _nequick_g_arithmetic: Default::default(),
         })
         .collect();
     serde_wasm_bindgen::to_value(&entries).map_err(|e| engine_error(e.to_string()))

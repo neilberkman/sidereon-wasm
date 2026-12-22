@@ -162,18 +162,31 @@ impl<'de> Deserialize<'de> for NequickGArithmeticInput {
 
 /// The field of an options object that has no use for `nequickGArithmetic`:
 /// the name is refused there, so that the choice is never dropped unseen.
-#[derive(Default)]
+#[derive(Clone, Copy, Default)]
 pub(crate) struct MisplacedNequickGArithmetic;
+
+const MISPLACED_NEQUICK_G_ARITHMETIC: &str =
+    "nequickGArithmetic has no effect here; set it on the request of a solve that evaluates NeQuick-G";
 
 impl<'de> Deserialize<'de> for MisplacedNequickGArithmetic {
     fn deserialize<D: Deserializer<'de>>(value: D) -> Result<Self, D::Error> {
         match Option::<IgnoredAny>::deserialize(value)? {
             None => Ok(Self),
-            Some(_) => Err(D::Error::custom(
-                "nequickGArithmetic has no effect here; set it on the request of a solve that evaluates NeQuick-G",
-            )),
+            Some(_) => Err(D::Error::custom(MISPLACED_NEQUICK_G_ARITHMETIC)),
         }
     }
+}
+
+/// [`MisplacedNequickGArithmetic`] for an object that is read key by key.
+pub(crate) fn refuse_misplaced_nequick_g_arithmetic(value: &JsValue) -> Result<(), JsValue> {
+    if !value.is_object() {
+        return Ok(());
+    }
+    let choice = js_sys::Reflect::get(value, &JsValue::from_str("nequickGArithmetic"))?;
+    if choice.is_undefined() || choice.is_null() {
+        return Ok(());
+    }
+    Err(type_error(MISPLACED_NEQUICK_G_ARITHMETIC))
 }
 
 /// An arithmetic given as `undefined` or `null` is the default one.
