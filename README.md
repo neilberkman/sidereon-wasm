@@ -628,6 +628,43 @@ You can pass each assembled epoch directly to
 meteorology and any robust weighting settings into the solve. The civil
 receive label preserves fractional seconds when it agrees with `tRxJ2000S`.
 
+NeQuick-G is exact by default: the exact value of the published equations for the
+given inputs, rounded once to the nearest double. One ray takes about 1.5 ms in
+Node.js on an Apple M4 Max core. `nequickGArithmetic: "fast"` uses double
+arithmetic and takes about 0.3 ms per ray. Largest errors of `"fast"` found, by
+kind of ray:
+
+| Ray | Relative | TECU |
+|---|---|---|
+| random, from the ground to navigation satellites, ordinary activity | 2e-12 | 3e-11 |
+| with a point just above a row of the MODIP grid | 4e-7 | 4e-6 |
+| with an effective ionization level that cancels to nearly 0 | 1e-7 to 1e-4 | 3e-7 to 5e-5 |
+| touching a height of 1000 km or 2000 km | 3e-10 | 5e-7 |
+| next to the acceptance limit of an integration panel | 7e-3 | 0.52 |
+
+They show the order of magnitude and are not bounds. None of the million random
+rays met one of the other cases. A ray that touches the reference sphere can be
+refused by one arithmetic and accepted by the other.
+
+Set it on the object given to `nequickGStecTecu` and `nequickGDelayM`, on the
+request of a single-point, batch, Doppler, placement, fallback, fault-exclusion
+or static solve, or in the RINEX options:
+
+```js
+const quick = nav.solveBroadcast({ ...request, nequickGArithmetic: "fast" });
+const batch = solveSppFromRinexObs(nav, obs, {
+  galileoIonosphere: "nequickG",
+  nequickGArithmetic: "fast",
+});
+```
+
+The epochs of a static solve must agree on it unless the static options set it.
+It has no effect where the solve does not evaluate NeQuick-G: with
+`"gpsKlobuchar"`, without `galileoNequick` or the ionosphere correction, or with
+an SBAS grid. Assembled epochs do not carry it: set it again in the request, as
+`nav.solveBroadcast({ ...epoch, nequickGArithmetic: "fast" })`; otherwise the solve
+is exact.
+
 For RTCM observations, `sppInputsFromRtcmMsm(nav, messages, mapEpoch, options)`
 checks the MSM masks and field widths before calling `mapEpoch(system, epochTime)`
 for each reference station, system and raw epoch group. Return
