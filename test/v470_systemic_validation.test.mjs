@@ -2741,7 +2741,7 @@ test("SbasIonoGrid: rejects non-finite IGP fields and guards slantDelayM overflo
 
   using zeroGrid = new s.SbasIonoGrid(makeCorners(0.0), 1);
   assert.equal(zeroGrid.slantDelayM(rx, Math.PI / 2, 0, fL1), 0.0);
-  assert.equal(zeroGrid.slantDelayM(rx, Math.PI / 2, 0, 1e-200), undefined);
+  assert.equal(zeroGrid.slantDelayM(rx, Math.PI / 2, 0, 1e-200), 0.0);
   assert.equal(zeroGrid.slantVarianceM2(rx, Math.PI / 2, 0, 1e-200, 160), undefined);
   assert.equal(zeroGrid.slantVarianceDo229M2(rx, Math.PI / 2, 0, 1e-200), undefined);
 

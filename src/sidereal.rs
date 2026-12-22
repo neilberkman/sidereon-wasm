@@ -150,7 +150,9 @@ pub fn orbit_repeat_lag(
 /// `template` is `NaN` for a bin that never had `minCoverage` prior samples;
 /// `underCovered` tells whether the last decision of a bin had too few.
 /// Throws an `Error` for more phase bins than memory can be allocated for, and for
-/// a series with a filtered sample beyond the double range.
+/// a series with a filtered sample beyond the double range. The template of `"mean"`
+/// and `"robustMad"` is the sum over the count, or the exact mean rounded once where
+/// that sum is beyond the double range.
 #[wasm_bindgen(js_name = siderealFilter)]
 pub fn sidereal_filter(
     series: JsValue,
@@ -183,7 +185,8 @@ pub fn sidereal_filter(
 ///
 /// `series` and `candidatePeriodsS` are JS number arrays. `sampleIntervalS`
 /// defaults to one second. The result is an array of `{ periodS, strength }`.
-/// A period of `2^32` sample intervals or more throws an `Error`.
+/// Every finite series has a score, also where a sum on the way to it is beyond the
+/// double range. A period of `2^32` sample intervals or more throws an `Error`.
 #[wasm_bindgen(js_name = periodicityStrength)]
 pub fn periodicity_strength(
     series: JsValue,

@@ -975,7 +975,7 @@ pub fn mad_gaussian_consistency() -> f64 {
 ///
 /// `values` is a JS number array. The returned spread is
 /// `MAD_GAUSSIAN_CONSISTENCY * median(abs(value - median(values)))`, floored by
-/// `scaleFloor`.
+/// `scaleFloor`. A spread beyond the double range throws.
 #[wasm_bindgen(js_name = madSpread)]
 pub fn mad_spread(values: JsValue, scale_floor: f64) -> Result<f64, JsValue> {
     let values: Vec<f64> = from_js(values, "MAD values")?;

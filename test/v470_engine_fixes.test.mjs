@@ -134,6 +134,44 @@ test("sidereal samples near the largest double are filtered or refused", () => {
   assert.throws(() => s.siderealFilter([1.5e308, -1.5e308], 1, options), /finite/);
 });
 
+test("sums beyond the double range do not change scores, templates and spreads", () => {
+  const max = Number.MAX_VALUE;
+  const score = (series, periodS) => s.periodicityStrength(series, [periodS], 1)[0].strength;
+  for (const [series, periodS] of [
+    [[1.7e308, 0, 1e308, -1.7e308], 1],
+    [[0, 1.7e308, 1.5e308, 1e308], 3],
+    [[1e308, 1e308, 0, 1e308], 1],
+  ]) {
+    const scaled = series.map((value) => value / 256);
+    assert.equal(score(series, periodS), score(scaled, periodS), `${series}`);
+  }
+  // Samples of a few units of 2^-1074 beside the largest doubles.
+  assert.equal(score([0, -1e308, 0, -max, 3e-323, max, 0], 2), 0);
+  const mixed = [max, 2.5e-323, -5e-324, -1.7e308, 1e-323, -1e-323, -max];
+  assert.equal(score(mixed, 3), 0.8888888888888888);
+  const mean = { sampleIntervalS: 1, minCoverage: 3, priorPeriods: 3 };
+  assert.equal(s.siderealFilter([max, max, max, 0], 1, mean).filtered[3], -max);
+  const robust = {
+    sampleIntervalS: 1,
+    minCoverage: 4,
+    priorPeriods: 4,
+    templateMethod: "robustMad",
+  };
+  const { filtered, template } = s.siderealFilter([5e307, 1e308, 1e308, 1e308, 0], 1, robust);
+  assert.equal(filtered[4], -1e308);
+  assert.deepEqual(template, [1e308]);
+  assert.equal(s.ewmaUpdate(-max, max, 0.5), 0);
+  assert.equal(s.ewmaUpdatePowerOfTwo(-max, max, 1), 0);
+  assert.throws(() => s.madSpread([-max, max, max, -max], 1));
+});
+
+test("an SBAS delay is returned where only the frequency ratio is beyond the double range", () => {
+  using receiver = new s.Wgs84Geodetic(0.04, 0.04, 0);
+  const igp = (latDeg, lonDeg) => ({ latDeg, lonDeg, verticalDelayM: 0 });
+  using grid = new s.SbasIonoGrid([igp(0, 0), igp(0, 5), igp(5, 0), igp(5, 5)], 0);
+  assert.equal(grid.slantDelayM(receiver, 1, 0, 4.04e-148), 0);
+});
+
 test("SBAS grid longitudes count modulo a full turn", () => {
   using receiver = new s.Wgs84Geodetic(0.04, 0.74, 0);
   const delay = (west) => {
