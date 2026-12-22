@@ -302,10 +302,14 @@ test("a subset with all satellites at one elevation is not monitorable", () => {
     assert.equal(result.hplM, Infinity);
     assert.equal(result.vplM, Infinity);
     const mode = result.faultModes.findIndex(({ excluded }) => excluded.join() === "G07");
-    assert.equal(result.faultModes[mode].monitorable, false);
+    const { monitorable, sigmaIntEnuM, biasEnuM, thresholdEnuM } = result.faultModes[mode];
+    assert.equal(monitorable, false);
+    for (const values of [sigmaIntEnuM, biasEnuM, thresholdEnuM]) {
+      assert.deepEqual([...values], [Infinity, Infinity, Infinity]);
+    }
     assert.equal(modeStatuses[mode], FaultModeStatus.Unmonitorable);
     const others = result.faultModes.filter(({ excluded }) => excluded.join() !== "G07");
-    assert.ok(others.some(({ excluded, monitorable }) => excluded.length === 1 && monitorable));
+    assert.ok(others.some((other) => other.excluded.length === 1 && other.monitorable));
   }
 });
 

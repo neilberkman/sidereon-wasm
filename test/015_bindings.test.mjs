@@ -98,6 +98,15 @@ test("015 sidereal: under-covered flags pass through and repeat period is pinned
   assert.deepEqual(filtered.underCovered, [true, true]);
   assert.deepEqual(filtered.filtered, [10, 20, 30]);
 
+  // The second bin never had a prior sample.
+  const partial = siderealFilter([1, 2, 3], 2, {
+    sampleIntervalS: 1,
+    priorPeriods: 2,
+    minCoverage: 1,
+  });
+  assert.deepEqual(partial.template, [1, NaN]);
+  assert.deepEqual(partial.underCovered, [false, true]);
+
   const strength = periodicityStrength([1, -1, 1, -1, 1, -1], [2], 1);
   assert.equal(strength.length, 1);
   assert.equal(strength[0].periodS, 2);

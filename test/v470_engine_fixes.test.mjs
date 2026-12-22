@@ -13,7 +13,7 @@ test("a tide displacement beyond the double range is refused", () => {
   const station = Float64Array.of(4075578.385, 931852.89, 4801570.154);
   const moon = Float64Array.of(-179996231.92, -312468450.131, -169288918.592);
   assert.throws(
-    () => s.solidEarthTide(station, 2020, 6, 24, 1, Float64Array.of(1e-200, 0, 0), moon),
+    () => s.solidEarthTide(station, 2020, 6, 24, 1, Float64Array.of(1e-150, 0, 0), moon),
     Error,
   );
 });
@@ -55,22 +55,23 @@ test("a longitude beyond 2^55 rad is reduced as the exact number", () => {
   }
 });
 
-test("RAIM returns finite results or throws", () => {
-  const rows = [1, 2, 3, 4, 5].map((k) => ({
-    id: `m${k}`,
-    residualM: 1e200 * (k % 2 ? 1 : -1),
-    designRow: [1, k],
-    weight: 1e200,
-  }));
-  let result;
-  try {
-    result = s.raimFdeDesign(rows, undefined);
-  } catch (error) {
-    assert.equal(error.name, "Error");
-    return;
+test("a RAIM state correction or test statistic beyond the double range is refused", () => {
+  for (const [residualM, column] of [
+    [1e200, 1e-150],
+    [1e155, 1],
+  ]) {
+    const rows = [1, 2, 3, 4].map((k) => ({
+      id: `m${k}`,
+      residualM: k % 2 ? residualM : -residualM,
+      designRow: [column, k * column],
+      weight: 1,
+    }));
+    assert.throws(
+      () => s.raimFdeDesign(rows, undefined),
+      (error) => error.name === "TypeError" && error.detail?.kind === "INVALID_RESIDUALS",
+      `${residualM}`,
+    );
   }
-  assert.ok(result.stateCorrection.every(Number.isFinite));
-  assert.ok(Number.isFinite(result.globalTest.weightedSumSquares));
 });
 
 test("text with characters of more than one byte does not stop the module", () => {
