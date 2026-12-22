@@ -112,7 +112,7 @@ test("a pass search of more than 1e8 sampling steps is refused", () => {
       () => t[search](site, start, end, 0, 8e-4, 1e-3),
       (err) =>
         err.detail.family === "pass" &&
-        err.detail.cause.field === "step_seconds" &&
+        err.detail.cause.field === "coarse_step_seconds" &&
         err.detail.cause.reason === "too many samples",
       search,
     );

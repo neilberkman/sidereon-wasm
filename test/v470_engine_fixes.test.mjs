@@ -40,6 +40,21 @@ test("a regional geoid grid is finite at every finite longitude", () => {
   }
 });
 
+test("a longitude beyond 2^55 rad is reduced as the exact number", () => {
+  const values = Float64Array.of(0, 10, 25, 7, 0, 0, 10, 25, 7, 0);
+  using grid = new s.GeoidGrid(40, -180, 1, 90, 2, 5, values);
+  const turn = 62831853071795864769252867665590057683943n; // 2 pi in units of 1e-40
+  const scale = 10n ** 40n;
+  for (const longitude of [2 ** 55, -(2 ** 60), 1e17]) {
+    let rest = (BigInt(longitude) * scale) % turn;
+    if (rest > turn / 2n) rest -= turn;
+    if (rest < -turn / 2n) rest += turn;
+    const near = Number(rest) / 1e40;
+    const difference = grid.undulationRad(0.71, longitude) - grid.undulationRad(0.71, near);
+    assert.ok(Math.abs(difference) < 1e-12, `${longitude}: ${difference}`);
+  }
+});
+
 test("RAIM returns finite results or throws", () => {
   const rows = [1, 2, 3, 4, 5].map((k) => ({
     id: `m${k}`,

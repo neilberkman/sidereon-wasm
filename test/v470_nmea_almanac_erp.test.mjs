@@ -306,6 +306,24 @@ test("igs_erp: parsing, zonal tides, RTKLIB eval, and provider conversions match
   assert.equal(f64Hex(pmSamples[0].xpRad), fx.codPolarMotionFirstXpHex);
   for (const pm of pmSamples) pm.free();
 
+  // The daily export fills up to 37 days between two records.
+  const codText = readFixtureText("igs_erp/COD0OPSFIN_20240350000_01D_01D_ERP.ERP");
+  const last = codText.trimEnd().split("\n").at(-1);
+  const spaced = (days) =>
+    s.IgsErpFile.parse(
+      codText.replace(
+        last,
+        last.replace(/\d+\.\d+/, (mjd) => (Number(mjd) + days).toFixed(2)),
+      ),
+    );
+  const day = cod.recordAt(cod.length - 1).mjdUtc - cod.recordAt(cod.length - 2).mjdUtc;
+  using month = spaced(37 - day);
+  for (const sample of month.toIers2010EopSamples()) sample.free();
+  using gap = spaced(38 - day);
+  for (const convert of [() => gap.toIers2010EopSamples(), () => gap.toIers2010Provider()]) {
+    assert.throws(convert, (e) => e.name === "ErpError" && e.detail.kind === "INVALID_INPUT");
+  }
+
   assert.throws(() => cod.recordAt(999), RangeError);
   assert.throws(
     () => s.IgsErpFile.parse(""),

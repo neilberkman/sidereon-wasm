@@ -280,7 +280,7 @@ pub fn coe2eq(coe: JsValue, factor: Option<RetrogradeFactor>) -> Result<JsValue,
 ///
 /// Input range: semi-major axis of magnitude `[1e-21, 1e25]` km, eccentricity
 /// up to `1e6` and not parabolic, and mean longitude up to `1e9` rad for an
-/// ellipse or `1e24` for a hyperbola. Parabolic orbits are refused with
+/// ellipse or `1e60` for a hyperbola. Parabolic orbits are refused with
 /// `detail.cause.kind` `"parabolicEquinoctial"`, and an inclination within
 /// `1e-10` rad of the pole of the retrograde factor with `"retrogradePole"`.
 /// Refusals throw an `Error` with `detail.family` `"equinoctial"`.
@@ -349,7 +349,7 @@ pub fn rv2eq(
 ///
 /// Input range: semi-major axis of magnitude `[1e-21, 1e25]` km, eccentricity
 /// up to `1e6` and not parabolic, and mean longitude up to `1e9` rad for an
-/// ellipse or `1e24` for a hyperbola, with `mu_km3_s2` in `[1e-9, 1e15]`
+/// ellipse or `1e60` for a hyperbola, with `mu_km3_s2` in `[1e-9, 1e15]`
 /// km^3/s^2. Parabolic orbits are refused with `detail.cause.kind`
 /// `"parabolicEquinoctial"`, and an inclination within `1e-10` rad of the pole
 /// of the retrograde factor with `"retrogradePole"`. Refusals throw an `Error`
@@ -386,11 +386,13 @@ pub fn rv2mee(
 /// Every result is the double nearest to the exact value for the given inputs.
 ///
 /// Input range: `p` in `[1e-9, 1e15]` km, eccentricity up to `1e6`, true
-/// longitude up to `1e9` rad, and with an eccentricity of 1 or more a true
-/// longitude short of the asymptote, with `mu_km3_s2` in `[1e-9, 1e15]`
-/// km^3/s^2. An inclination within `1e-10` rad of the pole of the retrograde
-/// factor is refused with `detail.cause.kind` `"retrogradePole"`. Refusals
-/// throw an `Error` with `detail.family` `"equinoctial"`.
+/// longitude up to `1e9` rad, and `mu_km3_s2` in `[1e-9, 1e15]` km^3/s^2. With
+/// an eccentricity of 1 or more the true longitude must lie short of the
+/// asymptote, and `1 + e cos(nu)` must not be below `5e-31`, which refuses
+/// parabolas within about `1e-15` rad of it. An inclination within `1e-10` rad
+/// of the pole of the retrograde factor is refused with `detail.cause.kind`
+/// `"retrogradePole"`. Refusals throw an `Error` with `detail.family`
+/// `"equinoctial"`.
 #[wasm_bindgen(js_name = mee2rv)]
 pub fn mee2rv(mee: JsValue, mu_km3_s2: f64) -> Result<JsValue, JsValue> {
     let (r, v) = core_mee2rv(&mee_from_js(mee)?, mu_km3_s2).map_err(equinoctial_error)?;

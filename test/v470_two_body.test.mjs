@@ -128,17 +128,16 @@ test("conversions refuse inputs outside their documented range", () => {
   for (const [convert, anomaly, ecc, cause] of [
     [s.solveKepler, 1e10, 0.1],
     [s.meanToEccentric, 1e10, 0.1],
-    [s.meanToEccentric, 1e25, 2],
+    [s.meanToEccentric, 1e61, 2],
     [s.meanToTrue, 1, 1e7],
     [s.eccentricToMean, 1e10, 0.1],
-    [s.eccentricToMean, 57, 2],
-    [s.eccentricToTrue, 1e13, 1],
+    [s.eccentricToMean, 141, 2],
+    [s.eccentricToTrue, 1e21, 1],
     [s.trueToEccentric, 3, 2, "beyondAsymptote"],
     [s.trueToMean, 1e10, 0.1, "inconsistentElements"],
     [s.trueToMean, 3, 2, "beyondAsymptote"],
-    // 1 + e cos(nu) is about 1.3e-10.
-    [s.trueToEccentric, Math.acos(-1 / 1.5) - 1e-10, 1.5, "inconsistentElements"],
-    [s.trueToMean, Math.acos(-1 / 1.5) - 1e-10, 1.5, "inconsistentElements"],
+    [s.trueToEccentric, Math.PI, 1, "beyondAsymptote"],
+    [s.trueToMean, Math.PI, 1, "beyondAsymptote"],
   ]) {
     refused(
       () => convert(anomaly, ecc),
@@ -196,6 +195,67 @@ test("conversions refuse inputs outside their documented range", () => {
   ]) {
     assert.throws(() => s.lambertBattin(R, end, V, dt, "short", "low", 0), Error, label);
   }
+});
+
+test("conversions accept every open-orbit true anomaly short of the asymptote", () => {
+  // Doubles next to pi are 2^-51 apart.
+  const short = Math.PI - 2 ** -51;
+  assert.ok(
+    Math.abs(s.trueToEccentric(short, 1) / (2 / (Math.PI - short + 1.2246e-16)) - 1) < 1e-4,
+  );
+  assert.ok(Number.isFinite(s.trueToMean(short, 1)));
+  const nu = Math.acos(-1 / 1.5) - 1e-10;
+  const anomaly = s.trueToEccentric(nu, 1.5);
+  assert.ok(Math.abs(s.eccentricToTrue(anomaly, 1.5) - nu) < 1e-15);
+  assert.ok(Number.isFinite(s.eccentricToMean(140, 2)));
+
+  const coe = s.rv2coe(Float64Array.of(7000, 100, 200), Float64Array.of(0.1, 7.4, 1), MU);
+  const open = { ...coe, ecc: 1.5, a: coe.p / (1 - 1.5 ** 2), nu };
+  assert.ok(Number.isFinite(s.coe2eq(open).lambda));
+  assert.ok(s.propagateKepler({ ...open, nu: -nu }, MU, 60).nu > 0);
+
+  // Position and velocity are refused where 1 + e cos(nu) is below 5e-31.
+  const parabola = { ...coe, ecc: 1, a: Infinity, nu: short };
+  assert.ok(Number.isFinite(s.coe2mee(parabola).l));
+  assert.throws(
+    () => s.coe2rv(parabola, MU),
+    (err) => err.detail.cause.kind === "degenerateOrbit",
+  );
+  assert.throws(
+    () => s.mee2rv(s.coe2mee(parabola), MU),
+    (err) => err.detail.family === "equinoctial",
+  );
+  assert.ok(s.coe2rv({ ...parabola, nu: Math.PI - 1e-14 }, MU).positionKm.every(Number.isFinite));
+});
+
+test("propagateKepler accepts an inclination less than 1e-10 rad outside [0, pi]", () => {
+  const coe = s.rv2coe(Float64Array.of(7000, 100, 200), Float64Array.of(0.1, 7.4, 1), MU);
+  for (const incl of [-5e-11, Math.PI + 5e-11]) {
+    assert.equal(s.propagateKepler({ ...coe, incl }, MU, 60).incl, incl);
+  }
+  for (const [convert, incl] of [
+    [(input) => s.propagateKepler(input, MU, 60), -1e-9],
+    [(input) => s.propagateKepler(input, MU, 60), Math.PI + 1e-9],
+    [s.coe2eq, -5e-11],
+    [s.coe2mee, -5e-11],
+  ]) {
+    assert.throws(
+      () => convert({ ...coe, incl }),
+      (err) => {
+        const { cause } = err.detail;
+        return (cause.cause ?? cause).kind === "inconsistentElements";
+      },
+    );
+  }
+  const negative = { ...coe, ecc: -0.1 };
+  assert.throws(
+    () => s.coe2rv(negative, MU),
+    (err) => err.detail.cause.kind === "degenerateOrbit",
+  );
+  assert.throws(
+    () => s.coe2mee(negative),
+    (err) => err.detail.cause.cause.kind === "negativeEccentricity",
+  );
 });
 
 test("Earth Phase A and B keep their own gravitational parameter", () => {
