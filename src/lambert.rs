@@ -83,8 +83,10 @@ pub fn lambert_battin(
     dtsec: f64,
     direction_of_motion_label: &str,
     direction_of_energy_label: &str,
-    nrev: i32,
+    nrev: f64,
 ) -> Result<LambertTransfer, JsValue> {
+    let nrev = crate::error::i32_arg(nrev, "nrev")?;
+
     let r1 = vec3_finite("r1", r1)?;
     let r2 = vec3_finite("r2", r2)?;
     let v1 = vec3_finite("v1", v1)?;

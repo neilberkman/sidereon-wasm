@@ -680,12 +680,16 @@ impl BiasSet {
         used_obs2: &str,
         freq1_hz: f64,
         freq2_hz: f64,
-        glonass_channel: Option<i8>,
+        glonass_channel: Option<f64>,
         clock_ref_obs1: &str,
         clock_ref_obs2: &str,
         epoch_j2000_s: f64,
         time_scale: Option<String>,
     ) -> Result<JsValue, JsValue> {
+        let glonass_channel = glonass_channel
+            .map(|value| crate::error::i8_arg(value, "glonassChannel"))
+            .transpose()?;
+
         let sat = parse_sat(sat)?;
         let epoch = epoch_from_j2000(epoch_j2000_s, parse_time_scale(time_scale.as_deref())?)?;
         lookup_to_js(self.inner.code_bias_model_m(

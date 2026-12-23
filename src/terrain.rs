@@ -199,7 +199,7 @@ pub(crate) fn lookup_options(interpolation: Option<&str>) -> Result<DtedLookupOp
         .map(|interpolation| options.with_interpolation(interpolation))
         .ok_or_else(|| {
             type_error(&format!(
-                "invalid interpolation {label:?}: expected \"nearest\" or \"bilinear\""
+                "invalid interpolation {label:?}: expected \"bilinear\", \"nearest\", \"nearestPosting\" or \"nearest_posting\""
             ))
         })
 }

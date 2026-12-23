@@ -226,6 +226,12 @@ impl BroadcastEphemeris {
             return Err(range_error("fromJ2000S and toJ2000S must be finite"));
         }
 
+        crate::error::steps_fit::<[f64; 16]>(
+            (to_j2000_s - from_j2000_s) * satellites.len() as f64,
+            step_s,
+            "the window over stepS",
+        )?;
+
         let half_s = velocity_half_s.unwrap_or_else(|| (step_s / 2.0).round());
         if !half_s.is_finite() || half_s <= 0.0 {
             return Err(range_error("velocityHalfS must be a positive number"));

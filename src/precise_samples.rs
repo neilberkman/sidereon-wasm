@@ -1198,6 +1198,11 @@ fn sample_over(
         .iter()
         .map(|sat| parse_sat(sat))
         .collect::<Result<Vec<_>, _>>()?;
+    crate::error::steps_fit::<[f64; 8]>(
+        (stop_j2000_s - start_j2000_s) * satellites.len() as f64,
+        step_s,
+        "the span over stepS",
+    )?;
     let rows = core_sample(source, &satellites, start_j2000_s, stop_j2000_s, step_s)
         .map_err(observables_error_to_js)?;
     let out: Vec<EphemerisSampleRowJs> = rows

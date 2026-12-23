@@ -93,14 +93,27 @@ impl AntexDateTime {
     /// `TypeError` on non-digit `fractionDigits`.
     #[wasm_bindgen(constructor)]
     pub fn new(
-        year: i32,
-        month: u8,
-        day: u8,
-        hour: Option<u8>,
-        minute: Option<u8>,
-        second: Option<u8>,
+        year: f64,
+        month: f64,
+        day: f64,
+        hour: Option<f64>,
+        minute: Option<f64>,
+        second: Option<f64>,
         fraction_digits: Option<String>,
     ) -> Result<AntexDateTime, JsValue> {
+        let year = crate::error::i32_arg(year, "year")?;
+        let month = crate::error::u8_arg(month, "month")?;
+        let day = crate::error::u8_arg(day, "day")?;
+        let hour = hour
+            .map(|value| crate::error::u8_arg(value, "hour"))
+            .transpose()?;
+        let minute = minute
+            .map(|value| crate::error::u8_arg(value, "minute"))
+            .transpose()?;
+        let second = second
+            .map(|value| crate::error::u8_arg(value, "second"))
+            .transpose()?;
+
         let fraction = match fraction_digits.as_deref() {
             Some(text) => parse_fraction_digits(text)?,
             None => SecondFraction::ZERO,

@@ -454,7 +454,9 @@ impl EmissionMediaBatch {
     }
 
     /// Error message for row `index`, or `undefined` when the row has no error.
-    pub fn error(&self, index: usize) -> Result<Option<String>, JsValue> {
+    pub fn error(&self, index: f64) -> Result<Option<String>, JsValue> {
+        let index = crate::error::index_arg(index, "index")?;
+
         self.inner
             .element_errors
             .get(index)

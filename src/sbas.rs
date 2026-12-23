@@ -1123,10 +1123,12 @@ impl SbasCorrectionStore {
         bytes: &[u8],
         form: Option<String>,
         geo: &str,
-        week: u32,
+        week: f64,
         tow_s: f64,
         time_scale: Option<String>,
     ) -> Result<(), JsValue> {
+        let week = crate::error::u32_arg(week, "week")?;
+
         let block = decode_block(bytes, form)?;
         let geo = parse_sat(geo)?;
         let epoch = GnssWeekTow::new(parse_time_scale(time_scale)?, week, tow_s)
@@ -1654,10 +1656,11 @@ impl SbasCorrectedEphemeris {
 /// Convert an SBAS broadcast PRN number such as `129` to an SBAS satellite
 /// token such as `"S29"`. Returns `null` when the PRN is outside the SBAS range.
 #[wasm_bindgen(js_name = sbasPrnToSat)]
-pub fn sbas_prn_to_sat(broadcast_prn: u16) -> JsValue {
-    core_sbas_prn_to_sat(broadcast_prn)
+pub fn sbas_prn_to_sat(broadcast_prn: f64) -> Result<JsValue, JsValue> {
+    let broadcast_prn = crate::error::u16_arg(broadcast_prn, "broadcastPrn")?;
+    Ok(core_sbas_prn_to_sat(broadcast_prn)
         .map(|sat| JsValue::from_str(&sat.to_string()))
-        .unwrap_or(JsValue::NULL)
+        .unwrap_or(JsValue::NULL))
 }
 
 /// Convert an SBAS satellite token such as `"S29"` to broadcast PRN number

@@ -73,13 +73,19 @@ pub fn doppler_range_rate(
     station_lat_deg: f64,
     station_lon_deg: f64,
     station_alt_km: f64,
-    year: i32,
-    month: i32,
-    day: i32,
-    hour: i32,
-    minute: i32,
+    year: f64,
+    month: f64,
+    day: f64,
+    hour: f64,
+    minute: f64,
     second: f64,
 ) -> Result<Vec<f64>, JsValue> {
+    let year = crate::error::i32_arg(year, "year")?;
+    let month = crate::error::i32_arg(month, "month")?;
+    let day = crate::error::i32_arg(day, "day")?;
+    let hour = crate::error::i32_arg(hour, "hour")?;
+    let minute = crate::error::i32_arg(minute, "minute")?;
+
     let position = vec3_finite("gcrsPositionKm", gcrs_position_km)?;
     let velocity = vec3_finite("gcrsVelocityKmS", gcrs_velocity_km_s)?;
     let ts = time_scales(year, month, day, hour, minute, second)?;
@@ -108,14 +114,20 @@ pub fn doppler_shift_js(
     station_lat_deg: f64,
     station_lon_deg: f64,
     station_alt_km: f64,
-    year: i32,
-    month: i32,
-    day: i32,
-    hour: i32,
-    minute: i32,
+    year: f64,
+    month: f64,
+    day: f64,
+    hour: f64,
+    minute: f64,
     second: f64,
     frequency_hz: f64,
 ) -> Result<DopplerShift, JsValue> {
+    let year = crate::error::i32_arg(year, "year")?;
+    let month = crate::error::i32_arg(month, "month")?;
+    let day = crate::error::i32_arg(day, "day")?;
+    let hour = crate::error::i32_arg(hour, "hour")?;
+    let minute = crate::error::i32_arg(minute, "minute")?;
+
     let position = vec3_finite("gcrsPositionKm", gcrs_position_km)?;
     let velocity = vec3_finite("gcrsVelocityKmS", gcrs_velocity_km_s)?;
     let ts = time_scales(year, month, day, hour, minute, second)?;

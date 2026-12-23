@@ -100,14 +100,20 @@ pub fn galileo_nequick_delay(
     lon_deg: f64,
     azimuth_deg: f64,
     elevation_deg: f64,
-    year: i32,
-    month: i32,
-    day: i32,
-    hour: i32,
-    minute: i32,
+    year: f64,
+    month: f64,
+    day: f64,
+    hour: f64,
+    minute: f64,
     second: f64,
     frequency_hz: f64,
 ) -> Result<f64, JsValue> {
+    let year = crate::error::i32_arg(year, "year")?;
+    let month = crate::error::i32_arg(month, "month")?;
+    let day = crate::error::i32_arg(day, "day")?;
+    let hour = crate::error::i32_arg(hour, "hour")?;
+    let minute = crate::error::i32_arg(minute, "minute")?;
+
     let receiver = Wgs84Geodetic::new(lat_deg * DEG_TO_RAD, lon_deg * DEG_TO_RAD, 0.0)
         .map_err(engine_error)?;
     let epoch = instant_from_civil_fields(TimeScale::Gst, year, month, day, hour, minute, second)

@@ -641,8 +641,9 @@ pub fn gnss_sp3_id_js(system: &str, prn: f64) -> Result<String, JsValue> {
 /// orbital slot, from the published IGS/MCC slot-channel table. Returns `null`
 /// for a slot with no tabulated channel.
 #[wasm_bindgen(js_name = glonassFdmaChannel)]
-pub fn glonass_fdma_channel_js(slot: u16) -> Option<i8> {
-    core_glonass_fdma_channel(slot)
+pub fn glonass_fdma_channel_js(slot: f64) -> Result<Option<i8>, JsValue> {
+    let slot = crate::error::u16_arg(slot, "slot")?;
+    Ok(core_glonass_fdma_channel(slot))
 }
 
 /// Parse NAVCEN's GPS constellation status HTML into status rows.
@@ -660,7 +661,12 @@ pub fn parse_navcen(html: &str) -> Result<JsValue, JsValue> {
 /// microseconds. Parsed intervals are half-open; ambiguous forecasts are
 /// retained without disabling the satellite.
 #[wasm_bindgen(js_name = parseNavcenAt)]
-pub fn parse_navcen_at(html: &str, evaluated_at_unix_us: i64) -> Result<JsValue, JsValue> {
+pub fn parse_navcen_at(
+    html: &str,
+    evaluated_at_unix_us: js_sys::BigInt,
+) -> Result<JsValue, JsValue> {
+    let evaluated_at_unix_us = crate::error::i64_arg(evaluated_at_unix_us, "evaluatedAtUnixUs")?;
+
     let assessments = core_parse_navcen_at(
         html.as_bytes(),
         UtcInstant::from_unix_microseconds(evaluated_at_unix_us),

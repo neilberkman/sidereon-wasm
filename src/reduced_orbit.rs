@@ -10,6 +10,7 @@ use serde::{Deserialize, Serialize};
 use wasm_bindgen::prelude::*;
 
 use sidereon_core::astro::math::least_squares::{NetlibNumerics, SolveOptions};
+use sidereon_core::astro::time::civil::j2000_seconds;
 use sidereon_core::astro::time::model::TimeScale as CoreTimeScale;
 use sidereon_core::orbit::{
     self as orbit, CalendarEpoch, DriftReport, EcefSample, Elements, Frame, Model,
@@ -20,7 +21,9 @@ use sidereon_core::orbit::{
 };
 use sidereon_core::GnssSatelliteId;
 
-use crate::error::{engine_error, reject_unknown_keys, to_plain_js, type_error, typed_error};
+use crate::error::{
+    engine_error, reject_unknown_keys, steps_fit, to_plain_js, type_error, typed_error,
+};
 use crate::frames::{time_scale_arg, TimeScale};
 use crate::sgp4::Tle;
 use crate::sp3::Sp3;
@@ -48,6 +51,17 @@ impl CalendarEpochInput {
             minute: epoch.minute,
             second: epoch.second,
         }
+    }
+
+    fn j2000_seconds(&self) -> f64 {
+        j2000_seconds(
+            self.year,
+            self.month,
+            self.day,
+            self.hour,
+            self.minute,
+            self.second,
+        )
     }
 
     fn to_core(&self) -> CalendarEpoch {
@@ -90,6 +104,23 @@ fn parse_satellite(token: &str) -> Result<GnssSatelliteId, JsValue> {
         .map_err(|e| type_error(&format!("invalid satellite token {token:?}: {e}")))
 }
 
+fn source_sampling(
+    t0: &CalendarEpochInput,
+    t1: &CalendarEpochInput,
+    cadence_s: f64,
+) -> Result<ReducedOrbitSourceSampling, JsValue> {
+    steps_fit::<[f64; 8]>(
+        t1.j2000_seconds() - t0.j2000_seconds(),
+        cadence_s,
+        "the span over cadenceS",
+    )?;
+    Ok(ReducedOrbitSourceSampling::new(
+        t0.to_core(),
+        t1.to_core(),
+        cadence_s,
+    ))
+}
+
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct SourceFitOptionsInput {
@@ -100,8 +131,8 @@ struct SourceFitOptionsInput {
 }
 
 impl SourceFitOptionsInput {
-    fn sampling(&self) -> ReducedOrbitSourceSampling {
-        ReducedOrbitSourceSampling::new(self.t0.to_core(), self.t1.to_core(), self.cadence_s)
+    fn sampling(&self) -> Result<ReducedOrbitSourceSampling, JsValue> {
+        source_sampling(&self.t0, &self.t1, self.cadence_s)
     }
 }
 
@@ -116,8 +147,8 @@ struct PiecewiseSourceFitOptionsInput {
 }
 
 impl PiecewiseSourceFitOptionsInput {
-    fn sampling(&self) -> ReducedOrbitSourceSampling {
-        ReducedOrbitSourceSampling::new(self.t0.to_core(), self.t1.to_core(), self.cadence_s)
+    fn sampling(&self) -> Result<ReducedOrbitSourceSampling, JsValue> {
+        source_sampling(&self.t0, &self.t1, self.cadence_s)
     }
 }
 
@@ -131,11 +162,11 @@ struct SourceDriftOptionsInput {
 }
 
 impl SourceDriftOptionsInput {
-    fn to_core(&self) -> ReducedOrbitSourceDriftOptions {
-        ReducedOrbitSourceDriftOptions::new(
-            ReducedOrbitSourceSampling::new(self.t0.to_core(), self.t1.to_core(), self.cadence_s),
+    fn to_core(&self) -> Result<ReducedOrbitSourceDriftOptions, JsValue> {
+        Ok(ReducedOrbitSourceDriftOptions::new(
+            source_sampling(&self.t0, &self.t1, self.cadence_s)?,
             self.threshold_m,
-        )
+        ))
     }
 }
 
@@ -389,7 +420,7 @@ impl ReducedOrbit {
             satellite: parse_satellite(satellite)?,
         };
         let result =
-            orbit::drift_reduced_orbit_source(&self.inner.elements, source, options.to_core())
+            orbit::drift_reduced_orbit_source(&self.inner.elements, source, options.to_core()?)
                 .map_err(source_error)?;
         Ok(drift_from_report(result.report, result.requested_samples))
     }
@@ -404,7 +435,7 @@ impl ReducedOrbit {
             satellite: tle.core_satellite(),
         };
         let result =
-            orbit::drift_reduced_orbit_source(&self.inner.elements, source, options.to_core())
+            orbit::drift_reduced_orbit_source(&self.inner.elements, source, options.to_core()?)
                 .map_err(source_error)?;
         Ok(drift_from_report(result.report, result.requested_samples))
     }
@@ -468,7 +499,7 @@ fn fit_source(
     let model = model_from_str(&options.model)?;
     let result = orbit::fit_reduced_orbit_source(
         source,
-        ReducedOrbitSourceFitOptions::new(options.sampling(), model),
+        ReducedOrbitSourceFitOptions::new(options.sampling()?, model),
     )
     .map_err(source_error)?;
     Ok(ReducedOrbitSourceFit {
@@ -669,7 +700,7 @@ impl PiecewiseOrbit {
             satellite: parse_satellite(satellite)?,
         };
         let result =
-            orbit::drift_piecewise_reduced_orbit_source(&self.inner, source, options.to_core())
+            orbit::drift_piecewise_reduced_orbit_source(&self.inner, source, options.to_core()?)
                 .map_err(source_error)?;
         Ok(drift_from_report(result.report, result.requested_samples))
     }
@@ -684,7 +715,7 @@ impl PiecewiseOrbit {
             satellite: tle.core_satellite(),
         };
         let result =
-            orbit::drift_piecewise_reduced_orbit_source(&self.inner, source, options.to_core())
+            orbit::drift_piecewise_reduced_orbit_source(&self.inner, source, options.to_core()?)
                 .map_err(source_error)?;
         Ok(drift_from_report(result.report, result.requested_samples))
     }
@@ -784,7 +815,7 @@ fn fit_piecewise_source(
     let model = model_from_str(&options.model)?;
     let result = orbit::fit_piecewise_reduced_orbit_source(
         source,
-        PiecewiseOrbitSourceFitOptions::new(options.sampling(), model, options.segment_seconds),
+        PiecewiseOrbitSourceFitOptions::new(options.sampling()?, model, options.segment_seconds),
     )
     .map_err(source_error)?;
     Ok(PiecewiseOrbitSourceFit {

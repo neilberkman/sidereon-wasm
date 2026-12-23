@@ -936,13 +936,19 @@ impl ClockEpoch {
     /// shortest decimal of the number given, with every digit kept.
     #[wasm_bindgen(constructor)]
     pub fn new(
-        year: i32,
-        month: u8,
-        day: u8,
-        hour: u8,
-        minute: u8,
+        year: f64,
+        month: f64,
+        day: f64,
+        hour: f64,
+        minute: f64,
         second: f64,
     ) -> Result<ClockEpoch, JsValue> {
+        let year = crate::error::i32_arg(year, "year")?;
+        let month = crate::error::u8_arg(month, "month")?;
+        let day = crate::error::u8_arg(day, "day")?;
+        let hour = crate::error::u8_arg(hour, "hour")?;
+        let minute = crate::error::u8_arg(minute, "minute")?;
+
         // UTC accepts every label a continuous scale accepts and the leap
         // second labels besides, so it is the widest civil check.
         civil_to_clock_instant(CoreTimeScale::Utc, year, month, day, hour, minute, second)

@@ -699,7 +699,9 @@ impl LeastSquaresDropOneReport {
     /// The solve with residual row `index` masked out. Throws a `RangeError` for
     /// an out-of-range index.
     #[wasm_bindgen(js_name = dropAt)]
-    pub fn drop_at(&self, index: usize) -> Result<LeastSquaresResult, JsValue> {
+    pub fn drop_at(&self, index: f64) -> Result<LeastSquaresResult, JsValue> {
+        let index = crate::error::index_arg(index, "index")?;
+
         self.inner
             .drops
             .get(index)

@@ -306,8 +306,12 @@ pub fn wavelength_m_js(system: GnssSystem, band: CarrierBand) -> Option<f64> {
 pub fn rinex_band_frequency_hz_js(
     system: GnssSystem,
     band: &str,
-    glonass_channel: Option<i8>,
+    glonass_channel: Option<f64>,
 ) -> Result<Option<f64>, JsValue> {
+    let glonass_channel = glonass_channel
+        .map(|value| crate::error::i8_arg(value, "glonassChannel"))
+        .transpose()?;
+
     let band = one_char(
         band,
         "band must be a single RINEX observation band character",
@@ -324,8 +328,12 @@ pub fn rinex_band_frequency_hz_js(
 pub fn rinex_band_wavelength_m_js(
     system: GnssSystem,
     band: &str,
-    glonass_channel: Option<i8>,
+    glonass_channel: Option<f64>,
 ) -> Result<Option<f64>, JsValue> {
+    let glonass_channel = glonass_channel
+        .map(|value| crate::error::i8_arg(value, "glonassChannel"))
+        .transpose()?;
+
     let band = one_char(
         band,
         "band must be a single RINEX observation band character",
@@ -348,9 +356,17 @@ pub fn rinex_observation_frequency_hz_js(
     system: GnssSystem,
     code: &str,
     rinex_version: f64,
-    glonass_channel: Option<i8>,
-) -> Option<f64> {
-    rinex_observation_frequency_hz(system.into(), code, rinex_version, glonass_channel)
+    glonass_channel: Option<f64>,
+) -> Result<Option<f64>, JsValue> {
+    let glonass_channel = glonass_channel
+        .map(|value| crate::error::i8_arg(value, "glonassChannel"))
+        .transpose()?;
+    Ok(rinex_observation_frequency_hz(
+        system.into(),
+        code,
+        rinex_version,
+        glonass_channel,
+    ))
 }
 
 /// RINEX observation-code wavelength in metres for a system and full code.
@@ -363,15 +379,24 @@ pub fn rinex_observation_wavelength_m_js(
     system: GnssSystem,
     code: &str,
     rinex_version: f64,
-    glonass_channel: Option<i8>,
-) -> Option<f64> {
-    rinex_observation_wavelength_m(system.into(), code, rinex_version, glonass_channel)
+    glonass_channel: Option<f64>,
+) -> Result<Option<f64>, JsValue> {
+    let glonass_channel = glonass_channel
+        .map(|value| crate::error::i8_arg(value, "glonassChannel"))
+        .transpose()?;
+    Ok(rinex_observation_wavelength_m(
+        system.into(),
+        code,
+        rinex_version,
+        glonass_channel,
+    ))
 }
 
 /// GLONASS G1 FDMA carrier frequency in hertz for channel `k`.
 #[wasm_bindgen(js_name = glonassG1FrequencyHz)]
-pub fn glonass_g1_frequency_hz_js(channel: i8) -> f64 {
-    glonass_g1_frequency_hz(channel)
+pub fn glonass_g1_frequency_hz_js(channel: f64) -> Result<f64, JsValue> {
+    let channel = crate::error::i8_arg(channel, "channel")?;
+    Ok(glonass_g1_frequency_hz(channel))
 }
 
 /// Single-frequency carrier used by the SPP ionosphere-scaling policy.
@@ -1090,8 +1115,12 @@ pub fn detect_cycle_slips(
 pub fn smooth_code(
     #[wasm_bindgen(unchecked_param_type = "CarrierPhaseArcEpoch[]")] arc: JsValue,
     options: JsValue,
-    hatch_window_cap: Option<usize>,
+    hatch_window_cap: Option<f64>,
 ) -> Result<Vec<SmoothCodeResult>, JsValue> {
+    let hatch_window_cap = hatch_window_cap
+        .map(|value| crate::error::index_arg(value, "hatchWindowCap"))
+        .transpose()?;
+
     let arc = arc_from_js(arc)?;
     let options = cycle_slip_options(options)?;
     Ok(carrier_phase::smooth_code(
@@ -1110,8 +1139,12 @@ pub fn smooth_code(
 pub fn smooth_iono_free_code(
     #[wasm_bindgen(unchecked_param_type = "CarrierPhaseArcEpoch[]")] arc: JsValue,
     options: JsValue,
-    hatch_window_cap: Option<usize>,
+    hatch_window_cap: Option<f64>,
 ) -> Result<Vec<IonoFreeSmoothResult>, JsValue> {
+    let hatch_window_cap = hatch_window_cap
+        .map(|value| crate::error::index_arg(value, "hatchWindowCap"))
+        .transpose()?;
+
     let arc = arc_from_js(arc)?;
     let options = cycle_slip_options(options)?;
     Ok(carrier_phase::smooth_iono_free_code(
@@ -2176,13 +2209,18 @@ pub fn predict_batch_with_media_broadcast(
 
 /// GPS C/A code chips for a PRN, an `Int8Array` of length 1023, chips `+1`/`-1`.
 #[wasm_bindgen(js_name = caCode)]
-pub fn ca_code(prn: i64) -> Result<Vec<i8>, JsValue> {
+pub fn ca_code(prn: js_sys::BigInt) -> Result<Vec<i8>, JsValue> {
+    let prn = crate::error::i64_arg(prn, "prn")?;
+
     signal::ca_code(prn).map_err(signal_error)
 }
 
 /// One wrapping GPS C/A chip at a zero-based index.
 #[wasm_bindgen(js_name = caChip)]
-pub fn ca_chip(prn: i64, index: i64) -> Result<i8, JsValue> {
+pub fn ca_chip(prn: js_sys::BigInt, index: js_sys::BigInt) -> Result<i8, JsValue> {
+    let prn = crate::error::i64_arg(prn, "prn")?;
+    let index = crate::error::i64_arg(index, "index")?;
+
     signal::ca_chip(prn, index).map_err(signal_error)
 }
 
@@ -2200,7 +2238,9 @@ pub fn cross_correlation(code_a: &[i8], code_b: &[i8]) -> Result<Vec<i32>, JsVal
 
 /// Single-lag circular correlation for two equal-length bipolar codes.
 #[wasm_bindgen(js_name = correlationAt)]
-pub fn correlation_at(code_a: &[i8], code_b: &[i8], lag: i64) -> Result<i32, JsValue> {
+pub fn correlation_at(code_a: &[i8], code_b: &[i8], lag: js_sys::BigInt) -> Result<i32, JsValue> {
+    let lag = crate::error::i64_arg(lag, "lag")?;
+
     signal::correlation_at(code_a, code_b, lag).map_err(signal_error)
 }
 
@@ -2220,6 +2260,9 @@ fn replica_options(options: JsValue) -> Result<CoreReplicaOptions, JsValue> {
     let input: ReplicaOptionsInput = serde_wasm_bindgen::from_value(options)
         .map_err(|e| type_error(&format!("invalid replica options: {e}")))?;
     let core_default = CoreReplicaOptions::one_code_period();
+    if let Some(count) = input.num_samples {
+        crate::error::fits_memory::<i8>(count, "numSamples")?;
+    }
     Ok(CoreReplicaOptions::new(
         input.sample_rate_hz.unwrap_or(core_default.sample_rate_hz),
         input.num_samples.unwrap_or(core_default.num_samples),
@@ -2234,7 +2277,9 @@ fn replica_options(options: JsValue) -> Result<CoreReplicaOptions, JsValue> {
 
 /// Build a sampled GPS C/A code replica, an `Int8Array`.
 #[wasm_bindgen]
-pub fn replica(prn: i64, options: JsValue) -> Result<Vec<i8>, JsValue> {
+pub fn replica(prn: js_sys::BigInt, options: JsValue) -> Result<Vec<i8>, JsValue> {
+    let prn = crate::error::i64_arg(prn, "prn")?;
+
     let options = replica_options(options)?;
     signal::replica(prn, options).map_err(signal_error)
 }
@@ -2418,7 +2463,13 @@ impl AcquisitionResult {
 /// Coherently correlate interleaved IQ samples against a GPS C/A PRN replica.
 /// `iq` is `[i0, q0, i1, q1, ...]`.
 #[wasm_bindgen]
-pub fn correlate(iq: &[f64], prn: i64, options: JsValue) -> Result<CorrelationResult, JsValue> {
+pub fn correlate(
+    iq: &[f64],
+    prn: js_sys::BigInt,
+    options: JsValue,
+) -> Result<CorrelationResult, JsValue> {
+    let prn = crate::error::i64_arg(prn, "prn")?;
+
     let iq = iq_samples("iq", iq)?;
     let options = correlate_options(options)?;
     signal::correlate(&iq, prn, options)
@@ -2452,7 +2503,13 @@ pub fn correlate_against(
 /// Acquire a GPS C/A PRN by direct code-phase and Doppler search. `samples` is
 /// interleaved `[i0, q0, i1, q1, ...]`.
 #[wasm_bindgen]
-pub fn acquire(samples: &[f64], prn: i64, options: JsValue) -> Result<AcquisitionResult, JsValue> {
+pub fn acquire(
+    samples: &[f64],
+    prn: js_sys::BigInt,
+    options: JsValue,
+) -> Result<AcquisitionResult, JsValue> {
+    let prn = crate::error::i64_arg(prn, "prn")?;
+
     let samples = iq_samples("samples", samples)?;
     let options = acquisition_options(options)?;
     signal::acquire(&samples, prn, options)

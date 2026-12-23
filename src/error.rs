@@ -179,102 +179,89 @@ pub fn result_object(entries: &[(&str, &JsValue)], what: &str) -> Result<JsValue
 /// Largest index a wasm32 `usize` holds.
 const MAX_WASM_INDEX: f64 = u32::MAX as f64;
 
-/// Read a zero-based index from a JavaScript `number` exactly.
+/// A whole number within `[min, max]` from a JavaScript `number`, without
+/// wrapping or truncation.
+fn whole_arg(value: f64, field: &str, min: f64, max: f64) -> Result<f64, JsValue> {
+    if !value.is_finite() {
+        return Err(range_error(&format!("{field} must be a finite number")));
+    }
+    if value.fract() != 0.0 {
+        return Err(range_error(&format!("{field} must be an integer")));
+    }
+    if !(min..=max).contains(&value) {
+        return Err(range_error(&format!(
+            "{field} must lie within [{min}, {max}]"
+        )));
+    }
+    Ok(value)
+}
+
+/// Read a zero-based index or a count from a JavaScript `number` exactly.
 ///
 /// wasm-bindgen converts a `number` argument to `usize` with the `>>> 0`
 /// wrapping cast, so `-1` becomes 4294967295 and `1.5` becomes 1. Taking the
 /// argument as `f64` and checking it here refuses a negative, fractional,
 /// non-finite or too-large value as a `RangeError` naming `field` instead of
-/// reading a different index than the caller asked for.
+/// reading a different index than the caller asked for. The `*_arg` functions
+/// below do the same for the other integer types.
 pub fn index_arg(value: f64, field: &str) -> Result<usize, JsValue> {
-    if !value.is_finite() {
-        return Err(range_error(&format!("{field} must be a finite number")));
-    }
-    if value.fract() != 0.0 {
-        return Err(range_error(&format!("{field} must be an integer")));
-    }
-    if !(0.0..=MAX_WASM_INDEX).contains(&value) {
-        return Err(range_error(&format!(
-            "{field} must lie within [0, {}]",
-            u32::MAX
-        )));
-    }
-    // Exact: an integer in [0, 2^32 - 1] converts without loss on wasm32 and
-    // on every wider target.
-    Ok(value as usize)
+    whole_arg(value, field, 0.0, MAX_WASM_INDEX).map(|value| value as usize)
 }
 
-/// Read an unsigned 8-bit integer from a JavaScript `number` without wrapping
-/// or truncation.
+/// Read a signed 8-bit integer from a JavaScript `number`.
+pub fn i8_arg(value: f64, field: &str) -> Result<i8, JsValue> {
+    whole_arg(value, field, f64::from(i8::MIN), f64::from(i8::MAX)).map(|value| value as i8)
+}
+
+/// Read an unsigned 8-bit integer from a JavaScript `number`.
 pub fn u8_arg(value: f64, field: &str) -> Result<u8, JsValue> {
-    if !value.is_finite() {
-        return Err(range_error(&format!("{field} must be a finite number")));
-    }
-    if value.fract() != 0.0 {
-        return Err(range_error(&format!("{field} must be an integer")));
-    }
-    if !(0.0..=f64::from(u8::MAX)).contains(&value) {
-        return Err(range_error(&format!(
-            "{field} must lie within [0, {}]",
-            u8::MAX
-        )));
-    }
-    Ok(value as u8)
+    whole_arg(value, field, f64::from(u8::MIN), f64::from(u8::MAX)).map(|value| value as u8)
 }
 
-/// Read an unsigned 16-bit integer from a JavaScript `number` without wrapping
-/// or truncation.
+/// Read an unsigned 16-bit integer from a JavaScript `number`.
 pub fn u16_arg(value: f64, field: &str) -> Result<u16, JsValue> {
-    if !value.is_finite() {
-        return Err(range_error(&format!("{field} must be a finite number")));
-    }
-    if value.fract() != 0.0 {
-        return Err(range_error(&format!("{field} must be an integer")));
-    }
-    if !(0.0..=f64::from(u16::MAX)).contains(&value) {
-        return Err(range_error(&format!(
-            "{field} must lie within [0, {}]",
-            u16::MAX
-        )));
-    }
-    Ok(value as u16)
+    whole_arg(value, field, f64::from(u16::MIN), f64::from(u16::MAX)).map(|value| value as u16)
 }
 
-/// Read an unsigned 32-bit integer from a JavaScript `number` without wrapping
-/// or truncation.
-pub fn u32_arg(value: f64, field: &str) -> Result<u32, JsValue> {
-    if !value.is_finite() {
-        return Err(range_error(&format!("{field} must be a finite number")));
-    }
-    if value.fract() != 0.0 {
-        return Err(range_error(&format!("{field} must be an integer")));
-    }
-    if !(0.0..=f64::from(u32::MAX)).contains(&value) {
-        return Err(range_error(&format!(
-            "{field} must lie within [0, {}]",
-            u32::MAX
-        )));
-    }
-    Ok(value as u32)
-}
-
-/// Read a signed 32-bit integer from a JavaScript `number` without wrapping
-/// or truncation.
+/// Read a signed 32-bit integer from a JavaScript `number`.
 pub fn i32_arg(value: f64, field: &str) -> Result<i32, JsValue> {
-    if !value.is_finite() {
-        return Err(range_error(&format!("{field} must be a finite number")));
+    whole_arg(value, field, f64::from(i32::MIN), f64::from(i32::MAX)).map(|value| value as i32)
+}
+
+/// Read an unsigned 32-bit integer from a JavaScript `number`.
+pub fn u32_arg(value: f64, field: &str) -> Result<u32, JsValue> {
+    whole_arg(value, field, f64::from(u32::MIN), f64::from(u32::MAX)).map(|value| value as u32)
+}
+
+/// Refuse a count whose list of `T` the memory of the module cannot hold.
+///
+/// A failed allocation inside the engine ends the call with a trap, which
+/// leaves the module unusable after some repetitions.
+pub fn fits_memory<T>(count: usize, field: &str) -> Result<(), JsValue> {
+    Vec::<T>::new().try_reserve_exact(count).map_err(|_| {
+        range_error(&format!(
+            "{field} is too large for the memory of the module"
+        ))
+    })
+}
+
+/// [`fits_memory`] for the list of `T` with one entry for each `step` of `span`.
+/// A step or span that is not positive and finite is left to the engine.
+pub fn steps_fit<T>(span: f64, step: f64, field: &str) -> Result<(), JsValue> {
+    if span.is_finite() && step.is_finite() && span > 0.0 && step > 0.0 {
+        fits_memory::<T>((span / step) as usize, field)?;
     }
-    if value.fract() != 0.0 {
-        return Err(range_error(&format!("{field} must be an integer")));
-    }
-    if !(f64::from(i32::MIN)..=f64::from(i32::MAX)).contains(&value) {
-        return Err(range_error(&format!(
-            "{field} must lie within [{}, {}]",
-            i32::MIN,
-            i32::MAX
-        )));
-    }
-    Ok(value as i32)
+    Ok(())
+}
+
+/// Read a signed 64-bit integer from a `bigint` parameter.
+pub fn i64_arg(value: js_sys::BigInt, field: &str) -> Result<i64, JsValue> {
+    i64_bigint(value.into(), field)
+}
+
+/// Read an unsigned 64-bit integer from a `bigint` parameter.
+pub fn u64_arg(value: js_sys::BigInt, field: &str) -> Result<u64, JsValue> {
+    u64_bigint(value.into(), field)
 }
 
 /// Read an optional signed 32-bit integer from a JavaScript `number` without
@@ -317,7 +304,6 @@ pub fn reject_unknown_keys(
     container: &str,
     known: &[&str],
 ) -> Result<(), JsValue> {
-    use wasm_bindgen::JsCast;
     if !object.is_object() || object.is_null() || js_sys::Array::is_array(object) {
         return Err(type_error(&format!("{container} must be an object")));
     }

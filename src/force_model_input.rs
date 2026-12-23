@@ -1093,6 +1093,14 @@ pub(crate) fn integrator_kind(label: Option<&str>) -> Result<IntegratorKind, JsV
     }
 }
 
+/// The `muKm3S2` of a propagation request, which has to be positive.
+pub(crate) fn stated_mu(mu_km3_s2: Option<f64>) -> Result<Option<f64>, JsValue> {
+    if mu_km3_s2.is_some_and(|mu| !(mu.is_finite() && mu > 0.0)) {
+        return Err(range_error("muKm3S2 must be finite and positive"));
+    }
+    Ok(mu_km3_s2)
+}
+
 pub(crate) fn force_model_kind(
     input: Option<&ForceModelInput>,
     mu_override_km3_s2: Option<f64>,

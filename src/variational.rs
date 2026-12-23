@@ -191,9 +191,9 @@ const VARIATIONAL_TYPES: &str = r#"
 export interface IntegratorOptions {
     /** Absolute error tolerance. */
     absTol?: number;
-    /** Relative error tolerance. */
+    /** Relative error tolerance. No effect on a method that is chosen automatically. */
     relTol?: number;
-    /** First step, in seconds. */
+    /** First step, in seconds. No effect on a method that is chosen automatically. */
     initialStepS?: number;
     /** Shortest step, in seconds. */
     minStepS?: number;

@@ -363,9 +363,11 @@ impl PppRaimFdeResult {
 #[wasm_bindgen(js_name = pppRaimGlobalTest)]
 pub fn global_test(
     residual_values: JsValue,
-    n_states: usize,
+    n_states: f64,
     config: Option<PppRaimConfig>,
 ) -> Result<PppRaimResult, JsValue> {
+    let n_states = crate::error::index_arg(n_states, "nStates")?;
+
     core_global_test(
         &residuals(residual_values)?,
         n_states,

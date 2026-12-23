@@ -15,7 +15,7 @@
   - An epoch labelled `:60` (a leap second) in an SP3 or RINEX clock file was given one second early in `...J2000Seconds` outputs, merge reports and samples. It is now the second after `:59`: `:60.25` gives the J2000 second of the following midnight plus `0.25`. The label itself is kept, and an epoch taken from a file and passed back still names it.
   - J2000 seconds converted to a split Julian date (precise samples, bias lookups, broadcast comparison), Unix microseconds given to SGP4 (close approaches, decay) and the rounding of IONEX epochs before J2000 that lie halfway between two seconds (now the later second) can differ in the last bits. An orbit fitted to samples with such epochs moves by micrometres.
   - `TimeScales` and `Instant` getters `ttJdSplit`, `ut1JdSplit` and `tdbJdSplit` keep the fraction from 0 to below one day; whole days are carried into the whole part.
-  - `Instant.fromUtc` rounds a second such as `59.9999996` to the next minute instead of refusing it, and refuses years outside 0 to 9999.
+  - `Instant.fromUtc` rounds a second such as `59.9999996` to the next minute instead of refusing it, except in the last minute before a leap second. It refuses years outside 0 to 9999 and a time that rounds to the year 10000.
   - Split Julian dates whose parts have a day to carry are accepted by `TimeScales.fromSplitJulianDate`, the troposphere functions and precise samples.
   - `galileoNequickDelay` refuses calendar fields out of range, such as hour 25, instead of carrying them.
 - `terrain` lookups accept the interpolation `"nearest_posting"` beside `"nearest"` in every function. `dynamicsModel: null` in RTK update options and `warmStart: null` in moving-baseline options count as not given.
@@ -38,6 +38,8 @@
 
 ### Fixed
 
+- An integer argument that is not a whole number or does not fit its type throws a `RangeError` that names it. `Instant.fromUtc(2020.9, 1, 1)`, `isOk(2 ** 32)` and `isOk(NaN)` were cut or wrapped to another value.
+- A `coarseSearchSeeds`, a `numSamples` of `replica`, an `epochs.count` of a scenario, a harmonic order of `Ecom2SolarRadiationPressure.parameterNames`, or a window with a step so small that the result needs more memory than the module can have throws a `RangeError`. It ended the call with a trap, and repeated traps made the module unusable.
 - `solveBroadcast` and `solveSppSbas` apply `maxPdop` and `coarseSearchSeeds`, which they accepted and ignored. A solution above `maxPdop` is refused, and a coarse search can start the solve from another position. An invalid value throws a `RangeError`.
 - `Sp3.solveSppBatch` solves each epoch with the `maxPdop`, `coarseSearchSeeds` and `withGeodetic` it states. They were accepted and ignored there. An epoch may now state `maxGdop`, `minPlausibleRadiusM`, `maxPlausibleRadiusM`, `maxConvergedResidualRmsM` and `validation` too, which were refused. An option stated for the whole batch replaces that of the epochs, as before.
 - `solveStatic` refuses `maxPdop` and `coarseSearchSeeds` in an epoch with a `TypeError`. It has no such limits and ignored them.

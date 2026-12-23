@@ -597,11 +597,13 @@ pub fn predict(
 #[wasm_bindgen(js_name=correctKinematicState)]
 pub fn correct(
     source: &Sp3,
-    epoch_index: usize,
+    epoch_index: f64,
     epoch: JsValue,
     state: &mut PppKinematicState,
     config: &PppKinematicConfig,
 ) -> Result<PppKinematicUpdateSummary, JsValue> {
+    let epoch_index = crate::error::index_arg(epoch_index, "epochIndex")?;
+
     let mut epochs = epochs_from_js(js_sys::Array::of1(&epoch).into())?;
     core_correct(
         &source.inner,

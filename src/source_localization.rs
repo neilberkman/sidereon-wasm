@@ -299,6 +299,9 @@ fn parse_mode_parts(
     mode: Option<&str>,
     reference_sensor: Option<usize>,
 ) -> Result<CoreSourceSolveMode, JsValue> {
+    if reference_sensor.is_some() && !matches!(mode, Some("tdoa" | "TDOA")) {
+        return Err(type_error("referenceSensor needs mode \"tdoa\""));
+    }
     match mode {
         None => Ok(CoreSourceSolveMode::default()),
         Some("toa" | "ToA" | "TOA") => Ok(CoreSourceSolveMode::Toa),
@@ -355,7 +358,9 @@ pub fn source_solve_mode_toa() -> String {
 
 /// Return the plain mode object for TDOA solves against `referenceSensor`.
 #[wasm_bindgen(js_name = sourceSolveModeTdoa)]
-pub fn source_solve_mode_tdoa(reference_sensor: usize) -> Result<JsValue, JsValue> {
+pub fn source_solve_mode_tdoa(reference_sensor: f64) -> Result<JsValue, JsValue> {
+    let reference_sensor = crate::error::index_arg(reference_sensor, "referenceSensor")?;
+
     to_js(&SourceSolveModeTdoaJs {
         mode: "tdoa",
         reference_sensor,

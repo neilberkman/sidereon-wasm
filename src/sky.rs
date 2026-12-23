@@ -100,8 +100,10 @@ pub fn sun_az_el(
     latitude_deg: f64,
     longitude_deg: f64,
     altitude_km: f64,
-    epoch_unix_us: i64,
+    epoch_unix_us: js_sys::BigInt,
 ) -> Result<JsValue, JsValue> {
+    let epoch_unix_us = crate::error::i64_arg(epoch_unix_us, "epochUnixUs")?;
+
     let station = station(latitude_deg, longitude_deg, altitude_km)?;
     let time = utc_instant("epochUnixUs", epoch_unix_us)?;
     let az_el = core_sun_az_el(&station, time).map_err(body_observation_error)?;
@@ -116,8 +118,10 @@ pub fn moon_az_el(
     latitude_deg: f64,
     longitude_deg: f64,
     altitude_km: f64,
-    epoch_unix_us: i64,
+    epoch_unix_us: js_sys::BigInt,
 ) -> Result<JsValue, JsValue> {
+    let epoch_unix_us = crate::error::i64_arg(epoch_unix_us, "epochUnixUs")?;
+
     let station = station(latitude_deg, longitude_deg, altitude_km)?;
     let time = utc_instant("epochUnixUs", epoch_unix_us)?;
     let az_el = core_moon_az_el(&station, time).map_err(body_observation_error)?;
@@ -132,9 +136,11 @@ pub fn sun_az_el_with_validity(
     latitude_deg: f64,
     longitude_deg: f64,
     altitude_km: f64,
-    epoch_unix_us: i64,
+    epoch_unix_us: js_sys::BigInt,
     ut1: Option<String>,
 ) -> Result<JsValue, JsValue> {
+    let epoch_unix_us = crate::error::i64_arg(epoch_unix_us, "epochUnixUs")?;
+
     let station = station(latitude_deg, longitude_deg, altitude_km)?;
     let time = utc_instant("epochUnixUs", epoch_unix_us)?;
     let validated = core_sun_az_el_with_validity(&station, time, ut1_validity(ut1)?)
@@ -151,9 +157,11 @@ pub fn moon_az_el_with_validity(
     latitude_deg: f64,
     longitude_deg: f64,
     altitude_km: f64,
-    epoch_unix_us: i64,
+    epoch_unix_us: js_sys::BigInt,
     ut1: Option<String>,
 ) -> Result<JsValue, JsValue> {
+    let epoch_unix_us = crate::error::i64_arg(epoch_unix_us, "epochUnixUs")?;
+
     let station = station(latitude_deg, longitude_deg, altitude_km)?;
     let time = utc_instant("epochUnixUs", epoch_unix_us)?;
     let validated = core_moon_az_el_with_validity(&station, time, ut1_validity(ut1)?)
@@ -174,9 +182,11 @@ pub fn moon_illumination_with_validity(
     latitude_deg: f64,
     longitude_deg: f64,
     altitude_km: f64,
-    epoch_unix_us: i64,
+    epoch_unix_us: js_sys::BigInt,
     ut1: Option<String>,
 ) -> Result<JsValue, JsValue> {
+    let epoch_unix_us = crate::error::i64_arg(epoch_unix_us, "epochUnixUs")?;
+
     let station = station(latitude_deg, longitude_deg, altitude_km)?;
     let time = utc_instant("epochUnixUs", epoch_unix_us)?;
     let validated = core_moon_illumination_with_validity(&station, time, ut1_validity(ut1)?)
@@ -196,8 +206,10 @@ pub fn moon_illumination(
     latitude_deg: f64,
     longitude_deg: f64,
     altitude_km: f64,
-    epoch_unix_us: i64,
+    epoch_unix_us: js_sys::BigInt,
 ) -> Result<JsValue, JsValue> {
+    let epoch_unix_us = crate::error::i64_arg(epoch_unix_us, "epochUnixUs")?;
+
     let station = station(latitude_deg, longitude_deg, altitude_km)?;
     let time = utc_instant("epochUnixUs", epoch_unix_us)?;
     let illum = core_moon_illumination(&station, time).map_err(body_observation_error)?;
@@ -215,8 +227,10 @@ pub fn moon_elevation_deg(
     latitude_deg: f64,
     longitude_deg: f64,
     altitude_km: f64,
-    epoch_unix_us: i64,
+    epoch_unix_us: js_sys::BigInt,
 ) -> Result<f64, JsValue> {
+    let epoch_unix_us = crate::error::i64_arg(epoch_unix_us, "epochUnixUs")?;
+
     let station = station(latitude_deg, longitude_deg, altitude_km)?;
     let time = utc_instant("epochUnixUs", epoch_unix_us)?;
     Ok(core_moon_az_el(&station, time)
@@ -291,10 +305,13 @@ pub fn find_moon_elevation_crossings(
     latitude_deg: f64,
     longitude_deg: f64,
     altitude_km: f64,
-    start_unix_us: i64,
-    end_unix_us: i64,
+    start_unix_us: js_sys::BigInt,
+    end_unix_us: js_sys::BigInt,
     options: JsValue,
 ) -> Result<Vec<MoonElevationCrossing>, JsValue> {
+    let start_unix_us = crate::error::i64_arg(start_unix_us, "startUnixUs")?;
+    let end_unix_us = crate::error::i64_arg(end_unix_us, "endUnixUs")?;
+
     let station = station(latitude_deg, longitude_deg, altitude_km)?;
     let opts = moon_elevation_options(options)?;
     let start = utc_instant("startUnixUs", start_unix_us)?;
@@ -337,11 +354,14 @@ pub fn find_moon_elevation_crossings_with_validity(
     latitude_deg: f64,
     longitude_deg: f64,
     altitude_km: f64,
-    start_unix_us: i64,
-    end_unix_us: i64,
+    start_unix_us: js_sys::BigInt,
+    end_unix_us: js_sys::BigInt,
     options: JsValue,
     ut1: Option<String>,
 ) -> Result<JsValue, JsValue> {
+    let start_unix_us = crate::error::i64_arg(start_unix_us, "startUnixUs")?;
+    let end_unix_us = crate::error::i64_arg(end_unix_us, "endUnixUs")?;
+
     let station = station(latitude_deg, longitude_deg, altitude_km)?;
     let opts = moon_elevation_options(options)?;
     let validated = core_find_moon_elevation_crossings_with_validity(
@@ -401,11 +421,14 @@ pub fn find_moon_transits(
     latitude_deg: f64,
     longitude_deg: f64,
     altitude_km: f64,
-    start_unix_us: i64,
-    end_unix_us: i64,
+    start_unix_us: js_sys::BigInt,
+    end_unix_us: js_sys::BigInt,
     step_seconds: f64,
     time_tolerance_seconds: f64,
 ) -> Result<Vec<MoonTransit>, JsValue> {
+    let start_unix_us = crate::error::i64_arg(start_unix_us, "startUnixUs")?;
+    let end_unix_us = crate::error::i64_arg(end_unix_us, "endUnixUs")?;
+
     let station = station(latitude_deg, longitude_deg, altitude_km)?;
     let start = utc_instant("startUnixUs", start_unix_us)?;
     let end = utc_instant("endUnixUs", end_unix_us)?;
@@ -437,12 +460,15 @@ pub fn find_moon_transits_with_validity(
     latitude_deg: f64,
     longitude_deg: f64,
     altitude_km: f64,
-    start_unix_us: i64,
-    end_unix_us: i64,
+    start_unix_us: js_sys::BigInt,
+    end_unix_us: js_sys::BigInt,
     step_seconds: f64,
     time_tolerance_seconds: f64,
     ut1: Option<String>,
 ) -> Result<JsValue, JsValue> {
+    let start_unix_us = crate::error::i64_arg(start_unix_us, "startUnixUs")?;
+    let end_unix_us = crate::error::i64_arg(end_unix_us, "endUnixUs")?;
+
     let station = station(latitude_deg, longitude_deg, altitude_km)?;
     let validated = core_find_moon_transits_with_validity(
         &station,

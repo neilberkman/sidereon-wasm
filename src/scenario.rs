@@ -35,15 +35,20 @@ fn parse_scenario_json_value(text: &str) -> Result<Scenario, JsValue> {
     serde_json::from_str(text).map_err(|e| type_error(&format!("invalid scenario JSON: {e}")))
 }
 
+fn simulate(scenario: &Scenario) -> Result<SyntheticObservationSet, JsValue> {
+    crate::error::fits_memory::<[f64; 8]>(scenario.epochs.count, "epochs.count")?;
+    core_simulate_scenario(scenario).map_err(scenario_error)
+}
+
 fn simulate_value(value: JsValue) -> Result<ScenarioObservationSetJs, JsValue> {
     let scenario = parse_scenario_value(value)?;
-    let set = core_simulate_scenario(&scenario).map_err(scenario_error)?;
+    let set = simulate(&scenario)?;
     Ok(ScenarioObservationSetJs::from(set))
 }
 
 fn simulate_json_value(text: &str) -> Result<ScenarioObservationSetJs, JsValue> {
     let scenario = parse_scenario_json_value(text)?;
-    let set = core_simulate_scenario(&scenario).map_err(scenario_error)?;
+    let set = simulate(&scenario)?;
     Ok(ScenarioObservationSetJs::from(set))
 }
 
@@ -163,7 +168,7 @@ impl ScenarioSimulation {
 #[wasm_bindgen(js_name = simulateScenarioSet)]
 pub fn simulate_scenario_set(value: JsValue) -> Result<ScenarioSimulation, JsValue> {
     let scenario = parse_scenario_value(value)?;
-    let inner = core_simulate_scenario(&scenario).map_err(scenario_error)?;
+    let inner = simulate(&scenario)?;
     Ok(ScenarioSimulation { inner })
 }
 

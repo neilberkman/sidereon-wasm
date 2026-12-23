@@ -261,7 +261,13 @@ impl ExactEpochValue {
 #[wasm_bindgen(js_class = "ExactEpoch")]
 impl ExactEpochValue {
     #[wasm_bindgen(constructor)]
-    pub fn new(whole_seconds: i64, attoseconds: u64) -> Result<ExactEpochValue, JsValue> {
+    pub fn new(
+        whole_seconds: js_sys::BigInt,
+        attoseconds: js_sys::BigInt,
+    ) -> Result<ExactEpochValue, JsValue> {
+        let whole_seconds = crate::error::i64_arg(whole_seconds, "wholeSeconds")?;
+        let attoseconds = crate::error::u64_arg(attoseconds, "attoseconds")?;
+
         let inner = CoreExactEpoch::new(whole_seconds, attoseconds)
             .ok_or_else(|| range_error("attoseconds must be below 1e18"))?;
         Ok(ExactEpochValue { inner })
@@ -269,13 +275,19 @@ impl ExactEpochValue {
 
     #[wasm_bindgen(js_name = fromCivil)]
     pub fn from_civil(
-        year: i32,
-        month: i32,
-        day: i32,
-        hour: i32,
-        minute: i32,
+        year: f64,
+        month: f64,
+        day: f64,
+        hour: f64,
+        minute: f64,
         second: f64,
     ) -> Result<ExactEpochValue, JsValue> {
+        let year = crate::error::i32_arg(year, "year")?;
+        let month = crate::error::i32_arg(month, "month")?;
+        let day = crate::error::i32_arg(day, "day")?;
+        let hour = crate::error::i32_arg(hour, "hour")?;
+        let minute = crate::error::i32_arg(minute, "minute")?;
+
         let inner = CoreExactEpoch::from_civil(year, month, day, hour, minute, second)
             .ok_or_else(|| range_error("civil fields do not identify a representable epoch"))?;
         Ok(ExactEpochValue { inner })
@@ -499,20 +511,27 @@ impl CivilDateTime {
 /// Continuous seconds since J2000 for a civil instant.
 #[wasm_bindgen(js_name = civilToJ2000Seconds)]
 pub fn civil_to_j2000_seconds(
-    year: i32,
-    month: i32,
-    day: i32,
-    hour: i32,
-    minute: i32,
+    year: f64,
+    month: f64,
+    day: f64,
+    hour: f64,
+    minute: f64,
     second: f64,
-) -> f64 {
-    j2000_seconds(year, month, day, hour, minute, second)
+) -> Result<f64, JsValue> {
+    let year = crate::error::i32_arg(year, "year")?;
+    let month = crate::error::i32_arg(month, "month")?;
+    let day = crate::error::i32_arg(day, "day")?;
+    let hour = crate::error::i32_arg(hour, "hour")?;
+    let minute = crate::error::i32_arg(minute, "minute")?;
+    Ok(j2000_seconds(year, month, day, hour, minute, second))
 }
 
 /// Seconds elapsed since the beginning of a civil day.
 #[wasm_bindgen(js_name = secondOfDay)]
-pub fn second_of_day(hour: i32, minute: i32, second: f64) -> f64 {
-    core_second_of_day(hour, minute, second)
+pub fn second_of_day(hour: f64, minute: f64, second: f64) -> Result<f64, JsValue> {
+    let hour = crate::error::i32_arg(hour, "hour")?;
+    let minute = crate::error::i32_arg(minute, "minute")?;
+    Ok(core_second_of_day(hour, minute, second))
 }
 
 fn product_date(year: i32, month: i32, day: i32) -> Result<ProductDate, JsValue> {
@@ -524,13 +543,29 @@ fn product_date(year: i32, month: i32, day: i32) -> Result<ProductDate, JsValue>
 
 /// Fractional day-of-year from a civil calendar date and time.
 #[wasm_bindgen(js_name = dayOfYear)]
-pub fn day_of_year(year: i32, month: i32, day: i32, hour: i32, minute: i32, second: f64) -> f64 {
-    core_day_of_year(year, month, day, hour, minute, second)
+pub fn day_of_year(
+    year: f64,
+    month: f64,
+    day: f64,
+    hour: f64,
+    minute: f64,
+    second: f64,
+) -> Result<f64, JsValue> {
+    let year = crate::error::i32_arg(year, "year")?;
+    let month = crate::error::i32_arg(month, "month")?;
+    let day = crate::error::i32_arg(day, "day")?;
+    let hour = crate::error::i32_arg(hour, "hour")?;
+    let minute = crate::error::i32_arg(minute, "minute")?;
+    Ok(core_day_of_year(year, month, day, hour, minute, second))
 }
 
 /// Integer day-of-year from a validated product date.
 #[wasm_bindgen(js_name = dataDayOfYear)]
-pub fn data_day_of_year(year: i32, month: i32, day: i32) -> Result<u16, JsValue> {
+pub fn data_day_of_year(year: f64, month: f64, day: f64) -> Result<u16, JsValue> {
+    let year = crate::error::i32_arg(year, "year")?;
+    let month = crate::error::i32_arg(month, "month")?;
+    let day = crate::error::i32_arg(day, "day")?;
+
     let date = product_date(year, month, day)?;
     Ok(core_data_day_of_year(date))
 }
@@ -543,16 +578,17 @@ pub fn split_jd_to_j2000_seconds(jd_whole: f64, jd_fraction: f64) -> f64 {
 
 /// Civil calendar fields from whole seconds since J2000.
 #[wasm_bindgen(js_name = j2000SecondsToCivil)]
-pub fn j2000_seconds_to_civil(seconds: i64) -> CivilDateTime {
+pub fn j2000_seconds_to_civil(seconds: js_sys::BigInt) -> Result<CivilDateTime, JsValue> {
+    let seconds = crate::error::i64_arg(seconds, "seconds")?;
     let (year, month, day, hour, minute, second) = civil_from_j2000_seconds(seconds);
-    CivilDateTime {
+    Ok(CivilDateTime {
         year,
         month,
         day,
         hour,
         minute,
         second,
-    }
+    })
 }
 
 #[wasm_bindgen]
@@ -569,13 +605,23 @@ impl JulianDate {
     /// fraction window.
     #[wasm_bindgen(js_name = fromUtcCivil)]
     pub fn from_utc_civil(
-        year: i32,
-        month: i32,
-        day: i32,
-        hour: Option<i32>,
-        minute: Option<i32>,
+        year: f64,
+        month: f64,
+        day: f64,
+        hour: Option<f64>,
+        minute: Option<f64>,
         second: Option<f64>,
     ) -> Result<JulianDate, JsValue> {
+        let year = crate::error::i32_arg(year, "year")?;
+        let month = crate::error::i32_arg(month, "month")?;
+        let day = crate::error::i32_arg(day, "day")?;
+        let hour = hour
+            .map(|value| crate::error::i32_arg(value, "hour"))
+            .transpose()?;
+        let minute = minute
+            .map(|value| crate::error::i32_arg(value, "minute"))
+            .transpose()?;
+
         let instant = CoreInstant::from_utc_civil(
             year,
             month,
@@ -636,8 +682,11 @@ impl JulianDate {
 #[wasm_bindgen]
 #[derive(Clone, Copy)]
 pub struct Instant {
-    unix_micros: i64,
+    pub(crate) unix_micros: i64,
 }
+
+/// 9999-12-31 23:59:59.999999 UTC, the last instant of the calendar range.
+const LAST_UNIX_MICROS: i64 = 253_402_300_799_999_999;
 
 impl Instant {
     pub(crate) fn time_scales(&self) -> Result<CoreTimeScales, JsValue> {
@@ -1085,8 +1134,9 @@ impl TimeScales {
 impl Instant {
     /// Build an instant from a unix-microsecond UTC stamp.
     #[wasm_bindgen(js_name = fromUnixMicros)]
-    pub fn from_unix_micros(unix_micros: i64) -> Instant {
-        Instant { unix_micros }
+    pub fn from_unix_micros(unix_micros: js_sys::BigInt) -> Result<Instant, JsValue> {
+        let unix_micros = crate::error::i64_arg(unix_micros, "unixMicros")?;
+        Ok(Instant { unix_micros })
     }
 
     /// Build an instant from UTC calendar fields. `second` may be fractional and
@@ -1094,13 +1144,23 @@ impl Instant {
     /// out-of-range calendar field.
     #[wasm_bindgen(js_name = fromUtc)]
     pub fn from_utc(
-        year: i32,
-        month: i32,
-        day: i32,
-        hour: Option<i32>,
-        minute: Option<i32>,
+        year: f64,
+        month: f64,
+        day: f64,
+        hour: Option<f64>,
+        minute: Option<f64>,
         second: Option<f64>,
     ) -> Result<Instant, JsValue> {
+        let year = crate::error::i32_arg(year, "year")?;
+        let month = crate::error::i32_arg(month, "month")?;
+        let day = crate::error::i32_arg(day, "day")?;
+        let hour = hour
+            .map(|value| crate::error::i32_arg(value, "hour"))
+            .transpose()?;
+        let minute = minute
+            .map(|value| crate::error::i32_arg(value, "minute"))
+            .transpose()?;
+
         let hour = hour.unwrap_or(0);
         let minute = minute.unwrap_or(0);
         let second = second.unwrap_or(0.0);
@@ -1115,8 +1175,10 @@ impl Instant {
                     LeapSecondHandling::Refuse,
                 )
             })
+            .ok()
+            .filter(|unix_micros| *unix_micros <= LAST_UNIX_MICROS)
             .map(|unix_micros| Instant { unix_micros })
-            .map_err(|_| range_error("UTC calendar field out of range"))
+            .ok_or_else(|| range_error("UTC calendar field out of range"))
     }
 
     /// The unix-microsecond UTC stamp backing this instant.
@@ -1309,7 +1371,9 @@ impl GnssWeekTow {
 impl GnssWeekTow {
     /// Create a week/TOW. Throws a `RangeError` on an invalid value.
     #[wasm_bindgen(constructor)]
-    pub fn new(system: TimeScale, week: u32, tow_s: f64) -> Result<GnssWeekTow, JsValue> {
+    pub fn new(system: TimeScale, week: f64, tow_s: f64) -> Result<GnssWeekTow, JsValue> {
+        let week = crate::error::u32_arg(week, "week")?;
+
         Ok(GnssWeekTow {
             inner: CoreGnssWeekTow::new(system.into(), week, tow_s)
                 .map_err(crate::tropo::time_model_error)?,
@@ -1347,7 +1411,9 @@ impl GnssWeekTow {
 
     /// Apply a 1024-week rollover count to recover the continuous week number.
     #[wasm_bindgen(js_name = unrolledWeek)]
-    pub fn unrolled_week(&self, rollovers: u32) -> Result<u32, JsValue> {
+    pub fn unrolled_week(&self, rollovers: f64) -> Result<u32, JsValue> {
+        let rollovers = crate::error::u32_arg(rollovers, "rollovers")?;
+
         self.inner
             .unrolled_week(rollovers)
             .map_err(crate::tropo::time_model_error)
@@ -1448,7 +1514,14 @@ impl Ut1Coverage {
 
 /// TAI-UTC (cumulative leap seconds) in effect on a UTC calendar date.
 #[wasm_bindgen(js_name = leapSeconds)]
-pub fn leap_seconds(year: i32, month: i32, day: i32) -> f64 {
+pub fn leap_seconds(year: f64, month: f64, day: f64) -> Result<f64, JsValue> {
+    let year = crate::error::i32_arg(year, "year")?;
+    let month = crate::error::i32_arg(month, "month")?;
+    let day = crate::error::i32_arg(day, "day")?;
+    Ok(leap_seconds_on(year, month, day))
+}
+
+fn leap_seconds_on(year: i32, month: i32, day: i32) -> f64 {
     let jd_utc_midnight = julian_day_number(year, month, day) as f64 - 0.5;
     find_leap_seconds(jd_utc_midnight)
 }
@@ -1459,9 +1532,12 @@ pub fn leap_seconds(year: i32, month: i32, day: i32) -> f64 {
 /// applies use [`gpsUtcOffsetS`] (they differ by a constant 19 s). Delegates to
 /// `sidereon_core::astro::time::scales::tai_utc_offset_s`.
 #[wasm_bindgen(js_name = taiUtcOffsetS)]
-pub fn tai_utc_offset_s(year: i32, month: i32, day: i32) -> f64 {
+pub fn tai_utc_offset_s(year: f64, month: f64, day: f64) -> Result<f64, JsValue> {
+    let year = crate::error::i32_arg(year, "year")?;
+    let month = crate::error::i32_arg(month, "month")?;
+    let day = crate::error::i32_arg(day, "day")?;
     let jd_utc_midnight = julian_day_number(year, month, day) as f64 - 0.5;
-    core_tai_utc_offset_s(jd_utc_midnight)
+    Ok(core_tai_utc_offset_s(jd_utc_midnight))
 }
 
 /// GPS - UTC (the GNSS leap-second offset since the GPS epoch) on a UTC calendar
@@ -1470,9 +1546,12 @@ pub fn tai_utc_offset_s(year: i32, month: i32, day: i32) -> f64 {
 /// whenever you mean the leap seconds a GPS receiver applies. Delegates to
 /// `sidereon_core::astro::time::scales::gps_utc_offset_s`.
 #[wasm_bindgen(js_name = gpsUtcOffsetS)]
-pub fn gps_utc_offset_s(year: i32, month: i32, day: i32) -> f64 {
+pub fn gps_utc_offset_s(year: f64, month: f64, day: f64) -> Result<f64, JsValue> {
+    let year = crate::error::i32_arg(year, "year")?;
+    let month = crate::error::i32_arg(month, "month")?;
+    let day = crate::error::i32_arg(day, "day")?;
     let jd_utc_midnight = julian_day_number(year, month, day) as f64 - 0.5;
-    core_gps_utc_offset_s(jd_utc_midnight)
+    Ok(core_gps_utc_offset_s(jd_utc_midnight))
 }
 
 /// Provenance and coverage of the embedded leap-second (TAI-UTC) table.
@@ -1843,7 +1922,7 @@ pub fn leap_seconds_batch(dates: &[i32]) -> Result<Vec<f64>, JsValue> {
         .as_chunks::<3>()
         .0
         .iter()
-        .map(|d| leap_seconds(d[0], d[1], d[2]))
+        .map(|d| leap_seconds_on(d[0], d[1], d[2]))
         .collect())
 }
 
@@ -1931,9 +2010,11 @@ impl RtklibEpoch {
     /// second in `[0, 1)`.
     #[wasm_bindgen(constructor)]
     pub fn new(
-        whole_j2000_s: i64,
+        whole_j2000_s: js_sys::BigInt,
         #[wasm_bindgen(unchecked_param_type = "number")] fraction_s: JsValue,
     ) -> Result<RtklibEpoch, JsValue> {
+        let whole_j2000_s = crate::error::i64_arg(whole_j2000_s, "wholeJ2000S")?;
+
         let fraction_s = fraction_s
             .as_f64()
             .ok_or_else(|| type_error("fractionS must be a number"))?;
@@ -1945,13 +2026,23 @@ impl RtklibEpoch {
     /// Construct from a civil date and time in a continuous time scale such as GPST.
     #[wasm_bindgen(js_name = fromCivil)]
     pub fn from_civil(
-        year: i32,
-        month: i32,
-        day: i32,
-        hour: Option<i32>,
-        minute: Option<i32>,
+        year: f64,
+        month: f64,
+        day: f64,
+        hour: Option<f64>,
+        minute: Option<f64>,
         seconds: Option<f64>,
     ) -> Result<RtklibEpoch, JsValue> {
+        let year = crate::error::i32_arg(year, "year")?;
+        let month = crate::error::i32_arg(month, "month")?;
+        let day = crate::error::i32_arg(day, "day")?;
+        let hour = hour
+            .map(|value| crate::error::i32_arg(value, "hour"))
+            .transpose()?;
+        let minute = minute
+            .map(|value| crate::error::i32_arg(value, "minute"))
+            .transpose()?;
+
         let inner = sidereon_core::astro::time::RtklibEpoch::from_civil(
             year,
             month,
