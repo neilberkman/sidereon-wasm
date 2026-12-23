@@ -279,6 +279,15 @@ impl DenseOutput {
 pub struct PropagationResult {
     final_state: CartesianState,
     dense: Option<DenseOutput>,
+    points: Vec<sidereon_core::astro::propagator::PropagationPoint>,
+}
+
+#[derive(serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+struct PropagationPointObject {
+    epoch_tdb_seconds: f64,
+    position_km: [f64; 3],
+    velocity_km_s: [f64; 3],
 }
 
 impl From<sidereon_core::astro::propagator::PropagationResult> for PropagationResult {
@@ -286,6 +295,7 @@ impl From<sidereon_core::astro::propagator::PropagationResult> for PropagationRe
         Self {
             final_state: result.final_state,
             dense: result.dense.map(|output| DenseOutput(Arc::new(output))),
+            points: result.points,
         }
     }
 }
@@ -298,7 +308,25 @@ impl PropagationResult {
         crate::orbit_state::CartesianState(self.final_state)
     }
 
-    /// Continuous output when denseOutput is enabled and the integrator is DP5(4).
+    /// The initial state and, with `denseOutput: true`, the state at the end of
+    /// every accepted integration step; without it, the initial and final states.
+    #[wasm_bindgen(getter, unchecked_return_type = "PropagationPoint[]")]
+    pub fn points(&self) -> Result<JsValue, JsValue> {
+        let points: Vec<_> = self
+            .points
+            .iter()
+            .map(|point| PropagationPointObject {
+                epoch_tdb_seconds: point.epoch_tdb_seconds,
+                position_km: point.position_km,
+                velocity_km_s: point.velocity_km_s,
+            })
+            .collect();
+        crate::error::to_plain_js(&points, "the propagation points")
+    }
+
+    /// Continuous output with `denseOutput: true` and Dormand–Prince 5(4).
+    /// Dormand–Prince 8(5,3), which is the automatic choice, has none:
+    /// `undefined`. Its accepted steps are in `points`.
     #[wasm_bindgen(getter)]
     pub fn dense(&self) -> Option<DenseOutput> {
         self.dense.clone()
@@ -657,9 +685,21 @@ export function propagateStateWithSpaceWeather(
     policy?: SpaceWeatherPolicyInput | null,
 ): Ephemeris;
 
+/** The state at the end of an integration step. */
+export interface PropagationPoint {
+    epochTdbSeconds: number;
+    positionKm: [number, number, number];
+    velocityKmS: [number, number, number];
+}
+
 /** Options for a propagation that returns a final state and optional dense output. */
 export interface StatePropagationOptions {
-    /** Retain dense integration output when using DP5(4). */
+    /**
+     * Retain every accepted step in `points`, and with Dormand–Prince 5(4) the
+     * continuous solution in `dense`. Dormand–Prince 8(5,3), which is the
+     * automatic choice, has no continuous solution: state
+     * `method: IntegrationMethod.DormandPrince54` for one.
+     */
     denseOutput?: boolean;
     /** Forces summed after the configured gravity and drag, in array order. */
     additionalForces?: readonly ForceModel[];

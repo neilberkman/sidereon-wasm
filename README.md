@@ -899,8 +899,10 @@ Pass the result's `dense` handle to
 `OrbitAttitudeTrajectory.fromDenseOutput`. The handle's `coverageTdbSeconds()`
 returns the chronological `[start, end]` bounds as a `Float64Array` or
 `undefined` for empty output. Free the result and its returned handles when
-finished with them. An explicit Dormand–Prince 8(5,3) request with
-`denseOutput: true` throws a propagation error.
+finished with them. Dormand–Prince 8(5,3), which is the automatic choice, has no
+continuous solution: `dense` is `undefined`, and `points` holds the state at the
+end of every accepted step. State `IntegrationMethod.DormandPrince54` for a
+continuous solution.
 
 Classes that have core value equality expose `equals(other)`. Return values
 owned by a class use `free()` or `Symbol.dispose`. Typed failures carry
