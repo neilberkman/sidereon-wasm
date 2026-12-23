@@ -2605,8 +2605,8 @@ mod drift_tests {
         };
         let (defaults, _) = build_solve_inputs(&make_request(""), None)
             .expect("SPP default selector choices are valid");
-        assert_eq!(defaults.qzss_clock, QzssClock::Gps);
-        assert_eq!(defaults.troposphere_model, TroposphereModel::Rtklib);
+        assert_eq!(defaults.qzss_clock, QzssClock::default());
+        assert_eq!(defaults.troposphere_model, TroposphereModel::default());
 
         let (selected, _) = build_solve_inputs(
             &make_request(r#", "qzssClock":"separate","troposphereModel":"saastamoinenNiell""#),

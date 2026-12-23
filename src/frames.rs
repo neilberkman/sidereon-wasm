@@ -1026,6 +1026,7 @@ impl TimeScales {
     }
 
     /// Transform a single GCRS position `[xKm, yKm, zKm]` to ITRS at these time scales.
+    /// `skyfieldCompat` defaults to false.
     #[wasm_bindgen(js_name = gcrsToItrs)]
     pub fn gcrs_to_itrs(
         &self,
@@ -1053,6 +1054,7 @@ impl TimeScales {
     }
 
     /// Transform a single TEME position and velocity to GCRS at these time scales.
+    /// `skyfieldCompat` defaults to false.
     #[wasm_bindgen(js_name = temeToGcrs)]
     pub fn teme_to_gcrs(
         &self,
@@ -1559,7 +1561,7 @@ fn scales_from_epochs_with_tables(
 ///
 /// `positionKm` and `velocityKmS` are flat row-major `(n, 3)` `Float64Array`s;
 /// `epochsUnixUs` is a `BigInt64Array` of unix-microsecond UTC stamps.
-/// `skyfieldCompat` (default false) selects the AU-scaled Skyfield-parity path.
+/// `skyfieldCompat` (default false) selects the AU-scaled Skyfield path.
 #[wasm_bindgen(js_name = temeToGcrs)]
 pub fn teme_to_gcrs(
     position_km: &[f64],
@@ -1596,7 +1598,8 @@ pub fn teme_to_gcrs(
 }
 
 /// Transform a batch of GCRS positions to ITRS (Earth-fixed / ECEF), each at its
-/// own epoch. Returns a flat row-major `(n, 3)` `Float64Array`.
+/// own epoch. Returns a flat row-major `(n, 3)` `Float64Array`. `skyfieldCompat`
+/// (default false) selects the AU-scaled Skyfield path.
 #[wasm_bindgen(js_name = gcrsToItrs)]
 pub fn gcrs_to_itrs(
     position_km: &[f64],
@@ -1701,6 +1704,7 @@ pub fn itrs_to_gcrs(position_km: &[f64], epochs_unix_us: &[i64]) -> Result<Vec<f
 
 /// [`temeToGcrs`] evaluated against caller-loaded [`TimeTables`] under `ut1`
 /// (`"strict"` by default, or `"permissive"`). Returns `{ value, ut1Degraded }`.
+/// `skyfieldCompat` defaults to false.
 #[wasm_bindgen(js_name = temeToGcrsWithTables, unchecked_return_type = "Ut1Validated<FrameStates>")]
 pub fn teme_to_gcrs_with_tables(
     position_km: &[f64],
@@ -1744,6 +1748,7 @@ pub fn teme_to_gcrs_with_tables(
 
 /// [`gcrsToItrs`] evaluated against caller-loaded [`TimeTables`] under `ut1`
 /// (`"strict"` by default, or `"permissive"`). Returns `{ value, ut1Degraded }`.
+/// `skyfieldCompat` defaults to false.
 #[wasm_bindgen(js_name = gcrsToItrsWithTables, unchecked_return_type = "Ut1Validated<Float64Array>")]
 pub fn gcrs_to_itrs_with_tables(
     position_km: &[f64],
