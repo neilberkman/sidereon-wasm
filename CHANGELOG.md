@@ -2,6 +2,16 @@
 
 ## [Unreleased]
 
+### Changed
+
+- Times are converted by one set of engine functions, exact and rounded once. Results that differ from 4.7.0:
+  - An epoch labelled `:60` (a leap second) in an SP3 or RINEX clock file was given one second early in `...J2000Seconds` outputs, merge reports and samples. It is now the second after `:59`: `:60.25` gives the J2000 second of the following midnight plus `0.25`. The label itself is kept, and an epoch taken from a file and passed back still names it.
+  - J2000 seconds converted to a split Julian date (precise samples, bias lookups, broadcast comparison), Unix microseconds given to SGP4 (close approaches, decay) and the rounding of IONEX epochs before J2000 that lie halfway between two seconds (now the later second) can differ in the last bits. An orbit fitted to samples with such epochs moves by micrometres.
+  - `TimeScales` and `Instant` getters `ttJdSplit`, `ut1JdSplit` and `tdbJdSplit` keep the fraction from 0 to below one day; whole days are carried into the whole part.
+  - `Instant.fromUtc` rounds a second such as `59.9999996` to the next minute instead of refusing it, and refuses years outside 0 to 9999.
+  - Split Julian dates whose parts have a day to carry are accepted by `TimeScales.fromSplitJulianDate`, the troposphere functions and precise samples.
+  - `galileoNequickDelay` refuses calendar fields out of range, such as hour 25, instead of carrying them.
+
 ## [4.7.0] - 2026-12-22
 
 ### Added

@@ -14,7 +14,6 @@ use wasm_bindgen::convert::TryFromJsValue;
 use wasm_bindgen::prelude::*;
 use wasm_bindgen::JsCast;
 
-use sidereon::passes::UtcInstant;
 use sidereon_core::astro::frames::nutation::{
     build_skyfield_nutation_matrix, skyfield_iau2000a_radians, skyfield_mean_obliquity_radians,
 };
@@ -36,9 +35,10 @@ use sidereon_core::astro::time::scales::{
     leap_second_table, tai_utc_offset_s as core_tai_utc_offset_s, ut1_coverage,
 };
 use sidereon_core::astro::time::{
-    timescale_offset_at_s, timescale_offset_s, ExactEpoch as CoreExactEpoch,
-    ExactEpochQuery as CoreExactEpochQuery, GnssWeekTow as CoreGnssWeekTow, TimeOffsetError,
-    TimeScale as CoreTimeScale, TimeScales as CoreTimeScales,
+    instant_to_rounded_unix_microseconds, timescale_offset_at_s, timescale_offset_s,
+    ExactEpoch as CoreExactEpoch, ExactEpochQuery as CoreExactEpochQuery,
+    GnssWeekTow as CoreGnssWeekTow, JulianDateSplit, LeapSecondHandling, TimeConversionError,
+    TimeOffsetError, TimeRounding, TimeScale as CoreTimeScale, TimeScales as CoreTimeScales,
 };
 use sidereon_core::data::{day_of_year as core_data_day_of_year, ProductDate};
 
@@ -48,10 +48,12 @@ use crate::error::{
     engine_error, enum_arg, error_with_detail, i32_arg, opt_i32_arg, range_error, type_error,
     ut1_validity, validated_object,
 };
-use crate::marshal::{flat3, mat3_flat, rows3, same_len, utc_instant, utc_time_scales};
+use crate::marshal::{
+    flat3, instant_from_civil_fields, mat3_flat, rows3, same_len, time_input_error, utc_instant,
+    utc_time_scales,
+};
 
 const SECONDS_PER_DAY: f64 = 86_400.0;
-const MICROSECONDS_PER_SECOND: f64 = 1_000_000.0;
 
 /// A named time scale. The JS value matches the variant order below.
 #[wasm_bindgen]
@@ -611,6 +613,19 @@ impl JulianDate {
     }
 }
 
+impl JulianDate {
+    fn from_split(
+        split: Result<JulianDateSplit, TimeConversionError>,
+    ) -> Result<JulianDate, JsValue> {
+        split
+            .map(|split| JulianDate {
+                whole: split.jd_whole,
+                fraction: split.fraction,
+            })
+            .map_err(|error| crate::tropo::time_model_error(time_input_error(error)))
+    }
+}
+
 /// A point in time, tagged UTC, with the precise time scales resolved.
 ///
 /// Construct from a unix-microsecond UTC stamp (a `bigint`) or from UTC calendar
@@ -629,8 +644,6 @@ impl Instant {
     }
 }
 
-const UNIX_TO_J2000_SECONDS: i64 = 946_728_000;
-
 fn utc_time_scales_with_tables(
     name: &str,
     unix_us: i64,
@@ -638,18 +651,8 @@ fn utc_time_scales_with_tables(
     mode: sidereon_core::astro::time::ValidityMode,
 ) -> Result<CoreTimeScales, JsValue> {
     let _ = utc_instant(name, unix_us)?;
-    let total_secs = unix_us.div_euclid(1_000_000);
-    let micros = unix_us.rem_euclid(1_000_000);
-    let (year, month, day, hour, minute, whole_second) =
-        civil_from_j2000_seconds(total_secs - UNIX_TO_J2000_SECONDS);
-    let second = whole_second as f64 + micros as f64 / MICROSECONDS_PER_SECOND;
-    CoreTimeScales::from_utc_validated_with_tables(
-        year as i32,
-        month as i32,
-        day as i32,
-        hour as i32,
-        minute as i32,
-        second,
+    CoreTimeScales::from_utc_unix_microseconds_validated_with_tables(
+        unix_us,
         mode,
         tables.as_core(),
     )
@@ -890,29 +893,20 @@ impl TimeScales {
 
     /// Two-part TT Julian date.
     #[wasm_bindgen(getter, js_name = ttJdSplit)]
-    pub fn tt_jd_split(&self) -> JulianDate {
-        JulianDate {
-            whole: self.inner.jd_whole,
-            fraction: self.inner.tt_fraction,
-        }
+    pub fn tt_jd_split(&self) -> Result<JulianDate, JsValue> {
+        JulianDate::from_split(self.inner.tt_julian_date_split())
     }
 
     /// Two-part UT1 Julian date.
     #[wasm_bindgen(getter, js_name = ut1JdSplit)]
-    pub fn ut1_jd_split(&self) -> JulianDate {
-        JulianDate {
-            whole: self.inner.jd_whole,
-            fraction: self.inner.ut1_fraction,
-        }
+    pub fn ut1_jd_split(&self) -> Result<JulianDate, JsValue> {
+        JulianDate::from_split(self.inner.ut1_julian_date_split())
     }
 
     /// Two-part TDB Julian date.
     #[wasm_bindgen(getter, js_name = tdbJdSplit)]
-    pub fn tdb_jd_split(&self) -> JulianDate {
-        JulianDate {
-            whole: self.inner.jd_whole,
-            fraction: self.inner.tdb_fraction,
-        }
+    pub fn tdb_jd_split(&self) -> Result<JulianDate, JsValue> {
+        JulianDate::from_split(self.inner.tdb_julian_date_split())
     }
 
     /// Delta-T (TT minus UT1) in seconds.
@@ -1106,14 +1100,16 @@ impl Instant {
         if !second.is_finite() || second < 0.0 {
             return Err(range_error("second must be finite and non-negative"));
         }
-        let whole_second = second.trunc() as i32;
-        let microsecond = (second.fract() * MICROSECONDS_PER_SECOND).round() as i32;
-        let instant =
-            UtcInstant::from_utc(year, month, day, hour, minute, whole_second, microsecond)
-                .ok_or_else(|| range_error("UTC calendar field out of range"))?;
-        Ok(Instant {
-            unix_micros: instant.unix_microseconds(),
-        })
+        instant_from_civil_fields(CoreTimeScale::Utc, year, month, day, hour, minute, second)
+            .and_then(|instant| {
+                instant_to_rounded_unix_microseconds(
+                    instant,
+                    TimeRounding::Nearest,
+                    LeapSecondHandling::Refuse,
+                )
+            })
+            .map(|unix_micros| Instant { unix_micros })
+            .map_err(|_| range_error("UTC calendar field out of range"))
     }
 
     /// The unix-microsecond UTC stamp backing this instant.
@@ -1167,31 +1163,19 @@ impl Instant {
     /// The two-part TT Julian date (`jdWhole`, `ttFraction`).
     #[wasm_bindgen(getter, js_name = ttJdSplit)]
     pub fn tt_jd_split(&self) -> Result<JulianDate, JsValue> {
-        let ts = self.time_scales()?;
-        Ok(JulianDate {
-            whole: ts.jd_whole,
-            fraction: ts.tt_fraction,
-        })
+        JulianDate::from_split(self.time_scales()?.tt_julian_date_split())
     }
 
     /// The two-part UT1 Julian date (`jdWhole`, `ut1Fraction`).
     #[wasm_bindgen(getter, js_name = ut1JdSplit)]
     pub fn ut1_jd_split(&self) -> Result<JulianDate, JsValue> {
-        let ts = self.time_scales()?;
-        Ok(JulianDate {
-            whole: ts.jd_whole,
-            fraction: ts.ut1_fraction,
-        })
+        JulianDate::from_split(self.time_scales()?.ut1_julian_date_split())
     }
 
     /// The two-part TDB Julian date (`jdWhole`, `tdbFraction`).
     #[wasm_bindgen(getter, js_name = tdbJdSplit)]
     pub fn tdb_jd_split(&self) -> Result<JulianDate, JsValue> {
-        let ts = self.time_scales()?;
-        Ok(JulianDate {
-            whole: ts.jd_whole,
-            fraction: ts.tdb_fraction,
-        })
+        JulianDate::from_split(self.time_scales()?.tdb_julian_date_split())
     }
 
     /// Delta-T (TT minus UT1), seconds.

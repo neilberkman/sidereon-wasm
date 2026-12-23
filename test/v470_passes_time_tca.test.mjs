@@ -1088,12 +1088,12 @@ test("timeFormats: ISO 8601/RFC 3339, GPS coord, MJD split, CCSDS CDS & CUC matc
 
 test("whole-day split-JD carry, nextIssueDue UTC Date conversion, and empty-column LLS row validation", () => {
   // Whole-day split-JD carry check across the 11:58:51..11:59:22 UTC rollover window:
-  // TimeScales keeps ttJdSplit anchored on jdWhole (so fraction >= 1.0 during rollover),
-  // and both TimeScales.fromTtSplit and split-JD almanac calls carry whole days cleanly.
+  // the splits carry it, and TimeScales.fromTtSplit and split-JD almanac calls accept
+  // a fraction above one day as well.
   const noonRollover = s.TimeScales.fromUtc(2026, 6, 15, 11, 59, 0.0);
   const ttSplit = noonRollover.ttJdSplit;
-  assert.ok(ttSplit.fraction >= 1.0);
-  const fromTt = s.TimeScales.fromTtSplit(ttSplit.whole, ttSplit.fraction);
+  assert.ok(ttSplit.fraction >= 0.0 && ttSplit.fraction < 1e-3);
+  const fromTt = s.TimeScales.fromTtSplit(ttSplit.whole - 1, ttSplit.fraction + 1);
   assertBits(
     fromTt.tdbJdSplit.whole,
     f64Hex(noonRollover.tdbJdSplit.whole),

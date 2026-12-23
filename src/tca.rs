@@ -35,7 +35,7 @@ use crate::error::{
     engine_error, index_arg, range_error, reject_unknown_keys, to_plain_js, type_error,
     typed_error, u32_arg,
 };
-use crate::marshal::{carry_split_jd, unix_us_to_sgp4_jd};
+use crate::marshal::carry_split_jd;
 use crate::sgp4_error::{sgp4_cause, tle_error};
 
 #[wasm_bindgen(typescript_custom_section)]
@@ -140,10 +140,6 @@ export type TcaErrorDetail =
   | { kind: "eventFinder"; message: string; cause: EventFinderCause }
   | { kind: "conjunction"; message: string; cause: ConjunctionErrorCause };
 "#;
-
-fn julian_date_from_unix_us(unix_us: i64) -> JulianDate {
-    unix_us_to_sgp4_jd(unix_us)
-}
 
 fn tca_object_label(object: TcaObject) -> &'static str {
     match object {
@@ -446,8 +442,8 @@ pub fn find_tca_candidates(
         primary_line2,
         secondary_line1,
         secondary_line2,
-        julian_date_from_unix_us(window_start_unix_micros),
-        julian_date_from_unix_us(window_end_unix_micros),
+        JulianDate::from_unix_microseconds(window_start_unix_micros),
+        JulianDate::from_unix_microseconds(window_end_unix_micros),
         opts,
     )
     .map_err(engine_error)?;
@@ -485,8 +481,8 @@ pub fn find_tca_conjunctions(
     let conjunctions = find_tca_conjunctions_from_tles(
         TcaTle::new(primary_line1, primary_line2),
         TcaTle::new(secondary_line1, secondary_line2),
-        julian_date_from_unix_us(window_start_unix_micros),
-        julian_date_from_unix_us(window_end_unix_micros),
+        JulianDate::from_unix_microseconds(window_start_unix_micros),
+        JulianDate::from_unix_microseconds(window_end_unix_micros),
         tca_options,
         pc_options,
     )
@@ -523,8 +519,8 @@ pub fn screen_tca_candidates(
         .map(|t| TcaTle::new(&t.line1, &t.line2))
         .collect();
     let window = TcaWindow::new(
-        julian_date_from_unix_us(window_start_unix_micros),
-        julian_date_from_unix_us(window_end_unix_micros),
+        JulianDate::from_unix_microseconds(window_start_unix_micros),
+        JulianDate::from_unix_microseconds(window_end_unix_micros),
     );
     let hits = screen_tca_candidates_from_tle_catalog_serial(
         TcaTle::new(primary_line1, primary_line2),
@@ -570,8 +566,8 @@ pub fn screen_tca_conjunctions(
         .map(|t| TcaTle::new(&t.line1, &t.line2))
         .collect();
     let window = TcaWindow::new(
-        julian_date_from_unix_us(window_start_unix_micros),
-        julian_date_from_unix_us(window_end_unix_micros),
+        JulianDate::from_unix_microseconds(window_start_unix_micros),
+        JulianDate::from_unix_microseconds(window_end_unix_micros),
     );
     let hits = screen_tca_conjunctions_from_tle_catalog_serial(
         TcaTle::new(primary_line1, primary_line2),
@@ -972,8 +968,8 @@ fn parse_tca_window(value: JsValue) -> Result<TcaWindow, JsValue> {
         let s = parse_i64_bigint(start_us, "window.startUnixUs")?;
         let e = parse_i64_bigint(end_us, "window.endUnixUs")?;
         return Ok(TcaWindow::new(
-            julian_date_from_unix_us(s),
-            julian_date_from_unix_us(e),
+            JulianDate::from_unix_microseconds(s),
+            JulianDate::from_unix_microseconds(e),
         ));
     }
     if has_dur {

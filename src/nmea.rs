@@ -5,7 +5,6 @@ use serde::{Deserialize, Serialize};
 use serde_json::json;
 use wasm_bindgen::prelude::*;
 
-use sidereon_core::astro::time::civil::j2000_seconds_from_split;
 use sidereon_core::nmea::{
     group_epochs as core_group_epochs,
     parse_message_with_options as core_parse_message_with_options,
@@ -830,8 +829,8 @@ fn epoch_js(epoch: &EpochSnapshot) -> EpochSnapshotJs {
         }),
         instant_utc_j2000_s: epoch
             .instant_utc()
-            .and_then(|instant| instant.julian_date())
-            .map(|jd| j2000_seconds_from_split(jd.jd_whole, jd.fraction)),
+            .as_ref()
+            .map(crate::marshal::instant_to_j2000_seconds),
         pdop: epoch.pdop(),
         hdop: epoch.hdop(),
         vdop: epoch.vdop(),

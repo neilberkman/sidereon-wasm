@@ -8,14 +8,13 @@ use flate2::read::GzDecoder;
 use serde::{Deserialize, Serialize};
 use wasm_bindgen::prelude::*;
 
-use sidereon_core::astro::time::model::{Instant, JulianDateSplit, TimeScale};
+use sidereon_core::astro::time::{instant_from_j2000_seconds, Instant, TimeScale};
 use sidereon_core::bias::{
     write_bias_sinex, write_bias_sinex_bytes, write_code_dcb, write_code_dcb_bytes,
     BiasDeparture as CoreBiasDeparture, BiasError as CoreBiasError, BiasLookup, BiasMode,
     BiasNotice as CoreBiasNotice, BiasObservableFamily, BiasReadPolicy, BiasRecord,
     BiasSet as CoreBiasSet, BiasUnit, CodeDcbOptions,
 };
-use sidereon_core::constants::{J2000_JD, SECONDS_PER_DAY};
 use sidereon_core::{GnssSatelliteId, GnssSystem};
 
 use crate::error::{engine_error, error_with_detail, to_plain_js, type_error};
@@ -176,15 +175,11 @@ fn parse_time_scale(value: Option<&str>) -> Result<TimeScale, JsValue> {
 }
 
 fn epoch_from_j2000(epoch_j2000_s: f64, scale: TimeScale) -> Result<Instant, JsValue> {
-    let days = epoch_j2000_s / SECONDS_PER_DAY;
-    let whole = J2000_JD + days.floor();
-    let fraction = days - days.floor();
-    let carried = crate::marshal::carry_split_jd(whole, fraction);
-    let split = JulianDateSplit::new(carried.jd_whole, carried.fraction).map_err(|error| {
+    instant_from_j2000_seconds(scale, epoch_j2000_s).map_err(|error| {
+        let error = crate::marshal::time_input_error(error);
         let message = error.to_string();
         crate::tropo::time_model_error_with(error, "Error", &message)
-    })?;
-    Ok(Instant::from_julian_date(scale, split))
+    })
 }
 
 #[derive(Deserialize)]

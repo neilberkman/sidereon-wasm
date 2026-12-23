@@ -13,11 +13,11 @@ use serde::{Deserialize, Serialize};
 use wasm_bindgen::prelude::*;
 use wasm_bindgen::JsCast;
 
-use sidereon_core::astro::time::civil::{
-    j2000_seconds_from_split, split_julian_date_from_j2000_seconds,
+use sidereon_core::astro::time::{
+    instant_from_whole_j2000_seconds, instant_to_rounded_whole_j2000_seconds,
+    instant_to_whole_j2000_seconds, Instant, InstantRepr, LeapSecondHandling,
+    RtklibEpoch as CoreRtklibEpoch, TimeRounding, TimeScale,
 };
-use sidereon_core::astro::time::model::{Instant, InstantRepr, JulianDateSplit, TimeScale};
-use sidereon_core::astro::time::RtklibEpoch as CoreRtklibEpoch;
 use sidereon_core::atmosphere::{
     ionex_slant_delay_at_rtklib_epoch as core_ionex_slant_delay_at_rtklib_epoch,
     ionex_slant_delay_results as core_ionex_slant_delay_results,
@@ -40,6 +40,7 @@ use sidereon_core::atmosphere::{
 use sidereon_core::Wgs84Geodetic;
 
 use crate::error::{engine_error, range_error, require_finite, type_error};
+use crate::marshal::instant_to_j2000_seconds;
 
 /// pi/180 as a single rounded constant, so boundary conversion is `deg * DEG_TO_RAD`
 /// (one multiply, matching the engine's reference bindings).
@@ -636,21 +637,18 @@ fn exact_j2000_second(value: f64, field: &str) -> Result<i64, String> {
 
 pub(crate) fn j2000_seconds_to_instant(epoch_j2000_s: f64) -> Result<Instant, JsValue> {
     let seconds = exact_j2000_second(epoch_j2000_s, "epochJ2000S").map_err(|m| range_error(&m))?;
-    let (jd_whole, fraction) = split_julian_date_from_j2000_seconds(seconds);
-    let split = JulianDateSplit::new(jd_whole, fraction).map_err(|error| {
-        let message = error.to_string();
-        crate::tropo::time_model_error_with(error, "Error", &message)
-    })?;
-    Ok(Instant::from_julian_date(TimeScale::Utc, split))
+    Ok(instant_from_whole_j2000_seconds(TimeScale::Utc, seconds))
 }
 
-fn instant_to_j2000_seconds(epoch: Instant) -> f64 {
-    match epoch.repr {
-        InstantRepr::JulianDate(split) => {
-            j2000_seconds_from_split(split.jd_whole, split.fraction).round()
-        }
-        InstantRepr::Nanos(nanos) => (nanos as f64 / 1.0e9).round(),
-    }
+/// The nearest whole J2000 second, a tie going to the later one.
+fn instant_to_whole_seconds(epoch: Instant) -> Result<f64, JsValue> {
+    instant_to_rounded_whole_j2000_seconds(epoch, TimeRounding::Nearest, LeapSecondHandling::Refuse)
+        .map(|seconds| seconds as f64)
+        .map_err(|error| {
+            let error = crate::marshal::time_input_error(error);
+            let message = error.to_string();
+            crate::tropo::time_model_error_with(error, "Error", &message)
+        })
 }
 
 fn grid_samples_to_core(
@@ -679,15 +677,15 @@ fn grid_samples_to_core(
     })
 }
 
-fn grid_samples_from_core(samples: CoreTecGridSamples) -> TecGridSamplesJs {
+fn grid_samples_from_core(samples: CoreTecGridSamples) -> Result<TecGridSamplesJs, JsValue> {
     let rms_maps = (!samples.rms_maps.is_empty()).then_some(samples.rms_maps);
     let height_maps = (!samples.height_maps.is_empty()).then_some(samples.height_maps);
-    TecGridSamplesJs {
+    Ok(TecGridSamplesJs {
         map_epochs_j2000_s: samples
             .map_epochs
             .into_iter()
-            .map(instant_to_j2000_seconds)
-            .collect(),
+            .map(instant_to_whole_seconds)
+            .collect::<Result<_, _>>()?,
         lat_nodes_deg: samples.lat_nodes_deg,
         lon_nodes_deg: samples.lon_nodes_deg,
         dlat_deg: samples.dlat_deg,
@@ -699,7 +697,7 @@ fn grid_samples_from_core(samples: CoreTecGridSamples) -> TecGridSamplesJs {
         rms_maps,
         height_maps,
         header: header_to_js(&samples.header),
-    }
+    })
 }
 
 fn node_sample_to_core(sample: TecSampleJs) -> Result<CoreTecSample, JsValue> {
@@ -713,15 +711,15 @@ fn node_sample_to_core(sample: TecSampleJs) -> Result<CoreTecSample, JsValue> {
     })
 }
 
-fn node_sample_from_core(sample: CoreTecSample) -> TecSampleJs {
-    TecSampleJs {
-        epoch_j2000_s: instant_to_j2000_seconds(sample.epoch),
+fn node_sample_from_core(sample: CoreTecSample) -> Result<TecSampleJs, JsValue> {
+    Ok(TecSampleJs {
+        epoch_j2000_s: instant_to_whole_seconds(sample.epoch)?,
         lat_deg: sample.lat_deg,
         lon_deg: sample.lon_deg,
         vtec_tecu: sample.vtec_tecu,
         rms_tecu: sample.rms_tecu,
         height_offset_km: sample.height_offset_km,
-    }
+    })
 }
 
 // --- Policy -----------------------------------------------------------------
@@ -1386,20 +1384,12 @@ impl IonexDiagnosticEpochJs {
             ),
             None => (None, None, None),
         };
-        let (nanos, whole_seconds, seconds_f64) = match epoch.repr {
-            InstantRepr::JulianDate(split) => {
-                let seconds_f64 = j2000_seconds_from_split(split.jd_whole, split.fraction);
-                let whole = (seconds_f64.fract() == 0.0
-                    && (JS_MIN_SAFE_INTEGER..=JS_MAX_SAFE_INTEGER).contains(&seconds_f64))
-                .then_some(seconds_f64 as i128);
-                (None, whole, seconds_f64)
-            }
-            InstantRepr::Nanos(nanos) => {
-                let seconds_f64 = nanos as f64 / 1.0e9;
-                let whole = (nanos % 1_000_000_000 == 0).then_some(nanos / 1_000_000_000);
-                (Some(nanos.to_string()), whole, seconds_f64)
-            }
+        let nanos = match epoch.repr {
+            InstantRepr::Nanos(nanos) => Some(nanos.to_string()),
+            InstantRepr::JulianDate(_) => None,
         };
+        let whole_seconds = instant_to_whole_j2000_seconds(epoch).ok();
+        let seconds_f64 = instant_to_j2000_seconds(&epoch);
 
         Self {
             scale,
@@ -1408,7 +1398,8 @@ impl IonexDiagnosticEpochJs {
             jd,
             nanos,
             j2000_seconds: whole_seconds.map(|seconds| seconds.to_string()),
-            j2000_seconds_number: whole_seconds.and_then(safe_integer_number),
+            j2000_seconds_number: whole_seconds
+                .and_then(|seconds| safe_integer_number(i128::from(seconds))),
             j2000_seconds_f64: seconds_f64,
         }
     }
@@ -2203,7 +2194,7 @@ impl Ionex {
     /// `null`.
     #[wasm_bindgen(js_name = tecGridSamples, unchecked_return_type = "TecGridSamples")]
     pub fn tec_grid_samples(&self) -> Result<JsValue, JsValue> {
-        to_js(&grid_samples_from_core(self.inner.tec_grid_samples()))
+        to_js(&grid_samples_from_core(self.inner.tec_grid_samples())?)
     }
 
     /// Extract one sample per grid node, every record retained.
@@ -2214,7 +2205,7 @@ impl Ionex {
             .tec_samples()
             .into_iter()
             .map(node_sample_from_core)
-            .collect();
+            .collect::<Result<_, _>>()?;
         to_js(&samples)
     }
 }

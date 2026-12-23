@@ -37,11 +37,12 @@ use crate::force_model_input::{
     parse_integrator_options_js, INTEGRATOR_OPTION_KEYS,
 };
 use crate::geometry_quality::GeometryQualityJs;
+use crate::marshal::instant_to_j2000_seconds;
 use crate::orbit_state::CartesianState;
 use crate::precise_samples::{
     decode_core_samples, instant_from_js, instant_to_js, j2000_to_split, InstantJs,
 };
-use crate::sp3::{instant_to_j2000_seconds, Sp3};
+use crate::sp3::Sp3;
 
 /// Least-squares estimator for a state-only precise-orbit fit.
 #[wasm_bindgen]

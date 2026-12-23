@@ -1519,7 +1519,10 @@ test("split-JD and microsecond windows: all 86,400 seconds of a day and microsec
     const sSec = sec % 60;
     using ts = s.TimeScales.fromUtc(2025, 1, 1, h, m, sSec);
     using ttJd = ts.ttJdSplit;
-    if (ttJd.fraction >= 1.0) {
+    // The day of TT has begun and that of UTC has not.
+    const rollover = sec < 43_200 && ttJd.whole === 2_460_677;
+    assert.ok(ttJd.fraction >= 0 && ttJd.fraction < 1, `sec=${sec}`);
+    if (rollover) {
       rolloverObserved += 1;
     }
     const degAna = s.moonPhaseDegJd(s.AlmanacTimeScale.Tt, ttJd);
@@ -1537,7 +1540,7 @@ test("split-JD and microsecond windows: all 86,400 seconds of a day and microsec
       const degSpk = s.moonPhaseDegSpkJd(spk, s.AlmanacTimeScale.Tdb, tdbJd);
       assertBits(degSpk, want.spkTdbHex, `moonPhaseDegSpkJd sec=${sec}`);
       // Also verify Instant handle, plain object, and tuple forms during rollover!
-      if (ttJd.fraction >= 1.0) {
+      if (rollover) {
         using inst = s.Instant.fromUtc(2025, 1, 1, h, m, sSec);
         using instTt = inst.ttJdSplit;
         assertBits(
@@ -1547,21 +1550,21 @@ test("split-JD and microsecond windows: all 86,400 seconds of a day and microsec
         );
         assertBits(
           s.moonPhaseDegJd(s.AlmanacTimeScale.Tt, {
-            jdWhole: ttJd.whole,
-            fraction: ttJd.fraction,
+            jdWhole: ttJd.whole - 1,
+            fraction: ttJd.fraction + 1,
           }),
           want.analyticTtHex,
           `plain object rollover sec=${sec}`,
         );
         assertBits(
-          s.moonPhaseDegJd(s.AlmanacTimeScale.Tt, [ttJd.whole, ttJd.fraction]),
+          s.moonPhaseDegJd(s.AlmanacTimeScale.Tt, [ttJd.whole - 1, ttJd.fraction + 1]),
           want.analyticTtHex,
           `tuple rollover sec=${sec}`,
         );
       }
     }
   }
-  assert.equal(rolloverObserved, 32, "expected exactly 32 seconds with ttFraction >= 1.0");
+  assert.equal(rolloverObserved, 69, "TT is 69.184 s ahead of UTC");
 
   // All 6 window-taking almanac split-JD calls starting inside 11:59:00 UTC!
   using tsJan = s.TimeScales.fromUtc(2025, 1, 1, 11, 59, 0);
@@ -1658,17 +1661,17 @@ test("split-JD and microsecond windows: all 86,400 seconds of a day and microsec
   using g01 = sem.record("G01");
   using ts2026 = s.TimeScales.fromUtc(2026, 6, 1, 11, 59, 0);
   using tt2026 = ts2026.ttJdSplit;
-  assert.ok(tt2026.fraction >= 1.0);
+  const wholeDay = tt2026.fraction + 1;
   const stCarried = g01.satelliteStateAt({
     scale: "TT",
-    representation: { kind: "julianDate", jdWhole: tt2026.whole, fraction: tt2026.fraction },
+    representation: { kind: "julianDate", jdWhole: tt2026.whole - 1, fraction: wholeDay },
   });
   const stNorm = g01.satelliteStateAt({
     scale: "TT",
     representation: {
       kind: "julianDate",
-      jdWhole: tt2026.whole + 1,
-      fraction: tt2026.fraction - 1,
+      jdWhole: tt2026.whole,
+      fraction: wholeDay - 1,
     },
   });
   assert.deepEqual(Array.from(stCarried.positionEcefM), Array.from(stNorm.positionEcefM));
@@ -1676,10 +1679,9 @@ test("split-JD and microsecond windows: all 86,400 seconds of a day and microsec
   using erp = s.IgsErpFile.parse(readFixtureText("igs_erp/COD0OPSFIN_20240350000_01D_01D_ERP.ERP"));
   using tsErp = s.TimeScales.fromUtc(2024, 2, 4, 11, 59, 0);
   using ttErp = tsErp.ttJdSplit;
-  assert.ok(ttErp.fraction >= 1.0);
   const erpCarried = erp.evaluate({
     scale: "TT",
-    representation: { kind: "julianDate", jdWhole: ttErp.whole, fraction: ttErp.fraction },
+    representation: { kind: "julianDate", jdWhole: ttErp.whole - 1, fraction: ttErp.fraction + 1 },
   });
   assertBits(erpCarried.ut1MinusUtcS, fx.eopErpAlmanacExtra.codEvalInstUt1Hex, "erp rollover ut1");
 
