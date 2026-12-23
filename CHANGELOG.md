@@ -28,11 +28,12 @@
   |---|---|---|
   | method of `propagateCovariance` without `integrator` | Dormand–Prince 5(4) | automatic, Dormand–Prince 8(5,3); `relTol` and `initialStepS` do not apply to it |
   | method of a stated `integrator: "dp54"` in state and variational propagation and in orbit fits | Dormand–Prince 8(5,3) | Dormand–Prince 5(4), so that a stated `relTol` and `initialStepS` take effect, also in `propagateState`; leave `integrator` out for 8(5,3) |
+  | `forceModel` of the precise-orbit fits (`fitSp3PreciseOrbit`, `fitPreciseEphemerisSampleOrbit` and their variants) | `"two_body"` | `"earthPhaseA"`, as `gapFit.fit` of `sp3OrbitEvents` already had |
   | `skyfieldCompat` of `temeToGcrs`, `gcrsToItrs` and their variants | `true` | `false`, up to 4e-8 m apart |
   | `applyTroposphere` of an ionosphere-free RTK arc | `false` | `true` |
   | the arguments of `Sp3.checkContinuity`, each one that is not given | no check of its kind | the speed bound of MEO satellites, the residual check; `null` turns a check off. `checkContinuity("leo")` now also checks residuals and `checkContinuity(undefined, 1)` also speeds |
 
-- `muKm3S2` is accepted by `propagateCovariance` with `forceModel: "two_body_j2"`. Every propagation and orbit fit refuses it with a `TypeError` for an Earth Phase A or B force model, which has its own gravitational parameter; it was ignored there.
+- `muKm3S2` is accepted by `propagateCovariance` with `forceModel: "two_body_j2"`. Every propagation and orbit fit refuses it with a `TypeError` for an Earth Phase A or B force model, which has its own gravitational parameter; it was ignored there. The same holds for an orbit fit without a `forceModel`, whose default has its own value too.
 - `orbitFitOptionsTrustRegion()` also returns `integratorOptions` with the automatic selection, so that its `integrator: "dp54"` still fits with Dormand–Prince 8(5,3).
 - `integratorOptions.denseOutput` throws a `TypeError` in orbit fits and in `gapFit.fit` of `sp3OrbitEvents`; it was ignored.
 - The `integrator` argument of `propagateVariational` may be `null`, which selects the method automatically.

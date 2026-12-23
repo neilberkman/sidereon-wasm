@@ -104,7 +104,8 @@ export interface OrbitFitOptions {
    * the two-body gravity of a composite. The Earth Phase A and Earth Phase B
    * force models have their own gravitational parameter and refuse one given
    * here. In a composite the other components keep their own values, and a
-   * value in the `forceModel` object wins over this one.
+   * value in the `forceModel` object wins over this one. It is refused without
+   * a `forceModel`.
    */
   muKm3S2?: number;
   /** `"dp54"` (Dormand–Prince 5(4)) or `"rk4"`. Without it the method is that of the estimator: Dormand–Prince 8(5,3) for normalized QR, 5(4) for column-scaled. */
@@ -308,17 +309,10 @@ fn parse_geometry_thresholds(
     })
 }
 
-fn orbit_options_impl(
-    input: JsValue,
-    ctx_name: &str,
-    default_earth_phase_a: bool,
-) -> Result<OrbitFitOptions, JsValue> {
+fn orbit_options_impl(input: JsValue, ctx_name: &str) -> Result<OrbitFitOptions, JsValue> {
     let defaults = OrbitFitOptions::default();
     let mut options = OrbitFitOptions::default();
     if input.is_undefined() || input.is_null() {
-        if !default_earth_phase_a {
-            options = options.with_force_model(force_model_kind(None, None)?);
-        }
         return Ok(options);
     }
     if !is_plain_js_object(&input) {
@@ -351,6 +345,12 @@ fn orbit_options_impl(
     )?;
     let mu_km3_s2 = opt_f64_prop(&input, "muKm3S2", "muKm3S2")?;
     let force_model_input = parse_force_model_js(&get_js_prop(&input, "forceModel", ctx_name)?)?;
+    if mu_km3_s2.is_some() && force_model_input.is_none() {
+        return Err(type_error(
+            "muKm3S2 needs a forceModel it applies to, such as \"two_body\": \
+             the default force model has its own gravitational parameter",
+        ));
+    }
     let integrator_label = opt_string_prop(&input, "integrator", "integrator")?;
     let integrator_input = get_js_prop(&input, "integratorOptions", ctx_name)?;
     if integrator_input.is_object()
@@ -380,13 +380,10 @@ fn orbit_options_impl(
 
     options = options
         .with_estimator(estimator)
-        .with_force_model(
-            if default_earth_phase_a && force_model_input.is_none() && mu_km3_s2.is_none() {
-                defaults.force_model
-            } else {
-                force_model_kind(force_model_input.as_ref(), mu_km3_s2)?
-            },
-        )
+        .with_force_model(match &force_model_input {
+            Some(input) => force_model_kind(Some(input), mu_km3_s2)?,
+            None => defaults.force_model,
+        })
         .with_integrator(integrator_kind(integrator_label.as_deref())?)
         .with_integrator_options(integrator_options)
         .with_solver_options(solver_opts)
@@ -400,11 +397,11 @@ fn orbit_options_impl(
 }
 
 pub(crate) fn orbit_options(input: JsValue) -> Result<OrbitFitOptions, JsValue> {
-    orbit_options_impl(input, "orbit-fit options", false)
+    orbit_options_impl(input, "orbit-fit options")
 }
 
 pub(crate) fn orbit_options_for_gap_fit(input: JsValue) -> Result<OrbitFitOptions, JsValue> {
-    orbit_options_impl(input, "gapFit.fit", true)
+    orbit_options_impl(input, "gapFit.fit")
 }
 
 /// Build `OrbitFitOptions` matching core `OrbitFitOptions::trust_region(linearSolve)`.
