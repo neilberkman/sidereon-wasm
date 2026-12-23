@@ -43,8 +43,8 @@ struct PropagateRequest {
     force_model: Option<ForceModelInput>,
     #[serde(default)]
     integrator: Option<String>,
-    #[serde(default)]
-    #[serde(flatten)]
+    /// Read from the same object as the other fields.
+    #[serde(skip)]
     integrator_options: IntegratorOptionsInput,
     #[serde(default)]
     mu_km3_s2: Option<f64>,
@@ -95,8 +95,11 @@ fn default_ephemeris_context(propagator: &CoreStatePropagator) -> PropagationCon
 
 fn decode_request(request: JsValue) -> Result<PropagateRequest, JsValue> {
     reject_force_model_property(&request, "forceModel")?;
-    serde_wasm_bindgen::from_value(request)
-        .map_err(|error| type_error(&format!("invalid propagation request: {error}")))
+    let invalid = |error| type_error(&format!("invalid propagation request: {error}"));
+    let mut decoded: PropagateRequest =
+        serde_wasm_bindgen::from_value(request.clone()).map_err(invalid)?;
+    decoded.integrator_options = serde_wasm_bindgen::from_value(request).map_err(invalid)?;
+    Ok(decoded)
 }
 
 fn core_forces(forces: Vec<ForceModel>) -> Vec<Arc<dyn CoreForceModel>> {
