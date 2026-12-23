@@ -719,7 +719,8 @@ const batch = solveSppFromRinexObs(nav, obs, {
 });
 ```
 
-The epochs of a static solve must agree on it unless the static options set it.
+A static solve has one arithmetic: that of its options or of the epochs that state
+one. Different stated values are refused.
 It has no effect where the solve does not evaluate NeQuick-G: with
 `"gpsKlobuchar"`, without `galileoNequick`, with an ionosphere correction stated as
 `false`, or with an SBAS grid. Assembled epochs do not carry it: set it again in the request, as

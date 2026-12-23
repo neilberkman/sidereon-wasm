@@ -623,16 +623,20 @@ export interface AssembledSppEpochInputs extends RinexSppEpochInputs {
  * without each epoch and without each satellite, so a few epochs with many
  * satellites can take over a minute. Run it in a worker, or choose
  * nequickGArithmetic: "fast" where it evaluates NeQuick-G.
+ *
+ * withGeodetic, robust, qzssClock, troposphereModel and nequickGArithmetic hold
+ * for the whole solve. One that is left out here is taken from the epochs that
+ * state it. Epochs that state different values, or another value than these
+ * options, are refused with a TypeError. An epoch without the correction does not
+ * count for troposphereModel and nequickGArithmetic.
  */
 export interface StaticSolveOptions {
     /** Start of the iteration. Without it the solve starts at the guess of the first epoch. */
     initialPositionM?: [number, number, number];
     withGeodetic?: boolean;
-    /** Replaces the epochs' robust. Required if the epochs differ. */
     robust?: RobustOptions;
     qzssClock?: QzssClock;
     troposphereModel?: TroposphereModel;
-    /** Replaces the epochs' nequickGArithmetic. Required if the epochs differ. */
     nequickGArithmetic?: NequickGArithmetic;
 }
 

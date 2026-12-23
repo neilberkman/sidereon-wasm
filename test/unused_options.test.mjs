@@ -231,11 +231,8 @@ test("options of time series, geofences and residual checks", () => {
   );
   check(
     (options) => s.pseudorangeVariance(45, options),
-    [
-      ["cn0Dbhz", { model: "elevation", cn0Dbhz: 45 }],
-      ["cn0ScaleM2", { model: "elevation", cn0ScaleM2: 7 }],
-    ],
-    [{ model: "elevation" }],
+    [["cn0ScaleM2", { model: "elevation", cn0ScaleM2: 7 }]],
+    [{ model: "elevation" }, { model: "elevation", cn0Dbhz: 45 }],
   );
   const entry = { satelliteId: "G01", elevationDeg: 30 };
   const own = [
@@ -245,7 +242,7 @@ test("options of time series, geofences and residual checks", () => {
   const scale = { model: "elevation", cn0ScaleM2: 2500 };
   for (const make of [s.sigmas, s.weightVector]) {
     check((options) => make([entry], options), [["cn0ScaleM2", scale]]);
-    check((options) => make(own, options), [["cn0Dbhz", { cn0Dbhz: 40 }]], [scale]);
+    check((options) => make(own, options), [], [scale, { cn0Dbhz: 40 }]);
     assert.notDeepEqual(make(own, scale).values, make(own, {}).values);
   }
   const input = {
@@ -444,25 +441,44 @@ test("static epochs that state different settings of the whole solve", () => {
     }
     return "";
   };
-  const robust = { huberK: 2 };
-  const differ = /different robust values; set static options\.robust/;
-  assert.match(message([{ ...epoch, robust }, epoch]), differ);
-  assert.match(message([epoch, { ...epoch, robust }]), differ);
-  assert.match(
-    message([
-      { ...epoch, robust },
-      { ...epoch, robust: { huberK: 3 } },
-    ]),
-    differ,
-  );
-  assert.doesNotMatch(
-    message([
-      { ...epoch, robust },
-      { ...epoch, robust },
-    ]),
-    differ,
-  );
-  assert.doesNotMatch(message([{ ...epoch, robust }, epoch], { robust }), differ);
+  const differ = (name) => new RegExp(`different ${name} values|options\\.${name} differs`);
+  const corrections = { ionosphere: true, troposphere: true };
+  const applied = { ...epoch, corrections };
+  for (const [name, one, other] of [
+    ["robust", { huberK: 2 }, { huberK: 3 }],
+    ["withGeodetic", false, true],
+    ["qzssClock", "gps", "separate"],
+    ["troposphereModel", "rtklib", "saastamoinenNiell"],
+    ["nequickGArithmetic", "exact", "fast"],
+  ]) {
+    const first = { ...applied, [name]: one };
+    const second = { ...applied, [name]: other };
+    for (const [epochs, options] of [
+      [[first, second], {}],
+      [[first, second], { [name]: one }],
+      [[first, applied], { [name]: other }],
+    ])
+      assert.match(message(epochs, options), differ(name));
+    for (const [epochs, options] of [
+      [[first, first], {}],
+      [[first, applied], {}],
+      [[applied, second], {}],
+      [[applied, { ...applied, [name]: null }, second], {}],
+      [[first, applied], { [name]: one }],
+      [[applied, applied], { [name]: other }],
+    ])
+      assert.doesNotMatch(message(epochs, options), differ(name));
+  }
+  const uncorrected = { ionosphere: false, troposphere: false };
+  for (const [name, one, other] of [
+    ["troposphereModel", "rtklib", "saastamoinenNiell"],
+    ["nequickGArithmetic", "exact", "fast"],
+  ]) {
+    const without = { ...epoch, corrections: uncorrected, [name]: one };
+    const epochs = [without, { ...applied, [name]: other }];
+    assert.doesNotMatch(message(epochs), differ(name));
+    assert.doesNotMatch(message(epochs, { [name]: other }), differ(name));
+  }
 
   const unused = /troposphereModel has no effect/;
   const troposphereModel = "saastamoinenNiell";
@@ -474,12 +490,6 @@ test("static epochs that state different settings of the whole solve", () => {
   assert.doesNotMatch(message([off, off], { troposphereModel }), unused);
   assert.match(message([off, epoch], { troposphereModel }), unused);
 
-  const geodetic = /different withGeodetic values/;
-  for (const stated of [true, null]) {
-    assert.doesNotMatch(message([epoch, { ...epoch, withGeodetic: stated }]), geodetic);
-    assert.doesNotMatch(message([{ ...epoch, withGeodetic: stated }, epoch]), geodetic);
-  }
-  assert.match(message([epoch, { ...epoch, withGeodetic: false }]), geodetic);
   // A limit that solveStatic does not have, stated as nothing.
   assert.doesNotMatch(message([{ ...epoch, maxGdop: null }]), /unsupported/);
   assert.match(message([{ ...epoch, maxGdop: 5 }]), /maxGdop is unsupported/);
