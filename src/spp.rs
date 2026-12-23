@@ -204,10 +204,11 @@ struct SurfaceMetInput {
 
 impl Default for SurfaceMetInput {
     fn default() -> Self {
+        let met = SurfaceMet::default();
         Self {
-            pressure_hpa: 1013.25,
-            temperature_k: 288.15,
-            relative_humidity: 0.5,
+            pressure_hpa: met.pressure_hpa,
+            temperature_k: met.temperature_k,
+            relative_humidity: met.relative_humidity,
             _nequick_g_arithmetic: Default::default(),
         }
     }
@@ -527,12 +528,17 @@ impl From<PseudorangeCodeInput> for PseudorangeCode {
     }
 }
 
-#[derive(Deserialize, Serialize, Clone, Copy, Default, PartialEq, Eq)]
+#[derive(Deserialize, Serialize, Clone, Copy, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub(crate) enum QzssClockInput {
-    #[default]
     Gps,
     Separate,
+}
+
+impl Default for QzssClockInput {
+    fn default() -> Self {
+        QzssClock::default().into()
+    }
 }
 
 impl From<QzssClockInput> for QzssClock {
@@ -553,12 +559,17 @@ impl From<QzssClock> for QzssClockInput {
     }
 }
 
-#[derive(Deserialize, Serialize, Clone, Copy, Default, PartialEq, Eq)]
+#[derive(Deserialize, Serialize, Clone, Copy, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub(crate) enum TroposphereModelInput {
-    #[default]
     Rtklib,
     SaastamoinenNiell,
+}
+
+impl Default for TroposphereModelInput {
+    fn default() -> Self {
+        TroposphereModel::default().into()
+    }
 }
 
 impl From<TroposphereModelInput> for TroposphereModel {
@@ -845,12 +856,7 @@ fn make_policy(
     })
 }
 
-/// Marshal one SPP request JS object into the core [`SolveInputs`] and the
-/// caller's `withGeodetic` flag. Shared by the broadcast-only path and the
-/// precise-with-broadcast fallback (which take no [`SolvePolicy`]), so the
-/// `maxGdop` is refused on those paths; the older `coarseSearchSeeds` and
-/// `maxPdop` request fields are not applied there;
-/// the `robust` field is honored everywhere because it lives on the inputs.
+/// Refuse the request fields in `fields`, which the called path does not apply.
 pub(crate) fn reject_request_policy_fields(
     request: &JsValue,
     fields: &[&str],
@@ -936,7 +942,7 @@ fn reject_unknown_spp_request_keys(request: &JsValue) -> Result<(), JsValue> {
 }
 
 fn broadcast_request(request: JsValue) -> Result<(SppRequest, Option<SbasIonoGrid>), JsValue> {
-    reject_request_policy_fields(&request, EXTRA_UNSUPPORTED_POLICY_FIELDS)?;
+    validate_nested_validation_keys(&request)?;
     let sbas_iono = parse_sbas_iono_from_request(&request)?;
     let req: SppRequest = serde_wasm_bindgen::from_value(request)
         .map_err(|e| type_error(&format!("invalid SPP request: {e}")))?;
@@ -944,20 +950,38 @@ fn broadcast_request(request: JsValue) -> Result<(SppRequest, Option<SbasIonoGri
 }
 
 /// The solve inputs, the caller's `withGeodetic` flag and the NeQuick-G
-/// arithmetic, which the inputs do not carry.
+/// arithmetic, which the inputs do not carry, for a path without solution
+/// validation.
 pub(crate) fn build_inputs(
     request: JsValue,
 ) -> Result<(SolveInputs, bool, NequickGArithmetic), JsValue> {
+    reject_request_policy_fields(&request, EXTRA_UNSUPPORTED_POLICY_FIELDS)?;
     let (req, sbas_iono) = broadcast_request(request)?;
     let (inputs, with_geodetic) = build_solve_inputs(&req, sbas_iono)?;
     Ok((inputs, with_geodetic, req.nequick_g_arithmetic.into()))
+}
+
+/// The inputs of a broadcast solve with its flags and the [`SolvePolicy`] of the
+/// request, the engine's default limits where it states none.
+pub(crate) fn build_inputs_and_policy(
+    request: JsValue,
+) -> Result<(SolveInputs, bool, NequickGArithmetic, SolvePolicy), JsValue> {
+    let (req, sbas_iono) = broadcast_request(request)?;
+    let (inputs, with_geodetic) = build_solve_inputs(&req, sbas_iono)?;
+    let policy = build_policy(&req)?;
+    Ok((
+        inputs,
+        with_geodetic,
+        req.nequick_g_arithmetic.into(),
+        policy,
+    ))
 }
 
 pub(crate) fn solve_broadcast(
     eph: &BroadcastEphemeris,
     request: JsValue,
 ) -> Result<SppSolution, JsValue> {
-    use sidereon_core::positioning::{solve, solve_with_exact_epoch};
+    use sidereon_core::positioning::{solve_with_exact_epoch_and_policy, solve_with_policy};
 
     let (req, sbas_iono) = broadcast_request(request)?;
     let (inputs, with_geodetic) = build_solve_inputs(&req, sbas_iono)?;
@@ -966,22 +990,22 @@ pub(crate) fn solve_broadcast(
         .as_ref()
         .and_then(RinexSppEpochTimeObject::exact)
         .filter(|epoch| epoch.j2000_seconds() == inputs.t_rx_j2000_s);
+    let policy = build_policy(&req)?;
     let source = req.source(eph.inner.as_ref());
-    let solution = if let Some(receive_epoch) = epoch {
-        solve_with_exact_epoch(
+    match epoch {
+        Some(receive_epoch) => solve_with_exact_epoch_and_policy(
             &source,
             &ExactSolveInputs {
                 inputs,
                 receive_epoch,
             },
             with_geodetic,
-        )
-    } else {
-        solve(&source, &inputs, with_geodetic)
-    };
-    solution
-        .map(SppSolution::from_inner)
-        .map_err(|e| spp_error(&e))
+            policy,
+        ),
+        None => solve_with_policy(&source, &inputs, with_geodetic, policy),
+    }
+    .map(SppSolution::from_inner)
+    .map_err(|error| positioning_error(&solve_policy_detail(&error)))
 }
 
 /// Marshal one SPP request and solve against `eph` under the request's
@@ -2881,11 +2905,7 @@ pub fn solve_rtklib(
         galileo_nequick: None,
         sbas_iono: None,
         glonass_channels: BTreeMap::new(),
-        met: SurfaceMet {
-            pressure_hpa: 1013.25,
-            temperature_k: 288.15,
-            relative_humidity: 0.5,
-        },
+        met: SurfaceMet::default(),
         robust: None,
         pseudorange_code: input.pseudorange_code.into(),
         qzss_clock: QzssClock::Gps,
