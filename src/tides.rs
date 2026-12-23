@@ -506,14 +506,11 @@ pub fn station_displacement_js(
     let validated = station_displacement_ecef_m_with_validity(
         position,
         epoch,
-        {
-            let mut options = StationDisplacementOptions::default();
-            options.solid_earth_tide = input.solid_earth_tide;
-            options.pole_tide = input.pole_tide;
-            options.ocean_loading = blq.as_ref();
-            options.solid_earth_tide_constants = constants;
-            options
-        },
+        StationDisplacementOptions::default()
+            .with_solid_earth_tide(input.solid_earth_tide)
+            .with_pole_tide(input.pole_tide)
+            .with_ocean_loading(blq.as_ref())
+            .with_solid_earth_tide_constants(constants),
         validity,
     )
     .map_err(tide_error)?;
@@ -761,11 +758,12 @@ pub fn station_displacement_batch_js(
             })
         })
         .collect::<Result<Vec<_>, JsValue>>()?;
-    let mut options = StationDisplacementOptions::default();
-    options.solid_earth_tide = input.solid_earth_tide.unwrap_or(true);
-    options.pole_tide = input.pole_tide;
-    options.ocean_loading = blq.as_ref();
-    options.solid_earth_tide_constants = constants;
+    let defaults = StationDisplacementOptions::default();
+    let options = defaults
+        .with_solid_earth_tide(input.solid_earth_tide.unwrap_or(defaults.solid_earth_tide))
+        .with_pole_tide(input.pole_tide)
+        .with_ocean_loading(blq.as_ref())
+        .with_solid_earth_tide_constants(constants);
     let rows = match validity {
         ValidityMode::Strict => station_displacement_ecef_m_batch(position, &epochs, options)
             .into_iter()

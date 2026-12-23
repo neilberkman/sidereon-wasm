@@ -193,11 +193,24 @@ impl FixedOptionsInput {
 }
 
 /// Residual validation controls for RTK fixed solving.
-#[derive(Deserialize, Default)]
+#[derive(Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub(crate) struct ResidualOptionsInput {
     threshold_sigma: Option<f64>,
     max_exclusions: usize,
+}
+
+impl Default for ResidualOptionsInput {
+    fn default() -> Self {
+        let ResidualValidationOpts {
+            threshold_sigma,
+            max_exclusions,
+        } = ResidualValidationOpts::default();
+        Self {
+            threshold_sigma,
+            max_exclusions,
+        }
+    }
 }
 
 impl ResidualOptionsInput {

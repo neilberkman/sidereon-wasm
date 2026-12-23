@@ -228,10 +228,9 @@ impl Default for FinderOptionsInput {
 
 impl FinderOptionsInput {
     fn to_core(&self) -> TcaFinderOptions {
-        let mut options = TcaFinderOptions::default();
-        options.coarse_step_seconds = self.coarse_step_seconds;
-        options.time_tolerance_seconds = self.time_tolerance_seconds;
-        options
+        TcaFinderOptions::default()
+            .with_coarse_step_seconds(self.coarse_step_seconds)
+            .with_time_tolerance_seconds(self.time_tolerance_seconds)
     }
 }
 
@@ -286,29 +285,17 @@ fn parse_pc_options(value: JsValue) -> Result<TcaPcOptions, JsValue> {
     let input: PcOptionsInput = serde_wasm_bindgen::from_value(value)
         .map_err(|e| type_error(&format!("invalid TCA Pc options: {e}")))?;
     let method = parse_pc_method(input.method.as_deref())?;
-    match (input.primary_covariance_km2, input.secondary_covariance_km2) {
-        (None, None) => Ok(TcaPcOptions::with_default_covariance(
-            input.hard_body_radius_km,
-            method,
-        )),
-        (primary, secondary) => {
-            let default = TcaPcOptions::with_default_covariance(input.hard_body_radius_km, method);
-            let primary = match primary {
-                Some(values) => mat3_from_flat("primaryCovarianceKm2", &values)?,
-                None => default.covariances.primary_covariance_km2,
-            };
-            let secondary = match secondary {
-                Some(values) => mat3_from_flat("secondaryCovarianceKm2", &values)?,
-                None => default.covariances.secondary_covariance_km2,
-            };
-            Ok(TcaPcOptions::with_covariances(
-                input.hard_body_radius_km,
-                method,
-                primary,
-                secondary,
-            ))
-        }
-    }
+    let covariance = |name, values: Option<Vec<f64>>| {
+        values
+            .map(|values| mat3_from_flat(name, &values))
+            .transpose()
+    };
+    Ok(TcaPcOptions::from_optional_covariances(
+        input.hard_body_radius_km,
+        method,
+        covariance("primaryCovarianceKm2", input.primary_covariance_km2)?,
+        covariance("secondaryCovarianceKm2", input.secondary_covariance_km2)?,
+    ))
 }
 
 /// A borrowed TLE line pair.
@@ -742,11 +729,7 @@ fn parse_ops_mode_opt(value: JsValue) -> Result<Option<OpsMode>, JsValue> {
         return Ok(None);
     }
     match value.as_string().as_deref() {
-        Some("improved") => Ok(Some(OpsMode::Improved)),
-        Some("afspc") => Ok(Some(OpsMode::Afspc)),
-        Some(other) => Err(type_error(&format!(
-            "invalid opsMode {other:?}: expected \"improved\" or \"afspc\""
-        ))),
+        Some(label) => crate::sgp4::ops_mode_from_label(label).map(Some),
         None => Err(type_error("opsMode must be \"improved\" or \"afspc\"")),
     }
 }
@@ -774,7 +757,7 @@ fn read_handle_elements_and_mode(
     let elements_in: ElementSetInput = serde_wasm_bindgen::from_value(elements_val)
         .map_err(|e| type_error(&format!("invalid {label}.elementSet: {e}")))?;
     let mode_val = js_sys::Reflect::get(handle, &JsValue::from_str("opsmode"))?;
-    let mode = parse_ops_mode_opt(mode_val)?.unwrap_or(OpsMode::Improved);
+    let mode = parse_ops_mode_opt(mode_val)?.unwrap_or_default();
     Ok((elements_in.into_core()?, mode))
 }
 
@@ -880,7 +863,7 @@ fn parse_catalog_entries(value: JsValue) -> Result<Vec<TcaCatalogEntry>, JsValue
             let l2 = line2
                 .as_string()
                 .ok_or_else(|| type_error(&format!("catalog[{i}].line2 must be a string")))?;
-            let mode = ops_override.unwrap_or(OpsMode::Improved);
+            let mode = ops_override.unwrap_or_default();
             let parsed = parse_tle_with_policy(l1.trim(), l2.trim(), TlePolicy::Strict)
                 .map_err(tle_error)?;
             let elements = match parsed.elements.to_element_set() {
@@ -907,7 +890,7 @@ fn parse_catalog_entries(value: JsValue) -> Result<Vec<TcaCatalogEntry>, JsValue
             )?;
             let parsed: ElementSetInput = serde_wasm_bindgen::from_value(elements_val)
                 .map_err(|e| type_error(&format!("invalid catalog[{i}].elements: {e}")))?;
-            let mode = ops_override.unwrap_or(OpsMode::Improved);
+            let mode = ops_override.unwrap_or_default();
             entries.push(TcaCatalogEntry::new(name, parsed.into_core()?).with_opsmode(mode));
         } else if has_tle {
             let tle_val = js_sys::Reflect::get(&item, &JsValue::from_str("tle"))?;

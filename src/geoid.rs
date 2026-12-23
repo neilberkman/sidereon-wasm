@@ -1061,22 +1061,22 @@ fn parse_grid_spec(value: JsValue) -> Result<CoreGeoidGridSpec, JsValue> {
 
     let reg = js_sys::Reflect::get(&value, &JsValue::from_str("registration"))?;
     if !reg.is_undefined() && !reg.is_null() {
-        spec.registration = parse_registration_js(&reg)?;
+        spec = spec.with_registration(parse_registration_js(&reg)?);
     }
 
     let order = js_sys::Reflect::get(&value, &JsValue::from_str("rowOrder"))?;
     if !order.is_undefined() && !order.is_null() {
-        spec.row_order = parse_row_order_js(&order)?;
+        spec = spec.with_row_order(parse_row_order_js(&order)?);
     }
 
     let unit = js_sys::Reflect::get(&value, &JsValue::from_str("unit"))?;
     if !unit.is_undefined() && !unit.is_null() {
-        spec.unit = parse_length_unit_js(&unit)?;
+        spec = spec.with_unit(parse_length_unit_js(&unit)?);
     }
 
     let reference = js_sys::Reflect::get(&value, &JsValue::from_str("reference"))?;
     if !reference.is_undefined() && !reference.is_null() {
-        spec.reference = parse_geoid_reference_js(&reference)?;
+        spec = spec.with_reference(parse_geoid_reference_js(&reference)?);
     }
 
     Ok(spec)

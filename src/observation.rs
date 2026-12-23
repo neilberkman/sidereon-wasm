@@ -86,19 +86,20 @@ struct ObserveOptionsInput {
 impl ObserveOptionsInput {
     fn to_core(&self) -> Result<CoreObserveOptions, JsValue> {
         let defaults = CoreObserveOptions::default();
-        let mut options = CoreObserveOptions::default();
-        options.polar_motion = self
-            .polar_motion
-            .as_ref()
-            .map(|p| PolarMotion::from_arcseconds(p.xp_arcsec, p.yp_arcsec))
-            .transpose()
-            .map_err(engine_error)?;
-        options.refraction = self.refraction.as_ref().map(|r| CoreRefraction {
-            pressure_mbar: r.pressure_mbar,
-            temperature_c: r.temperature_c,
-        });
-        options.deflection = self.deflection.unwrap_or(defaults.deflection);
-        options.aberration = self.aberration.unwrap_or(defaults.aberration);
+        let options = CoreObserveOptions::default()
+            .with_polar_motion(
+                self.polar_motion
+                    .as_ref()
+                    .map(|p| PolarMotion::from_arcseconds(p.xp_arcsec, p.yp_arcsec))
+                    .transpose()
+                    .map_err(engine_error)?,
+            )
+            .with_refraction(self.refraction.as_ref().map(|r| CoreRefraction {
+                pressure_mbar: r.pressure_mbar,
+                temperature_c: r.temperature_c,
+            }))
+            .with_deflection(self.deflection.unwrap_or(defaults.deflection))
+            .with_aberration(self.aberration.unwrap_or(defaults.aberration));
         Ok(options)
     }
 }

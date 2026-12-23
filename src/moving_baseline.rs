@@ -52,12 +52,7 @@ struct MovingBaselineConfigInput {
     fixed_options: FixedOptionsInput,
     #[serde(default, deserialize_with = "crate::exact::vec3")]
     initial_baseline_m: [f64; 3],
-    #[serde(default = "default_true")]
-    warm_start: bool,
-}
-
-fn default_true() -> bool {
-    true
+    warm_start: Option<bool>,
 }
 
 fn status_label(status: MovingBaselineStatus) -> String {
@@ -82,12 +77,13 @@ pub fn solve_moving_baseline(config: JsValue) -> Result<Vec<MovingBaselineSoluti
         .map_err(|e| type_error(&format!("invalid moving-baseline config: {e}")))?;
 
     let model = cfg.model.to_core()?;
+    let defaults = MovingBaselineOpts::new(model);
     let opts = MovingBaselineOpts {
-        model,
+        model: defaults.model,
         float: cfg.float_options.to_core(),
         fixed: cfg.fixed_options.to_core(),
         initial_baseline_m: cfg.initial_baseline_m,
-        warm_start: cfg.warm_start,
+        warm_start: cfg.warm_start.unwrap_or(defaults.warm_start),
     };
 
     // The borrowed `MovingBaselineEpoch` views reference owned data that must

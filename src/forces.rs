@@ -317,10 +317,10 @@ pub(crate) fn build_decay_config(
     let kind = integrator(integrator_label)?;
     let mut base_options = IntegratorOptions::default();
     if integrator_label == Some("dp54") {
-        // Explicit `integrator: "dp54"` dispatches Dormand-Prince 5(4) so
+        // Explicit `integrator: "dp54"` selects Dormand-Prince 5(4) so
         // `relTol` and `initialStepS` apply; omitting `integrator` retains
         // `DecayConfig::new`'s Automatic selection (DP853 + min-step recovery).
-        base_options.method = None;
+        base_options = IntegratorOptions::for_kind(kind);
     }
     let options = integrator_options
         .unwrap_or_default()

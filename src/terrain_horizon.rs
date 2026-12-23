@@ -477,27 +477,23 @@ fn parse_coverage(input: CoverageInput) -> Result<CoreHorizonCoveragePolicy, JsV
             ))),
         },
         CoverageInput::Label(label) => match label.as_str() {
-            "requireComplete" | "require_complete" | "RequireComplete" => {
-                Ok(CoreHorizonCoveragePolicy::RequireComplete)
-            }
-            "allowPartial" | "allow_partial" | "AllowPartial" => {
-                Ok(CoreHorizonCoveragePolicy::AllowPartial)
-            }
-            other => Err(type_error(&format!(
-                "invalid coverage policy {other:?}: expected \"requireComplete\" or \"allowPartial\""
-            ))),
+            "requireComplete" | "RequireComplete" => Ok(CoreHorizonCoveragePolicy::RequireComplete),
+            "allowPartial" | "AllowPartial" => Ok(CoreHorizonCoveragePolicy::AllowPartial),
+            other => CoreHorizonCoveragePolicy::from_label(other).ok_or_else(|| {
+                type_error(&format!(
+                    "invalid coverage policy {other:?}: expected \"requireComplete\" or \"allowPartial\""
+                ))
+            }),
         },
     }
 }
 
 fn parse_interpolation(label: &str) -> Result<DtedInterpolation, JsValue> {
-    match label {
-        "bilinear" => Ok(DtedInterpolation::Bilinear),
-        "nearest" | "nearestPosting" | "nearest_posting" => Ok(DtedInterpolation::NearestPosting),
-        other => Err(type_error(&format!(
-            "invalid interpolation {other:?}: expected \"bilinear\" or \"nearestPosting\""
-        ))),
-    }
+    crate::terrain::interpolation_from_label(label).ok_or_else(|| {
+        type_error(&format!(
+            "invalid interpolation {label:?}: expected \"bilinear\" or \"nearestPosting\""
+        ))
+    })
 }
 
 #[derive(Deserialize, Default)]
@@ -529,7 +525,7 @@ fn parse_options<'a>(
 ) -> Result<CoreHorizonMaskOptions<'a>, JsValue> {
     let mut out = CoreHorizonMaskOptions::default();
     if let Some(model) = earth_model {
-        out.earth_model = model.as_core();
+        out = out.with_earth_model(model.as_core());
     }
     if options.is_undefined() || options.is_null() {
         return Ok(out);
@@ -544,7 +540,7 @@ fn parse_options<'a>(
                     )));
                 }
                 if earth_model.is_none() {
-                    out.earth_model = CoreHorizonEarthModel::Wgs84Egm96OneDegree;
+                    out = out.with_earth_model(CoreHorizonEarthModel::Wgs84Egm96OneDegree);
                 }
             } else {
                 return Err(type_error(
@@ -556,25 +552,25 @@ fn parse_options<'a>(
     let input: HorizonMaskOptionsInput = serde_wasm_bindgen::from_value(options)
         .map_err(|e| type_error(&format!("invalid HorizonMaskOptions: {e}")))?;
     if let Some(v) = input.azimuth_step_deg {
-        out.azimuth_step_deg = v;
+        out = out.with_azimuth_step_deg(v);
     }
     if let Some(v) = input.min_range_m {
-        out.min_range_m = v;
+        out = out.with_min_range_m(v);
     }
     if let Some(v) = input.max_range_m {
-        out.max_range_m = v;
+        out = out.with_max_range_m(v);
     }
     if let Some(v) = input.range_step_m {
-        out.range_step_m = v;
+        out = out.with_range_step_m(v);
     }
     if let Some(v) = input.antenna_height_m {
-        out.antenna_height_m = v;
+        out = out.with_antenna_height_m(v);
     }
     if let Some(label) = input.interpolation.as_deref() {
-        out.interpolation = parse_interpolation(label)?;
+        out = out.with_interpolation(parse_interpolation(label)?);
     }
     if let Some(cov) = input.coverage {
-        out.coverage = parse_coverage(cov)?;
+        out = out.with_coverage(parse_coverage(cov)?);
     }
     Ok(out)
 }

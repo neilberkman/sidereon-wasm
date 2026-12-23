@@ -168,12 +168,18 @@ fn js_array<T: Into<JsValue>>(values: impl IntoIterator<Item = T>) -> JsValue {
 /// default, matching Python's `sgp4` package); `afspc` selects AFSPC parity.
 fn ops_mode(label: Option<String>) -> Result<OpsMode, JsValue> {
     match label.as_deref() {
-        None | Some("improved") => Ok(OpsMode::Improved),
-        Some("afspc") => Ok(OpsMode::Afspc),
-        Some(other) => Err(type_error(&format!(
-            "invalid opsMode {other:?}: expected \"improved\" or \"afspc\""
-        ))),
+        None => Ok(OpsMode::default()),
+        Some(label) => ops_mode_from_label(label),
     }
+}
+
+/// The mode with this label; any other text is a `TypeError`.
+pub(crate) fn ops_mode_from_label(label: &str) -> Result<OpsMode, JsValue> {
+    OpsMode::from_label(label).ok_or_else(|| {
+        type_error(&format!(
+            "invalid opsMode {label:?}: expected \"improved\" or \"afspc\""
+        ))
+    })
 }
 
 /// Map a TLE checksum policy string to the core enum. `"strict"` (the
@@ -467,13 +473,6 @@ pub struct Sgp4Satellite {
     satellite: Satellite,
 }
 
-fn ops_mode_label(mode: OpsMode) -> &'static str {
-    match mode {
-        OpsMode::Improved => "improved",
-        OpsMode::Afspc => "afspc",
-    }
-}
-
 pub(crate) fn element_set_to_js(
     value: &sidereon_core::astro::sgp4::ElementSet,
 ) -> Result<JsValue, JsValue> {
@@ -520,7 +519,7 @@ impl Sgp4Satellite {
     /// Vallado SGP4 operation mode (`"improved"` or `"afspc"`).
     #[wasm_bindgen(getter, unchecked_return_type = "OpsMode")]
     pub fn opsmode(&self) -> String {
-        ops_mode_label(self.satellite.opsmode()).to_owned()
+        self.satellite.opsmode().label().to_owned()
     }
 
     /// Source canonical SGP4 element set used to initialize this satellite.
@@ -917,16 +916,12 @@ fn x_scale(input: Option<XScaleInput>) -> Result<Option<XScale>, JsValue> {
 }
 
 fn loss(label: Option<&str>) -> Result<Loss, JsValue> {
-    match label.unwrap_or("linear") {
-        "linear" => Ok(Loss::Linear),
-        "softL1" | "soft_l1" => Ok(Loss::SoftL1),
-        "huber" => Ok(Loss::Huber),
-        "cauchy" => Ok(Loss::Cauchy),
-        "arctan" => Ok(Loss::Arctan),
-        other => Err(type_error(&format!(
-            "invalid loss {other:?}: expected \"linear\", \"softL1\", \"huber\", \"cauchy\", or \"arctan\""
-        ))),
-    }
+    let Some(label) = label else {
+        return Ok(Loss::default());
+    };
+    crate::trls::loss_from_label(label).ok_or_else(|| {
+        type_error(&format!("invalid loss {label:?}: expected \"linear\", \"softL1\", \"huber\", \"cauchy\", or \"arctan\""))
+    })
 }
 
 #[derive(Deserialize, Default)]
@@ -987,32 +982,33 @@ fn fit_config(value: JsValue) -> Result<FitConfig, JsValue> {
             .map_err(|e| type_error(&format!("invalid TLE fit config: {e}")))?
     };
     let defaults = FitConfig::default();
-    let mut options = FitConfig::default();
-    options.epoch = fit_epoch(&input)?;
-    options.fit_bstar = input.fit_bstar.unwrap_or(defaults.fit_bstar);
-    options.bstar_seed = input.bstar_seed.unwrap_or(defaults.bstar_seed);
-    options.use_velocity = input.use_velocity.unwrap_or(defaults.use_velocity);
-    options.velocity_weight_s = input.velocity_weight_s;
-    options.weights = input.weights;
-    options.opsmode = ops_mode(input.ops_mode)?;
-    options.ftol = input.ftol;
-    options.xtol = input.xtol;
-    options.gtol = input.gtol;
-    options.max_nfev = input.max_nfev;
-    options.x_scale = x_scale(input.x_scale)?;
-    options.loss = loss(input.loss.as_deref())?;
-    options.f_scale = input.f_scale.unwrap_or(defaults.f_scale);
-    options.omm_header =
-        input
-            .omm_header
-            .map(|header| sidereon_core::astro::sgp4::fit::FitOmmHeader {
+    let options = FitConfig::default()
+        .with_epoch(fit_epoch(&input)?)
+        .with_fit_bstar(input.fit_bstar.unwrap_or(defaults.fit_bstar))
+        .with_bstar_seed(input.bstar_seed.unwrap_or(defaults.bstar_seed))
+        .with_use_velocity(input.use_velocity.unwrap_or(defaults.use_velocity))
+        .with_velocity_weight_s(input.velocity_weight_s)
+        .with_weights(input.weights)
+        .with_opsmode(ops_mode(input.ops_mode)?)
+        .with_ftol(input.ftol)
+        .with_xtol(input.xtol)
+        .with_gtol(input.gtol)
+        .with_max_nfev(input.max_nfev)
+        .with_x_scale(x_scale(input.x_scale)?)
+        .with_loss(loss(input.loss.as_deref())?)
+        .with_f_scale(input.f_scale.unwrap_or(defaults.f_scale))
+        .with_omm_header(input.omm_header.map(|header| {
+            sidereon_core::astro::sgp4::fit::FitOmmHeader {
                 creation_date: header.creation_date,
                 originator: header.originator,
-            });
-    options.metadata = input
-        .metadata
-        .map(|metadata| metadata.to_core())
-        .unwrap_or(defaults.metadata);
+            }
+        }))
+        .with_metadata(
+            input
+                .metadata
+                .map(|metadata| metadata.to_core())
+                .unwrap_or(defaults.metadata),
+        );
     Ok(options)
 }
 
@@ -1594,7 +1590,7 @@ impl Tle {
     /// Vallado SGP4 operation mode (`"improved"` or `"afspc"`).
     #[wasm_bindgen(getter, unchecked_return_type = "OpsMode")]
     pub fn opsmode(&self) -> String {
-        ops_mode_label(self.satellite.opsmode()).to_owned()
+        self.satellite.opsmode().label().to_owned()
     }
 
     /// Source canonical SGP4 element set used to initialize this satellite.
@@ -1777,10 +1773,10 @@ fn pass_options(
             "timeToleranceS must be finite and non-negative",
         ));
     }
-    let mut options = PassFinderOptions::default();
-    options.elevation_mask_deg = elevation_mask_deg;
-    options.coarse_step_seconds = step_seconds;
-    options.time_tolerance_seconds = time_tolerance_seconds;
+    let options = PassFinderOptions::default()
+        .with_elevation_mask_deg(elevation_mask_deg)
+        .with_coarse_step_seconds(step_seconds)
+        .with_time_tolerance_seconds(time_tolerance_seconds);
     Ok(options)
 }
 

@@ -16,7 +16,7 @@
 use serde::{Deserialize, Serialize};
 use wasm_bindgen::prelude::*;
 
-use sidereon_core::terrain::{DtedInterpolation, DtedLookupOptions};
+use sidereon_core::terrain::DtedLookupOptions;
 use sidereon_core::terrain_store::{
     dted_tree_to_mmap_store as core_dted_tree_to_mmap_store,
     terrain_store_checksum64 as core_terrain_store_checksum64,
@@ -174,16 +174,6 @@ fn to_js<T: Serialize>(value: &T) -> Result<JsValue, JsValue> {
         .map_err(|e| engine_error(format!("failed to serialize result: {e}")))
 }
 
-fn interpolation(value: Option<&str>) -> Result<DtedInterpolation, JsValue> {
-    match value.unwrap_or("bilinear") {
-        "nearest" | "nearestPosting" => Ok(DtedInterpolation::NearestPosting),
-        "bilinear" => Ok(DtedInterpolation::Bilinear),
-        other => Err(type_error(&format!(
-            "invalid interpolation {other:?}: expected \"nearest\" or \"bilinear\""
-        ))),
-    }
-}
-
 fn lookup_options(value: JsValue) -> Result<DtedLookupOptions, JsValue> {
     let options: TerrainStoreOptionsInput = if value.is_undefined() || value.is_null() {
         TerrainStoreOptionsInput::default()
@@ -191,9 +181,7 @@ fn lookup_options(value: JsValue) -> Result<DtedLookupOptions, JsValue> {
         serde_wasm_bindgen::from_value(value)
             .map_err(|e| type_error(&format!("invalid terrain store options: {e}")))?
     };
-    let mut opts = DtedLookupOptions::default();
-    opts.interpolation = interpolation(options.interpolation.as_deref())?;
-    Ok(opts)
+    crate::terrain::lookup_options(options.interpolation.as_deref())
 }
 
 fn parse_points(value: JsValue) -> Result<Vec<(f64, f64)>, JsValue> {

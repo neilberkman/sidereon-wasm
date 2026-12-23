@@ -283,8 +283,10 @@ fn parse_options<'a>(
 ) -> Result<CoreEmissionMediaBatchOptions<'a>, JsValue> {
     let mut core = CoreEmissionMediaBatchOptions::default();
     if options.is_undefined() || options.is_null() {
-        core.media.ionosphere = ionex.map(ObservableIonosphereCorrection::Ionex);
-        return Ok(core);
+        return Ok(core.with_media(
+            ObservableMediaOptions::default()
+                .with_ionosphere(ionex.map(ObservableIonosphereCorrection::Ionex)),
+        ));
     }
     reject_unknown_keys(
         &options,
@@ -300,7 +302,7 @@ fn parse_options<'a>(
         if !(carrier_hz.is_finite() && carrier_hz > 0.0) {
             return Err(range_error("carrierHz must be finite and positive"));
         }
-        core.carrier_hz = carrier_hz;
+        core = core.with_carrier_hz(carrier_hz);
     }
 
     let min_el_val = js_sys::Reflect::get(&options, &JsValue::from_str("minElevationRad"))?;
@@ -311,15 +313,15 @@ fn parse_options<'a>(
         if !min_el.is_finite() {
             return Err(range_error("minElevationRad must be finite"));
         }
-        core.min_elevation_rad = Some(min_el);
+        core = core.with_min_elevation_rad(Some(min_el));
     }
 
     let tropo_val = js_sys::Reflect::get(&options, &JsValue::from_str("troposphere"))?;
     let iono_val = js_sys::Reflect::get(&options, &JsValue::from_str("ionosphere"))?;
-    let mut media = ObservableMediaOptions::default();
-    media.troposphere = parse_troposphere_option(tropo_val)?;
-    media.ionosphere = parse_ionosphere_option(iono_val, ionex)?;
-    core.media = media;
+    let media = ObservableMediaOptions::default()
+        .with_troposphere(parse_troposphere_option(tropo_val)?)
+        .with_ionosphere(parse_ionosphere_option(iono_val, ionex)?);
+    core = core.with_media(media);
     Ok(core)
 }
 

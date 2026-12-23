@@ -197,18 +197,16 @@ struct CodeDcbOptionsInput {
 
 impl CodeDcbOptionsInput {
     fn to_core(&self) -> Result<CodeDcbOptions, JsValue> {
-        let mut options = CodeDcbOptions::new(
+        let options = CodeDcbOptions::new(
             (self.obs1.clone(), self.obs2.clone()),
             self.year,
             self.month,
             parse_time_scale(self.time_scale.as_deref())?,
         );
-        options.receiver_system = self
-            .receiver_system
-            .as_deref()
-            .map(parse_system)
-            .transpose()?;
-        Ok(options)
+        match self.receiver_system.as_deref() {
+            Some(system) => Ok(options.with_receiver_system(parse_system(system)?)),
+            None => Ok(options),
+        }
     }
 }
 

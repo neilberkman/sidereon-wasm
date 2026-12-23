@@ -280,18 +280,18 @@ fn parse_bvls_options(value: JsValue) -> Result<CoreBvlsOptions, JsValue> {
         let tol = tol_val
             .as_f64()
             .ok_or_else(|| type_error("BvlsOptions.tol must be a number"))?;
-        opts.tol = tol;
+        opts = opts.with_tol(tol);
     }
     let max_iter_val = js_sys::Reflect::get(&value, &JsValue::from_str("maxIter"))?;
     if !max_iter_val.is_undefined() && !max_iter_val.is_null() {
         let num = max_iter_val
             .as_f64()
             .ok_or_else(|| type_error("BvlsOptions.maxIter must be a number"))?;
-        opts.max_iter = Some(index_arg(num, "maxIter")?);
+        opts = opts.with_max_iter(Some(index_arg(num, "maxIter")?));
     }
     let start_val = js_sys::Reflect::get(&value, &JsValue::from_str("start"))?;
     if !start_val.is_undefined() && !start_val.is_null() {
-        opts.start = Some(parse_start(start_val)?);
+        opts = opts.with_start(Some(parse_start(start_val)?));
     }
     Ok(opts)
 }
@@ -307,11 +307,11 @@ fn parse_nnls_options(value: JsValue) -> Result<CoreNnlsOptions, JsValue> {
         let num = max_iter_val
             .as_f64()
             .ok_or_else(|| type_error("NnlsOptions.maxIter must be a number"))?;
-        opts.max_iter = Some(index_arg(num, "maxIter")?);
+        opts = opts.with_max_iter(Some(index_arg(num, "maxIter")?));
     }
     let start_val = js_sys::Reflect::get(&value, &JsValue::from_str("start"))?;
     if !start_val.is_undefined() && !start_val.is_null() {
-        opts.start = Some(parse_start(start_val)?);
+        opts = opts.with_start(Some(parse_start(start_val)?));
     }
     Ok(opts)
 }
@@ -346,14 +346,14 @@ fn parse_qp_options(value: JsValue) -> Result<CoreQpOptions, JsValue> {
         let tol = tol_val
             .as_f64()
             .ok_or_else(|| type_error("QpOptions.tolerance must be a number"))?;
-        opts.tolerance = tol;
+        opts = opts.with_tolerance(tol);
     }
     let max_steps_val = js_sys::Reflect::get(&value, &JsValue::from_str("maxSteps"))?;
     if !max_steps_val.is_undefined() && !max_steps_val.is_null() {
         let num = max_steps_val
             .as_f64()
             .ok_or_else(|| type_error("QpOptions.maxSteps must be a number"))?;
-        opts.max_steps = index_arg(num, "maxSteps")?;
+        opts = opts.with_max_steps(index_arg(num, "maxSteps")?);
     }
     Ok(opts)
 }

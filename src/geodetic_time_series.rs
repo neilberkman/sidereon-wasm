@@ -129,15 +129,18 @@ struct MidasOptionsInput {
 
 fn midas_options(input: MidasOptionsInput) -> MidasOptions {
     let defaults = MidasOptions::default();
-    let mut options = MidasOptions::default();
-    options.dominant_period_years = input
-        .dominant_period_years
-        .unwrap_or(defaults.dominant_period_years);
-    options.period_tolerance_years = input
-        .period_tolerance_years
-        .unwrap_or(defaults.period_tolerance_years);
-    options.min_pairs = input.min_pairs.unwrap_or(defaults.min_pairs);
-    options
+    MidasOptions::default()
+        .with_dominant_period_years(
+            input
+                .dominant_period_years
+                .unwrap_or(defaults.dominant_period_years),
+        )
+        .with_period_tolerance_years(
+            input
+                .period_tolerance_years
+                .unwrap_or(defaults.period_tolerance_years),
+        )
+        .with_min_pairs(input.min_pairs.unwrap_or(defaults.min_pairs))
 }
 
 #[derive(Deserialize, Default)]
@@ -170,24 +173,20 @@ struct TrajectoryFitOptionsInput {
 }
 
 fn loss(label: Option<String>) -> Result<Loss, JsValue> {
-    match label.as_deref().unwrap_or("linear") {
-        "linear" => Ok(Loss::Linear),
-        "softL1" | "soft_l1" => Ok(Loss::SoftL1),
-        "huber" => Ok(Loss::Huber),
-        "cauchy" => Ok(Loss::Cauchy),
-        "arctan" => Ok(Loss::Arctan),
-        other => Err(type_error(&format!(
-            "invalid trajectory loss {other:?}: expected \"linear\", \"softL1\", \"huber\", \"cauchy\", or \"arctan\""
-        ))),
-    }
+    let Some(label) = label else {
+        return Ok(Loss::default());
+    };
+    crate::trls::loss_from_label(&label).ok_or_else(|| {
+        type_error(&format!("invalid trajectory loss {label:?}: expected \"linear\", \"softL1\", \"huber\", \"cauchy\", or \"arctan\""))
+    })
 }
 
 fn trajectory_options(input: TrajectoryFitOptionsInput) -> Result<TrajectoryFitOptions, JsValue> {
     let defaults = TrajectoryFitOptions::default();
-    let mut options = TrajectoryFitOptions::default();
-    options.loss = loss(input.loss)?;
-    options.f_scale_m = input.f_scale_m.unwrap_or(defaults.f_scale_m);
-    options.max_nfev = input.max_nfev;
+    let options = TrajectoryFitOptions::default()
+        .with_loss(loss(input.loss)?)
+        .with_f_scale_m(input.f_scale_m.unwrap_or(defaults.f_scale_m))
+        .with_max_nfev(input.max_nfev);
     Ok(options)
 }
 
@@ -204,18 +203,21 @@ struct StepDetectionOptionsInput {
 
 fn step_options(input: StepDetectionOptionsInput) -> StepDetectionOptions {
     let defaults = StepDetectionOptions::default();
-    let mut options = StepDetectionOptions::default();
-    options.window_years = input.window_years.unwrap_or(defaults.window_years);
-    options.score_threshold = input.score_threshold.unwrap_or(defaults.score_threshold);
-    options.min_offset_m = input.min_offset_m.unwrap_or(defaults.min_offset_m);
-    options.min_samples_each_side = input
-        .min_samples_each_side
-        .unwrap_or(defaults.min_samples_each_side);
-    options.min_separation_years = input
-        .min_separation_years
-        .unwrap_or(defaults.min_separation_years);
-    options.midas = input.midas.map(midas_options).unwrap_or(defaults.midas);
-    options
+    StepDetectionOptions::default()
+        .with_window_years(input.window_years.unwrap_or(defaults.window_years))
+        .with_score_threshold(input.score_threshold.unwrap_or(defaults.score_threshold))
+        .with_min_offset_m(input.min_offset_m.unwrap_or(defaults.min_offset_m))
+        .with_min_samples_each_side(
+            input
+                .min_samples_each_side
+                .unwrap_or(defaults.min_samples_each_side),
+        )
+        .with_min_separation_years(
+            input
+                .min_separation_years
+                .unwrap_or(defaults.min_separation_years),
+        )
+        .with_midas(input.midas.map(midas_options).unwrap_or(defaults.midas))
 }
 
 #[derive(Deserialize)]

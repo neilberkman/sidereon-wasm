@@ -136,22 +136,22 @@ fn parse_options(options: JsValue) -> Result<CoreBroadcastFitOptions, JsValue> {
     };
     let mut out = CoreBroadcastFitOptions::for_message(message);
     if let Some(v) = input.fit_interval_s {
-        out.fit_interval_s = v;
+        out = out.with_fit_interval_s(v);
     }
     if let Some(v) = input.sample_step_s {
-        out.sample_step_s = v;
+        out = out.with_sample_step_s(v);
     }
     if let Some(v) = input.ftol {
-        out.ftol = v;
+        out = out.with_ftol(v);
     }
     if let Some(v) = input.xtol {
-        out.xtol = v;
+        out = out.with_xtol(v);
     }
     if let Some(v) = input.gtol {
-        out.gtol = v;
+        out = out.with_gtol(v);
     }
     if let Some(v) = input.max_nfev {
-        out.max_nfev = v;
+        out = out.with_max_nfev(v);
     }
     Ok(out)
 }
