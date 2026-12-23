@@ -609,7 +609,8 @@ impl JulianDate {
     /// The recombined single-`number` Julian date (`whole + fraction`).
     #[wasm_bindgen(getter)]
     pub fn jd(&self) -> f64 {
-        self.whole + self.fraction
+        let (jd_whole, fraction) = (self.whole, self.fraction);
+        JulianDateSplit { jd_whole, fraction }.to_jd()
     }
 }
 
