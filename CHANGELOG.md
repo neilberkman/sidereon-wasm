@@ -11,6 +11,7 @@
   - `Instant.fromUtc` rounds a second such as `59.9999996` to the next minute instead of refusing it, and refuses years outside 0 to 9999.
   - Split Julian dates whose parts have a day to carry are accepted by `TimeScales.fromSplitJulianDate`, the troposphere functions and precise samples.
   - `galileoNequickDelay` refuses calendar fields out of range, such as hour 25, instead of carrying them.
+- `terrain` lookups accept the interpolation `"nearest_posting"` beside `"nearest"` in every function. `dynamicsModel: null` in RTK update options and `warmStart: null` in moving-baseline options count as not given.
 
 ## [4.7.0] - 2026-12-22
 

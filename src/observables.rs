@@ -1410,10 +1410,10 @@ pub(crate) fn predict_options(options: JsValue) -> Result<CorePredictOptions, Js
             .map_err(|e| type_error(&format!("invalid predict options: {e}")))?
     };
     let core_default = CorePredictOptions::default();
-    let mut options = CorePredictOptions::default();
-    options.carrier_hz = input.carrier_hz.unwrap_or(core_default.carrier_hz);
-    options.light_time = input.light_time.unwrap_or(core_default.light_time);
-    options.sagnac = input.sagnac.unwrap_or(core_default.sagnac);
+    let options = CorePredictOptions::default()
+        .with_carrier_hz(input.carrier_hz.unwrap_or(core_default.carrier_hz))
+        .with_light_time(input.light_time.unwrap_or(core_default.light_time))
+        .with_sagnac(input.sagnac.unwrap_or(core_default.sagnac));
     Ok(options)
 }
 
@@ -1729,9 +1729,11 @@ fn parse_media_predict_options<'a>(
 ) -> Result<CoreMediaPredictOptions<'a>, JsValue> {
     let mut core = CoreMediaPredictOptions::default();
     if options.is_undefined() || options.is_null() {
-        core.media.ionosphere =
-            ionex.map(sidereon_core::observables::ObservableIonosphereCorrection::Ionex);
-        return Ok(core);
+        return Ok(
+            core.with_media(CoreObservableMediaOptions::default().with_ionosphere(
+                ionex.map(sidereon_core::observables::ObservableIonosphereCorrection::Ionex),
+            )),
+        );
     }
     reject_unknown_keys(&options, "MediaPredictOptions", MEDIA_PREDICT_OPTIONS_KEYS)?;
 
@@ -1747,29 +1749,32 @@ fn parse_media_predict_options<'a>(
             "MediaPredictOptions cannot specify both prediction and top-level carrierHz/lightTime/sagnac",
         ));
     }
-    core.prediction = if has_nested_pred {
-        predict_options_strict(pred_val, "MediaPredictOptions.prediction")?
-    } else if has_flat_pred {
-        let mut pred = CorePredictOptions::default();
-        if !carrier_val.is_undefined() && !carrier_val.is_null() {
-            pred.carrier_hz = carrier_val
-                .as_f64()
-                .ok_or_else(|| type_error("MediaPredictOptions.carrierHz must be a number"))?;
-        }
-        if !light_time_val.is_undefined() && !light_time_val.is_null() {
-            pred.light_time = light_time_val
-                .as_bool()
-                .ok_or_else(|| type_error("MediaPredictOptions.lightTime must be a boolean"))?;
-        }
-        if !sagnac_val.is_undefined() && !sagnac_val.is_null() {
-            pred.sagnac = sagnac_val
-                .as_bool()
-                .ok_or_else(|| type_error("MediaPredictOptions.sagnac must be a boolean"))?;
-        }
-        pred
-    } else {
-        CorePredictOptions::default()
-    };
+    core =
+        core.with_prediction(if has_nested_pred {
+            predict_options_strict(pred_val, "MediaPredictOptions.prediction")?
+        } else if has_flat_pred {
+            let mut pred = CorePredictOptions::default();
+            if !carrier_val.is_undefined() && !carrier_val.is_null() {
+                pred =
+                    pred.with_carrier_hz(carrier_val.as_f64().ok_or_else(|| {
+                        type_error("MediaPredictOptions.carrierHz must be a number")
+                    })?);
+            }
+            if !light_time_val.is_undefined() && !light_time_val.is_null() {
+                pred = pred.with_light_time(light_time_val.as_bool().ok_or_else(|| {
+                    type_error("MediaPredictOptions.lightTime must be a boolean")
+                })?);
+            }
+            if !sagnac_val.is_undefined() && !sagnac_val.is_null() {
+                pred =
+                    pred.with_sagnac(sagnac_val.as_bool().ok_or_else(|| {
+                        type_error("MediaPredictOptions.sagnac must be a boolean")
+                    })?);
+            }
+            pred
+        } else {
+            CorePredictOptions::default()
+        });
 
     let media_val = js_sys::Reflect::get(&options, &JsValue::from_str("media"))?;
     let tropo_flat = js_sys::Reflect::get(&options, &JsValue::from_str("troposphere"))?;
@@ -1794,10 +1799,14 @@ fn parse_media_predict_options<'a>(
     } else {
         (tropo_flat, iono_flat)
     };
-    let mut media = CoreObservableMediaOptions::default();
-    media.troposphere = parse_troposphere_option(tropo_val)?;
-    media.ionosphere = parse_ionosphere_option_with_hint(iono_val, ionex, "an Ionex handle")?;
-    core.media = media;
+    let media = CoreObservableMediaOptions::default()
+        .with_troposphere(parse_troposphere_option(tropo_val)?)
+        .with_ionosphere(parse_ionosphere_option_with_hint(
+            iono_val,
+            ionex,
+            "an Ionex handle",
+        )?);
+    core = core.with_media(media);
     Ok(core)
 }
 

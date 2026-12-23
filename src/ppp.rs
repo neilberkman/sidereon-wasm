@@ -339,11 +339,11 @@ impl TroposphereInput {
                     self.vmf1.iter().map(VmfSampleInput::to_core).collect();
                 TropoMapping::Vmf1(VmfSiteSeries::new(&samples).map_err(engine_error)?)
             };
-            let mut opts = TroposphereOptions::new(met);
-            opts.enabled = true;
-            opts.estimate_ztd = self.estimate_ztd;
-            opts.estimate_tropo_gradients = self.estimate_tropo_gradients;
-            opts.mapping = mapping;
+            let opts = TroposphereOptions::new(met)
+                .with_enabled(true)
+                .with_estimate_ztd(self.estimate_ztd)
+                .with_estimate_tropo_gradients(self.estimate_tropo_gradients)
+                .with_mapping(mapping);
             Ok(opts)
         } else {
             Ok(TroposphereOptions::disabled())

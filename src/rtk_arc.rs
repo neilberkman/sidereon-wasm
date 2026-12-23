@@ -698,7 +698,7 @@ struct UpdateOptsInput {
     ambiguity_tol_m: f64,
     max_iterations: usize,
     process_noise_baseline_sigma_m: f64,
-    dynamics_model: String,
+    dynamics_model: Option<String>,
     float_only_systems: Vec<String>,
     report_residuals: bool,
     #[serde(default)]
@@ -709,28 +709,30 @@ struct UpdateOptsInput {
 
 impl Default for UpdateOptsInput {
     fn default() -> Self {
+        let defaults = UpdateOpts::default();
         Self {
-            hold_sigma_m: 1.0e-4,
-            position_tol_m: defaults::POSITION_TOL_M,
-            ambiguity_tol_m: defaults::AMBIGUITY_TOL_M,
-            max_iterations: defaults::MAX_ITERATIONS,
-            process_noise_baseline_sigma_m: 0.0,
-            dynamics_model: "constantPosition".to_string(),
-            float_only_systems: Vec::new(),
-            report_residuals: false,
+            hold_sigma_m: defaults.hold_sigma_m,
+            position_tol_m: defaults.position_tol_m,
+            ambiguity_tol_m: defaults.ambiguity_tol_m,
+            max_iterations: defaults.max_iterations,
+            process_noise_baseline_sigma_m: defaults.process_noise_baseline_sigma_m,
+            dynamics_model: None,
+            float_only_systems: defaults.float_only_systems,
+            report_residuals: defaults.report_residuals,
             receiver_antenna_corrections: None,
-            ar_arming_sigma_m: None,
-            ratio_threshold: defaults::RATIO_THRESHOLD,
+            ar_arming_sigma_m: defaults.ar_arming_sigma_m,
+            ratio_threshold: defaults.search.ratio_threshold,
         }
     }
 }
 
 impl UpdateOptsInput {
     fn to_core(&self) -> Result<UpdateOpts, JsValue> {
-        let dynamics_model = match self.dynamics_model.as_str() {
-            "constantPosition" => DynamicsModel::ConstantPosition,
-            "velocityPropagated" => DynamicsModel::VelocityPropagated,
-            other => {
+        let dynamics_model = match self.dynamics_model.as_deref() {
+            None => UpdateOpts::default().dynamics_model,
+            Some("constantPosition") => DynamicsModel::ConstantPosition,
+            Some("velocityPropagated") => DynamicsModel::VelocityPropagated,
+            Some(other) => {
                 return Err(type_error(&format!(
                     "invalid dynamics model {other:?}: expected \"constantPosition\" or \"velocityPropagated\""
                 )))

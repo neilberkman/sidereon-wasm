@@ -732,33 +732,34 @@ pub struct IonexSlantPolicy {
 }
 
 fn parse_coverage_policy(value: &str) -> Result<IonexCoveragePolicy, JsValue> {
-    match value.trim().to_ascii_lowercase().as_str() {
-        "strict" => Ok(IonexCoveragePolicy::Strict),
-        "hold" => Ok(IonexCoveragePolicy::Hold),
-        other => Err(type_error(&format!(
-            "invalid coverage policy '{other}'; expected 'strict' or 'hold'"
-        ))),
-    }
+    let label = value.trim().to_ascii_lowercase();
+    IonexCoveragePolicy::from_label(&label).ok_or_else(|| {
+        type_error(&format!(
+            "invalid coverage policy '{label}'; expected 'strict' or 'hold'"
+        ))
+    })
 }
 
 fn parse_missing_node_policy(value: &str) -> Result<IonexMissingNodePolicy, JsValue> {
-    match value.trim().to_ascii_lowercase().as_str() {
-        "strict" => Ok(IonexMissingNodePolicy::Strict),
-        "renormalize" => Ok(IonexMissingNodePolicy::Renormalize),
-        other => Err(type_error(&format!(
-            "invalid missing-nodes policy '{other}'; expected 'strict' or 'renormalize'"
-        ))),
-    }
+    let label = value.trim().to_ascii_lowercase();
+    IonexMissingNodePolicy::from_label(&label).ok_or_else(|| {
+        type_error(&format!(
+            "invalid missing-nodes policy '{label}'; expected 'strict' or 'renormalize'"
+        ))
+    })
 }
 
 fn parse_mapping_policy(value: &str) -> Result<IonexMappingPolicy, JsValue> {
-    match value.trim().to_ascii_lowercase().as_str() {
-        "declared" => Ok(IonexMappingPolicy::Declared),
-        "singlelayer" | "single_layer" => Ok(IonexMappingPolicy::SingleLayer),
-        other => Err(type_error(&format!(
-            "invalid mapping policy '{other}'; expected 'declared' or 'singleLayer'"
-        ))),
+    let label = value.trim().to_ascii_lowercase();
+    match label.as_str() {
+        "singlelayer" => Some(IonexMappingPolicy::SingleLayer),
+        other => IonexMappingPolicy::from_label(other),
     }
+    .ok_or_else(|| {
+        type_error(&format!(
+            "invalid mapping policy '{label}'; expected 'declared' or 'singleLayer'"
+        ))
+    })
 }
 
 /// Read one policy axis, propagating a throwing accessor.
@@ -1025,10 +1026,7 @@ impl IonexSlantPolicy {
     /// The coverage axis.
     #[wasm_bindgen(getter, unchecked_return_type = "IonexCoveragePolicy")]
     pub fn coverage(&self) -> String {
-        match self.inner.coverage {
-            IonexCoveragePolicy::Strict => "strict".to_string(),
-            IonexCoveragePolicy::Hold => "hold".to_string(),
-        }
+        self.inner.coverage.label().to_string()
     }
 
     /// The missing-nodes axis.
@@ -1038,18 +1036,15 @@ impl IonexSlantPolicy {
         unchecked_return_type = "IonexMissingNodePolicy"
     )]
     pub fn missing_nodes(&self) -> String {
-        match self.inner.missing_nodes {
-            IonexMissingNodePolicy::Strict => "strict".to_string(),
-            IonexMissingNodePolicy::Renormalize => "renormalize".to_string(),
-        }
+        self.inner.missing_nodes.label().to_string()
     }
 
     /// The mapping axis.
     #[wasm_bindgen(getter, unchecked_return_type = "IonexMappingPolicy")]
     pub fn mapping(&self) -> String {
         match self.inner.mapping {
-            IonexMappingPolicy::Declared => "declared".to_string(),
             IonexMappingPolicy::SingleLayer => "singleLayer".to_string(),
+            other => other.label().to_string(),
         }
     }
 }

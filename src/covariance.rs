@@ -355,11 +355,11 @@ fn integrator_options(
 ) -> Result<IntegratorOptions, JsValue> {
     let mut base = IntegratorOptions::default();
     if kind == IntegratorKind::Dp54 {
-        // Explicit or default `integrator: "dp54"` dispatches Dormand-Prince 5(4)
+        // Explicit or default `integrator: "dp54"` selects Dormand-Prince 5(4)
         // so caller-supplied `relTol` and `initialStepS` take effect; callers who
         // want DP8(5,3) can pass `method: IntegrationMethod.DormandPrince853` or
         // `integrationSelector: IntegrationSelector.Automatic`.
-        base.method = None;
+        base = IntegratorOptions::for_kind(kind);
     }
     let input = IntegratorOptionsInput {
         abs_tol: req.abs_tol,
@@ -371,8 +371,7 @@ fn integrator_options(
         method,
         integration_selector: req.integration_selector,
     };
-    let mut options = input.apply_to(base)?;
-    options.dense_output = false;
+    let options = input.apply_to(base)?.with_dense_output(false);
     if !(options.initial_step.is_finite() && options.initial_step > 0.0) {
         return Err(range_error("initialStepS must be finite and positive"));
     }

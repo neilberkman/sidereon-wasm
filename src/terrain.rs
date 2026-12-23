@@ -180,14 +180,28 @@ pub(crate) fn terrain_lookup_error(err: sidereon_core::Error) -> JsValue {
     error_with_detail("TerrainLookupError", &err.to_string(), &detail)
 }
 
-fn interpolation(value: Option<&str>) -> Result<DtedInterpolation, JsValue> {
-    match value.unwrap_or("bilinear") {
-        "nearest" | "nearestPosting" => Ok(DtedInterpolation::NearestPosting),
-        "bilinear" => Ok(DtedInterpolation::Bilinear),
-        other => Err(type_error(&format!(
-            "invalid interpolation {other:?}: expected \"nearest\" or \"bilinear\""
-        ))),
+/// The interpolation with this label. `nearest` and `nearestPosting` are other
+/// spellings of `nearest_posting`.
+pub(crate) fn interpolation_from_label(label: &str) -> Option<DtedInterpolation> {
+    match label {
+        "nearest" | "nearestPosting" => Some(DtedInterpolation::NearestPosting),
+        other => DtedInterpolation::from_label(other),
     }
+}
+
+/// Lookup options with this interpolation, the engine's without one.
+pub(crate) fn lookup_options(interpolation: Option<&str>) -> Result<DtedLookupOptions, JsValue> {
+    let options = DtedLookupOptions::default();
+    let Some(label) = interpolation else {
+        return Ok(options);
+    };
+    interpolation_from_label(label)
+        .map(|interpolation| options.with_interpolation(interpolation))
+        .ok_or_else(|| {
+            type_error(&format!(
+                "invalid interpolation {label:?}: expected \"nearest\" or \"bilinear\""
+            ))
+        })
 }
 
 #[wasm_bindgen]
@@ -250,8 +264,7 @@ impl DtedTerrain {
             serde_wasm_bindgen::from_value(options)
                 .map_err(|e| type_error(&format!("invalid terrain options: {e}")))?
         };
-        let mut lookup_opts = DtedLookupOptions::default();
-        lookup_opts.interpolation = interpolation(options.interpolation.as_deref())?;
+        let lookup_opts = lookup_options(options.interpolation.as_deref())?;
         self.inner
             .height_m_with_options(longitude_deg, latitude_deg, lookup_opts)
             .map_err(terrain_lookup_error)
@@ -277,8 +290,7 @@ impl DtedTerrain {
                 .map_err(|e| type_error(&format!("invalid terrain options: {e}")))?
         };
         let core_points: Vec<(f64, f64)> = points.iter().map(TerrainPointInput::lon_lat).collect();
-        let mut lookup_opts = DtedLookupOptions::default();
-        lookup_opts.interpolation = interpolation(options.interpolation.as_deref())?;
+        let lookup_opts = lookup_options(options.interpolation.as_deref())?;
         let out: Vec<TerrainBatchResult> = self
             .inner
             .height_batch(&core_points, lookup_opts)

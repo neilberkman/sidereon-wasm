@@ -68,7 +68,7 @@ pub fn rtklib_satellite_system(sat: f64) -> Result<JsValue, JsValue> {
 
 // Keep the optional overrides and the reported defaults on one field list.
 macro_rules! relpos_options {
-    ($($name:ident: $ty:ty),* $(,)?) => {
+    ($($name:ident, $setter:ident: $ty:ty),* $(,)?) => {
         #[derive(Serialize, Deserialize)]
         #[serde(rename_all = "camelCase", deny_unknown_fields)]
         struct Options {
@@ -93,34 +93,34 @@ macro_rules! relpos_options {
 
             fn into_core(self) -> Result<core::RelposOptions, JsValue> {
                 let mut options = core::RelposOptions::default();
-                $(if let Some(value) = self.$name { options.$name = value; })*
+                $(if let Some(value) = self.$name { options = options.$setter(value); })*
                 if let Some(systems) = self.systems {
-                    options.systems = systems.iter().map(|s| parse_gnss_system(s)).collect::<Result<_, _>>()?;
+                    options = options.with_systems(systems.iter().map(|s| parse_gnss_system(s)).collect::<Result<_, _>>()?);
                 }
                 if let Some(mode) = self.mode {
-                    options.mode = match mode.as_str() {
+                    options = options.with_mode(match mode.as_str() {
                         "static" => core::RelposMode::Static,
                         "kinematic" => core::RelposMode::Kinematic,
                         _ => return Err(type_error("invalid RelposMode")),
-                    };
+                    });
                 }
                 if let Some(mode) = self.ambiguity_mode {
-                    options.ambiguity_mode = match mode.as_str() {
+                    options = options.with_ambiguity_mode(match mode.as_str() {
                         "off" => core::RelposAmbiguityMode::Off,
                         "continuous" => core::RelposAmbiguityMode::Continuous,
                         "instantaneous" => core::RelposAmbiguityMode::Instantaneous,
                         "fixAndHold" => core::RelposAmbiguityMode::FixAndHold,
                         _ => return Err(type_error("invalid RelposAmbiguityMode")),
-                    };
+                    });
                 }
                 if let Some(mode) = self.glonass_ambiguity_mode {
-                    options.glonass_ambiguity_mode = match mode.as_str() {
+                    options = options.with_glonass_ambiguity_mode(match mode.as_str() {
                         "off" => core::RelposGlonassAmbiguityMode::Off,
                         "on" => core::RelposGlonassAmbiguityMode::On,
                         "autocal" => core::RelposGlonassAmbiguityMode::Autocal,
                         "fixAndHold" => core::RelposGlonassAmbiguityMode::FixAndHold,
                         _ => return Err(type_error("invalid RelposGlonassAmbiguityMode")),
-                    };
+                    });
                 }
                 Ok(options)
             }
@@ -129,40 +129,40 @@ macro_rules! relpos_options {
 }
 
 relpos_options! {
-    dynamics: bool,
-    frequencies: usize,
-    elevation_mask_rad: f64,
-    beidou_ambiguities: bool,
-    ambiguity_filter: bool,
-    max_outage: u32,
-    min_lock: i32,
-    min_fix_satellites: i32,
-    min_hold_satellites: i32,
-    min_drop_satellites: i32,
-    min_fix: i32,
-    code_phase_ratio: [f64; 3],
-    phase_error_m: f64,
-    phase_error_elevation_m: f64,
-    phase_error_baseline_m: f64,
-    satellite_clock_stability: f64,
-    initial_bias_std_cycles: f64,
-    bias_process_noise: f64,
-    ratio_threshold: f64,
-    max_position_variance_m2: f64,
-    min_ratio_threshold: f64,
-    max_ratio_threshold: f64,
-    ambiguity_elevation_mask_rad: f64,
-    hold_elevation_mask_rad: f64,
-    slip_threshold_m: f64,
-    hold_variance_cycles2: f64,
-    max_age_s: f64,
-    max_innovation_m: [f64; 2],
-    iterations: usize,
-    base_ecef_m: [f64; 3],
-    solid_earth_tide: bool,
-    hydrostatic_troposphere: bool,
-    antenna_offset_enu_m: [[[f64; 3]; 3]; 2],
-    antenna_delta_enu_m: [[f64; 3]; 2],
+    dynamics, with_dynamics: bool,
+    frequencies, with_frequencies: usize,
+    elevation_mask_rad, with_elevation_mask_rad: f64,
+    beidou_ambiguities, with_beidou_ambiguities: bool,
+    ambiguity_filter, with_ambiguity_filter: bool,
+    max_outage, with_max_outage: u32,
+    min_lock, with_min_lock: i32,
+    min_fix_satellites, with_min_fix_satellites: i32,
+    min_hold_satellites, with_min_hold_satellites: i32,
+    min_drop_satellites, with_min_drop_satellites: i32,
+    min_fix, with_min_fix: i32,
+    code_phase_ratio, with_code_phase_ratio: [f64; 3],
+    phase_error_m, with_phase_error_m: f64,
+    phase_error_elevation_m, with_phase_error_elevation_m: f64,
+    phase_error_baseline_m, with_phase_error_baseline_m: f64,
+    satellite_clock_stability, with_satellite_clock_stability: f64,
+    initial_bias_std_cycles, with_initial_bias_std_cycles: f64,
+    bias_process_noise, with_bias_process_noise: f64,
+    ratio_threshold, with_ratio_threshold: f64,
+    max_position_variance_m2, with_max_position_variance_m2: f64,
+    min_ratio_threshold, with_min_ratio_threshold: f64,
+    max_ratio_threshold, with_max_ratio_threshold: f64,
+    ambiguity_elevation_mask_rad, with_ambiguity_elevation_mask_rad: f64,
+    hold_elevation_mask_rad, with_hold_elevation_mask_rad: f64,
+    slip_threshold_m, with_slip_threshold_m: f64,
+    hold_variance_cycles2, with_hold_variance_cycles2: f64,
+    max_age_s, with_max_age_s: f64,
+    max_innovation_m, with_max_innovation_m: [f64; 2],
+    iterations, with_iterations: usize,
+    base_ecef_m, with_base_ecef_m: [f64; 3],
+    solid_earth_tide, with_solid_earth_tide: bool,
+    hydrostatic_troposphere, with_hydrostatic_troposphere: bool,
+    antenna_offset_enu_m, with_antenna_offset_enu_m: [[[f64; 3]; 3]; 2],
+    antenna_delta_enu_m, with_antenna_delta_enu_m: [[f64; 3]; 2],
 }
 
 fn time((whole, fraction): (i64, f64)) -> Result<RtklibEpoch, JsValue> {

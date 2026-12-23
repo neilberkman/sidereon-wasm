@@ -558,31 +558,20 @@ fn parse_system(value: &str) -> Result<GnssSystem, JsValue> {
 
 impl CodeBiasInput {
     fn to_core(&self, bias_set: sidereon_core::bias::BiasSet) -> Result<CodeBiasOptions, JsValue> {
-        let mut options = CodeBiasOptions::new(bias_set);
-        options.used_observables_per_sat = self
-            .used_observables_per_sat
-            .iter()
-            .map(|entry| {
-                Ok((
-                    parse_sat(&entry.sat)?,
-                    (entry.obs1.clone(), entry.obs2.clone()),
-                ))
-            })
-            .collect::<Result<_, JsValue>>()?;
-        options.used_observables_default = self
-            .used_observables_default
-            .iter()
-            .map(|entry| {
-                Ok((
-                    parse_system(&entry.system)?,
-                    (entry.obs1.clone(), entry.obs2.clone()),
-                ))
-            })
-            .collect::<Result<_, JsValue>>()?;
-        options.clock_reference = match &self.clock_reference {
-            None => None,
-            Some(entries) => Some(ClockReferenceObservables {
-                per_system: entries
+        let options = CodeBiasOptions::new(bias_set)
+            .with_used_observables_per_sat(
+                self.used_observables_per_sat
+                    .iter()
+                    .map(|entry| {
+                        Ok((
+                            parse_sat(&entry.sat)?,
+                            (entry.obs1.clone(), entry.obs2.clone()),
+                        ))
+                    })
+                    .collect::<Result<_, JsValue>>()?,
+            )
+            .with_used_observables_default(
+                self.used_observables_default
                     .iter()
                     .map(|entry| {
                         Ok((
@@ -591,8 +580,21 @@ impl CodeBiasInput {
                         ))
                     })
                     .collect::<Result<_, JsValue>>()?,
-            }),
-        };
+            )
+            .with_clock_reference(match &self.clock_reference {
+                None => None,
+                Some(entries) => Some(ClockReferenceObservables {
+                    per_system: entries
+                        .iter()
+                        .map(|entry| {
+                            Ok((
+                                parse_system(&entry.system)?,
+                                (entry.obs1.clone(), entry.obs2.clone()),
+                            ))
+                        })
+                        .collect::<Result<_, JsValue>>()?,
+                }),
+            });
         Ok(options)
     }
 }
@@ -716,25 +718,28 @@ pub(crate) fn parse_ppp_options(
 
 impl OptionsInput {
     fn to_core(&self) -> Result<PppCorrectionsOptions, JsValue> {
-        let mut options = PppCorrectionsOptions::new();
-        options.solid_earth_tide = self.solid_earth_tide;
-        options.pole_tide = self
-            .pole_tide
-            .as_ref()
-            .map(PoleTideInput::to_core)
-            .transpose()?;
-        options.ocean_loading = self
-            .ocean_loading
-            .as_ref()
-            .map(OceanLoadingInput::to_core)
-            .transpose()?;
-        options.phase_windup = self.phase_windup;
-        options.satellite_antenna = self
-            .satellite_antenna
-            .as_ref()
-            .map(SatelliteAntennaOptionsInput::to_core)
-            .transpose()?;
-        options.code_bias = None;
+        let options = PppCorrectionsOptions::new()
+            .with_solid_earth_tide(self.solid_earth_tide)
+            .with_pole_tide(
+                self.pole_tide
+                    .as_ref()
+                    .map(PoleTideInput::to_core)
+                    .transpose()?,
+            )
+            .with_ocean_loading(
+                self.ocean_loading
+                    .as_ref()
+                    .map(OceanLoadingInput::to_core)
+                    .transpose()?,
+            )
+            .with_phase_windup(self.phase_windup)
+            .with_satellite_antenna(
+                self.satellite_antenna
+                    .as_ref()
+                    .map(SatelliteAntennaOptionsInput::to_core)
+                    .transpose()?,
+            )
+            .with_code_bias(None);
         Ok(options)
     }
 }

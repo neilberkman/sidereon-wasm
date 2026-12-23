@@ -177,7 +177,7 @@ pub fn lambda_ils_search_with_options_js(
             let num = limit_val
                 .as_f64()
                 .ok_or_else(|| type_error("LambdaSearchOptions.iterationLimit must be a number"))?;
-            opts.iteration_limit = index_arg(num, "iterationLimit")?;
+            opts = opts.with_iteration_limit(index_arg(num, "iterationLimit")?);
         }
     }
     let result = lambda_ils_search_with_options(float_cycles, &covariance, ratio_threshold, opts)

@@ -289,15 +289,21 @@ const EXPONENTIAL_REQUEST_KEYS: &[&str] = &[
 ];
 
 fn parse_loss(value: Option<&str>) -> Result<Loss, JsValue> {
-    match value.unwrap_or("linear") {
-        "linear" => Ok(Loss::Linear),
-        "soft_l1" => Ok(Loss::SoftL1),
-        "huber" => Ok(Loss::Huber),
-        "cauchy" => Ok(Loss::Cauchy),
-        "arctan" => Ok(Loss::Arctan),
-        other => Err(type_error(&format!(
-            "unknown loss {other:?}; expected one of linear, soft_l1, huber, cauchy, arctan"
-        ))),
+    let Some(label) = value else {
+        return Ok(Loss::default());
+    };
+    Loss::from_label(label).ok_or_else(|| {
+        type_error(&format!(
+            "unknown loss {label:?}; expected one of linear, soft_l1, huber, cauchy, arctan"
+        ))
+    })
+}
+
+/// The loss with this label. `softL1` is a second spelling of `soft_l1`.
+pub(crate) fn loss_from_label(label: &str) -> Option<Loss> {
+    match label {
+        "softL1" => Some(Loss::SoftL1),
+        other => Loss::from_label(other),
     }
 }
 

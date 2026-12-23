@@ -285,16 +285,14 @@ fn parse_f64_array(value: JsValue, label: &str) -> Result<Vec<f64>, JsValue> {
 }
 
 fn parse_loss(value: Option<&str>) -> Result<Loss, JsValue> {
-    match value.unwrap_or("linear") {
-        "linear" => Ok(Loss::Linear),
-        "softL1" | "soft_l1" => Ok(Loss::SoftL1),
-        "huber" => Ok(Loss::Huber),
-        "cauchy" => Ok(Loss::Cauchy),
-        "arctan" => Ok(Loss::Arctan),
-        other => Err(type_error(&format!(
-            "unknown loss {other:?}; expected linear, softL1, huber, cauchy, or arctan"
-        ))),
-    }
+    let Some(label) = value else {
+        return Ok(Loss::default());
+    };
+    crate::trls::loss_from_label(label).ok_or_else(|| {
+        type_error(&format!(
+            "unknown loss {label:?}; expected linear, softL1, huber, cauchy, or arctan"
+        ))
+    })
 }
 
 fn parse_mode_parts(

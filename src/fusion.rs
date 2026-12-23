@@ -103,13 +103,15 @@ fn parse_update_options(
 ) -> Result<core_fusion::EkfUpdateOptions, JsValue> {
     let mut options = core_fusion::EkfUpdateOptions::default();
     if let Some(input) = input {
-        options.innovation_gate = input
-            .innovation_gate
-            .map(|gate| core_fusion::InnovationGate {
-                threshold_sigma: gate.threshold_sigma,
-                min_rows: gate.min_rows,
-            });
-        options.joint_innovation_gate_probability = input.joint_innovation_gate_probability;
+        options =
+            options
+                .with_innovation_gate(input.innovation_gate.map(|gate| {
+                    core_fusion::InnovationGate {
+                        threshold_sigma: gate.threshold_sigma,
+                        min_rows: gate.min_rows,
+                    }
+                }))
+                .with_joint_innovation_gate_probability(input.joint_innovation_gate_probability);
     }
     Ok(options)
 }
@@ -153,19 +155,21 @@ fn parse_ukf_options(
     let mut out = core_fusion::UkfUpdateOptions::default();
     if let Some(input) = input {
         if let Some(transform) = input.transform {
-            let mut tr = core_fusion::UnscentedTransformOptions::default();
-            tr.alpha = transform.alpha.unwrap_or(out.transform.alpha);
-            tr.beta = transform.beta.unwrap_or(out.transform.beta);
-            tr.kappa = transform.kappa.unwrap_or(out.transform.kappa);
-            out.transform = tr;
+            let defaults = out.transform;
+            let tr = core_fusion::UnscentedTransformOptions::default()
+                .with_alpha(transform.alpha.unwrap_or(defaults.alpha))
+                .with_beta(transform.beta.unwrap_or(defaults.beta))
+                .with_kappa(transform.kappa.unwrap_or(defaults.kappa));
+            out = out.with_transform(tr);
         }
-        out.joint_innovation_gate_probability = input.joint_innovation_gate_probability;
-        out.innovation_gate = input
-            .innovation_gate
-            .map(|gate| core_fusion::InnovationGate {
-                threshold_sigma: gate.threshold_sigma,
-                min_rows: gate.min_rows,
-            });
+        out =
+            out.with_joint_innovation_gate_probability(input.joint_innovation_gate_probability)
+                .with_innovation_gate(input.innovation_gate.map(|gate| {
+                    core_fusion::InnovationGate {
+                        threshold_sigma: gate.threshold_sigma,
+                        min_rows: gate.min_rows,
+                    }
+                }));
     }
     out.validate_for_dimension(dimension)
         .map_err(fusion_error)?;
@@ -260,37 +264,42 @@ fn parse_loose_config(
     let mut config = core_fusion::LooseCouplingConfig::default();
     if let Some(input) = input {
         if let Some(lever) = input.lever_arm_body_m {
-            config.lever_arm_body_m = vec3("loose.leverArmBodyM", &lever)?;
+            config = config.with_lever_arm_body_m(vec3("loose.leverArmBodyM", &lever)?);
         }
-        config.update_options = parse_update_options(input.update_options)?;
+        config = config.with_update_options(parse_update_options(input.update_options)?);
         if let Some(weighting) = input.fix_status_weighting {
-            config.fix_status_weighting = core_fusion::GnssFixStatusWeighting {
+            let defaults = config.fix_status_weighting;
+            config = config.with_fix_status_weighting(core_fusion::GnssFixStatusWeighting {
                 single_sigma_multiplier: weighting
                     .single_sigma_multiplier
-                    .unwrap_or(config.fix_status_weighting.single_sigma_multiplier),
+                    .unwrap_or(defaults.single_sigma_multiplier),
                 float_sigma_multiplier: weighting
                     .float_sigma_multiplier
-                    .unwrap_or(config.fix_status_weighting.float_sigma_multiplier),
+                    .unwrap_or(defaults.float_sigma_multiplier),
                 fixed_sigma_multiplier: weighting
                     .fixed_sigma_multiplier
-                    .unwrap_or(config.fix_status_weighting.fixed_sigma_multiplier),
-            };
+                    .unwrap_or(defaults.fixed_sigma_multiplier),
+            });
         }
         if let Some(reweighting) = input.measurement_reweighting {
             let standard = core_fusion::IggIiiMeasurementReweighting::standard();
-            config.measurement_reweighting = Some(core_fusion::IggIiiMeasurementReweighting {
-                k0_sigma: reweighting.k0_sigma.unwrap_or(standard.k0_sigma),
-                k1_sigma: reweighting.k1_sigma.unwrap_or(standard.k1_sigma),
-            });
+            config = config.with_measurement_reweighting(Some(
+                core_fusion::IggIiiMeasurementReweighting {
+                    k0_sigma: reweighting.k0_sigma.unwrap_or(standard.k0_sigma),
+                    k1_sigma: reweighting.k1_sigma.unwrap_or(standard.k1_sigma),
+                },
+            ));
         }
         if let Some(adaptation) = input.prediction_adaptation {
             let standard = core_fusion::YangPredictionAdaptiveFactor::standard();
-            config.prediction_adaptation = Some(core_fusion::YangPredictionAdaptiveFactor {
-                threshold: adaptation.threshold.unwrap_or(standard.threshold),
-                outlier_gate_probability: adaptation
-                    .outlier_gate_probability
-                    .unwrap_or(standard.outlier_gate_probability),
-            });
+            config = config.with_prediction_adaptation(Some(
+                core_fusion::YangPredictionAdaptiveFactor {
+                    threshold: adaptation.threshold.unwrap_or(standard.threshold),
+                    outlier_gate_probability: adaptation
+                        .outlier_gate_probability
+                        .unwrap_or(standard.outlier_gate_probability),
+                },
+            ));
         }
         if let Some(stationary) = input.stationary_updates {
             let detector = core_fusion::StationaryDetectorConfig::new(
@@ -298,19 +307,21 @@ fn parse_loose_config(
                 stationary.detector.max_specific_force_norm_error_mps2,
                 stationary.detector.max_body_rate_wrt_ecef_norm_rps,
             );
-            config.stationary_updates = Some(core_fusion::StationaryUpdateConfig::new(
-                detector,
-                stationary.zero_velocity_sigma_mps,
-                stationary.zero_angular_rate_sigma_rps,
-            ));
+            config =
+                config.with_stationary_updates(Some(core_fusion::StationaryUpdateConfig::new(
+                    detector,
+                    stationary.zero_velocity_sigma_mps,
+                    stationary.zero_angular_rate_sigma_rps,
+                )));
         }
         if let Some(nhc) = input.non_holonomic {
-            config.non_holonomic = Some(core_fusion::NonHolonomicConstraintConfig::new(
-                nhc.lateral_velocity_sigma_mps,
-                nhc.vertical_velocity_sigma_mps,
-                nhc.min_speed_mps,
-                nhc.max_body_rate_wrt_ecef_norm_rps,
-            ));
+            config =
+                config.with_non_holonomic(Some(core_fusion::NonHolonomicConstraintConfig::new(
+                    nhc.lateral_velocity_sigma_mps,
+                    nhc.vertical_velocity_sigma_mps,
+                    nhc.min_speed_mps,
+                    nhc.max_body_rate_wrt_ecef_norm_rps,
+                )));
         }
     }
     config.validate().map_err(fusion_error)?;
@@ -323,27 +334,27 @@ fn parse_tight_config(
     let mut config = core_fusion::TightCouplingConfig::default();
     if let Some(input) = input {
         if let Some(lever) = input.lever_arm_body_m {
-            config.lever_arm_body_m = vec3("tight.leverArmBodyM", &lever)?;
+            config = config.with_lever_arm_body_m(vec3("tight.leverArmBodyM", &lever)?);
         }
         if let Some(value) = input.light_time {
-            config.light_time = value;
+            config = config.with_light_time(value);
         }
         if let Some(value) = input.sagnac {
-            config.sagnac = value;
+            config = config.with_sagnac(value);
         }
         if let Some(value) = input.initial_clock_bias_variance_m2 {
-            config.initial_clock_bias_variance_m2 = value;
+            config = config.with_initial_clock_bias_variance_m2(value);
         }
         if let Some(value) = input.initial_clock_drift_variance_m2_s2 {
-            config.initial_clock_drift_variance_m2_s2 = value;
+            config = config.with_initial_clock_drift_variance_m2_s2(value);
         }
         if let Some(value) = input.clock_bias_random_walk_m2_s {
-            config.clock_bias_random_walk_m2_s = value;
+            config = config.with_clock_bias_random_walk_m2_s(value);
         }
         if let Some(value) = input.clock_drift_random_walk_m2_s3 {
-            config.clock_drift_random_walk_m2_s3 = value;
+            config = config.with_clock_drift_random_walk_m2_s3(value);
         }
-        config.update_options = parse_update_options(input.update_options)?;
+        config = config.with_update_options(parse_update_options(input.update_options)?);
     }
     Ok(config)
 }
@@ -406,16 +417,18 @@ fn build_filter(config: JsValue) -> Result<core_fusion::InertialFilter, JsValue>
     .map_err(fusion_error)?;
 
     let mut core_config = core_fusion::InertialFilterConfig::new(parse_imu_spec(input.imu_spec)?)
-        .map_err(fusion_error)?;
-    core_config.filter_kind = parse_filter_kind(input.filter_kind.as_deref())?;
-    core_config.imu_model = parse_imu_error_model(input.imu_model)?;
+        .map_err(fusion_error)?
+        .with_filter_kind(parse_filter_kind(input.filter_kind.as_deref())?)
+        .with_imu_model(parse_imu_error_model(input.imu_model)?);
     if let Some(imu_to_body_dcm) = input.imu_to_body_dcm {
-        core_config.imu_to_body_dcm = mat3_flat("imuToBodyDcm", &imu_to_body_dcm)?;
+        core_config =
+            core_config.with_imu_to_body_dcm(mat3_flat("imuToBodyDcm", &imu_to_body_dcm)?);
     }
-    core_config.mechanization = parse_mechanization(input.mechanization)?;
-    core_config.loose = parse_loose_config(input.loose)?;
-    core_config.tight = parse_tight_config(input.tight)?;
-    core_config.ukf_update_options = ukf_update_options;
+    core_config = core_config
+        .with_mechanization(parse_mechanization(input.mechanization)?)
+        .with_loose(parse_loose_config(input.loose)?)
+        .with_tight(parse_tight_config(input.tight)?)
+        .with_ukf_update_options(ukf_update_options);
 
     let mut filter =
         core_fusion::InertialFilter::with_config(state, core_config).map_err(fusion_error)?;

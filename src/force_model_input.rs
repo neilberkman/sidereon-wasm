@@ -1032,22 +1032,22 @@ impl IntegratorOptionsInput {
         mut options: IntegratorOptions,
     ) -> Result<IntegratorOptions, JsValue> {
         if let Some(abs_tol) = self.abs_tol {
-            options.abs_tol = abs_tol;
+            options = options.with_abs_tol(abs_tol);
         }
         if let Some(rel_tol) = self.rel_tol {
-            options.rel_tol = rel_tol;
+            options = options.with_rel_tol(rel_tol);
         }
         if let Some(initial_step_s) = self.initial_step_s {
-            options.initial_step = initial_step_s;
+            options = options.with_initial_step(initial_step_s);
         }
         if let Some(min_step_s) = self.min_step_s {
-            options.min_step = min_step_s;
+            options = options.with_min_step(min_step_s);
         }
         if let Some(max_step_s) = self.max_step_s {
-            options.max_step = max_step_s;
+            options = options.with_max_step(max_step_s);
         }
         if let Some(max_steps) = self.max_steps {
-            options.max_steps = max_steps;
+            options = options.with_max_steps(max_steps);
         }
         if let Some(selector) = self.integration_selector {
             if selector != IntegrationSelector::Automatic as u32 as f64 {
@@ -1058,9 +1058,9 @@ impl IntegratorOptionsInput {
             if self.method.is_some() {
                 return Err(type_error("specify method or integrationSelector"));
             }
-            options.method = Some(CoreIntegrationMethod::Automatic);
+            options = options.with_method(Some(CoreIntegrationMethod::Automatic));
         } else if let Some(method) = self.method {
-            options.method = method.map(parse_integration_method).transpose()?;
+            options = options.with_method(method.map(parse_integration_method).transpose()?);
         }
         Ok(options)
     }

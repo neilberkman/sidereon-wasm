@@ -323,7 +323,7 @@ fn orbit_options_impl(
     let mut options = OrbitFitOptions::default();
     if input.is_undefined() || input.is_null() {
         if !default_earth_phase_a {
-            options.force_model = force_model_kind(None, None)?;
+            options = options.with_force_model(force_model_kind(None, None)?);
         }
         return Ok(options);
     }
@@ -390,22 +390,24 @@ fn orbit_options_impl(
     let min_ledger_samples = opt_usize_prop(&input, "minLedgerSamples", "minLedgerSamples")?;
     let drag = parse_drag_js(&get_js_prop(&input, "drag", ctx_name)?, strict_keys)?;
 
-    options.estimator = estimator;
-    options.force_model =
-        if default_earth_phase_a && force_model_input.is_none() && mu_km3_s2.is_none() {
-            defaults.force_model
-        } else {
-            force_model_kind(force_model_input.as_ref(), mu_km3_s2)?
-        };
-    options.integrator = integrator_kind(integrator_label.as_deref())?;
-    options.integrator_options = integrator_options;
-    options.solver_options = solver_opts;
-    options.linear_solve = linear_solve(linear_solve_label, defaults.linear_solve)?;
-    options.geometry_thresholds = geometry_thresholds;
-    options.min_ledger_samples = min_ledger_samples.unwrap_or(defaults.min_ledger_samples);
-    options.drag = drag;
-    options.space_weather = space_weather;
-    options.propagation_context = propagation_context.unwrap_or(defaults.propagation_context);
+    options = options
+        .with_estimator(estimator)
+        .with_force_model(
+            if default_earth_phase_a && force_model_input.is_none() && mu_km3_s2.is_none() {
+                defaults.force_model
+            } else {
+                force_model_kind(force_model_input.as_ref(), mu_km3_s2)?
+            },
+        )
+        .with_integrator(integrator_kind(integrator_label.as_deref())?)
+        .with_integrator_options(integrator_options)
+        .with_solver_options(solver_opts)
+        .with_linear_solve(linear_solve(linear_solve_label, defaults.linear_solve)?)
+        .with_geometry_thresholds(geometry_thresholds)
+        .with_min_ledger_samples(min_ledger_samples.unwrap_or(defaults.min_ledger_samples))
+        .with_drag(drag)
+        .with_space_weather(space_weather)
+        .with_propagation_context(propagation_context.unwrap_or(defaults.propagation_context));
     Ok(options)
 }
 
