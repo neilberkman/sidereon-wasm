@@ -175,7 +175,7 @@ test("positionOptionalClockSelectedAtJ2000S matches engine across all ephemeris 
   using sampleSource = preciseEphemerisSamplesFromSamples(sp3PreciseEphemerisSamples(clocklessSp3));
   using interpolant = PreciseEphemerisInterpolant.fromPreciseEphemerisSamples(sampleSource);
   using selection = selectSp3([loadSp3(enc.encode(clocklessText))], hexToF64(ref.tSp3J2000S), {
-    maxAgeSeconds: 86_400.0,
+    maxStalenessS: 86_400.0,
   });
 
   const tSp3 = hexToF64(ref.tSp3J2000S);

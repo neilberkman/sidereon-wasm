@@ -218,7 +218,7 @@ pub fn classify_geometry_quality(
     } else if thresholds_input.is_undefined() || thresholds_input.is_null() {
         CoreGeometryQualityThresholds::default()
     } else {
-        let parsed: ThresholdsObjectInput = serde_wasm_bindgen::from_value(thresholds_input)
+        let parsed: ThresholdsObjectInput = crate::decode::from_value(thresholds_input)
             .map_err(|e| type_error(&format!("invalid GeometryQualityThresholds: {e}")))?;
         let defaults = CoreGeometryQualityThresholds::default();
         CoreGeometryQualityThresholds {

@@ -39,12 +39,12 @@ fn parse_satellite(token: &str) -> Result<GnssSatelliteId, JsValue> {
         .map_err(|e| type_error(&format!("invalid satellite token {token:?}: {e}")))
 }
 
-#[derive(Deserialize)]
-#[serde(untagged)]
 enum TemplateMethodInput {
     Label(String),
     Object(TemplateMethodObjectInput),
 }
+
+crate::decode::decode_by_type!(TemplateMethodInput, "a string or an object", is_text => Label, is_object => Object);
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -159,12 +159,12 @@ pub fn sidereal_filter(
     period_s: f64,
     options: JsValue,
 ) -> Result<JsValue, JsValue> {
-    let series: Vec<f64> = serde_wasm_bindgen::from_value(series)
+    let series: Vec<f64> = crate::decode::from_value(series)
         .map_err(|e| type_error(&format!("invalid sidereal series: {e}")))?;
     let options: SiderealFilterOptionsInput = if options.is_undefined() || options.is_null() {
         SiderealFilterOptionsInput::default()
     } else {
-        serde_wasm_bindgen::from_value(options)
+        crate::decode::from_value(options)
             .map_err(|e| type_error(&format!("invalid sidereal options: {e}")))?
     };
     let output = core_sidereal_filter(
@@ -193,9 +193,9 @@ pub fn periodicity_strength(
     candidate_periods_s: JsValue,
     sample_interval_s: Option<f64>,
 ) -> Result<JsValue, JsValue> {
-    let series: Vec<f64> = serde_wasm_bindgen::from_value(series)
+    let series: Vec<f64> = crate::decode::from_value(series)
         .map_err(|e| type_error(&format!("invalid periodicity series: {e}")))?;
-    let candidate_periods_s: Vec<f64> = serde_wasm_bindgen::from_value(candidate_periods_s)
+    let candidate_periods_s: Vec<f64> = crate::decode::from_value(candidate_periods_s)
         .map_err(|e| type_error(&format!("invalid candidate periods: {e}")))?;
     let candidate_periods = candidate_periods_s
         .iter()

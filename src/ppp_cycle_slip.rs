@@ -24,6 +24,7 @@ use crate::error::type_error;
 use crate::frames::ExactEpochValue;
 
 #[derive(Deserialize)]
+#[serde(rename(deserialize = "record"))]
 #[serde(rename_all = "camelCase")]
 struct ObservationInput {
     satellite_id: String,
@@ -55,6 +56,7 @@ impl From<ObservationInput> for DualFrequencyObservation {
 }
 
 #[derive(Deserialize)]
+#[serde(rename(deserialize = "record"))]
 #[serde(rename_all = "camelCase")]
 struct EpochInput {
     gap_time_s: Option<f64>,
@@ -62,7 +64,7 @@ struct EpochInput {
 }
 
 fn from_js<T: for<'de> Deserialize<'de>>(value: JsValue, name: &str) -> Result<T, JsValue> {
-    serde_wasm_bindgen::from_value(value).map_err(|e| type_error(&format!("invalid {name}: {e}")))
+    crate::decode::from_value(value).map_err(|e| type_error(&format!("invalid {name}: {e}")))
 }
 fn observation(value: JsValue) -> Result<DualFrequencyObservation, JsValue> {
     Ok(from_js::<ObservationInput>(value, "PPP dual-frequency observation")?.into())
@@ -671,6 +673,7 @@ pub fn prepare(
 }
 
 #[derive(Deserialize)]
+#[serde(rename(deserialize = "record"))]
 #[serde(rename_all = "camelCase")]
 struct FloatObsInput {
     satellite_id: String,
@@ -678,6 +681,7 @@ struct FloatObsInput {
     raw: Option<ObservationInput>,
 }
 #[derive(Deserialize)]
+#[serde(rename(deserialize = "record"))]
 #[serde(rename_all = "camelCase")]
 struct FloatEpochInput {
     gap_time_s: Option<f64>,

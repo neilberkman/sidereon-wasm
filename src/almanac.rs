@@ -130,6 +130,7 @@ pub fn almanac_time_scale_label(
 }
 
 #[derive(Deserialize)]
+#[serde(rename(deserialize = "record"))]
 #[serde(rename_all = "camelCase")]
 struct StationInput {
     latitude_deg: f64,
@@ -458,7 +459,7 @@ fn transits_with_source(
     step_s: f64,
     tolerance_s: f64,
 ) -> Result<JsValue, JsValue> {
-    let station: StationInput = serde_wasm_bindgen::from_value(station)
+    let station: StationInput = crate::decode::from_value(station)
         .map_err(|e| type_error(&format!("invalid station: {e}")))?;
     let events = core_meridian_transits(
         source,
@@ -492,7 +493,7 @@ fn transits_with_source_validity(
     tolerance_s: f64,
     ut1: Option<String>,
 ) -> Result<JsValue, JsValue> {
-    let station: StationInput = serde_wasm_bindgen::from_value(station)
+    let station: StationInput = crate::decode::from_value(station)
         .map_err(|e| type_error(&format!("invalid station: {e}")))?;
     let validated = core_meridian_transits_with_validity(
         source,
@@ -737,7 +738,7 @@ struct EclipseEventJdJs {
 
 fn parse_split_jd(value: JsValue, name: &str) -> Result<JulianDateSplit, JsValue> {
     if js_sys::Array::is_array(&value) || value.is_instance_of::<js_sys::Float64Array>() {
-        let pair: Vec<f64> = serde_wasm_bindgen::from_value(value)
+        let pair: Vec<f64> = crate::decode::from_value(value)
             .map_err(|e| type_error(&format!("invalid {name}: {e}")))?;
         if pair.len() != 2 {
             return Err(type_error(&format!(

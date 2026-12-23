@@ -20,17 +20,32 @@ use sidereon_core::rtk_filter::{
 };
 
 use crate::error::{engine_error, type_error};
-use crate::rtk::{EpochInput, FixedOptionsInput, FloatOptionsInput, MeasModelInput};
+use crate::rtk::{FixedOptionsInput, FloatOptionsInput, MeasModelInput, SatMeasInput};
 
 /// One moving-baseline epoch: the base receiver's own ECEF position this epoch
 /// plus the standard RTK epoch observations.
 #[derive(Deserialize)]
+#[serde(rename(deserialize = "record"))]
 #[serde(rename_all = "camelCase")]
 struct MovingEpochInput {
     #[serde(deserialize_with = "crate::exact::vec3")]
     base_position_m: [f64; 3],
-    #[serde(flatten)]
-    epoch: EpochInput,
+    references: Vec<SatMeasInput>,
+    nonref: Vec<SatMeasInput>,
+    dt_s: f64,
+    #[serde(default, deserialize_with = "crate::exact::option_vec3")]
+    velocity_mps: Option<[f64; 3]>,
+}
+
+impl MovingEpochInput {
+    fn to_core(&self) -> Epoch {
+        Epoch {
+            references: self.references.iter().map(SatMeasInput::to_core).collect(),
+            nonref: self.nonref.iter().map(SatMeasInput::to_core).collect(),
+            velocity_mps: self.velocity_mps,
+            dt_s: self.dt_s,
+        }
+    }
 }
 
 /// Complete typed input bundle for a moving-baseline solve. The ambiguity set is
@@ -73,7 +88,7 @@ fn status_label(status: MovingBaselineStatus) -> String {
 /// `sidereon_core::rtk_filter::moving_baseline::solve_moving_baseline`.
 #[wasm_bindgen(js_name = solveMovingBaseline)]
 pub fn solve_moving_baseline(config: JsValue) -> Result<Vec<MovingBaselineSolution>, JsValue> {
-    let cfg: MovingBaselineConfigInput = serde_wasm_bindgen::from_value(config)
+    let cfg: MovingBaselineConfigInput = crate::decode::from_value(config)
         .map_err(|e| type_error(&format!("invalid moving-baseline config: {e}")))?;
 
     let model = cfg.model.to_core()?;
@@ -88,7 +103,7 @@ pub fn solve_moving_baseline(config: JsValue) -> Result<Vec<MovingBaselineSoluti
 
     // The borrowed `MovingBaselineEpoch` views reference owned data that must
     // outlive the solve: the core epochs and the shared ambiguity set.
-    let core_epochs: Vec<Epoch> = cfg.epochs.iter().map(|e| e.epoch.to_core()).collect();
+    let core_epochs: Vec<Epoch> = cfg.epochs.iter().map(MovingEpochInput::to_core).collect();
     let ambiguities = AmbiguitySet {
         ids: &cfg.ambiguity_ids,
         satellites: &cfg.ambiguity_satellites,

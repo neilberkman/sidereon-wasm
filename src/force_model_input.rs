@@ -82,12 +82,13 @@ pub(crate) fn parse_integration_method(value: f64) -> Result<CoreIntegrationMeth
 
 const DEFAULT_SPHERICAL_HARMONIC_DEGREE: u16 = 8;
 
-#[derive(Clone, Deserialize)]
-#[serde(untagged)]
+#[derive(Clone)]
 pub(crate) enum ForceModelInput {
     Label(String),
     Object(Box<ForceModelObject>),
 }
+
+crate::decode::decode_by_type!(ForceModelInput, "a string or an object", is_text => Label, is_object => Object);
 
 #[derive(Clone, Deserialize, Default)]
 #[serde(rename_all = "camelCase", default)]
@@ -114,13 +115,14 @@ pub(crate) struct ForceModelObject {
     earth_radiation_pressure: Option<EarthRadiationPressureInput>,
 }
 
-#[derive(Clone, Deserialize)]
-#[serde(untagged)]
+#[derive(Clone)]
 enum ComponentInput<T> {
     Enabled(bool),
     Label(String),
     Object(T),
 }
+
+crate::decode::decode_by_type!(ComponentInput<T>, "a boolean, a string or an object", is_flag => Enabled, is_text => Label, is_object => Object);
 
 #[derive(Clone, Deserialize, Default)]
 #[serde(rename_all = "camelCase", default)]
@@ -601,7 +603,6 @@ pub(crate) fn opt_usize_prop(
 pub(crate) fn parse_integrator_options_js(
     value: &JsValue,
     defaults: IntegratorOptions,
-    known_keys: Option<&[&str]>,
 ) -> Result<IntegratorOptions, JsValue> {
     if value.is_undefined() || value.is_null() {
         return Ok(defaults);
@@ -609,16 +610,12 @@ pub(crate) fn parse_integrator_options_js(
     if !is_plain_js_object(value) {
         return Err(type_error("integratorOptions must be an object"));
     }
-    if let Some(known_keys) = known_keys {
-        reject_unknown_keys(value, "integrator options", known_keys)?;
-    }
+    reject_integrator_option_keys(value)?;
     let method_val = get_js_prop(value, "method", "integratorOptions")?;
-    let method = if method_val.is_undefined() {
+    let method = if method_val.is_undefined() || method_val.is_null() {
         None
-    } else if method_val.is_null() {
-        Some(None)
     } else if let Some(number) = method_val.as_f64() {
-        Some(Some(number))
+        Some(number)
     } else {
         return Err(type_error(
             "integratorOptions.method must be an IntegrationMethod value or null",
@@ -641,37 +638,32 @@ pub(crate) fn parse_integrator_options_js(
     input.apply_to(defaults)
 }
 
-pub(crate) fn parse_drag_js(
-    value: &JsValue,
-    strict_keys: bool,
-) -> Result<Option<DragParameters>, JsValue> {
+pub(crate) fn parse_drag_js(value: &JsValue) -> Result<Option<DragParameters>, JsValue> {
     if value.is_undefined() || value.is_null() {
         return Ok(None);
     }
     if !is_plain_js_object(value) {
         return Err(type_error("drag must be an object"));
     }
-    if strict_keys {
-        reject_unknown_keys(
-            value,
-            "drag",
-            &[
-                "bcFactorM2Kg",
-                "ballisticCoefficientKgM2",
-                "cd",
-                "areaM2",
-                "massKg",
-                "cutoffAltitudeKm",
-                "spaceWeather",
-            ],
-        )?;
-        reject_object_property_keys(
-            value,
+    reject_unknown_keys(
+        value,
+        "drag",
+        &[
+            "bcFactorM2Kg",
+            "ballisticCoefficientKgM2",
+            "cd",
+            "areaM2",
+            "massKg",
+            "cutoffAltitudeKm",
             "spaceWeather",
-            "space weather",
-            &["f107", "f107a", "ap"],
-        )?;
-    }
+        ],
+    )?;
+    reject_object_property_keys(
+        value,
+        "spaceWeather",
+        "space weather",
+        &["f107", "f107a", "ap"],
+    )?;
     let sw_val = get_js_prop(value, "spaceWeather", "drag")?;
     let space_weather = if sw_val.is_undefined() || sw_val.is_null() {
         SpaceWeatherInput::default()
@@ -993,25 +985,6 @@ pub(crate) fn reject_drag_property(input: &JsValue) -> Result<(), JsValue> {
     Ok(())
 }
 
-fn deserialize_optional_nullable_f64<'de, D>(
-    deserializer: D,
-) -> Result<Option<Option<f64>>, D::Error>
-where
-    D: serde::Deserializer<'de>,
-{
-    let value: JsValue = serde_wasm_bindgen::preserve::deserialize(deserializer)?;
-    if value.is_undefined() {
-        Ok(None)
-    } else if value.is_null() {
-        Ok(Some(None))
-    } else {
-        value
-            .as_f64()
-            .map(|method| Some(Some(method)))
-            .ok_or_else(|| serde::de::Error::custom("method must be a number or null"))
-    }
-}
-
 #[derive(Clone, Copy, Deserialize, Default)]
 #[serde(rename_all = "camelCase", default)]
 pub(crate) struct IntegratorOptionsInput {
@@ -1021,8 +994,7 @@ pub(crate) struct IntegratorOptionsInput {
     pub(crate) min_step_s: Option<f64>,
     pub(crate) max_step_s: Option<f64>,
     pub(crate) max_steps: Option<u32>,
-    #[serde(default, deserialize_with = "deserialize_optional_nullable_f64")]
-    pub(crate) method: Option<Option<f64>>,
+    pub(crate) method: Option<f64>,
     pub(crate) integration_selector: Option<f64>,
 }
 
@@ -1060,7 +1032,7 @@ impl IntegratorOptionsInput {
             }
             options = options.with_method(Some(CoreIntegrationMethod::Automatic));
         } else if let Some(method) = self.method {
-            options = options.with_method(method.map(parse_integration_method).transpose()?);
+            options = options.with_method(Some(parse_integration_method(method)?));
         }
         Ok(options)
     }

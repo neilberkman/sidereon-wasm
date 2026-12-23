@@ -99,7 +99,7 @@ struct ConfigInput {
 }
 
 fn config_from_js(value: JsValue) -> Result<NtripConfig, JsValue> {
-    let input: ConfigInput = serde_wasm_bindgen::from_value(value)
+    let input: ConfigInput = crate::decode::from_value(value)
         .map_err(|e| type_error(&format!("invalid NTRIP config: {e}")))?;
     let mut config = NtripConfig::default();
     config.host = input.host;
@@ -590,7 +590,7 @@ impl NtripClientMachine {
         position: JsValue,
         utc_seconds_of_day: f64,
     ) -> Result<JsValue, JsValue> {
-        let position: GgaPositionInput = serde_wasm_bindgen::from_value(position)
+        let position: GgaPositionInput = crate::decode::from_value(position)
             .map_err(|e| type_error(&format!("invalid NTRIP GGA position: {e}")))?;
         match self
             .inner

@@ -189,6 +189,12 @@ test("eop: loaded TimeTables drive TimeScales, Instant, and frame transforms bit
   using temeStates = temeBatch.value;
   assertBitsArray(temeStates.positionKm, fx.temePos2026Hex, "temeToGcrsWithTables pos");
   assertBitsArray(temeStates.velocityKmS, fx.temeVel2026Hex, "temeToGcrsWithTables vel");
+  const velocities = (...compat) =>
+    Array.from(
+      s.temeToGcrsWithTables(gcrsPos, temeVel, epochs, tables, ...compat).value.velocityKmS,
+    );
+  assert.deepEqual(velocities(), velocities(false));
+  assert.notDeepEqual(velocities(), velocities(true));
 });
 
 test("eop: Iau2006Rotation leap-second interpolation, IERS 2010 and PolarMotion providers, and data catalog", () => {

@@ -78,6 +78,7 @@ pub(crate) enum InstantRepresentationJs {
 }
 
 #[derive(Clone, Serialize, Deserialize)]
+#[serde(rename(deserialize = "record"))]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct InstantJs {
     pub(crate) scale: String,
@@ -171,6 +172,7 @@ pub(crate) fn j2000_to_split(t_j2000_s: f64) -> Result<JulianDateSplit, JsValue>
 /// and `clockEvent` mirrors the SP3 `E` clock-event flag (defaults `false`): a
 /// `true` splits the clock interpolation arc at a clock reset.
 #[derive(Serialize, Deserialize)]
+#[serde(rename(deserialize = "record"))]
 #[serde(rename_all = "camelCase")]
 struct SampleJs {
     sat: String,
@@ -222,6 +224,7 @@ impl From<CoreAccuracyValue> for AccuracyValueJs {
 }
 
 #[derive(Serialize, Deserialize)]
+#[serde(rename(deserialize = "record"))]
 #[serde(rename_all = "camelCase")]
 struct AccuracySampleJs {
     sat: String,
@@ -242,7 +245,7 @@ struct AccuracySampleErrorJs {
 }
 
 pub(crate) fn decode_core_samples(samples: JsValue) -> Result<Vec<CoreSample>, JsValue> {
-    let samples: Vec<SampleJs> = serde_wasm_bindgen::from_value(samples)
+    let samples: Vec<SampleJs> = crate::decode::from_value(samples)
         .map_err(|e| type_error(&format!("invalid samples: {e}")))?;
 
     let mut core_samples = Vec::with_capacity(samples.len());
@@ -269,7 +272,7 @@ pub(crate) fn decode_core_samples(samples: JsValue) -> Result<Vec<CoreSample>, J
 }
 
 fn decode_accuracy_samples(samples: JsValue) -> Result<Vec<CoreAccuracySample>, JsValue> {
-    let samples: Vec<AccuracySampleJs> = serde_wasm_bindgen::from_value(samples)
+    let samples: Vec<AccuracySampleJs> = crate::decode::from_value(samples)
         .map_err(|e| type_error(&format!("invalid accuracy samples: {e}")))?;
     samples
         .into_iter()
@@ -1083,7 +1086,7 @@ struct ObservableStateBatchJs {
 }
 
 fn parse_satellites_value(value: JsValue) -> Result<Vec<GnssSatelliteId>, JsValue> {
-    let tokens: Vec<String> = serde_wasm_bindgen::from_value(value)
+    let tokens: Vec<String> = crate::decode::from_value(value)
         .map_err(|e| type_error(&format!("invalid satellites: {e}")))?;
     tokens
         .iter()
@@ -1092,8 +1095,7 @@ fn parse_satellites_value(value: JsValue) -> Result<Vec<GnssSatelliteId>, JsValu
 }
 
 fn parse_epochs_value(value: JsValue) -> Result<Vec<f64>, JsValue> {
-    serde_wasm_bindgen::from_value(value)
-        .map_err(|e| type_error(&format!("invalid epochsJ2000S: {e}")))
+    crate::decode::from_value(value).map_err(|e| type_error(&format!("invalid epochsJ2000S: {e}")))
 }
 
 fn observable_state_batch_to_js(batch: CoreObservableStateBatch) -> Result<JsValue, JsValue> {
@@ -1363,7 +1365,7 @@ pub(crate) fn predict_ranges_over(
     requests: JsValue,
     options: JsValue,
 ) -> Result<JsValue, JsValue> {
-    let requests: Vec<RangeRequestJs> = serde_wasm_bindgen::from_value(requests)
+    let requests: Vec<RangeRequestJs> = crate::decode::from_value(requests)
         .map_err(|e| type_error(&format!("invalid requests: {e}")))?;
 
     let mut core_requests = Vec::with_capacity(requests.len());

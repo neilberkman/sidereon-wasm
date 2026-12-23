@@ -243,14 +243,14 @@ fn parse_start(value: JsValue) -> Result<CoreLeastSquaresStart, JsValue> {
         "parameters" => {
             reject_unknown_keys(&value, "LeastSquaresStart", &["kind", "values"])?;
             let raw = js_sys::Reflect::get(&value, &JsValue::from_str("values"))?;
-            let values: Vec<f64> = serde_wasm_bindgen::from_value(raw)
+            let values: Vec<f64> = crate::decode::from_value(raw)
                 .map_err(|e| type_error(&format!("invalid start.values: {e}")))?;
             Ok(CoreLeastSquaresStart::Parameters(values))
         }
         "activeMask" | "active_mask" => {
             reject_unknown_keys(&value, "LeastSquaresStart", &["kind", "active"])?;
             let raw = js_sys::Reflect::get(&value, &JsValue::from_str("active"))?;
-            let floats: Vec<f64> = serde_wasm_bindgen::from_value(raw)
+            let floats: Vec<f64> = crate::decode::from_value(raw)
                 .map_err(|e| type_error(&format!("invalid start.active: {e}")))?;
             let mut active = Vec::with_capacity(floats.len());
             for (idx, v) in floats.into_iter().enumerate() {
@@ -330,7 +330,7 @@ fn parse_qp_block(value: JsValue, name: &str) -> Result<Option<QpBlockData>, JsV
         return Ok(None);
     }
     reject_unknown_keys(&value, name, &["matrix", "rhs"])?;
-    let block: QpConstraintBlockInput = serde_wasm_bindgen::from_value(value)
+    let block: QpConstraintBlockInput = crate::decode::part_from_value(value)
         .map_err(|e| type_error(&format!("invalid {name}: {e}")))?;
     Ok(Some((block.matrix, block.rhs)))
 }

@@ -362,7 +362,7 @@ pub(crate) fn parse_scale_instant(value: JsValue, field: &str) -> Result<CoreIns
                     "{field} wasm handle is not an Instant"
                 )));
             }
-            let us: i64 = serde_wasm_bindgen::from_value(unix_micros)
+            let us: i64 = crate::decode::from_value(unix_micros)
                 .map_err(|_| range_error(&format!("{field}.unixMicros exceeds i64 range")))?;
             return instant_from_unix_microseconds(CoreTimeScale::Utc, us)
                 .map_err(|error| crate::tropo::time_model_error(time_input_error(error)));
@@ -402,7 +402,7 @@ pub(crate) fn parse_scale_instant(value: JsValue, field: &str) -> Result<CoreIns
                 )));
             }
         }
-        let instant: InstantJs = serde_wasm_bindgen::from_value(value)
+        let instant: InstantJs = crate::decode::part_from_value(value)
             .map_err(|e| type_error(&format!("invalid {field}: {e}")))?;
         return instant_from_js(instant);
     }
@@ -414,7 +414,7 @@ pub(crate) fn parse_scale_instant(value: JsValue, field: &str) -> Result<CoreIns
             field,
             &["year", "month", "day", "hour", "minute", "second"],
         )?;
-        let civil: UtcCivilInput = serde_wasm_bindgen::from_value(value)
+        let civil: UtcCivilInput = crate::decode::part_from_value(value)
             .map_err(|e| type_error(&format!("invalid {field}: {e}")))?;
         let year = crate::error::i32_arg(civil.year, "year")?;
         let month = crate::error::i32_arg(civil.month, "month")?;
@@ -479,7 +479,7 @@ fn parse_almanac_parse_options(value: JsValue) -> Result<CoreAlmanacParseOptions
         "AlmanacParseOptions",
         &["defaultSystem", "autoDetectQzssPrns", "rolloverModulus"],
     )?;
-    let input: AlmanacParseOptionsInput = serde_wasm_bindgen::from_value(value)
+    let input: AlmanacParseOptionsInput = crate::decode::part_from_value(value)
         .map_err(|e| type_error(&format!("invalid AlmanacParseOptions: {e}")))?;
     let mut opts = CoreAlmanacParseOptions::default();
     if let Some(sys) = input.default_system {
@@ -505,7 +505,7 @@ fn parse_almanac_write_options(value: JsValue) -> Result<CoreAlmanacWriteOptions
         return Ok(CoreAlmanacWriteOptions::default());
     }
     reject_unknown_keys(&value, "AlmanacWriteOptions", &["weekModulo1024"])?;
-    let input: AlmanacWriteOptionsInput = serde_wasm_bindgen::from_value(value)
+    let input: AlmanacWriteOptionsInput = crate::decode::part_from_value(value)
         .map_err(|e| type_error(&format!("invalid AlmanacWriteOptions: {e}")))?;
     let mut opts = CoreAlmanacWriteOptions::default();
     if let Some(modulo) = input.week_modulo_1024 {
@@ -774,7 +774,7 @@ fn record_from_js_value(value: JsValue) -> Result<CoreAlmanacRecord, JsValue> {
 
 fn record_from_plain_object(value: JsValue) -> Result<CoreAlmanacRecord, JsValue> {
     reject_unknown_keys(&value, "AlmanacRecordInput", ALMANAC_RECORD_INPUT_KEYS)?;
-    let input: AlmanacRecordFullInput = serde_wasm_bindgen::from_value(value)
+    let input: AlmanacRecordFullInput = crate::decode::part_from_value(value)
         .map_err(|e| type_error(&format!("invalid AlmanacRecordInput: {e}")))?;
     let sat = GnssSatelliteId::from_str(&input.satellite).map_err(|e| {
         type_error(&format!(
@@ -843,7 +843,7 @@ impl AlmanacRecord {
             CoreAlmanacRecord::new(sat, u32_arg(week, "week")?, toa_s).map_err(almanac_error)?;
         if !fields.is_undefined() && !fields.is_null() {
             reject_unknown_keys(&fields, "AlmanacRecordFields", ALMANAC_RECORD_FIELD_KEYS)?;
-            let parsed: AlmanacRecordFieldsInput = serde_wasm_bindgen::from_value(fields)
+            let parsed: AlmanacRecordFieldsInput = crate::decode::part_from_value(fields)
                 .map_err(|e| type_error(&format!("invalid AlmanacRecordFields: {e}")))?;
             apply_record_fields(&mut inner, parsed)?;
         }

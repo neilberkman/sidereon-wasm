@@ -117,6 +117,7 @@ impl From<&sidereon_core::positioning::RejectedSat> for RejectedSatJs {
 
 /// One pseudorange observation: `{ satelliteId: "G01", pseudorangeM: 2.3e7 }`.
 #[derive(Deserialize)]
+#[serde(rename(deserialize = "record"))]
 #[serde(rename_all = "camelCase")]
 struct ObservationInput {
     satellite_id: String,
@@ -127,6 +128,7 @@ struct ObservationInput {
 
 /// One Doppler observation: `{ satelliteId, dopplerHz, carrierHz, satClockDriftSS? }`.
 #[derive(Deserialize)]
+#[serde(rename(deserialize = "record"))]
 #[serde(rename_all = "camelCase")]
 struct DopplerObservationInput {
     satellite_id: String,
@@ -288,6 +290,7 @@ export type DopplerEarthRotationLike =
   | "rtklibResdop"
   | "rangeDerivative";
 
+/** Further properties are ignored, and so is a misspelled optional one. */
 export interface SppDopplerObservation {
   satelliteId: string;
   dopplerHz: number;
@@ -406,7 +409,7 @@ pub(crate) fn parse_sbas_iono_from_request(
     for i in 0..arr.length() {
         let item = arr.get(i);
         reject_unknown_keys(&item, &format!("sbasIono.igps[{i}]"), SBAS_IGP_KEYS)?;
-        let p: SbasIgpInput = serde_wasm_bindgen::from_value(item)
+        let p: SbasIgpInput = crate::decode::part_from_value(item)
             .map_err(|e| type_error(&format!("invalid sbasIono.igps[{i}]: {e}")))?;
         let igp = SbasIgp {
             lat_deg: p.lat_deg,
@@ -432,6 +435,11 @@ pub(crate) fn parse_sbas_iono_from_request(
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct SppRequest {
+    // `epochIndex` comes with the rows of `sppInputsFromRinexObs`.
+    #[serde(default, rename = "epochIndex")]
+    _epoch_index: crate::decode::ReadElsewhere,
+    #[serde(default, rename = "sbasIono")]
+    _sbas_iono: crate::decode::ReadElsewhere,
     observations: Vec<ObservationInput>,
     t_rx_j2000_s: f64,
     t_rx_second_of_day_s: f64,
@@ -1003,7 +1011,7 @@ fn reject_unknown_spp_request_keys(request: &JsValue) -> Result<(), JsValue> {
 fn broadcast_request(request: JsValue) -> Result<(SppRequest, Option<SbasIonoGrid>), JsValue> {
     validate_nested_validation_keys(&request)?;
     let sbas_iono = parse_sbas_iono_from_request(&request)?;
-    let req: SppRequest = serde_wasm_bindgen::from_value(request)
+    let req: SppRequest = crate::decode::from_value(request)
         .map_err(|e| type_error(&format!("invalid SPP request: {e}")))?;
     Ok((req, sbas_iono))
 }
@@ -1087,7 +1095,7 @@ pub(crate) fn solve_broadcast(
 pub fn solve(eph: &CoreSp3, request: JsValue) -> Result<SppSolution, JsValue> {
     validate_nested_validation_keys(&request)?;
     let sbas_iono = parse_sbas_iono_from_request(&request)?;
-    let req: SppRequest = serde_wasm_bindgen::from_value(request)
+    let req: SppRequest = crate::decode::from_value(request)
         .map_err(|e| type_error(&format!("invalid SPP request: {e}")))?;
     let (inputs, with_geodetic) = build_solve_inputs(&req, sbas_iono)?;
     let policy = build_policy(&req)?;
@@ -1108,7 +1116,7 @@ pub fn solve_with_exact_epoch_js(
 ) -> Result<SppSolution, JsValue> {
     validate_nested_validation_keys(&request)?;
     let sbas_iono = parse_sbas_iono_from_request(&request)?;
-    let req: SppRequest = serde_wasm_bindgen::from_value(request)
+    let req: SppRequest = crate::decode::from_value(request)
         .map_err(|e| type_error(&format!("invalid SPP request: {e}")))?;
     let (inputs, with_geodetic) = build_solve_inputs(&req, sbas_iono)?;
     let policy = build_policy(&req)?;
@@ -1142,7 +1150,7 @@ pub fn solve_spp_with_ssr_exact_epoch_js(
         crate::ssr::optional_regional_provider(allow_regional_provider, "allowRegionalProvider")?;
     validate_nested_validation_keys(&request)?;
     let sbas_iono = parse_sbas_iono_from_request(&request)?;
-    let req: SppRequest = serde_wasm_bindgen::from_value(request)
+    let req: SppRequest = crate::decode::from_value(request)
         .map_err(|error| type_error(&format!("invalid SPP request: {error}")))?;
     let (inputs, with_geodetic) = build_solve_inputs(&req, sbas_iono)?;
     let policy = build_policy(&req)?;
@@ -1197,7 +1205,7 @@ fn build_doppler_observations(
             )?;
         }
     }
-    let rows: Vec<DopplerObservationInput> = serde_wasm_bindgen::from_value(value)
+    let rows: Vec<DopplerObservationInput> = crate::decode::from_value(value)
         .map_err(|e| type_error(&format!("invalid Doppler observations: {e}")))?;
     rows.into_iter()
         .map(|row| {
@@ -1222,7 +1230,7 @@ pub fn solve_with_doppler_velocity(
 ) -> Result<SppDopplerSolution, JsValue> {
     reject_request_policy_fields(&request, EXTRA_UNSUPPORTED_POLICY_FIELDS)?;
     let sbas_iono = parse_sbas_iono_from_request(&request)?;
-    let req: SppRequest = serde_wasm_bindgen::from_value(request)
+    let req: SppRequest = crate::decode::from_value(request)
         .map_err(|e| type_error(&format!("invalid SPP request: {e}")))?;
     let (inputs, with_geodetic) = build_solve_inputs(&req, sbas_iono)?;
     let doppler_observations = build_doppler_observations(doppler_observations, false)?;
@@ -1266,7 +1274,7 @@ fn parse_placement_options(
         "SppPlacementOptions",
         &["pseudorangesM", "beidouIfBiasCorrected"],
     )?;
-    let parsed: SppPlacementOptionsInput = serde_wasm_bindgen::from_value(value)
+    let parsed: SppPlacementOptionsInput = crate::decode::part_from_value(value)
         .map_err(|e| type_error(&format!("invalid SppPlacementOptions: {e}")))?;
     let mut map = BTreeMap::new();
     match parsed.pseudoranges_m {
@@ -1339,7 +1347,7 @@ pub(crate) fn solve_with_placement_pseudoranges_for_eph(
     reject_request_policy_fields(&request, ALL_POLICY_FIELDS)?;
     reject_unknown_spp_request_keys(&request)?;
     let sbas_iono = parse_sbas_iono_from_request(&request)?;
-    let req: SppRequest = serde_wasm_bindgen::from_value(request)
+    let req: SppRequest = crate::decode::from_value(request)
         .map_err(|e| type_error(&format!("invalid SPP request: {e}")))?;
     let (inputs, with_geodetic) = build_solve_inputs(&req, sbas_iono)?;
     let (pseudoranges_m, beidou_if_bias_corrected) = parse_placement_options(placement)?;
@@ -1363,7 +1371,7 @@ where
     reject_request_policy_fields(&request, ALL_POLICY_FIELDS)?;
     reject_unknown_spp_request_keys(&request)?;
     let sbas_iono = parse_sbas_iono_from_request(&request)?;
-    let req: SppRequest = serde_wasm_bindgen::from_value(request)
+    let req: SppRequest = crate::decode::from_value(request)
         .map_err(|e| type_error(&format!("invalid SPP request: {e}")))?;
     let (inputs, with_geodetic) = build_solve_inputs(&req, sbas_iono)?;
     let doppler_observations = build_doppler_observations(doppler_observations, true)?;
@@ -1612,7 +1620,7 @@ fn rinex_spp_options(
     let mut input: RinexSppOptionsInput = if value.is_undefined() || value.is_null() {
         RinexSppOptionsInput::default()
     } else {
-        serde_wasm_bindgen::from_value(value)
+        crate::decode::from_value(value)
             .map_err(|e| type_error(&format!("invalid RINEX SPP options: {e}")))?
     };
     if let Some(arithmetic) = nequick_g_arithmetic {
@@ -1626,7 +1634,7 @@ fn rinex_solve_options(value: JsValue) -> Result<SppBatchOptions, JsValue> {
         return Ok(SppBatchOptions::default());
     }
     validate_nested_validation_keys(&value)?;
-    serde_wasm_bindgen::from_value(value)
+    crate::decode::from_value(value)
         .map_err(|e| type_error(&format!("invalid RINEX SPP solve options: {e}")))
 }
 
@@ -1954,6 +1962,7 @@ pub fn spp_inputs_from_rinex_obs_js(
 }
 
 #[derive(Deserialize)]
+#[serde(rename(deserialize = "record"))]
 #[serde(rename_all = "camelCase")]
 struct MappedEpoch {
     epoch: RinexSppEpochTimeObject,
@@ -1968,7 +1977,7 @@ fn map_msm_epoch(
     raw: u32,
 ) -> Result<Option<(f64, CoreObsEpochTime)>, JsValue> {
     let value = callback.call2(&JsValue::UNDEFINED, &system.as_str().into(), &raw.into())?;
-    let Some(mapped): Option<MappedEpoch> = serde_wasm_bindgen::from_value(value)
+    let Some(mapped): Option<MappedEpoch> = crate::decode::from_value(value)
         .map_err(|e| type_error(&format!("invalid MSM epoch: {e}")))?
     else {
         return Ok(None);
@@ -2214,13 +2223,13 @@ pub fn solve_batch(
             sbas_ionos.push(parse_sbas_iono_from_request(&epoch)?);
         }
     }
-    let reqs: Vec<SppRequest> = serde_wasm_bindgen::from_value(epochs)
+    let reqs: Vec<SppRequest> = crate::decode::from_value(epochs)
         .map_err(|e| type_error(&format!("invalid SPP batch epochs: {e}")))?;
     let opts: SppBatchOptions = if options.is_undefined() || options.is_null() {
         SppBatchOptions::default()
     } else {
         validate_nested_validation_keys(&options)?;
-        serde_wasm_bindgen::from_value(options)
+        crate::decode::from_value(options)
             .map_err(|e| type_error(&format!("invalid SPP batch options: {e}")))?
     };
 
@@ -2940,7 +2949,7 @@ pub fn solve_rtklib(
             reject_unknown_keys(&klobuchar, "klobuchar", &["alpha", "beta"])?;
         }
     }
-    let input: RtklibSppRequestInput = serde_wasm_bindgen::from_value(request)
+    let input: RtklibSppRequestInput = crate::decode::part_from_value(request)
         .map_err(|error| type_error(&format!("invalid RTKLIB SPP request: {error}")))?;
     let initial_position = match input.initial_position_m {
         Some(values) => crate::marshal::vec3("initialPositionM", &values)?,

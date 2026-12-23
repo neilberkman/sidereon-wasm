@@ -19,6 +19,7 @@ use sidereon_core::precise_positioning::{
 use crate::error::type_error;
 
 #[derive(Deserialize)]
+#[serde(rename(deserialize = "record"))]
 #[serde(rename_all = "camelCase")]
 struct DualFrequencyObservationInput {
     satellite_id: String,
@@ -51,6 +52,7 @@ impl From<DualFrequencyObservationInput> for DualFrequencyObservation {
 }
 
 #[derive(Deserialize)]
+#[serde(rename(deserialize = "record"))]
 #[serde(rename_all = "camelCase")]
 struct TecObservationInput {
     observation: DualFrequencyObservationInput,
@@ -87,6 +89,7 @@ impl From<TecEpochInput> for TecEpoch {
 }
 
 #[derive(Deserialize)]
+#[serde(rename(deserialize = "record"))]
 #[serde(rename_all = "camelCase")]
 struct LevelingSampleInput {
     code_slant_tec_tecu: f64,
@@ -105,7 +108,7 @@ impl From<LevelingSampleInput> for TecLevelingSample {
 }
 
 fn from_js<T: for<'de> Deserialize<'de>>(value: JsValue, name: &str) -> Result<T, JsValue> {
-    serde_wasm_bindgen::from_value(value)
+    crate::decode::from_value(value)
         .map_err(|error| type_error(&format!("invalid {name}: {error}")))
 }
 

@@ -14,7 +14,7 @@ use crate::error::{
 use crate::force_model_input::{
     force_model_kind, get_js_prop, integrator_base, integrator_kind, is_plain_js_object,
     opt_f64_prop, opt_string_prop, opt_u32_prop, opt_usize_prop, parse_drag_js,
-    parse_force_model_js, parse_integrator_options_js, IntegrationMethod, INTEGRATOR_OPTION_KEYS,
+    parse_force_model_js, parse_integrator_options_js, IntegrationMethod,
 };
 use crate::force_models::ForceModel;
 use crate::forces::DragForce;
@@ -734,10 +734,7 @@ impl OrbitParameterFitOptions {
             "forceModel",
             "orbit parameter fit options",
         )?)?;
-        let drag = parse_drag_js(
-            &get_js_prop(&input, "drag", "orbit parameter fit options")?,
-            true,
-        )?;
+        let drag = parse_drag_js(&get_js_prop(&input, "drag", "orbit parameter fit options")?)?;
         let integrator_label = opt_string_prop(&input, "integrator", "integrator")?;
         let integrator_options = parse_integrator_options_js(
             &get_js_prop(&input, "integratorOptions", "orbit parameter fit options")?,
@@ -745,7 +742,6 @@ impl OrbitParameterFitOptions {
                 integrator_label.as_deref(),
                 options.inner.integrator_options,
             ),
-            Some(INTEGRATOR_OPTION_KEYS),
         )?;
         let sw_val = get_js_prop(&input, "spaceWeather", "orbit parameter fit options")?;
         let parsed_sw = if sw_val.is_undefined() || sw_val.is_null() {

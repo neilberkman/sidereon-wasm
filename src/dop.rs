@@ -560,7 +560,7 @@ fn parse_dop_series_options(options: JsValue) -> Result<DopSeriesOptions, JsValu
     if options.is_undefined() || options.is_null() {
         Ok(DopSeriesOptions::default())
     } else {
-        serde_wasm_bindgen::from_value(options)
+        crate::decode::from_value(options)
             .map_err(|e| type_error(&format!("invalid DOP options: {e}")))
     }
 }
@@ -951,7 +951,7 @@ fn visibility_options(options: JsValue) -> Result<VisibilityOptions, JsValue> {
     let input: VisibilityOptionsInput = if options.is_undefined() || options.is_null() {
         VisibilityOptionsInput::default()
     } else {
-        serde_wasm_bindgen::from_value(options)
+        crate::decode::from_value(options)
             .map_err(|e| type_error(&format!("invalid visibility options: {e}")))?
     };
     input.to_core()

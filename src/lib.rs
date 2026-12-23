@@ -38,6 +38,7 @@ mod coverage;
 mod crinex;
 mod data_distribution;
 mod de;
+mod decode;
 mod dgnss;
 mod domain_error;
 mod dop;

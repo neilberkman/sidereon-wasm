@@ -113,6 +113,7 @@ pub fn has_validity_interval_s(index: f64) -> Result<Option<f64>, JsValue> {
 // ── serde mirror structs ────────────────────────────────────────────────────
 
 #[derive(Serialize, Deserialize)]
+#[serde(rename(deserialize = "record"))]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct HasMt1HeaderJs {
     toh_s: u16,
@@ -162,6 +163,7 @@ impl From<&HasMt1HeaderJs> for HasMt1Header {
 }
 
 #[derive(Serialize, Deserialize)]
+#[serde(rename(deserialize = "record"))]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct HasGnssMaskJs {
     system: String,
@@ -197,6 +199,7 @@ impl HasGnssMaskJs {
 }
 
 #[derive(Serialize, Deserialize)]
+#[serde(rename(deserialize = "record"))]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct HasMaskBlockJs {
     systems: Vec<HasGnssMaskJs>,
@@ -226,6 +229,7 @@ impl HasMaskBlockJs {
 }
 
 #[derive(Serialize, Deserialize)]
+#[serde(rename(deserialize = "record"))]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct HasOrbitCorrectionJs {
     sat: String,
@@ -266,6 +270,7 @@ impl HasOrbitCorrectionJs {
 }
 
 #[derive(Serialize, Deserialize)]
+#[serde(rename(deserialize = "record"))]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct HasOrbitBlockJs {
     validity_interval: u8,
@@ -295,6 +300,7 @@ impl HasOrbitBlockJs {
 }
 
 #[derive(Serialize, Deserialize)]
+#[serde(rename(deserialize = "record"))]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct HasClockSystemJs {
     system: String,
@@ -320,6 +326,7 @@ impl HasClockSystemJs {
 }
 
 #[derive(Serialize, Deserialize)]
+#[serde(rename(deserialize = "record"))]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct HasClockCorrectionJs {
     sat: String,
@@ -353,6 +360,7 @@ impl HasClockCorrectionJs {
 }
 
 #[derive(Serialize, Deserialize)]
+#[serde(rename(deserialize = "record"))]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct HasClockBlockJs {
     validity_interval: u8,
@@ -389,6 +397,7 @@ impl HasClockBlockJs {
 }
 
 #[derive(Serialize, Deserialize)]
+#[serde(rename(deserialize = "record"))]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct HasCodeBiasJs {
     sat: String,
@@ -418,6 +427,7 @@ impl HasCodeBiasJs {
 }
 
 #[derive(Serialize, Deserialize)]
+#[serde(rename(deserialize = "record"))]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct HasCodeBiasBlockJs {
     validity_interval: u8,
@@ -447,6 +457,7 @@ impl HasCodeBiasBlockJs {
 }
 
 #[derive(Serialize, Deserialize)]
+#[serde(rename(deserialize = "record"))]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct HasPhaseBiasJs {
     sat: String,
@@ -479,6 +490,7 @@ impl HasPhaseBiasJs {
 }
 
 #[derive(Serialize, Deserialize)]
+#[serde(rename(deserialize = "record"))]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct HasPhaseBiasBlockJs {
     validity_interval: u8,
@@ -538,6 +550,7 @@ impl From<HasPhaseBiasConversion> for HasPhaseBiasConversionJs {
 }
 
 #[derive(Serialize, Deserialize)]
+#[serde(rename(deserialize = "record"))]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct HasMt1MessageJs {
     header: HasMt1HeaderJs,
@@ -612,7 +625,7 @@ impl HasMt1MessageJs {
 }
 
 pub(crate) fn message_from_js(value: JsValue) -> Result<HasMt1Message, JsValue> {
-    let parsed: HasMt1MessageJs = serde_wasm_bindgen::from_value(value)
+    let parsed: HasMt1MessageJs = crate::decode::from_value(value)
         .map_err(|e| type_error(&format!("invalid HasMt1Message: {e}")))?;
     parsed.to_core()
 }
@@ -623,7 +636,7 @@ pub(crate) fn message_from_js(value: JsValue) -> Result<HasMt1Message, JsValue> 
 pub fn has_phase_bias_conversion(
     #[wasm_bindgen(unchecked_param_type = "HasPhaseBias")] phase_bias: JsValue,
 ) -> Result<JsValue, JsValue> {
-    let parsed: HasPhaseBiasJs = serde_wasm_bindgen::from_value(phase_bias)
+    let parsed: HasPhaseBiasJs = crate::decode::from_value(phase_bias)
         .map_err(|e| type_error(&format!("invalid HasPhaseBias: {e}")))?;
     let core = parsed.to_core()?;
     to_js(&HasPhaseBiasConversionJs::from(core.conversion()))
@@ -635,7 +648,7 @@ pub fn has_phase_bias_conversion(
 pub fn has_phase_bias_m(
     #[wasm_bindgen(unchecked_param_type = "HasPhaseBias")] phase_bias: JsValue,
 ) -> Result<Option<f64>, JsValue> {
-    let parsed: HasPhaseBiasJs = serde_wasm_bindgen::from_value(phase_bias)
+    let parsed: HasPhaseBiasJs = crate::decode::from_value(phase_bias)
         .map_err(|e| type_error(&format!("invalid HasPhaseBias: {e}")))?;
     Ok(parsed.to_core()?.bias_m())
 }

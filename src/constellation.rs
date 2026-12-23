@@ -51,6 +51,7 @@ fn system_from_label(label: &str) -> Result<GnssSystem, JsValue> {
 
 /// CelesTrak `gps-ops` provenance: `{ group, objectName?, objectId?, epoch?, blockType? }`.
 #[derive(Serialize, Deserialize, Default)]
+#[serde(rename(deserialize = "record"))]
 #[serde(rename_all = "camelCase", default)]
 struct CelestrakSourceJs {
     group: String,
@@ -86,6 +87,7 @@ impl From<&CelestrakSourceJs> for CelestrakSource {
 
 /// NAVCEN provenance: `{ svn?, blockType?, plane?, slot?, clock?, nanuType?, nanuSubject?, activeNanu }`.
 #[derive(Serialize, Deserialize, Default)]
+#[serde(rename(deserialize = "record"))]
 #[serde(rename_all = "camelCase", default)]
 struct NavcenSourceJs {
     svn: Option<u16>,
@@ -130,6 +132,7 @@ impl From<&NavcenSourceJs> for NavcenSource {
 
 /// Per-source provenance kept on a record.
 #[derive(Serialize, Deserialize, Default)]
+#[serde(rename(deserialize = "record"))]
 #[serde(rename_all = "camelCase", default)]
 struct RecordSourceJs {
     celestrak: Option<CelestrakSourceJs>,
@@ -159,6 +162,7 @@ impl From<&RecordSourceJs> for RecordSource {
 
 /// A normalized GNSS satellite identity record.
 #[derive(Serialize, Deserialize, Default)]
+#[serde(rename(deserialize = "record"))]
 #[serde(rename_all = "camelCase", default)]
 struct RecordJs {
     system: String,
@@ -206,6 +210,7 @@ fn record_to_core(r: &RecordJs) -> Result<Record, JsValue> {
 
 /// A parsed NAVCEN status row.
 #[derive(Serialize, Deserialize, Default)]
+#[serde(rename(deserialize = "record"))]
 #[serde(rename_all = "camelCase", default)]
 struct NavcenStatusJs {
     system: String,
@@ -257,6 +262,7 @@ fn status_to_core(s: &NavcenStatusJs) -> Result<NavcenStatus, JsValue> {
 
 /// A time-aware NAVCEN assessment. Unix timestamps are exact microseconds.
 #[derive(Serialize, Deserialize)]
+#[serde(rename(deserialize = "record"))]
 #[serde(rename_all = "camelCase")]
 struct NavcenAssessmentJs {
     status: NavcenStatusJs,
@@ -328,6 +334,7 @@ fn assessment_to_core(assessment: &NavcenAssessmentJs) -> Result<NavcenAssessmen
 /// inactive findings by system keeps a legitimate multi-system catalog (GPS
 /// PRN 1 and Galileo PRN 1) from reading as a false collision.
 #[derive(Serialize, Deserialize)]
+#[serde(rename(deserialize = "record"))]
 #[serde(rename_all = "camelCase")]
 struct SystemPrnJs {
     system: String,
@@ -398,6 +405,7 @@ fn validation_to_core(v: &ValidationJs) -> Result<Validation, JsValue> {
 
 /// One field change on a PRN held across both diffed snapshots.
 #[derive(Serialize, Deserialize)]
+#[serde(rename(deserialize = "record"))]
 #[serde(rename_all = "camelCase")]
 struct FieldChangeJs<T> {
     system: String,
@@ -432,6 +440,7 @@ where
 
 /// A change report between two catalog snapshots.
 #[derive(Serialize, Deserialize, Default)]
+#[serde(rename(deserialize = "record"))]
 #[serde(rename_all = "camelCase", default)]
 struct DiffJs {
     added: Vec<RecordJs>,
@@ -540,7 +549,7 @@ fn records_to_js(records: &[Record]) -> Result<JsValue, JsValue> {
 }
 
 fn records_from_js(value: JsValue, label: &str) -> Result<Vec<Record>, JsValue> {
-    let parsed: Vec<RecordJs> = serde_wasm_bindgen::from_value(value)
+    let parsed: Vec<RecordJs> = crate::decode::from_value(value)
         .map_err(|e| type_error(&format!("invalid {label}: {e}")))?;
     parsed.iter().map(record_to_core).collect()
 }
@@ -688,7 +697,7 @@ pub fn parse_navcen_at(
 #[wasm_bindgen(js_name = mergeNavcen)]
 pub fn merge_navcen_js(records: JsValue, statuses: JsValue) -> Result<JsValue, JsValue> {
     let records = records_from_js(records, "records")?;
-    let status_js: Vec<NavcenStatusJs> = serde_wasm_bindgen::from_value(statuses)
+    let status_js: Vec<NavcenStatusJs> = crate::decode::from_value(statuses)
         .map_err(|e| type_error(&format!("invalid statuses: {e}")))?;
     let statuses = status_js
         .iter()
@@ -702,7 +711,7 @@ pub fn merge_navcen_js(records: JsValue, statuses: JsValue) -> Result<JsValue, J
 #[wasm_bindgen(js_name = mergeNavcenAt)]
 pub fn merge_navcen_at_js(records: JsValue, assessments: JsValue) -> Result<JsValue, JsValue> {
     let records = records_from_js(records, "records")?;
-    let assessment_js: Vec<NavcenAssessmentJs> = serde_wasm_bindgen::from_value(assessments)
+    let assessment_js: Vec<NavcenAssessmentJs> = crate::decode::from_value(assessments)
         .map_err(|e| type_error(&format!("invalid assessments: {e}")))?;
     let assessments = assessment_js
         .iter()
@@ -749,8 +758,8 @@ pub fn validate_js(records: JsValue) -> Result<JsValue, JsValue> {
 #[wasm_bindgen(js_name = validateAgainstSp3Ids)]
 pub fn validate_against_sp3_ids_js(records: JsValue, ids: JsValue) -> Result<JsValue, JsValue> {
     let records = records_from_js(records, "records")?;
-    let id_strings: Vec<String> = serde_wasm_bindgen::from_value(ids)
-        .map_err(|e| type_error(&format!("invalid ids: {e}")))?;
+    let id_strings: Vec<String> =
+        crate::decode::from_value(ids).map_err(|e| type_error(&format!("invalid ids: {e}")))?;
     let id_refs: Vec<&str> = id_strings.iter().map(String::as_str).collect();
     let report = validate_against_sp3_ids(&records, &id_refs);
     serde_wasm_bindgen::to_value(&ValidationJs::from(&report))
@@ -760,7 +769,7 @@ pub fn validate_against_sp3_ids_js(records: JsValue, ids: JsValue) -> Result<JsV
 /// Returns `true` when a validation report has no findings.
 #[wasm_bindgen(js_name = isValid)]
 pub fn is_valid_js(validation: JsValue) -> Result<bool, JsValue> {
-    let report: ValidationJs = serde_wasm_bindgen::from_value(validation)
+    let report: ValidationJs = crate::decode::from_value(validation)
         .map_err(|e| type_error(&format!("invalid validation: {e}")))?;
     Ok(core_is_valid(&validation_to_core(&report)?))
 }
@@ -780,8 +789,8 @@ pub fn diff_js(previous: JsValue, current: JsValue) -> Result<JsValue, JsValue> 
 /// Returns `true` when a diff has any findings.
 #[wasm_bindgen(js_name = changed)]
 pub fn changed_js(diff: JsValue) -> Result<bool, JsValue> {
-    let report: DiffJs = serde_wasm_bindgen::from_value(diff)
-        .map_err(|e| type_error(&format!("invalid diff: {e}")))?;
+    let report: DiffJs =
+        crate::decode::from_value(diff).map_err(|e| type_error(&format!("invalid diff: {e}")))?;
     Ok(core_changed(&diff_to_core(&report)?))
 }
 
@@ -816,6 +825,7 @@ fn to_json_js<T: Serialize>(value: &T) -> Result<JsValue, JsValue> {
 }
 
 #[derive(Serialize, Deserialize)]
+#[serde(rename(deserialize = "record"))]
 #[serde(rename_all = "camelCase")]
 struct SatMetadataSourceJs {
     svn: String,
@@ -842,6 +852,7 @@ impl From<&SatMetadataSource> for SatMetadataSourceJs {
 }
 
 #[derive(Serialize, Deserialize)]
+#[serde(rename(deserialize = "record"))]
 #[serde(rename_all = "camelCase")]
 struct DatedRecordJs {
     record: RecordJs,
@@ -919,7 +930,7 @@ pub fn merge_sat_metadata_at(
 pub fn dated_records(
     #[wasm_bindgen(unchecked_param_type = "DatedRecord[]")] records: JsValue,
 ) -> Result<JsValue, JsValue> {
-    let parsed: Vec<DatedRecordJs> = serde_wasm_bindgen::from_value(records)
+    let parsed: Vec<DatedRecordJs> = crate::decode::from_value(records)
         .map_err(|e| type_error(&format!("invalid dated records: {e}")))?;
     let mut plain = Vec::with_capacity(parsed.len());
     for item in &parsed {

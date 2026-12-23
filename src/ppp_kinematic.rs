@@ -32,12 +32,12 @@ fn vec3(value: &[f64], name: &str) -> Result<[f64; 3], JsValue> {
 }
 
 fn matrix(value: JsValue, name: &str) -> Result<Vec<Vec<f64>>, JsValue> {
-    serde_wasm_bindgen::from_value(value)
+    crate::decode::from_value(value)
         .map_err(|error| type_error(&format!("invalid {name}: {error}")))
 }
 
 fn map(value: JsValue, name: &str) -> Result<BTreeMap<String, f64>, JsValue> {
-    serde_wasm_bindgen::from_value(value)
+    crate::decode::from_value(value)
         .map_err(|error| type_error(&format!("invalid {name}: {error}")))
 }
 
@@ -401,7 +401,7 @@ impl PppKinematicConfig {
             measurement
         };
         {
-            let v: MeasurementInput = serde_wasm_bindgen::from_value(measurement.clone())
+            let v: MeasurementInput = crate::decode::from_value(measurement.clone())
                 .map_err(|e| type_error(&format!("invalid kinematic measurement options: {e}")))?;
             inner.weights = v.weights.to_core();
             inner.tropo = v.tropo.to_core()?

@@ -251,6 +251,7 @@ impl From<CoreSbasSisError> for SbasSisErrorJs {
 }
 
 #[derive(Deserialize)]
+#[serde(rename(deserialize = "record"))]
 #[serde(rename_all = "camelCase")]
 struct SbasSisErrorInput {
     id: String,
@@ -378,7 +379,7 @@ impl SbasErrorModel {
     /// `{ id, sigmaM }`, which is stored as the total one-sigma range term.
     #[wasm_bindgen(constructor)]
     pub fn new(rows: JsValue) -> Result<SbasErrorModel, JsValue> {
-        let rows: Vec<SbasSisErrorInput> = serde_wasm_bindgen::from_value(rows)
+        let rows: Vec<SbasSisErrorInput> = crate::decode::from_value(rows)
             .map_err(|e| type_error(&format!("invalid SBAS error rows: {e}")))?;
         let rows = rows
             .iter()

@@ -365,7 +365,7 @@ fn decay_impl(
     request: JsValue,
     context: Option<&sidereon_core::astro::propagator::PropagationContext>,
 ) -> Result<JsValue, JsValue> {
-    let req: DecayRequest = serde_wasm_bindgen::from_value(request)
+    let req: DecayRequest = crate::decode::from_value(request)
         .map_err(|e| type_error(&format!("invalid decay request: {e}")))?;
     let position = vec3_finite("positionKm", &req.position_km)?;
     let velocity = vec3_finite("velocityKmS", &req.velocity_km_s)?;

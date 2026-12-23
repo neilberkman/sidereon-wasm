@@ -1902,7 +1902,7 @@ impl ClockInstant {
         if !nanos.is_bigint() {
             return Err(type_error("nanos must be a bigint"));
         }
-        let nanos = serde_wasm_bindgen::from_value(nanos)
+        let nanos = crate::decode::from_value(nanos)
             .map_err(|_| range_error("nanos must fit a signed 128-bit integer"))?;
         Ok(Self(Instant::from_nanos(
             crate::frames::time_scale_arg(scale)?.into(),

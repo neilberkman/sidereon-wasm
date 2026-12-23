@@ -21,14 +21,15 @@ struct TerrainOptionsInput {
     interpolation: Option<String>,
 }
 
-#[derive(Deserialize)]
-#[serde(untagged)]
 enum TerrainPointInput {
     Pair([f64; 2]),
     Object(TerrainPointObjectInput),
 }
 
+crate::decode::decode_by_type!(TerrainPointInput, "a pair or an object", is_list => Pair, is_object => Object);
+
 #[derive(Deserialize)]
+#[serde(rename(deserialize = "record"))]
 #[serde(rename_all = "camelCase")]
 struct TerrainPointObjectInput {
     longitude_deg: f64,
@@ -261,7 +262,7 @@ impl DtedTerrain {
         let options: TerrainOptionsInput = if options.is_undefined() || options.is_null() {
             TerrainOptionsInput::default()
         } else {
-            serde_wasm_bindgen::from_value(options)
+            crate::decode::from_value(options)
                 .map_err(|e| type_error(&format!("invalid terrain options: {e}")))?
         };
         let lookup_opts = lookup_options(options.interpolation.as_deref())?;
@@ -281,12 +282,12 @@ impl DtedTerrain {
     /// `TerrainLookupErrorDetail`. Missing tiles evaluate to `0.0`.
     #[wasm_bindgen(js_name = heightBatch, unchecked_return_type = "TerrainHeightBatchEntry[]")]
     pub fn height_batch(&mut self, points: JsValue, options: JsValue) -> Result<JsValue, JsValue> {
-        let points: Vec<TerrainPointInput> = serde_wasm_bindgen::from_value(points)
+        let points: Vec<TerrainPointInput> = crate::decode::from_value(points)
             .map_err(|e| type_error(&format!("invalid terrain points: {e}")))?;
         let options: TerrainOptionsInput = if options.is_undefined() || options.is_null() {
             TerrainOptionsInput::default()
         } else {
-            serde_wasm_bindgen::from_value(options)
+            crate::decode::from_value(options)
                 .map_err(|e| type_error(&format!("invalid terrain options: {e}")))?
         };
         let core_points: Vec<(f64, f64)> = points.iter().map(TerrainPointInput::lon_lat).collect();

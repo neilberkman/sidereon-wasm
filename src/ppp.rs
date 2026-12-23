@@ -58,6 +58,7 @@ pub fn vmf_site_single_sample_clamp_days() -> f64 {
 
 /// Civil epoch timestamp for a PPP epoch.
 #[derive(Deserialize)]
+#[serde(rename(deserialize = "record"))]
 struct CivilInput {
     year: i32,
     month: u8,
@@ -84,6 +85,7 @@ impl CivilInput {
 
 /// One ionosphere-free code/phase observation in a PPP epoch.
 #[derive(Deserialize)]
+#[serde(rename(deserialize = "record"))]
 #[serde(rename_all = "camelCase")]
 struct ObservationInput {
     satellite_id: String,
@@ -107,6 +109,7 @@ struct ObservationInput {
 }
 
 #[derive(Deserialize)]
+#[serde(rename(deserialize = "record"))]
 #[serde(rename_all = "camelCase")]
 struct ObservationSignalsInput {
     code1: String,
@@ -193,13 +196,14 @@ fn epochs_to_core(epochs: &[EpochInput]) -> Result<Vec<FloatEpoch>, JsValue> {
 }
 
 pub(crate) fn epochs_from_js(value: JsValue) -> Result<Vec<FloatEpoch>, JsValue> {
-    let epochs: Vec<EpochInput> = serde_wasm_bindgen::from_value(value)
+    let epochs: Vec<EpochInput> = crate::decode::from_value(value)
         .map_err(|error| type_error(&format!("invalid PPP epochs: {error}")))?;
     epochs_to_core(&epochs)
 }
 
 /// Initial PPP state.
 #[derive(Deserialize)]
+#[serde(rename(deserialize = "record"))]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct StateInput {
     #[serde(deserialize_with = "crate::exact::vec3")]
@@ -270,6 +274,7 @@ impl WeightsInput {
 /// coefficients at the 00/06/12/18 UT nodes; supply the samples bracketing the
 /// arc and the engine interpolates to each epoch.
 #[derive(Deserialize)]
+#[serde(rename(deserialize = "record"))]
 struct VmfSampleInput {
     mjd: f64,
     ah: f64,
@@ -573,7 +578,7 @@ fn auto_init_options(options: JsValue) -> Result<PppAutoInitOptions, JsValue> {
     let input: AutoInitOptionsInput = if options.is_undefined() || options.is_null() {
         AutoInitOptionsInput::default()
     } else {
-        serde_wasm_bindgen::from_value(options)
+        crate::decode::from_value(options)
             .map_err(|e| type_error(&format!("invalid PPP auto-init options: {e}")))?
     };
     Ok(input.to_core())
@@ -656,9 +661,9 @@ pub fn solve_ppp_auto_init_float_js(
     config: JsValue,
     range_corrections: Option<PppRangeCorrections>,
 ) -> Result<PppFloatSolution, JsValue> {
-    let epochs: Vec<EpochInput> = serde_wasm_bindgen::from_value(epochs)
+    let epochs: Vec<EpochInput> = crate::decode::from_value(epochs)
         .map_err(|e| type_error(&format!("invalid PPP epochs: {e}")))?;
-    let cfg: FloatConfigInput = serde_wasm_bindgen::from_value(config)
+    let cfg: FloatConfigInput = crate::decode::from_value(config)
         .map_err(|e| type_error(&format!("invalid PPP float config: {e}")))?;
 
     let epochs = epochs_to_core(&epochs)?;
@@ -689,9 +694,9 @@ pub fn solve_ppp_auto_init_float_with_strategy_js(
     #[wasm_bindgen(unchecked_param_type = "PppAutoInitStrategy")] strategy: String,
     range_corrections: Option<PppRangeCorrections>,
 ) -> Result<PppFloatSolution, JsValue> {
-    let epochs: Vec<EpochInput> = serde_wasm_bindgen::from_value(epochs)
+    let epochs: Vec<EpochInput> = crate::decode::from_value(epochs)
         .map_err(|e| type_error(&format!("invalid PPP epochs: {e}")))?;
-    let cfg: FloatConfigInput = serde_wasm_bindgen::from_value(config)
+    let cfg: FloatConfigInput = crate::decode::from_value(config)
         .map_err(|e| type_error(&format!("invalid PPP float config: {e}")))?;
     let epochs = epochs_to_core(&epochs)?;
     let opts = auto_init_options(options)?;
@@ -722,11 +727,11 @@ pub fn solve_ppp_auto_init_fixed_js(
     float_corrections: Option<PppRangeCorrections>,
     fixed_corrections: Option<PppRangeCorrections>,
 ) -> Result<PppFixedSolution, JsValue> {
-    let epochs: Vec<EpochInput> = serde_wasm_bindgen::from_value(epochs)
+    let epochs: Vec<EpochInput> = crate::decode::from_value(epochs)
         .map_err(|e| type_error(&format!("invalid PPP epochs: {e}")))?;
-    let float_cfg: FloatConfigInput = serde_wasm_bindgen::from_value(float_config)
+    let float_cfg: FloatConfigInput = crate::decode::from_value(float_config)
         .map_err(|e| type_error(&format!("invalid PPP float config: {e}")))?;
-    let fixed_cfg: FixedConfigInput = serde_wasm_bindgen::from_value(fixed_config)
+    let fixed_cfg: FixedConfigInput = crate::decode::from_value(fixed_config)
         .map_err(|e| type_error(&format!("invalid PPP fixed config: {e}")))?;
 
     let epochs = epochs_to_core(&epochs)?;
@@ -765,11 +770,11 @@ pub fn solve_ppp_auto_init_fixed_with_strategy_js(
     float_corrections: Option<PppRangeCorrections>,
     fixed_corrections: Option<PppRangeCorrections>,
 ) -> Result<PppFixedSolution, JsValue> {
-    let epochs: Vec<EpochInput> = serde_wasm_bindgen::from_value(epochs)
+    let epochs: Vec<EpochInput> = crate::decode::from_value(epochs)
         .map_err(|e| type_error(&format!("invalid PPP epochs: {e}")))?;
-    let float_cfg: FloatConfigInput = serde_wasm_bindgen::from_value(float_config)
+    let float_cfg: FloatConfigInput = crate::decode::from_value(float_config)
         .map_err(|e| type_error(&format!("invalid PPP float config: {e}")))?;
-    let fixed_cfg: FixedConfigInput = serde_wasm_bindgen::from_value(fixed_config)
+    let fixed_cfg: FixedConfigInput = crate::decode::from_value(fixed_config)
         .map_err(|e| type_error(&format!("invalid PPP fixed config: {e}")))?;
     let epochs = epochs_to_core(&epochs)?;
     let opts = auto_init_options(options)?;
@@ -803,11 +808,11 @@ pub fn solve_ppp_float(
     initial_state: JsValue,
     config: JsValue,
 ) -> Result<PppFloatSolution, JsValue> {
-    let epochs: Vec<EpochInput> = serde_wasm_bindgen::from_value(epochs)
+    let epochs: Vec<EpochInput> = crate::decode::from_value(epochs)
         .map_err(|e| type_error(&format!("invalid PPP epochs: {e}")))?;
-    let state: StateInput = serde_wasm_bindgen::from_value(initial_state)
+    let state: StateInput = crate::decode::from_value(initial_state)
         .map_err(|e| type_error(&format!("invalid PPP initial state: {e}")))?;
-    let cfg: FloatConfigInput = serde_wasm_bindgen::from_value(config)
+    let cfg: FloatConfigInput = crate::decode::from_value(config)
         .map_err(|e| type_error(&format!("invalid PPP float config: {e}")))?;
 
     let epochs = epochs_to_core(&epochs)?;
@@ -832,9 +837,9 @@ pub fn solve_ppp_float_with_corrections(
     corrections: &PppRangeCorrections,
 ) -> Result<PppFloatSolution, JsValue> {
     let epochs = epochs_from_js(epochs)?;
-    let state: StateInput = serde_wasm_bindgen::from_value(initial_state)
+    let state: StateInput = crate::decode::from_value(initial_state)
         .map_err(|error| type_error(&format!("invalid PPP initial state: {error}")))?;
-    let config: FloatConfigInput = serde_wasm_bindgen::from_value(config)
+    let config: FloatConfigInput = crate::decode::from_value(config)
         .map_err(|error| type_error(&format!("invalid PPP float config: {error}")))?;
     let inner = sidereon::solve_ppp_float(
         &sp3.inner as &dyn ObservableEphemerisSource,
@@ -857,11 +862,11 @@ pub fn solve_ppp_float_epoch(
     initial_state: JsValue,
     config: JsValue,
 ) -> Result<PppFloatSolution, JsValue> {
-    let epoch: EpochInput = serde_wasm_bindgen::from_value(epoch)
+    let epoch: EpochInput = crate::decode::from_value(epoch)
         .map_err(|e| type_error(&format!("invalid PPP epoch: {e}")))?;
-    let state: StateInput = serde_wasm_bindgen::from_value(initial_state)
+    let state: StateInput = crate::decode::from_value(initial_state)
         .map_err(|e| type_error(&format!("invalid PPP initial state: {e}")))?;
-    let cfg: FloatConfigInput = serde_wasm_bindgen::from_value(config)
+    let cfg: FloatConfigInput = crate::decode::from_value(config)
         .map_err(|e| type_error(&format!("invalid PPP float config: {e}")))?;
     let inner = sidereon_core::precise_positioning::solve_float_epoch(
         &sp3.inner,
@@ -888,11 +893,11 @@ pub fn solve_ppp_float_with_ssr(
 ) -> Result<PppFloatSolution, JsValue> {
     let allow_regional_provider =
         crate::ssr::optional_regional_provider(allow_regional_provider, "allowRegionalProvider")?;
-    let epochs: Vec<EpochInput> = serde_wasm_bindgen::from_value(epochs)
+    let epochs: Vec<EpochInput> = crate::decode::from_value(epochs)
         .map_err(|error| type_error(&format!("invalid PPP epochs: {error}")))?;
-    let state: StateInput = serde_wasm_bindgen::from_value(initial_state)
+    let state: StateInput = crate::decode::from_value(initial_state)
         .map_err(|error| type_error(&format!("invalid PPP initial state: {error}")))?;
-    let config: FloatConfigInput = serde_wasm_bindgen::from_value(config)
+    let config: FloatConfigInput = crate::decode::from_value(config)
         .map_err(|error| type_error(&format!("invalid PPP float config: {error}")))?;
     let validity = crate::error::ut1_validity(validity)?;
     let fallback = SsrFallbackPolicy {
@@ -942,9 +947,9 @@ pub fn solve_ppp_fixed(
     float_solution: &PppFloatSolution,
     config: JsValue,
 ) -> Result<PppFixedSolution, JsValue> {
-    let epochs: Vec<EpochInput> = serde_wasm_bindgen::from_value(epochs)
+    let epochs: Vec<EpochInput> = crate::decode::from_value(epochs)
         .map_err(|e| type_error(&format!("invalid PPP epochs: {e}")))?;
-    let cfg: FixedConfigInput = serde_wasm_bindgen::from_value(config)
+    let cfg: FixedConfigInput = crate::decode::from_value(config)
         .map_err(|e| type_error(&format!("invalid PPP fixed config: {e}")))?;
 
     let epochs = epochs_to_core(&epochs)?;
@@ -969,7 +974,7 @@ pub fn solve_ppp_fixed_with_corrections(
     corrections: &PppRangeCorrections,
 ) -> Result<PppFixedSolution, JsValue> {
     let epochs = epochs_from_js(epochs)?;
-    let config: FixedConfigInput = serde_wasm_bindgen::from_value(config)
+    let config: FixedConfigInput = crate::decode::from_value(config)
         .map_err(|error| type_error(&format!("invalid PPP fixed config: {error}")))?;
     let inner = sidereon::solve_ppp_fixed(
         &sp3.inner as &dyn ObservableEphemerisSource,
@@ -996,9 +1001,9 @@ pub fn solve_ppp_fixed_with_ssr(
 ) -> Result<PppFixedSolution, JsValue> {
     let allow_regional_provider =
         crate::ssr::optional_regional_provider(allow_regional_provider, "allowRegionalProvider")?;
-    let epochs: Vec<EpochInput> = serde_wasm_bindgen::from_value(epochs)
+    let epochs: Vec<EpochInput> = crate::decode::from_value(epochs)
         .map_err(|error| type_error(&format!("invalid PPP epochs: {error}")))?;
-    let config: FixedConfigInput = serde_wasm_bindgen::from_value(config)
+    let config: FixedConfigInput = crate::decode::from_value(config)
         .map_err(|error| type_error(&format!("invalid PPP fixed config: {error}")))?;
     let validity = crate::error::ut1_validity(validity)?;
     let fallback = SsrFallbackPolicy {

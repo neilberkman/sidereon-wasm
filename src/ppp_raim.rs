@@ -20,6 +20,7 @@ use crate::ppp::{EpochInput, FloatConfigInput, PppFloatSolution, StateInput};
 use crate::sp3::Sp3;
 
 #[derive(Deserialize)]
+#[serde(rename(deserialize = "record"))]
 #[serde(rename_all = "camelCase")]
 struct ResidualInput {
     epoch_index: usize,
@@ -46,6 +47,7 @@ impl From<ResidualInput> for FloatResidual {
 }
 
 #[derive(Deserialize)]
+#[serde(rename(deserialize = "record"))]
 #[serde(rename_all = "camelCase")]
 struct GeometryInput {
     satellite_id: String,
@@ -65,7 +67,7 @@ impl From<GeometryInput> for RaimGeometryRow {
 }
 
 fn from_js<T: for<'de> Deserialize<'de>>(value: JsValue, name: &str) -> Result<T, JsValue> {
-    serde_wasm_bindgen::from_value(value).map_err(|e| type_error(&format!("invalid {name}: {e}")))
+    crate::decode::from_value(value).map_err(|e| type_error(&format!("invalid {name}: {e}")))
 }
 fn residuals(value: JsValue) -> Result<Vec<FloatResidual>, JsValue> {
     Ok(from_js::<Vec<ResidualInput>>(value, "PPP RAIM residuals")?

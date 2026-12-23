@@ -960,7 +960,7 @@ impl NmeaAccumulator {
         let options: AccumulatorOptions = if options.is_null() || options.is_undefined() {
             AccumulatorOptions::default()
         } else {
-            serde_wasm_bindgen::from_value(options)
+            crate::decode::from_value(options)
                 .map_err(|e| type_error(&format!("invalid NMEA accumulator options: {e}")))?
         };
         let mut inner = match options.date {
@@ -1047,7 +1047,7 @@ fn quality(value: u8) -> GgaQuality {
 /// Write a GGA sentence from a JS object.
 #[wasm_bindgen(js_name = nmeaWriteGga)]
 pub fn nmea_write_gga(request: JsValue) -> Result<String, JsValue> {
-    let input: GgaInput = serde_wasm_bindgen::from_value(request)
+    let input: GgaInput = crate::decode::from_value(request)
         .map_err(|e| type_error(&format!("invalid GGA request: {e}")))?;
     let decimals = input.coordinate_decimals.unwrap_or(3);
     let gga = Gga {
@@ -1442,7 +1442,7 @@ fn parse_nmea_options(value: JsValue) -> Result<CoreNmeaParseOptions, JsValue> {
         "NmeaParseOptions",
         &["allowProprietary", "requireChecksum"],
     )?;
-    let input: NmeaParseOptionsInput = serde_wasm_bindgen::from_value(value)
+    let input: NmeaParseOptionsInput = crate::decode::part_from_value(value)
         .map_err(|e| type_error(&format!("invalid NmeaParseOptions: {e}")))?;
     let mut opts = CoreNmeaParseOptions::default();
     if let Some(allow) = input.allow_proprietary {
@@ -1551,7 +1551,7 @@ enum GnssSystemLikeInput {
 }
 
 fn parse_gnss_system_for_nmea(value: JsValue) -> Result<GnssSystem, JsValue> {
-    let parsed: GnssSystemLikeInput = serde_wasm_bindgen::from_value(value)
+    let parsed: GnssSystemLikeInput = crate::decode::from_value(value)
         .map_err(|e| type_error(&format!("invalid system: {e}")))?;
     match parsed {
         GnssSystemLikeInput::Enum(num) => match index_arg(num, "system")? {
@@ -1575,7 +1575,7 @@ pub fn nmea_gns_mode_for_system(
     #[wasm_bindgen(unchecked_param_type = "string | string[]")] mode_indicator: JsValue,
     #[wasm_bindgen(unchecked_param_type = "GnssSystem | string")] system: JsValue,
 ) -> Result<Option<String>, JsValue> {
-    let list: GnsModeListInput = serde_wasm_bindgen::from_value(mode_indicator)
+    let list: GnsModeListInput = crate::decode::from_value(mode_indicator)
         .map_err(|e| type_error(&format!("invalid modeIndicator: {e}")))?;
     let system = parse_gnss_system_for_nmea(system)?;
     let mut gns = Gns::new();
@@ -1583,12 +1583,12 @@ pub fn nmea_gns_mode_for_system(
     Ok(gns.mode_for_system(system).map(gns_mode_label))
 }
 
-#[derive(Deserialize)]
-#[serde(untagged)]
 enum NmeaTimeInput {
     Text(String),
     Fields(NmeaTimeFieldsInput),
 }
+
+crate::decode::decode_by_type!(NmeaTimeInput, "a string or an object", is_text => Text, is_object => Fields);
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -1705,7 +1705,7 @@ pub fn nmea_write_gns(
     }
     reject_unknown_keys(&request, "NmeaGnsWriteRequest", GNS_WRITE_KEYS)?;
     validate_optional_time_object(&request)?;
-    let input: GnsWriteInput = serde_wasm_bindgen::from_value(request)
+    let input: GnsWriteInput = crate::decode::part_from_value(request)
         .map_err(|e| type_error(&format!("invalid GNS request: {e}")))?;
     let talker = parse_talker_strict(input.talker.as_deref(), "GN")?;
     let decimals = input
@@ -1770,7 +1770,7 @@ pub fn nmea_write_hdt(
         "NmeaHdtWriteRequest",
         &["talker", "headingTrueDeg"],
     )?;
-    let input: HdtWriteInput = serde_wasm_bindgen::from_value(request)
+    let input: HdtWriteInput = crate::decode::part_from_value(request)
         .map_err(|e| type_error(&format!("invalid HDT request: {e}")))?;
     let talker = parse_talker_strict(input.talker.as_deref(), "GP")?;
     let hdt = Hdt::new(input.heading_true_deg).map_err(nmea_error)?;
@@ -1801,7 +1801,7 @@ pub fn nmea_write_ths(
         "NmeaThsWriteRequest",
         &["talker", "headingTrueDeg", "mode"],
     )?;
-    let input: ThsWriteInput = serde_wasm_bindgen::from_value(request)
+    let input: ThsWriteInput = crate::decode::part_from_value(request)
         .map_err(|e| type_error(&format!("invalid THS request: {e}")))?;
     let talker = parse_talker_strict(input.talker.as_deref(), "GN")?;
     let mode = input
@@ -1837,7 +1837,7 @@ pub fn nmea_write_rot(
         "NmeaRotWriteRequest",
         &["talker", "rateOfTurnDegMin", "status"],
     )?;
-    let input: RotWriteInput = serde_wasm_bindgen::from_value(request)
+    let input: RotWriteInput = crate::decode::part_from_value(request)
         .map_err(|e| type_error(&format!("invalid ROT request: {e}")))?;
     let talker = parse_talker_strict(input.talker.as_deref(), "GP")?;
     let status = input
@@ -1886,7 +1886,7 @@ pub fn nmea_write_vtg(
             "faaMode",
         ],
     )?;
-    let input: VtgWriteInput = serde_wasm_bindgen::from_value(request)
+    let input: VtgWriteInput = crate::decode::part_from_value(request)
         .map_err(|e| type_error(&format!("invalid VTG request: {e}")))?;
     let talker = parse_talker_strict(input.talker.as_deref(), "GP")?;
     let faa_mode = input
@@ -1952,7 +1952,7 @@ pub fn nmea_write_gst(
     }
     reject_unknown_keys(&request, "NmeaGstWriteRequest", GST_WRITE_KEYS)?;
     validate_optional_time_object(&request)?;
-    let input: GstWriteInput = serde_wasm_bindgen::from_value(request)
+    let input: GstWriteInput = crate::decode::part_from_value(request)
         .map_err(|e| type_error(&format!("invalid GST request: {e}")))?;
     let talker = parse_talker_strict(input.talker.as_deref(), "GN")?;
     let gst = Gst {
@@ -1968,12 +1968,12 @@ pub fn nmea_write_gst(
     core_write_gst(talker, &gst).map_err(nmea_error)
 }
 
-#[derive(Deserialize)]
-#[serde(untagged)]
 enum ChecksumWriteInput {
     Flag(bool),
     Tagged(ChecksumTaggedInput),
 }
+
+crate::decode::decode_by_type!(ChecksumWriteInput, "a boolean or an object", is_flag => Flag, is_object => Tagged);
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -2027,7 +2027,7 @@ pub fn nmea_write_proprietary(
             }
         }
     }
-    let input: ProprietaryWriteInput = serde_wasm_bindgen::from_value(request)
+    let input: ProprietaryWriteInput = crate::decode::part_from_value(request)
         .map_err(|e| type_error(&format!("invalid proprietary sentence request: {e}")))?;
     let fields = input.fields.unwrap_or_default();
     let sentence = match input.checksum {

@@ -549,7 +549,7 @@ fn parse_finals_options(value: JsValue) -> Result<CoreFinalsConversionOptions, J
             "missingCelestialPole",
         ],
     )?;
-    let input: FinalsConversionOptionsInput = serde_wasm_bindgen::from_value(value)
+    let input: FinalsConversionOptionsInput = crate::decode::part_from_value(value)
         .map_err(|e| type_error(&format!("invalid FinalsConversionOptions: {e}")))?;
     let mut opts = CoreFinalsConversionOptions::default();
     if let Some(v) = input.prefer_bulletin_b {
@@ -585,7 +585,7 @@ fn parse_c04_options(value: JsValue) -> Result<CoreC04ConversionOptions, JsValue
         "C04ConversionOptions",
         &["usePoleRates", "missingLod", "missingCelestialPole"],
     )?;
-    let input: C04ConversionOptionsInput = serde_wasm_bindgen::from_value(value)
+    let input: C04ConversionOptionsInput = crate::decode::part_from_value(value)
         .map_err(|e| type_error(&format!("invalid C04ConversionOptions: {e}")))?;
     let mut opts = CoreC04ConversionOptions::default();
     if let Some(v) = input.use_pole_rates {
@@ -638,7 +638,7 @@ pub(crate) fn parse_ut1_entries_js(value: JsValue) -> Result<Vec<Ut1Entry>, JsVa
     for i in 0..array.length() {
         let item = array.get(i);
         reject_unknown_keys(&item, "Ut1Entry", &["mjd", "ut1Utc"])?;
-        let parsed: Ut1EntryInput = serde_wasm_bindgen::from_value(item)
+        let parsed: Ut1EntryInput = crate::decode::part_from_value(item)
             .map_err(|e| type_error(&format!("invalid Ut1Entry at index {i}: {e}")))?;
         out.push(Ut1Entry {
             mjd: i32_arg(parsed.mjd, "mjd")?,
@@ -676,7 +676,7 @@ pub(crate) fn parse_leap_second_entries_js(
     for i in 0..array.length() {
         let item = array.get(i);
         reject_unknown_keys(&item, "LeapSecondEntry", &["mjd", "taiUtc"])?;
-        let parsed: LeapSecondEntryInput = serde_wasm_bindgen::from_value(item)
+        let parsed: LeapSecondEntryInput = crate::decode::part_from_value(item)
             .map_err(|e| type_error(&format!("invalid LeapSecondEntry at index {i}: {e}")))?;
         out.push(LeapSecondEntry {
             mjd: i32_arg(parsed.mjd, "mjd")?,

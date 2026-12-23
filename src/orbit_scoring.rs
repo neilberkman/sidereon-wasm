@@ -931,7 +931,7 @@ impl Sp3FrameReconciliationOptions {
         #[wasm_bindgen(unchecked_optional_param_type = "boolean | null")] helmert: Option<bool>,
     ) -> JsResult<Self> {
         let asserted_equivalent_label_sets: Option<Vec<Vec<String>>> =
-            serde_wasm_bindgen::from_value(asserted_equivalent_label_sets)
+            crate::decode::from_value(asserted_equivalent_label_sets)
                 .map_err(|error| type_error(&format!("invalid frame label sets: {error}")))?;
         let mut options = CoreFrameOptions::disabled();
         options.asserted_equivalent_label_sets = asserted_equivalent_label_sets

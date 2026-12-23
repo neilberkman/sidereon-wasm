@@ -222,7 +222,7 @@ impl From<SourceOutcomeInput> for ProductSourceOutcome {
 }
 
 fn from_js<T: serde::de::DeserializeOwned>(value: JsValue, name: &str) -> Result<T, JsValue> {
-    serde_wasm_bindgen::from_value(value)
+    crate::decode::from_value(value)
         .map_err(|error| type_error(&format!("invalid {name}: {error}")))
 }
 
@@ -321,6 +321,7 @@ impl From<UltraIssue> for IssueJs {
 }
 
 #[derive(Deserialize)]
+#[serde(rename(deserialize = "record"))]
 struct ProbeInput {
     center: String,
     year: i32,

@@ -26,6 +26,7 @@ use sidereon_core::clock_stability::{
 use crate::error::{engine_error, range_error, type_error};
 
 #[derive(Deserialize)]
+#[serde(rename(deserialize = "record"))]
 #[serde(rename_all = "camelCase")]
 struct AllanSeriesInput {
     kind: String,
@@ -59,12 +60,12 @@ impl Default for AllanOptionsInput {
     }
 }
 
-#[derive(Deserialize)]
-#[serde(untagged)]
 enum AllanEstimatorSetInput {
     Label(String),
     Flags(AllanEstimatorFlagsInput),
 }
+
+crate::decode::decode_by_type!(AllanEstimatorSetInput, "a string or an object", is_text => Label, is_object => Flags);
 
 impl Default for AllanEstimatorSetInput {
     fn default() -> Self {
@@ -82,12 +83,12 @@ struct AllanEstimatorFlagsInput {
     tdev: Option<bool>,
 }
 
-#[derive(Deserialize)]
-#[serde(untagged)]
 enum TauGridInput {
     Label(String),
     Object(TauGridObjectInput),
 }
+
+crate::decode::decode_by_type!(TauGridInput, "a string or an object", is_text => Label, is_object => Object);
 
 impl Default for TauGridInput {
     fn default() -> Self {
@@ -172,6 +173,7 @@ impl From<PowerLawNoiseType> for CorePowerLawNoiseType {
 }
 
 #[derive(Deserialize)]
+#[serde(rename(deserialize = "record"))]
 #[serde(rename_all = "camelCase")]
 struct AllanResultInput {
     tau_s: Vec<f64>,
@@ -392,12 +394,11 @@ fn with_series<T>(
 }
 
 fn parse_series(value: JsValue) -> Result<AllanSeriesInput, JsValue> {
-    serde_wasm_bindgen::from_value(value)
-        .map_err(|e| type_error(&format!("invalid Allan series: {e}")))
+    crate::decode::from_value(value).map_err(|e| type_error(&format!("invalid Allan series: {e}")))
 }
 
 fn parse_factors(value: JsValue) -> Result<Vec<usize>, JsValue> {
-    serde_wasm_bindgen::from_value(value)
+    crate::decode::from_value(value)
         .map_err(|e| type_error(&format!("invalid averaging factors: {e}")))
 }
 
@@ -561,7 +562,7 @@ pub fn time_deviation(
 /// values are seconds.
 #[wasm_bindgen(js_name = computeAllanDeviations)]
 pub fn compute_allan_deviations(input: JsValue) -> Result<JsValue, JsValue> {
-    let input: ComputeInput = serde_wasm_bindgen::from_value(input)
+    let input: ComputeInput = crate::decode::from_value(input)
         .map_err(|e| type_error(&format!("invalid Allan input: {e}")))?;
     let opts = options(input.options)?;
     let curves = with_series(&input.series, |series| {
@@ -604,14 +605,14 @@ pub fn fit_power_law_noise(
     mdev: JsValue,
     options: JsValue,
 ) -> Result<JsValue, JsValue> {
-    let adev: AllanResultInput = serde_wasm_bindgen::from_value(adev)
+    let adev: AllanResultInput = crate::decode::from_value(adev)
         .map_err(|e| type_error(&format!("invalid ADEV curve: {e}")))?;
-    let mdev: AllanResultInput = serde_wasm_bindgen::from_value(mdev)
+    let mdev: AllanResultInput = crate::decode::from_value(mdev)
         .map_err(|e| type_error(&format!("invalid MDEV curve: {e}")))?;
     let options = if options.is_undefined() || options.is_null() {
         PowerLawNoiseOptionsInput::default()
     } else {
-        serde_wasm_bindgen::from_value(options)
+        crate::decode::from_value(options)
             .map_err(|e| type_error(&format!("invalid power-law options: {e}")))?
     };
     let fit = core_fit_power_law_noise(&adev.into(), &mdev.into(), power_law_options(options))

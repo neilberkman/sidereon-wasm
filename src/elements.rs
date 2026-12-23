@@ -24,6 +24,7 @@ use crate::marshal::vec3_finite;
 /// the undefined primary angles are `NaN` per the orbit type, exactly as the
 /// core value object reports them.
 #[derive(Serialize, Deserialize)]
+#[serde(rename(deserialize = "record"))]
 #[serde(rename_all = "camelCase")]
 struct ElementsObject {
     p: f64,
@@ -43,6 +44,7 @@ struct ElementsObject {
 /// so an ordinary (elliptical inclined) orbit can be built from the six primary
 /// elements alone; round-tripping a `rv2coe` result supplies the full object.
 #[derive(Deserialize)]
+#[serde(rename(deserialize = "record"))]
 #[serde(rename_all = "camelCase", default)]
 struct ElementsInput {
     p: f64,
@@ -157,9 +159,12 @@ pub fn rv2coe(r: &[f64], v: &[f64], mu: f64) -> Result<JsValue, JsValue> {
 /// about `1e-15` rad of it. `a` is not read. Anything else throws an `Error` with `detail.family` `"elements"`, a
 /// circular orbit type with an eccentricity of `1e-10` or more with
 /// `detail.cause.kind` `"degenerateOrbit"`.
+///
+/// The elements may have further properties: a misspelled optional one is
+/// ignored.
 #[wasm_bindgen(js_name = coe2rv)]
 pub fn coe2rv(coe: JsValue, mu: f64) -> Result<JsValue, JsValue> {
-    let input: ElementsInput = serde_wasm_bindgen::from_value(coe)
+    let input: ElementsInput = crate::decode::from_value(coe)
         .map_err(|e| type_error(&format!("invalid ClassicalElements: {e}")))?;
     let orbit_type = parse_orbit_type(&input.orbit_type)?;
     let mut elements = ClassicalElements::new(

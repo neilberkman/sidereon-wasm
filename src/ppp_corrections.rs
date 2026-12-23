@@ -136,6 +136,7 @@ fn ppp_error_detail(err: &PppCorrectionsError) -> serde_json::Value {
 
 /// Civil UTC date/time `{ year, month, day, hour, minute, second }`.
 #[derive(Deserialize)]
+#[serde(rename(deserialize = "record"))]
 #[serde(rename_all = "camelCase")]
 struct CivilInput {
     year: i32,
@@ -161,6 +162,7 @@ impl CivilInput {
 
 /// One satellite observation row (carrier frequencies) for the precompute.
 #[derive(Deserialize)]
+#[serde(rename(deserialize = "record"))]
 #[serde(rename_all = "camelCase")]
 struct ObservationInput {
     satellite_id: String,
@@ -605,7 +607,7 @@ pub(crate) fn parse_explicit_code_bias(
 ) -> Result<CodeBiasOptions, JsValue> {
     reject_unknown_keys(&code_bias, "codeBias options", CODE_BIAS_KEYS)?;
     validate_code_bias_nested_keys(&code_bias)?;
-    let input: CodeBiasInput = serde_wasm_bindgen::from_value(code_bias)
+    let input: CodeBiasInput = crate::decode::part_from_value(code_bias)
         .map_err(|e| type_error(&format!("invalid code-bias options: {e}")))?;
     input.to_core(bias_set.core())
 }
@@ -615,7 +617,7 @@ fn parse_code_bias_option(value: &JsValue) -> Result<CodeBiasOptions, JsValue> {
     validate_code_bias_nested_keys(value)?;
     let bias_set_val = js_sys::Reflect::get(value, &JsValue::from_str("biasSet"))?;
     let bias_set = clone_bias_set_from_js(&bias_set_val)?;
-    let input: CodeBiasInput = serde_wasm_bindgen::from_value(value.clone())
+    let input: CodeBiasInput = crate::decode::part_from_value(value.clone())
         .map_err(|e| type_error(&format!("invalid code-bias options: {e}")))?;
     input.to_core(bias_set)
 }
@@ -700,7 +702,7 @@ pub(crate) fn parse_ppp_options(
         None
     };
 
-    let opts: OptionsInput = serde_wasm_bindgen::from_value(options.clone())
+    let opts: OptionsInput = crate::decode::part_from_value(options.clone())
         .map_err(|e| type_error(&format!("invalid PPP correction options: {e}")))?;
     if mode == PppOptionsMode::FromCorrections {
         let _ = crate::error::ut1_validity(opts.ut1_validity.clone())?;
@@ -840,7 +842,7 @@ pub fn ppp_corrections(
     receiver_ecef_m: &[f64],
     options: JsValue,
 ) -> Result<JsValue, JsValue> {
-    let epochs: Vec<EpochInput> = serde_wasm_bindgen::from_value(epochs)
+    let epochs: Vec<EpochInput> = crate::decode::from_value(epochs)
         .map_err(|e| type_error(&format!("invalid PPP correction epochs: {e}")))?;
     let parsed = parse_ppp_options(&options, PppOptionsMode::Precompute)?;
 
@@ -871,7 +873,7 @@ pub fn ppp_corrections_with_code_bias(
     bias_set: &BiasSet,
     code_bias: JsValue,
 ) -> Result<JsValue, JsValue> {
-    let epochs: Vec<EpochInput> = serde_wasm_bindgen::from_value(epochs)
+    let epochs: Vec<EpochInput> = crate::decode::from_value(epochs)
         .map_err(|e| type_error(&format!("invalid PPP correction epochs: {e}")))?;
     let mut parsed = parse_ppp_options(&options, PppOptionsMode::PrecomputeWithExplicitCodeBias)?;
     let code_bias = parse_explicit_code_bias(bias_set, code_bias)?;

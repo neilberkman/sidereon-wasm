@@ -373,8 +373,8 @@ struct StationDisplacementRequest {
     xp_arcsec: Option<f64>,
     #[serde(default)]
     yp_arcsec: Option<f64>,
-    #[serde(default = "default_true")]
-    solid_earth_tide: bool,
+    #[serde(default)]
+    solid_earth_tide: Option<bool>,
     #[serde(default)]
     pole_tide: bool,
     #[serde(default)]
@@ -388,15 +388,12 @@ struct StationDisplacementRequest {
 }
 
 #[derive(Deserialize)]
+#[serde(rename(deserialize = "record"))]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct StationGeodeticInput {
     latitude_rad: f64,
     longitude_rad: f64,
     height_m: f64,
-}
-
-fn default_true() -> bool {
-    true
 }
 
 fn tide_error(err: TideError) -> JsValue {
@@ -435,7 +432,7 @@ pub fn station_displacement_js(
     #[wasm_bindgen(unchecked_param_type = "StationDisplacementRequest")] request: JsValue,
 ) -> Result<JsValue, JsValue> {
     reject_station_displacement_request(&request)?;
-    let input: StationDisplacementRequest = serde_wasm_bindgen::from_value(request)
+    let input: StationDisplacementRequest = crate::decode::from_value(request)
         .map_err(|error| type_error(&format!("invalid station displacement request: {error}")))?;
     let polar_motion = match (input.xp_arcsec, input.yp_arcsec) {
         (None, None) => None,
@@ -515,8 +512,8 @@ pub fn station_displacement_js(
     let validated = station_displacement_ecef_m_with_validity(
         position,
         epoch,
-        StationDisplacementOptions::default()
-            .with_solid_earth_tide(input.solid_earth_tide)
+        defaults
+            .with_solid_earth_tide(input.solid_earth_tide.unwrap_or(defaults.solid_earth_tide))
             .with_pole_tide(input.pole_tide)
             .with_ocean_loading(blq.as_ref())
             .with_solid_earth_tide_constants(constants),
@@ -703,7 +700,7 @@ pub fn station_displacement_batch_js(
     #[wasm_bindgen(unchecked_param_type = "StationDisplacementBatchRequest")] request: JsValue,
 ) -> Result<JsValue, JsValue> {
     reject_station_displacement_batch(&request)?;
-    let input: StationDisplacementBatchRequest = serde_wasm_bindgen::from_value(request)
+    let input: StationDisplacementBatchRequest = crate::decode::from_value(request)
         .map_err(|error| type_error(&format!("invalid station displacement batch: {error}")))?;
     let position = match (input.station_ecef_m, input.station_geodetic) {
         (Some(ecef_m), None) => {
@@ -952,7 +949,7 @@ fn blq_block_from_js(value: &JsValue, path: &str) -> Result<OceanLoadingBlqBlock
             }
         }
     }
-    let input: BlqBlockInput = serde_wasm_bindgen::from_value(value.clone())
+    let input: BlqBlockInput = crate::decode::part_from_value(value.clone())
         .map_err(|err| type_error(&format!("invalid {path}: {err}")))?;
     let comments = input
         .comments

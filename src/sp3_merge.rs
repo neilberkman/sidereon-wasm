@@ -47,6 +47,8 @@ struct MergeOptionsInput {
     systems: Option<Vec<String>>,
     asserted_frame_label_sets: Option<Vec<Vec<String>>>,
     helmert: Option<bool>,
+    #[serde(default, rename = "verifyContinuity")]
+    _verify_continuity: crate::decode::ReadElsewhere,
     #[serde(skip)]
     verify_continuity: Option<ContinuityOptions>,
     provenance: Option<String>,
@@ -654,7 +656,7 @@ fn merge_options_from_js(options: JsValue) -> Result<MergeOptions, JsValue> {
             JsValue::UNDEFINED
         };
         let verify_continuity = parse_verify_continuity_js(verify_val)?;
-        let mut parsed: MergeOptionsInput = serde_wasm_bindgen::from_value(options)
+        let mut parsed: MergeOptionsInput = crate::decode::from_value(options)
             .map_err(|error| type_error(&format!("invalid SP3 merge options: {error}")))?;
         parsed.verify_continuity = verify_continuity;
         parsed
@@ -727,7 +729,7 @@ pub fn sp3_merge_input_identity(
 ) -> Result<Sp3MergeInputIdentity, JsValue> {
     validate_artifact_object_fields(&contributors)?;
     validate_merge_option_fields(&options)?;
-    let contributors: Vec<Sp3ArtifactIdentityInput> = serde_wasm_bindgen::from_value(contributors)
+    let contributors: Vec<Sp3ArtifactIdentityInput> = crate::decode::from_value(contributors)
         .map_err(|error| type_error(&format!("invalid SP3 artifact identities: {error}")))?;
     let contributors = contributors
         .iter()

@@ -141,7 +141,7 @@ fn rinex_arc_options_from_js(value: JsValue) -> Result<RtkRinexArcOptions, JsVal
     if value.is_null() || value.is_undefined() {
         return Ok(RtkRinexArcOptions::gps_l1_c());
     }
-    let input: RinexArcOptionsInput = serde_wasm_bindgen::from_value(value)
+    let input: RinexArcOptionsInput = crate::decode::from_value(value)
         .map_err(|e| type_error(&format!("invalid RINEX RTK arc options: {e}")))?;
     input.to_core()
 }
@@ -205,7 +205,7 @@ fn rinex_dual_arc_options_from_js(value: JsValue) -> Result<RtkRinexDualArcOptio
     if value.is_null() || value.is_undefined() {
         return Ok(RtkRinexDualArcOptions::gps_l1_l2_cw());
     }
-    let input: RinexDualArcOptionsInput = serde_wasm_bindgen::from_value(value).map_err(|e| {
+    let input: RinexDualArcOptionsInput = crate::decode::from_value(value).map_err(|e| {
         type_error(&format!(
             "invalid dual-frequency RINEX RTK arc options: {e}"
         ))
@@ -451,6 +451,7 @@ fn default_rinex_prior_sigma_m() -> f64 {
 
 /// One raw single-frequency code/carrier observation at a receiver.
 #[derive(Deserialize)]
+#[serde(rename(deserialize = "record"))]
 #[serde(rename_all = "camelCase")]
 struct ArcObservationInput {
     satellite_id: String,
@@ -529,6 +530,8 @@ struct ArcEpochInput {
     velocity_mps: Option<[f64; 3]>,
     #[serde(default)]
     prediction_time_s: Option<f64>,
+    #[serde(default, rename = "predictionEpoch")]
+    _prediction_epoch: crate::decode::ReadElsewhere,
     #[serde(skip)]
     prediction_epoch: Option<CoreExactEpoch>,
 }
@@ -554,7 +557,7 @@ impl ArcEpochInput {
 
 fn parse_arc_epochs(value: JsValue) -> Result<Vec<ArcEpochInput>, JsValue> {
     let rows = js_sys::Array::from(&value);
-    let mut epochs: Vec<ArcEpochInput> = serde_wasm_bindgen::from_value(value)
+    let mut epochs: Vec<ArcEpochInput> = crate::decode::from_value(value)
         .map_err(|error| type_error(&format!("invalid RTK arc epochs: {error}")))?;
     for (index, epoch) in epochs.iter_mut().enumerate() {
         let row = rows.get(index as u32);
@@ -597,53 +600,58 @@ impl ReferenceSelectionInput {
     }
 }
 
-#[derive(Deserialize)]
-#[serde(untagged)]
 enum NoAziPcvSampleInput {
     Tuple([f64; 2]),
-    Object {
-        #[serde(rename = "zenithDeg")]
-        zenith_deg: f64,
-        #[serde(rename = "valueM")]
-        value_m: f64,
-    },
+    Object(NoAziPcvSampleObject),
+}
+
+crate::decode::decode_by_type!(NoAziPcvSampleInput, "a pair or an object", is_list => Tuple, is_object => Object);
+
+#[derive(Deserialize)]
+#[serde(rename(deserialize = "record"))]
+#[serde(rename_all = "camelCase")]
+struct NoAziPcvSampleObject {
+    zenith_deg: f64,
+    value_m: f64,
 }
 
 impl NoAziPcvSampleInput {
     fn to_tuple(&self) -> (f64, f64) {
         match *self {
             Self::Tuple([z, v]) => (z, v),
-            Self::Object {
+            Self::Object(NoAziPcvSampleObject {
                 zenith_deg,
                 value_m,
-            } => (zenith_deg, value_m),
+            }) => (zenith_deg, value_m),
         }
     }
 }
 
-#[derive(Deserialize)]
-#[serde(untagged)]
 enum AziPcvSampleInput {
     Tuple([f64; 3]),
-    Object {
-        #[serde(rename = "azimuthDeg")]
-        azimuth_deg: f64,
-        #[serde(rename = "zenithDeg")]
-        zenith_deg: f64,
-        #[serde(rename = "valueM")]
-        value_m: f64,
-    },
+    Object(AziPcvSampleObject),
+}
+
+crate::decode::decode_by_type!(AziPcvSampleInput, "a triple or an object", is_list => Tuple, is_object => Object);
+
+#[derive(Deserialize)]
+#[serde(rename(deserialize = "record"))]
+#[serde(rename_all = "camelCase")]
+struct AziPcvSampleObject {
+    azimuth_deg: f64,
+    zenith_deg: f64,
+    value_m: f64,
 }
 
 impl AziPcvSampleInput {
     fn to_tuple(&self) -> (f64, f64, f64) {
         match *self {
             Self::Tuple([a, z, v]) => (a, z, v),
-            Self::Object {
+            Self::Object(AziPcvSampleObject {
                 azimuth_deg,
                 zenith_deg,
                 value_m,
-            } => (azimuth_deg, zenith_deg, value_m),
+            }) => (azimuth_deg, zenith_deg, value_m),
         }
     }
 }
@@ -843,6 +851,7 @@ impl StaticArcConfigInput {
 
 /// One receiver's dual-frequency code/carrier observation.
 #[derive(Deserialize)]
+#[serde(rename(deserialize = "record"))]
 #[serde(rename_all = "camelCase")]
 struct DualFrequencyObservationInput {
     ambiguity_id: String,
@@ -876,6 +885,7 @@ impl DualFrequencyObservationInput {
 
 /// Paired base/rover dual-frequency observation for one satellite.
 #[derive(Deserialize)]
+#[serde(rename(deserialize = "record"))]
 #[serde(rename_all = "camelCase")]
 struct DualFrequencySatelliteObservationInput {
     satellite_id: String,
@@ -903,6 +913,8 @@ struct DualFrequencyArcEpochInput {
     epoch_sort_key: Option<String>,
     #[serde(default)]
     gap_time_s: Option<f64>,
+    #[serde(default, rename = "gapEpoch")]
+    _gap_epoch: crate::decode::ReadElsewhere,
     #[serde(skip)]
     gap_epoch: Option<CoreExactEpoch>,
     observations: Vec<DualFrequencySatelliteObservationInput>,
@@ -916,6 +928,8 @@ struct DualFrequencyArcEpochInput {
     velocity_mps: Option<[f64; 3]>,
     #[serde(default)]
     prediction_time_s: Option<f64>,
+    #[serde(default, rename = "predictionEpoch")]
+    _prediction_epoch: crate::decode::ReadElsewhere,
     #[serde(skip)]
     prediction_epoch: Option<CoreExactEpoch>,
 }
@@ -947,7 +961,7 @@ fn parse_dual_frequency_arc_epochs(
     value: JsValue,
 ) -> Result<Vec<DualFrequencyArcEpochInput>, JsValue> {
     let rows = js_sys::Array::from(&value);
-    let mut epochs: Vec<DualFrequencyArcEpochInput> = serde_wasm_bindgen::from_value(value)
+    let mut epochs: Vec<DualFrequencyArcEpochInput> = crate::decode::from_value(value)
         .map_err(|error| type_error(&format!("invalid dual-frequency RTK arc epochs: {error}")))?;
     for (index, epoch) in epochs.iter_mut().enumerate() {
         let row = rows.get(index as u32);
@@ -2363,7 +2377,7 @@ pub fn solve_static_rinex_rtk_baseline_js(
     rover_obs: &RinexObs,
     config: JsValue,
 ) -> Result<JsValue, JsValue> {
-    let cfg: RinexStaticBaselineConfigInput = serde_wasm_bindgen::from_value(config)
+    let cfg: RinexStaticBaselineConfigInput = crate::decode::from_value(config)
         .map_err(|e| type_error(&format!("invalid static RINEX RTK config: {e}")))?;
     let arc_options = cfg.arc_options()?;
     let arc = build_rinex_rtk_arc(
@@ -2387,7 +2401,7 @@ pub fn solve_static_reference_station_rinex_js(
     rover_obs: &RinexObs,
     config: JsValue,
 ) -> Result<JsValue, JsValue> {
-    let cfg: StaticReferenceStationConfigInput = serde_wasm_bindgen::from_value(config)
+    let cfg: StaticReferenceStationConfigInput = crate::decode::from_value(config)
         .map_err(|e| type_error(&format!("invalid static reference-station config: {e}")))?;
     let code_options = if cfg.code_enabled() {
         Some(RinexSppOptions::default_for(&rover_obs.inner).map_err(engine_error)?)
@@ -2425,7 +2439,7 @@ pub fn solve_wide_lane_fixed_rinex_rtk_baseline_js(
     rover_obs: &RinexObs,
     config: JsValue,
 ) -> Result<JsValue, JsValue> {
-    let cfg: RinexWideLaneFixedBaselineConfigInput = serde_wasm_bindgen::from_value(config)
+    let cfg: RinexWideLaneFixedBaselineConfigInput = crate::decode::from_value(config)
         .map_err(|e| type_error(&format!("invalid wide-lane fixed RINEX RTK config: {e}")))?;
     let arc_options = cfg.arc_options()?;
     let arc = build_dual_frequency_rinex_rtk_arc(
@@ -2448,11 +2462,34 @@ pub fn solve_wide_lane_fixed_rinex_rtk_baseline_js(
     }
 }
 
-#[derive(Deserialize)]
-#[serde(tag = "mode", rename_all = "camelCase")]
 enum WideLaneFixedSolveConfigInput {
     Static { config: StaticArcConfigInput },
     Sequential { config: ArcConfigInput },
+}
+
+impl<'de> Deserialize<'de> for WideLaneFixedSolveConfigInput {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        #[derive(Deserialize)]
+        #[serde(rename_all = "camelCase")]
+        enum Mode {
+            Static,
+            Sequential,
+        }
+        #[derive(Deserialize)]
+        struct Input {
+            mode: Mode,
+            #[serde(deserialize_with = "crate::decode::kept")]
+            config: JsValue,
+        }
+        let Input { mode, config } = Input::deserialize(deserializer)?;
+        match mode {
+            Mode::Static => crate::decode::from_value(config).map(|config| Self::Static { config }),
+            Mode::Sequential => {
+                crate::decode::from_value(config).map(|config| Self::Sequential { config })
+            }
+        }
+        .map_err(serde::de::Error::custom)
+    }
 }
 
 impl WideLaneFixedSolveConfigInput {
@@ -2486,11 +2523,26 @@ impl WideLaneFixedStructuredConfigInput {
     }
 }
 
-#[derive(Deserialize)]
-#[serde(untagged)]
 enum WideLaneFixedArcRequestInput {
     Structured(Box<WideLaneFixedStructuredConfigInput>),
     Flat(Box<RinexWideLaneFixedBaselineConfigInput>),
+}
+
+impl<'de> Deserialize<'de> for WideLaneFixedArcRequestInput {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        let value = crate::decode::kept(deserializer)?;
+        // Only the structured form has these properties.
+        let structured = ["wideLane", "ionosphereFree", "solve"].iter().any(|key| {
+            js_sys::Reflect::get(&value, &JsValue::from_str(key))
+                .is_ok_and(|part| !part.is_undefined() && !part.is_null())
+        });
+        if structured {
+            crate::decode::from_value(value).map(Self::Structured)
+        } else {
+            crate::decode::from_value(value).map(Self::Flat)
+        }
+        .map_err(serde::de::Error::custom)
+    }
 }
 
 impl WideLaneFixedArcRequestInput {
@@ -2514,7 +2566,7 @@ pub fn solve_wide_lane_fixed_rtk_arc_js(
     config: JsValue,
 ) -> Result<JsValue, JsValue> {
     let epochs = parse_dual_frequency_arc_epochs(epochs)?;
-    let cfg: WideLaneFixedArcRequestInput = serde_wasm_bindgen::from_value(config)
+    let cfg: WideLaneFixedArcRequestInput = crate::decode::from_value(config)
         .map_err(|e| type_error(&format!("invalid wide-lane fixed RTK config: {e}")))?;
     let core_epochs: Vec<_> = epochs
         .iter()
@@ -2541,7 +2593,7 @@ pub fn solve_wide_lane_fixed_rtk_arc_js(
 #[wasm_bindgen(js_name = solveRtkArc)]
 pub fn solve_rtk_arc_js(epochs: JsValue, config: JsValue) -> Result<JsValue, JsValue> {
     let epochs = parse_arc_epochs(epochs)?;
-    let cfg: ArcConfigInput = serde_wasm_bindgen::from_value(config)
+    let cfg: ArcConfigInput = crate::decode::from_value(config)
         .map_err(|e| type_error(&format!("invalid RTK arc config: {e}")))?;
 
     let core_epochs: Vec<RtkArcEpoch> = epochs.iter().map(ArcEpochInput::to_core).collect();
@@ -2559,7 +2611,7 @@ pub fn solve_rtk_arc_js(epochs: JsValue, config: JsValue) -> Result<JsValue, JsV
 #[wasm_bindgen(js_name = solveStaticRtkArc)]
 pub fn solve_static_rtk_arc_js(epochs: JsValue, config: JsValue) -> Result<JsValue, JsValue> {
     let epochs = parse_arc_epochs(epochs)?;
-    let cfg: StaticArcConfigInput = serde_wasm_bindgen::from_value(config)
+    let cfg: StaticArcConfigInput = crate::decode::from_value(config)
         .map_err(|e| type_error(&format!("invalid static RTK arc config: {e}")))?;
 
     let core_epochs: Vec<RtkArcEpoch> = epochs.iter().map(ArcEpochInput::to_core).collect();
@@ -2576,7 +2628,7 @@ pub fn solve_static_rtk_arc_js(epochs: JsValue, config: JsValue) -> Result<JsVal
 #[wasm_bindgen(js_name = fixWideLaneRtkArc)]
 pub fn fix_wide_lane_rtk_arc_js(epochs: JsValue, config: JsValue) -> Result<JsValue, JsValue> {
     let epochs = parse_dual_frequency_arc_epochs(epochs)?;
-    let cfg: WideLaneArcConfigInput = serde_wasm_bindgen::from_value(config)
+    let cfg: WideLaneArcConfigInput = crate::decode::from_value(config)
         .map_err(|e| type_error(&format!("invalid wide-lane RTK arc config: {e}")))?;
 
     let core_epochs: Vec<RtkDualFrequencyArcEpoch> = epochs
@@ -2611,9 +2663,9 @@ pub fn prepare_ionosphere_free_rtk_arc_js(
     config: JsValue,
 ) -> Result<JsValue, JsValue> {
     let epochs = parse_dual_frequency_arc_epochs(epochs)?;
-    let wide_lane_cycles: BTreeMap<String, i64> = serde_wasm_bindgen::from_value(wide_lane_cycles)
+    let wide_lane_cycles: BTreeMap<String, i64> = crate::decode::from_value(wide_lane_cycles)
         .map_err(|e| type_error(&format!("invalid RTK wide-lane cycles: {e}")))?;
-    let cfg: IonosphereFreeArcConfigInput = serde_wasm_bindgen::from_value(config)
+    let cfg: IonosphereFreeArcConfigInput = crate::decode::from_value(config)
         .map_err(|e| type_error(&format!("invalid ionosphere-free RTK arc config: {e}")))?;
 
     let core_epochs: Vec<RtkDualFrequencyArcEpoch> = epochs

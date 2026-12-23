@@ -458,7 +458,7 @@ fn parse_diff_step_js(value: JsValue) -> Result<Option<DiffStep>, JsValue> {
         return Ok(Some(DiffStep::PerParameter(typed.to_vec())));
     }
     if js_sys::Array::is_array(&value) {
-        let values: Vec<f64> = serde_wasm_bindgen::from_value(value)
+        let values: Vec<f64> = crate::decode::from_value(value)
             .map_err(|e| type_error(&format!("invalid diffStep: {e}")))?;
         return Ok(Some(DiffStep::PerParameter(values)));
     }
@@ -504,7 +504,7 @@ fn build_problem(request: JsValue) -> Result<BuiltProblem, JsValue> {
         &request,
         &JsValue::from_str("diffStep"),
     )?)?;
-    let input: DataProblemInput = serde_wasm_bindgen::from_value(request)
+    let input: DataProblemInput = crate::decode::part_from_value(request)
         .map_err(|e| type_error(&format!("invalid least-squares request: {e}")))?;
     let kind = build_residual(&input)?;
     let mut problem = DataProblem::new(kind, input.x0.clone());

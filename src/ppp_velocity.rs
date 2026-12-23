@@ -19,6 +19,7 @@ use sidereon_core::GnssSatelliteId;
 use crate::error::type_error;
 
 #[derive(Deserialize)]
+#[serde(rename(deserialize = "record"))]
 #[serde(rename_all = "camelCase")]
 struct ReceiverVelocityStateInput {
     #[serde(deserialize_with = "crate::exact::vec3")]
@@ -39,6 +40,7 @@ impl ReceiverVelocityStateInput {
 }
 
 #[derive(Deserialize)]
+#[serde(rename(deserialize = "record"))]
 #[serde(rename_all = "camelCase")]
 struct VelocityObservationInput {
     satellite_id: String,
@@ -148,7 +150,7 @@ struct VelocitySolutionOutput {
 }
 
 fn from_js<T: for<'de> Deserialize<'de>>(value: JsValue, name: &str) -> Result<T, JsValue> {
-    serde_wasm_bindgen::from_value(value)
+    crate::decode::from_value(value)
         .map_err(|error| type_error(&format!("invalid {name}: {error}")))
 }
 

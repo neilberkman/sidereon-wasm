@@ -108,7 +108,7 @@ impl From<CoreIlsResult> for IlsResultJs {
 }
 
 fn covariance_from_js(value: JsValue) -> Result<Vec<Vec<f64>>, JsValue> {
-    serde_wasm_bindgen::from_value(value)
+    crate::decode::from_value(value)
         .map_err(|e| type_error(&format!("invalid covariance (expected number[][]): {e}")))
 }
 

@@ -22,7 +22,7 @@ use sidereon_core::staleness::StalenessPolicy;
 use sidereon_core::GnssSatelliteId;
 use std::sync::Arc;
 
-use crate::error::{engine_error, error_with_detail, type_error};
+use crate::error::{engine_error, error_with_detail, reject_unknown_keys, type_error};
 use crate::frames::ExactEpochQueryValue;
 use crate::rinex_nav::BroadcastEphemeris;
 
@@ -1446,6 +1446,20 @@ impl SsrCorrectedEphemeris {
         options: Option<JsValue>,
     ) -> Result<SsrCorrectedEphemeris, JsValue> {
         let options = options.unwrap_or(JsValue::UNDEFINED);
+        if !(options.is_undefined() || options.is_null()) {
+            reject_unknown_keys(
+                &options,
+                "options",
+                &[
+                    "fallback",
+                    "maxStalenessS",
+                    "ut1Validity",
+                    "correctionSizePolicy",
+                    "satelliteAttitude",
+                    "allowRegionalProviders",
+                ],
+            )?;
+        }
         let fallback_action = match optional_string_option(&options, "fallback")?.as_deref() {
             None | Some("decline") => MissingCorrectionAction::Decline,
             Some("broadcast") => MissingCorrectionAction::FallBackToBroadcast,

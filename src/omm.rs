@@ -177,6 +177,7 @@ impl OmmEpoch {
 /// Optional OMM fields. An absent field is absent from the message: no value
 /// is filled in for it, so a writer states only what the caller gave.
 #[derive(Deserialize, Default)]
+#[serde(rename(deserialize = "record"))]
 #[serde(rename_all = "camelCase", default)]
 struct OmmMeta {
     ccsds_omm_vers: Option<String>,
@@ -240,6 +241,7 @@ const OMM_META_KEYS: &[&str] = &[
 
 /// OMM spacecraft parameters (CCSDS 502.0-B-3 table 4-3).
 #[derive(Serialize, Deserialize, Default)]
+#[serde(rename(deserialize = "record"))]
 #[serde(rename_all = "camelCase", default)]
 struct OmmSpacecraftJs {
     comments: Vec<String>,
@@ -276,6 +278,7 @@ impl OmmSpacecraftJs {
 
 /// OMM position/velocity covariance, the 21 lower-triangle values as read.
 #[derive(Serialize, Deserialize)]
+#[serde(rename(deserialize = "record"))]
 #[serde(rename_all = "camelCase")]
 struct OmmCovarianceJs {
     #[serde(default)]
@@ -312,6 +315,7 @@ impl OmmCovarianceJs {
 
 /// One `USER_DEFINED_*` parameter, verbatim.
 #[derive(Serialize, Deserialize)]
+#[serde(rename(deserialize = "record"))]
 #[serde(rename_all = "camelCase")]
 struct OmmUserDefinedJs {
     parameter: String,
@@ -320,6 +324,7 @@ struct OmmUserDefinedJs {
 
 /// OMM block comments, each in source order.
 #[derive(Serialize, Deserialize, Default)]
+#[serde(rename(deserialize = "record"))]
 #[serde(rename_all = "camelCase", default)]
 struct OmmCommentsJs {
     header: Vec<String>,
@@ -419,7 +424,7 @@ impl Omm {
             OmmMeta::default()
         } else {
             crate::error::reject_unknown_keys(&meta, "Omm meta", OMM_META_KEYS)?;
-            serde_wasm_bindgen::from_value(meta)
+            crate::decode::part_from_value(meta)
                 .map_err(|e| type_error(&format!("invalid Omm meta: {e}")))?
         };
         Ok(Omm {

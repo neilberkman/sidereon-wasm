@@ -74,10 +74,10 @@ test("parseSpaceWeather exposes daily, monthly, coverage, and query rows", () =>
   assert.deepEqual(txt.sampleAt(civilToJ2000Seconds(2026, 7, 1, 12, 0, 0)), observed);
 });
 
-test("estimateDecayWithSpaceWeather uses the table and ignores extra request keys", () => {
+test("estimateDecayWithSpaceWeather uses the table and refuses unknown request keys", () => {
   const table = parseSpaceWeather(fixture("space_weather/SW-All-20260702-trim.csv"));
   const drag = DragForce.fromBcFactor(0.02, new SpaceWeather(150, 150, 4), 100);
-  const decay = estimateDecayWithSpaceWeather(drag, table, {
+  const request = {
     epochS: civilToJ2000Seconds(2003, 10, 30, 0, 0, 0),
     positionKm: [6478.3, 0, 0],
     velocityKmS: [0, 7.85, 0],
@@ -86,8 +86,12 @@ test("estimateDecayWithSpaceWeather uses the table and ignores extra request key
     maxScanSamples: 300,
     reentryAltitudeKm: 100,
     crossingToleranceS: 1,
-    maxscansamples: 0,
-  });
+  };
+  const decay = estimateDecayWithSpaceWeather(drag, table, request);
+  assert.throws(
+    () => estimateDecayWithSpaceWeather(drag, table, { ...request, maxscansamples: 0 }),
+    { name: "TypeError", message: /maxscansamples/ },
+  );
 
   const expected = fixtureJson("numerical_models.json").decay;
   assert.equal(decay.timeToDecayS, hexToF64(expected.timeToDecayS));

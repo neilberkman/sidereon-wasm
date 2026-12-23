@@ -506,7 +506,7 @@ fn parse_zonal_tide_policy_js(value: JsValue) -> Result<CoreErpZonalTidePolicy, 
     if value.is_undefined() || value.is_null() {
         return Ok(CoreErpZonalTidePolicy::default());
     }
-    let input: ZonalTidePolicyInput = serde_wasm_bindgen::from_value(value)
+    let input: ZonalTidePolicyInput = crate::decode::from_value(value)
         .map_err(|e| type_error(&format!("invalid zonalTidePolicy: {e}")))?;
     parse_zonal_tide_policy(input)
 }
@@ -557,7 +557,7 @@ fn parse_erp_eval_options(value: JsValue) -> Result<CoreErpEvalOptions, JsValue>
         "ErpEvalOptions",
         &["zonalTidePolicy", "outOfRangePolicy"],
     )?;
-    let input: ErpEvalOptionsInput = serde_wasm_bindgen::from_value(value)
+    let input: ErpEvalOptionsInput = crate::decode::part_from_value(value)
         .map_err(|e| type_error(&format!("invalid ErpEvalOptions: {e}")))?;
     let mut opts = CoreErpEvalOptions::default();
     if let Some(p) = input.zonal_tide_policy {

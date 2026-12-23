@@ -26,6 +26,7 @@ fn fixed<const N: usize>(name: &str, values: &[f64]) -> Result<[f64; N], JsValue
 
 /// CDM orbit-determination parameters (CCSDS 508.0-B-1 table 3-4).
 #[derive(Serialize, Deserialize, Default)]
+#[serde(rename(deserialize = "record"))]
 #[serde(rename_all = "camelCase", default)]
 struct CdmOdParametersJs {
     comments: Vec<String>,
@@ -77,6 +78,7 @@ impl CdmOdParametersJs {
 
 /// CDM additional parameters (CCSDS 508.0-B-1 table 3-4).
 #[derive(Serialize, Deserialize, Default)]
+#[serde(rename(deserialize = "record"))]
 #[serde(rename_all = "camelCase", default)]
 struct CdmAdditionalParametersJs {
     comments: Vec<String>,
@@ -143,6 +145,7 @@ fn vec15(name: &str, values: &[f64]) -> Result<[f64; 15], JsValue> {
 /// optional RTN velocity-covariance rows. Every string field is the verbatim
 /// textual value and absent fields are `None` (not emitted on encode).
 #[derive(Deserialize, Default)]
+#[serde(rename(deserialize = "record"))]
 #[serde(rename_all = "camelCase", default)]
 struct CdmObjectMeta {
     object_designator: Option<String>,
@@ -212,6 +215,7 @@ const CDM_OBJECT_META_KEYS: &[&str] = &[
 /// metadata/data block and the screening volume. Absent fields are absent
 /// from the message.
 #[derive(Deserialize, Default)]
+#[serde(rename(deserialize = "record"))]
 #[serde(rename_all = "camelCase", default)]
 struct CdmMeta {
     ccsds_cdm_vers: Option<String>,
@@ -272,7 +276,7 @@ fn parse_meta<T: Default + for<'de> Deserialize<'de>>(
         Ok(T::default())
     } else {
         reject_unknown_keys(&value, label, known)?;
-        serde_wasm_bindgen::from_value(value)
+        crate::decode::part_from_value(value)
             .map_err(|e| type_error(&format!("invalid {label}: {e}")))
     }
 }

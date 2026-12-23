@@ -495,14 +495,15 @@ configured drag with a weather table (optionally paired with a lookup policy or
 fixed indices). The engine evaluates additional forces in array order after
 built-in forces and drag.
 
-`propagateState` ignores extra keys on the request, `drag` and
-`drag.spaceWeather`. Its `forceModel` configuration rejects unknown keys.
-`propagateStateWithSpaceWeather` checks keys throughout the request.
+Options objects refuse an unknown, misspelled or misplaced name with a
+`TypeError` that names it, at every depth, and `null` counts as not stated. Data
+records such as observations, samples, stations and messages may have further
+properties; a misspelled optional field of a record has no effect.
 `OrbitFitOptions.integratorOptions` refuses `denseOutput`, in the orbit fits and
 in `gapFit.fit` of `sp3OrbitEvents`.
-`gapFit.fit` refuses every other unknown name. The `condCutoff` and
+The `condCutoff` and
 `gdopCutoff` of `OrbitFitOptions.geometryThresholds` must be finite and
-positive (`RangeError`), and unknown names in it are refused (`TypeError`).
+positive (`RangeError`).
 
 `muKm3S2` beside `forceModel`, in the requests of `propagateState` and
 `propagateStateWithSpaceWeather` and in

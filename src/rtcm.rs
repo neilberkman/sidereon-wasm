@@ -1010,6 +1010,7 @@ struct UnsupportedObject {
 }
 
 #[derive(Serialize, serde::Deserialize)]
+#[serde(rename(deserialize = "record"))]
 #[serde(rename_all = "camelCase")]
 struct LegacyL1Value {
     code_indicator: bool,
@@ -1047,6 +1048,7 @@ impl From<LegacyL1Value> for LegacyL1 {
 }
 
 #[derive(Serialize, serde::Deserialize)]
+#[serde(rename(deserialize = "record"))]
 #[serde(rename_all = "camelCase")]
 struct LegacyL2Value {
     code_indicator: u8,
@@ -1081,6 +1083,7 @@ impl From<LegacyL2Value> for LegacyL2 {
 }
 
 #[derive(Serialize, serde::Deserialize)]
+#[serde(rename(deserialize = "record"))]
 #[serde(rename_all = "camelCase")]
 struct LegacySatelliteValue {
     satellite_id: u8,
@@ -1112,6 +1115,7 @@ impl From<LegacySatelliteValue> for LegacySatellite {
 }
 
 #[derive(Serialize, serde::Deserialize)]
+#[serde(rename(deserialize = "record"))]
 #[serde(rename_all = "camelCase")]
 struct LegacyObservationsValue {
     message_number: u16,
@@ -1159,6 +1163,7 @@ impl From<LegacyObservationsValue> for LegacyObservations {
 }
 
 #[derive(Serialize, serde::Deserialize)]
+#[serde(rename(deserialize = "record"))]
 #[serde(rename_all = "camelCase")]
 struct MessageAnnouncementValue {
     message_number: u16,
@@ -1187,6 +1192,7 @@ impl From<MessageAnnouncementValue> for MessageAnnouncement {
 }
 
 #[derive(Serialize, serde::Deserialize)]
+#[serde(rename(deserialize = "record"))]
 #[serde(rename_all = "camelCase")]
 struct SystemParametersValue {
     reference_station_id: u16,
@@ -1228,6 +1234,7 @@ impl From<SystemParametersValue> for SystemParameters {
 }
 
 #[derive(Serialize, serde::Deserialize)]
+#[serde(rename(deserialize = "record"))]
 #[serde(rename_all = "camelCase")]
 struct TextMessageValue {
     reference_station_id: u16,
@@ -1266,6 +1273,7 @@ impl From<TextMessageValue> for TextMessage {
 }
 
 #[derive(Serialize, serde::Deserialize)]
+#[serde(rename(deserialize = "record"))]
 #[serde(rename_all = "camelCase")]
 struct GlonassCodePhaseBiasesValue {
     reference_station_id: u16,
@@ -1310,6 +1318,7 @@ impl From<GlonassCodePhaseBiasesValue> for GlonassCodePhaseBiases {
 }
 
 #[derive(Serialize, serde::Deserialize)]
+#[serde(rename(deserialize = "record"))]
 #[serde(rename_all = "camelCase")]
 struct SsrVtecLayerValue {
     height: u8,
@@ -1344,6 +1353,7 @@ impl From<SsrVtecLayerValue> for SsrVtecLayer {
 }
 
 #[derive(Serialize, serde::Deserialize)]
+#[serde(rename(deserialize = "record"))]
 #[serde(rename_all = "camelCase")]
 struct SsrVtecValue {
     message_number: u16,
@@ -1584,6 +1594,7 @@ impl From<&UnsupportedMessage> for UnsupportedObject {
 }
 
 #[derive(Serialize, serde::Deserialize)]
+#[serde(rename(deserialize = "record"))]
 #[serde(rename_all = "camelCase")]
 struct NetworkAuxiliaryStationValue {
     network_id: u8,
@@ -1631,6 +1642,7 @@ impl From<NetworkAuxiliaryStationValue> for NetworkAuxiliaryStation {
 }
 
 #[derive(Serialize, serde::Deserialize)]
+#[serde(rename(deserialize = "record"))]
 #[serde(rename_all = "camelCase")]
 struct NetworkCorrectionDifferenceValue {
     satellite_id: u8,
@@ -1668,6 +1680,7 @@ impl From<NetworkCorrectionDifferenceValue> for NetworkCorrectionDifference {
 }
 
 #[derive(Serialize, serde::Deserialize)]
+#[serde(rename(deserialize = "record"))]
 #[serde(rename_all = "camelCase")]
 struct NetworkCorrectionDifferencesValue {
     message_number: u16,
@@ -1718,6 +1731,7 @@ impl From<NetworkCorrectionDifferencesValue> for NetworkCorrectionDifferences {
 }
 
 #[derive(Serialize, serde::Deserialize)]
+#[serde(rename(deserialize = "record"))]
 #[serde(rename_all = "camelCase")]
 struct NetworkResidualValue {
     satellite_id: u8,
@@ -1755,6 +1769,7 @@ impl From<NetworkResidualValue> for NetworkResidual {
 }
 
 #[derive(Serialize, serde::Deserialize)]
+#[serde(rename(deserialize = "record"))]
 #[serde(rename_all = "camelCase")]
 struct NetworkResidualsValue {
     message_number: u16,
@@ -1796,6 +1811,7 @@ impl From<NetworkResidualsValue> for NetworkResiduals {
 }
 
 #[derive(Serialize, serde::Deserialize)]
+#[serde(rename(deserialize = "record"))]
 #[serde(rename_all = "camelCase")]
 struct PhysicalReferenceStationValue {
     non_physical_station_id: u16,
@@ -1837,6 +1853,7 @@ impl From<PhysicalReferenceStationValue> for PhysicalReferenceStation {
 }
 
 #[derive(Serialize, serde::Deserialize)]
+#[serde(rename(deserialize = "record"))]
 #[serde(rename_all = "camelCase")]
 struct FkpGradientValue {
     satellite_id: u8,
@@ -1874,6 +1891,7 @@ impl From<FkpGradientValue> for FkpGradient {
 }
 
 #[derive(Serialize, serde::Deserialize)]
+#[serde(rename(deserialize = "record"))]
 #[serde(rename_all = "camelCase")]
 struct FkpGradientsValue {
     message_number: u16,
@@ -1912,6 +1930,7 @@ impl From<FkpGradientsValue> for FkpGradients {
 }
 
 #[derive(Serialize, serde::Deserialize)]
+#[serde(rename(deserialize = "record"))]
 #[serde(rename_all = "camelCase")]
 struct RotationPointValue {
     x: i64,
@@ -1940,6 +1959,7 @@ impl From<RotationPointValue> for RotationPoint {
 }
 
 #[derive(Serialize, serde::Deserialize)]
+#[serde(rename(deserialize = "record"))]
 #[serde(rename_all = "camelCase")]
 struct HelmertValue {
     message_number: u16,
@@ -2041,6 +2061,7 @@ impl From<HelmertValue> for HelmertTransformation {
 }
 
 #[derive(Serialize, serde::Deserialize)]
+#[serde(rename(deserialize = "record"))]
 #[serde(rename_all = "camelCase")]
 struct GridResidualValue {
     horizontal_1: i16,
@@ -2069,6 +2090,7 @@ impl From<GridResidualValue> for GridResidual {
 }
 
 #[derive(Serialize, serde::Deserialize)]
+#[serde(rename(deserialize = "record"))]
 #[serde(rename_all = "camelCase")]
 struct ResidualGridValue {
     message_number: u16,
@@ -2285,6 +2307,7 @@ impl From<ProjectionParametersValue> for ProjectionParameters {
 }
 
 #[derive(Serialize, serde::Deserialize)]
+#[serde(rename(deserialize = "record"))]
 #[serde(rename_all = "camelCase")]
 struct ProjectionValue {
     system_id: u8,
@@ -2493,13 +2516,14 @@ fn optional_u32_from_value(value: JsValue, name: &str) -> Result<Option<u32>, Js
     if value.is_null() || value.is_undefined() {
         Ok(None)
     } else {
-        serde_wasm_bindgen::from_value(value)
+        crate::decode::from_value(value)
             .map(Some)
             .map_err(|e| type_error(&format!("{name} must be an unsigned 32-bit integer: {e}")))
     }
 }
 
 #[derive(serde::Deserialize)]
+#[serde(rename(deserialize = "record"))]
 #[serde(rename_all = "camelCase")]
 struct PreviousLockInput {
     #[serde(default)]
@@ -2520,7 +2544,7 @@ fn optional_previous_lock(value: JsValue) -> Result<Option<PreviousLock>, JsValu
     if value.is_null() || value.is_undefined() {
         Ok(None)
     } else {
-        serde_wasm_bindgen::from_value::<PreviousLockInput>(value)
+        crate::decode::from_value::<PreviousLockInput>(value)
             .map(|previous| Some(previous.into()))
             .map_err(|e| {
                 type_error(&format!(
@@ -2844,6 +2868,7 @@ fn msm_kind_from_label(label: &str) -> Result<MsmKind, JsValue> {
 }
 
 #[derive(serde::Deserialize)]
+#[serde(rename(deserialize = "record"))]
 #[serde(rename_all = "camelCase")]
 struct StationInput {
     message_number: u16,
@@ -2888,6 +2913,7 @@ impl StationInput {
 }
 
 #[derive(serde::Deserialize)]
+#[serde(rename(deserialize = "record"))]
 #[serde(rename_all = "camelCase")]
 struct AntennaInput {
     message_number: u16,
@@ -2923,6 +2949,7 @@ impl AntennaInput {
 }
 
 #[derive(serde::Deserialize)]
+#[serde(rename(deserialize = "record"))]
 #[serde(rename_all = "camelCase")]
 struct GpsEphemerisInput {
     satellite_id: u8,
@@ -3000,6 +3027,7 @@ impl GpsEphemerisInput {
 macro_rules! rtcm_ephemeris_input {
     ($input:ident, $core:ident, { $($field:ident : $ty:ty),+ $(,)? }) => {
         #[derive(serde::Deserialize)]
+        #[serde(rename(deserialize = "record"))]
         #[serde(rename_all = "camelCase")]
         struct $input {
             $($field: $ty,)+
@@ -3180,6 +3208,7 @@ rtcm_ephemeris_input!(QzssEphemerisInput, QzssEphemeris, {
 });
 
 #[derive(serde::Deserialize)]
+#[serde(rename(deserialize = "record"))]
 #[serde(rename_all = "camelCase")]
 struct GlonassEphemerisInput {
     satellite_id: u8,
@@ -3270,6 +3299,7 @@ impl GlonassEphemerisInput {
 }
 
 #[derive(serde::Deserialize)]
+#[serde(rename(deserialize = "record"))]
 #[serde(rename_all = "camelCase")]
 struct MsmHeaderInput {
     reference_station_id: u16,
@@ -3302,6 +3332,7 @@ impl MsmHeaderInput {
 }
 
 #[derive(serde::Deserialize)]
+#[serde(rename(deserialize = "record"))]
 #[serde(rename_all = "camelCase")]
 struct MsmSatelliteInput {
     id: u8,
@@ -3329,6 +3360,7 @@ impl MsmSatelliteInput {
 }
 
 #[derive(serde::Deserialize)]
+#[serde(rename(deserialize = "record"))]
 #[serde(rename_all = "camelCase")]
 struct MsmSignalInput {
     satellite_id: u8,
@@ -3365,6 +3397,7 @@ impl MsmSignalInput {
 }
 
 #[derive(serde::Deserialize)]
+#[serde(rename(deserialize = "record"))]
 #[serde(rename_all = "camelCase")]
 struct MsmInput {
     message_number: u16,
@@ -3406,6 +3439,7 @@ impl MsmInput {
 }
 
 #[derive(serde::Deserialize)]
+#[serde(rename(deserialize = "record"))]
 #[serde(rename_all = "camelCase")]
 struct UnsupportedInput {
     message_number: u16,
@@ -3422,8 +3456,7 @@ impl UnsupportedInput {
 }
 
 fn de<T: serde::de::DeserializeOwned>(value: JsValue) -> Result<T, JsValue> {
-    serde_wasm_bindgen::from_value(value)
-        .map_err(|e| type_error(&format!("invalid RTCM message: {e}")))
+    crate::decode::from_value(value).map_err(|e| type_error(&format!("invalid RTCM message: {e}")))
 }
 
 fn ssr_kind_from_label(label: &str) -> Result<SsrKind, JsValue> {
@@ -3446,6 +3479,7 @@ fn ssr_kind_from_label(label: &str) -> Result<SsrKind, JsValue> {
 }
 
 #[derive(serde::Deserialize)]
+#[serde(rename(deserialize = "record"))]
 #[serde(rename_all = "camelCase")]
 struct SsrHeaderInput {
     epoch_time_s: u32,
@@ -3464,6 +3498,7 @@ struct SsrHeaderInput {
 }
 
 #[derive(serde::Deserialize)]
+#[serde(rename(deserialize = "record"))]
 #[serde(rename_all = "camelCase")]
 struct SsrOrbitInput {
     satellite_id: u8,
@@ -3479,6 +3514,7 @@ struct SsrOrbitInput {
 }
 
 #[derive(serde::Deserialize)]
+#[serde(rename(deserialize = "record"))]
 #[serde(rename_all = "camelCase")]
 struct SsrClockInput {
     satellite_id: u8,
@@ -3488,6 +3524,7 @@ struct SsrClockInput {
 }
 
 #[derive(serde::Deserialize)]
+#[serde(rename(deserialize = "record"))]
 #[serde(rename_all = "camelCase")]
 struct SsrCodeBiasInput {
     satellite_id: u8,
@@ -3495,6 +3532,7 @@ struct SsrCodeBiasInput {
 }
 
 #[derive(serde::Deserialize)]
+#[serde(rename(deserialize = "record"))]
 #[serde(rename_all = "camelCase")]
 struct SsrPhaseBiasSignalInput {
     signal_id: u8,
@@ -3505,6 +3543,7 @@ struct SsrPhaseBiasSignalInput {
 }
 
 #[derive(serde::Deserialize)]
+#[serde(rename(deserialize = "record"))]
 #[serde(rename_all = "camelCase")]
 struct SsrPhaseBiasInput {
     satellite_id: u8,
@@ -3516,6 +3555,7 @@ struct SsrPhaseBiasInput {
 /// An RTCM SSR message to encode: the raw transmitted fields the decoder
 /// returns, so a decoded SSR message re-encodes as it was read.
 #[derive(serde::Deserialize)]
+#[serde(rename(deserialize = "record"))]
 #[serde(rename_all = "camelCase")]
 struct SsrInput {
     message_number: u16,
@@ -3871,7 +3911,7 @@ pub fn rtcm_glonass_ephemeris_to_broadcast_record(
 }
 
 fn ecef_triplet(value: JsValue, field: &str) -> Result<[f64; 3], JsValue> {
-    let coordinates: Vec<f64> = serde_wasm_bindgen::from_value(value).map_err(|error| {
+    let coordinates: Vec<f64> = crate::decode::from_value(value).map_err(|error| {
         type_error(&format!(
             "{field} must be an array of three numbers: {error}"
         ))

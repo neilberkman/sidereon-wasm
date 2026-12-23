@@ -238,7 +238,7 @@ fn parse_finder_options(value: JsValue) -> Result<TcaFinderOptions, JsValue> {
     if value.is_undefined() || value.is_null() {
         Ok(TcaFinderOptions::default())
     } else {
-        let input: FinderOptionsInput = serde_wasm_bindgen::from_value(value)
+        let input: FinderOptionsInput = crate::decode::from_value(value)
             .map_err(|e| type_error(&format!("invalid TCA finder options: {e}")))?;
         Ok(input.to_core())
     }
@@ -282,7 +282,7 @@ fn mat3_from_flat(name: &str, values: &[f64]) -> Result<[[f64; 3]; 3], JsValue> 
 }
 
 fn parse_pc_options(value: JsValue) -> Result<TcaPcOptions, JsValue> {
-    let input: PcOptionsInput = serde_wasm_bindgen::from_value(value)
+    let input: PcOptionsInput = crate::decode::from_value(value)
         .map_err(|e| type_error(&format!("invalid TCA Pc options: {e}")))?;
     let method = parse_pc_method(input.method.as_deref())?;
     let covariance = |name, values: Option<Vec<f64>>| {
@@ -307,8 +307,7 @@ struct TleInput {
 }
 
 fn parse_tle_catalog(value: JsValue) -> Result<Vec<TleInput>, JsValue> {
-    serde_wasm_bindgen::from_value(value)
-        .map_err(|e| type_error(&format!("invalid TLE catalog: {e}")))
+    crate::decode::from_value(value).map_err(|e| type_error(&format!("invalid TLE catalog: {e}")))
 }
 
 // --- result objects ---------------------------------------------------------
@@ -656,7 +655,7 @@ pub fn tca_collision_probability(
 ) -> Result<JsValue, JsValue> {
     reject_unknown_keys(&candidate, "TcaCandidate", TCA_CANDIDATE_KEYS)?;
     reject_unknown_keys(&pc_options, "TcaPcOptions", TCA_PC_OPTIONS_KEYS)?;
-    let cand_in: CandidateInput = serde_wasm_bindgen::from_value(candidate)
+    let cand_in: CandidateInput = crate::decode::part_from_value(candidate)
         .map_err(|e| type_error(&format!("invalid TcaCandidate: {e}")))?;
     let pc_options = parse_pc_options(pc_options)?;
     let core_candidate = TcaCandidate {
@@ -739,7 +738,7 @@ impl ElementSetInput {
 
 pub(crate) fn parse_element_set(value: JsValue, label: &str) -> Result<ElementSet, JsValue> {
     reject_unknown_keys(&value, label, ELEMENT_SET_KEYS)?;
-    let parsed: ElementSetInput = serde_wasm_bindgen::from_value(value)
+    let parsed: ElementSetInput = crate::decode::part_from_value(value)
         .map_err(|e| type_error(&format!("invalid {label}: {e}")))?;
     parsed.into_core()
 }
@@ -774,7 +773,7 @@ fn read_handle_elements_and_mode(
     } else {
         js_sys::Reflect::get(handle, &JsValue::from_str("elements"))?
     };
-    let elements_in: ElementSetInput = serde_wasm_bindgen::from_value(elements_val)
+    let elements_in: ElementSetInput = crate::decode::from_value(elements_val)
         .map_err(|e| type_error(&format!("invalid {label}.elementSet: {e}")))?;
     let mode_val = js_sys::Reflect::get(handle, &JsValue::from_str("opsmode"))?;
     let mode = parse_ops_mode_opt(mode_val)?.unwrap_or_default();
@@ -908,7 +907,7 @@ fn parse_catalog_entries(value: JsValue) -> Result<Vec<TcaCatalogEntry>, JsValue
                 &format!("catalog[{i}].elements"),
                 ELEMENT_SET_KEYS,
             )?;
-            let parsed: ElementSetInput = serde_wasm_bindgen::from_value(elements_val)
+            let parsed: ElementSetInput = crate::decode::part_from_value(elements_val)
                 .map_err(|e| type_error(&format!("invalid catalog[{i}].elements: {e}")))?;
             let mode = ops_override.unwrap_or_default();
             entries.push(TcaCatalogEntry::new(name, parsed.into_core()?).with_opsmode(mode));
@@ -932,7 +931,7 @@ fn parse_catalog_entries(value: JsValue) -> Result<Vec<TcaCatalogEntry>, JsValue
 }
 
 fn parse_jd_pair(value: JsValue, name: &str) -> Result<JulianDate, JsValue> {
-    let pair: Vec<f64> = serde_wasm_bindgen::from_value(value)
+    let pair: Vec<f64> = crate::decode::from_value(value)
         .map_err(|e| type_error(&format!("invalid {name}: {e}")))?;
     if pair.len() != 2 {
         return Err(type_error(&format!(

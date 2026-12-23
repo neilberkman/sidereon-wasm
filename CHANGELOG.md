@@ -27,10 +27,10 @@
   | Option | 4.7.0 | Now |
   |---|---|---|
   | method of `propagateCovariance` without `integrator` | Dormand–Prince 5(4) | automatic, Dormand–Prince 8(5,3); `relTol` and `initialStepS` do not apply to it |
-  | method of a stated `integrator: "dp54"` in state and variational propagation and in orbit fits | Dormand–Prince 8(5,3) | Dormand–Prince 5(4); leave `integrator` out for 8(5,3) |
+  | method of a stated `integrator: "dp54"` in state and variational propagation and in orbit fits | Dormand–Prince 8(5,3) | Dormand–Prince 5(4), so that a stated `relTol` and `initialStepS` take effect, also in `propagateState`; leave `integrator` out for 8(5,3) |
   | `skyfieldCompat` of `temeToGcrs`, `gcrsToItrs` and their variants | `true` | `false`, up to 4e-8 m apart |
   | `applyTroposphere` of an ionosphere-free RTK arc | `false` | `true` |
-  | `Sp3.checkContinuity` without arguments | no check | the speed bound of MEO satellites and the residual check; `null` turns a check off |
+  | the arguments of `Sp3.checkContinuity`, each one that is not given | no check of its kind | the speed bound of MEO satellites, the residual check; `null` turns a check off. `checkContinuity("leo")` now also checks residuals and `checkContinuity(undefined, 1)` also speeds |
 
 - `muKm3S2` is accepted by `propagateCovariance` with `forceModel: "two_body_j2"`. Every propagation and orbit fit refuses it with a `TypeError` for an Earth Phase A or B force model, which has its own gravitational parameter; it was ignored there.
 - `orbitFitOptionsTrustRegion()` also returns `integratorOptions` with the automatic selection, so that its `integrator: "dp54"` still fits with Dormand–Prince 8(5,3).
@@ -39,9 +39,14 @@
 
 ### Fixed
 
+- An unknown, misspelled or misplaced property of an options object is refused with a `TypeError` that names it, in every function and at every depth. Most functions ignored it, so that `{ maxPDOP: 3 }` or `{ minledgersamples: 5 }` had no effect. Data records (observations, samples, stations, messages, elements) may still have further properties; a misspelled optional field of a record has no effect. The types of `propagateState` and of `OrbitFitOptions.integratorOptions` no longer allow arbitrary properties.
+- `null` counts as not stated in every options object. `method: null` selected Dormand–Prince 5(4) in `propagateCovariance`, `StatePropagator` and the other propagations, where a missing `method` selects 8(5,3). `null` still turns off a check of `checkContinuity`, `continuityVerdict` and `verifyContinuity`.
 - An integer argument that is not a whole number or does not fit its type throws a `RangeError` that names it. `Instant.fromUtc(2020.9, 1, 1)`, `isOk(2 ** 32)` and `isOk(NaN)` were cut or wrapped to another value.
 - A `coarseSearchSeeds`, a `numSamples` of `replica`, an `epochs.count` of a scenario, a harmonic order of `Ecom2SolarRadiationPressure.parameterNames`, or a window with a step so small that the result needs more memory than the module can have throws a `RangeError`. It ended the call with a trap, and repeated traps made the module unusable.
-- `solveBroadcast` and `solveSppSbas` apply `maxPdop` and `coarseSearchSeeds`, which they accepted and ignored. A solution above `maxPdop` is refused, and a coarse search can start the solve from another position. An invalid value throws a `RangeError`.
+- `muKm3S2` of zero or below in a request of `propagateState` or `propagateCovariance` is refused with a `RangeError`.
+- `referenceSensor` without `mode: "tdoa"` is refused by the source localization functions. It was ignored.
+- `solveStatic` takes `withGeodetic` from its epochs if its options do not state it, as it does with `qzssClock`. It was ignored in an epoch.
+- `solveBroadcast` and `solveSppSbas` apply `maxPdop` and `coarseSearchSeeds`, which they accepted and ignored. A solution above `maxPdop` is refused, and a coarse search can start the solve from another position. An invalid value throws a `RangeError`, and a `coarseSearchSeeds` that is negative or not a whole number a `TypeError`.
 - `Sp3.solveSppBatch` solves each epoch with the `maxPdop`, `coarseSearchSeeds` and `withGeodetic` it states. They were accepted and ignored there. An epoch may now state `maxGdop`, `minPlausibleRadiusM`, `maxPlausibleRadiusM`, `maxConvergedResidualRmsM` and `validation` too, which were refused. An option stated for the whole batch replaces that of the epochs, as before.
 - `solveStatic` refuses `maxPdop` and `coarseSearchSeeds` in an epoch with a `TypeError`. It has no such limits and ignored them.
 - The type of `preprocessing` in `RtkArcConfig` is `RtkArcPreprocessing`. It did not allow the labels of `cycleSlip`.

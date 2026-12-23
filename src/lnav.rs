@@ -414,12 +414,12 @@ pub fn lnav_parity_valid(word30: &[u8], d29_prev: f64, d30_prev: f64) -> Result<
 /// `sidereon_core::navigation::lnav::encode`.
 #[wasm_bindgen(js_name = lnavEncode)]
 pub fn lnav_encode(params: JsValue, options: JsValue) -> Result<LnavSubframes, JsValue> {
-    let params: LnavParamsInput = serde_wasm_bindgen::from_value(params)
+    let params: LnavParamsInput = crate::decode::from_value(params)
         .map_err(|e| crate::error::type_error(&format!("invalid LNAV params: {e}")))?;
     let options: LnavOptionsInput = if options.is_undefined() || options.is_null() {
         LnavOptionsInput::default()
     } else {
-        serde_wasm_bindgen::from_value(options)
+        crate::decode::from_value(options)
             .map_err(|e| crate::error::type_error(&format!("invalid LNAV options: {e}")))?
     };
     let [sf1, sf2, sf3] = core_encode(&params.to_core(), &options.to_core()).map_err(lnav_err)?;

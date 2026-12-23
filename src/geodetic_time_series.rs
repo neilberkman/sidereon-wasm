@@ -26,6 +26,7 @@ fn to_js<T: Serialize>(value: &T) -> Result<JsValue, JsValue> {
 }
 
 #[derive(Deserialize)]
+#[serde(rename(deserialize = "record"))]
 #[serde(rename_all = "camelCase")]
 struct GeodeticInput {
     lat_rad: f64,
@@ -42,6 +43,7 @@ impl GeodeticInput {
 }
 
 #[derive(Deserialize)]
+#[serde(rename(deserialize = "record"))]
 #[serde(rename_all = "camelCase")]
 struct PositionSampleInput {
     epoch_year: f64,
@@ -61,12 +63,12 @@ impl PositionSampleInput {
     }
 }
 
-#[derive(Deserialize)]
-#[serde(untagged)]
 enum FrameInput {
     Label(String),
     Object(FrameObjectInput),
 }
+
+crate::decode::decode_by_type!(FrameInput, "a string or an object", is_text => Label, is_object => Object);
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -109,7 +111,7 @@ fn frame(input: Option<FrameInput>) -> Result<PositionFrame, JsValue> {
 }
 
 fn decode_series(input: JsValue) -> Result<(Vec<PositionSample>, PositionFrame), JsValue> {
-    let input: SeriesInput = serde_wasm_bindgen::from_value(input)
+    let input: SeriesInput = crate::decode::from_value(input)
         .map_err(|e| type_error(&format!("invalid position series: {e}")))?;
     let samples = input
         .samples
@@ -236,6 +238,7 @@ struct NetworkFrameInput {
 }
 
 #[derive(Deserialize)]
+#[serde(rename(deserialize = "record"))]
 #[serde(rename_all = "camelCase")]
 struct NetworkStationInput {
     id: String,
@@ -503,13 +506,16 @@ impl From<MotionField> for MotionFieldJs {
 /// `series` is `{ samples, frame? }`, where samples are
 /// `{ epochYear, positionM, covarianceM2? }`. The frame is `"enu"` by default
 /// or `{ kind: "ecef", reference }`.
+///
+/// Records (samples, stations, positions) may have further properties: a
+/// misspelled optional one is ignored.
 #[wasm_bindgen(js_name = velocityMidas)]
 pub fn velocity_midas(series: JsValue, options: JsValue) -> Result<JsValue, JsValue> {
     let (samples, frame) = decode_series(series)?;
     let options = if options.is_undefined() || options.is_null() {
         MidasOptionsInput::default()
     } else {
-        serde_wasm_bindgen::from_value(options)
+        crate::decode::from_value(options)
             .map_err(|e| type_error(&format!("invalid MIDAS options: {e}")))?
     };
     let series = PositionSeries {
@@ -525,6 +531,9 @@ pub fn velocity_midas(series: JsValue, options: JsValue) -> Result<JsValue, JsVa
 /// `model` may set `referenceEpochYear`, `includeAnnual`,
 /// `includeSemiannual`, and `offsetEpochsYear`. `options` may set `loss`,
 /// `fScaleM`, and `maxNfev`.
+///
+/// Records (samples, stations, positions) may have further properties: a
+/// misspelled optional one is ignored.
 #[wasm_bindgen(js_name = fitTrajectory)]
 pub fn fit_trajectory(
     series: JsValue,
@@ -535,13 +544,13 @@ pub fn fit_trajectory(
     let model = if model.is_undefined() || model.is_null() {
         TrajectoryModelInput::default()
     } else {
-        serde_wasm_bindgen::from_value(model)
+        crate::decode::from_value(model)
             .map_err(|e| type_error(&format!("invalid trajectory model: {e}")))?
     };
     let options = if options.is_undefined() || options.is_null() {
         TrajectoryFitOptionsInput::default()
     } else {
-        serde_wasm_bindgen::from_value(options)
+        crate::decode::from_value(options)
             .map_err(|e| type_error(&format!("invalid trajectory options: {e}")))?
     };
     let series = PositionSeries {
@@ -561,13 +570,16 @@ pub fn fit_trajectory(
 ///
 /// `options` may set `windowYears`, `scoreThreshold`, `minOffsetM`,
 /// `minSamplesEachSide`, `minSeparationYears`, and nested `midas` controls.
+///
+/// Records (samples, stations, positions) may have further properties: a
+/// misspelled optional one is ignored.
 #[wasm_bindgen(js_name = detectSteps)]
 pub fn detect_steps(series: JsValue, options: JsValue) -> Result<JsValue, JsValue> {
     let (samples, frame) = decode_series(series)?;
     let options = if options.is_undefined() || options.is_null() {
         StepDetectionOptionsInput::default()
     } else {
-        serde_wasm_bindgen::from_value(options)
+        crate::decode::from_value(options)
             .map_err(|e| type_error(&format!("invalid step-detection options: {e}")))?
     };
     let series = PositionSeries {
@@ -587,9 +599,12 @@ pub fn detect_steps(series: JsValue, options: JsValue) -> Result<JsValue, JsValu
 /// The input is `{ frame: { origin, removeCommonMode? }, stations }`. Each
 /// station has `{ id, reference, series }`, and each series follows
 /// `velocityMidas`.
+///
+/// Records (samples, stations, positions) may have further properties: a
+/// misspelled optional one is ignored.
 #[wasm_bindgen(js_name = networkField)]
 pub fn network_field(input: JsValue) -> Result<JsValue, JsValue> {
-    let input: NetworkFieldInput = serde_wasm_bindgen::from_value(input)
+    let input: NetworkFieldInput = crate::decode::from_value(input)
         .map_err(|e| type_error(&format!("invalid network field input: {e}")))?;
     let frame = NetworkFrame {
         origin: input.frame.origin.to_core("frame.origin")?,

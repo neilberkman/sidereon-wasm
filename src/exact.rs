@@ -137,7 +137,7 @@ where
 }
 
 pub fn mat3_from_js(value: JsValue) -> Result<[[f64; 3]; 3], JsValue> {
-    serde_wasm_bindgen::from_value::<ExactMat3>(value)
+    crate::decode::from_value::<ExactMat3>(value)
         .map(|matrix| matrix.0)
         .map_err(|error| type_error(&format!("invalid 3-by-3 matrix: {error}")))
 }

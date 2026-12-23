@@ -122,6 +122,9 @@ pub fn gp_url(
     #[wasm_bindgen(unchecked_param_type = "CelestrakGpQuery")] query: JsValue,
     format: CelestrakGpFormat,
 ) -> Result<String, JsValue> {
+    if !query.is_object() {
+        return Err(type_error("query must be an object"));
+    }
     let kind = js_sys::Reflect::get(&query, &JsValue::from_str("kind"))?
         .as_string()
         .ok_or_else(|| type_error("query.kind must be a string"))?;
@@ -453,6 +456,7 @@ impl CelestrakGpRejectionReason {
 }
 
 #[derive(serde::Deserialize)]
+#[serde(rename(deserialize = "record"))]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct TleElementsInput {
     catalog_number: String,
@@ -479,7 +483,7 @@ struct TleElementsInput {
 pub(crate) fn tle_elements(
     value: JsValue,
 ) -> Result<sidereon_core::astro::tle::TleElements, JsValue> {
-    let e: TleElementsInput = serde_wasm_bindgen::from_value(value)
+    let e: TleElementsInput = crate::decode::from_value(value)
         .map_err(|error| type_error(&format!("invalid TLE elements: {error}")))?;
     if !e.epoch_year.is_finite()
         || e.epoch_year.fract() != 0.0

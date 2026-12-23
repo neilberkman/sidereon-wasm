@@ -17,7 +17,7 @@ use sidereon_core::quality::{
     WeightEntry as CoreWeightEntry,
 };
 
-use crate::error::{engine_error, type_error};
+use crate::error::{engine_error, reject_unknown_keys, type_error};
 use crate::spp::SppSolution;
 
 fn serializer() -> serde_wasm_bindgen::Serializer {
@@ -58,6 +58,8 @@ impl RaimInput {
 #[derive(Deserialize, Default)]
 #[serde(rename_all = "camelCase", default)]
 struct RaimOptionsInput {
+    #[serde(default, rename = "weights")]
+    _weights: crate::decode::ReadElsewhere,
     p_fa: Option<f64>,
     weights_mode: Option<String>,
     weight_entries: Option<Vec<WeightEntryInput>>,
@@ -133,8 +135,14 @@ pub(crate) fn options_from_js(
     let input: RaimOptionsInput = if options.is_undefined() || options.is_null() {
         RaimOptionsInput::default()
     } else {
-        serde_wasm_bindgen::from_value(options.clone())
-            .map_err(|e| type_error(&format!("invalid RAIM options: {e}")))?
+        // An FDE request has these options beside its own properties, which its
+        // reader checks.
+        let read = if empty_weights_as_unit {
+            crate::decode::part_from_value
+        } else {
+            crate::decode::from_value
+        };
+        read(options.clone()).map_err(|e| type_error(&format!("invalid RAIM options: {e}")))?
     };
     let explicit = if options.is_undefined() || options.is_null() {
         None
@@ -215,6 +223,16 @@ fn parse_weights_value(value: JsValue) -> Result<CoreRaimWeights, JsValue> {
             crate::ionosphere::refuse_misplaced_nequick_g_arithmetic(&entry)?;
         }
     }
+    let described = ["mode", "isUnit", "isSolution", "satelliteIds"];
+    if value.is_object() && !js_sys::Array::is_array(&value) {
+        for key in described {
+            if optional_property(&value, key)?.is_some() {
+                let known = [&described[..], &["weights", "values"]].concat();
+                reject_unknown_keys(&value, "weights", &known)?;
+                break;
+            }
+        }
+    }
     if let Some(mode) = optional_property(&value, "mode")? {
         let mode = mode
             .as_string()
@@ -224,14 +242,14 @@ fn parse_weights_value(value: JsValue) -> Result<CoreRaimWeights, JsValue> {
             "unit" => Ok(CoreRaimWeights::Unit),
             "bySatellite" => {
                 if let Some(satellite_ids) = optional_property(&value, "satelliteIds")? {
-                    let satellite_ids: Vec<String> = serde_wasm_bindgen::from_value(satellite_ids)
+                    let satellite_ids: Vec<String> = crate::decode::from_value(satellite_ids)
                         .map_err(|e| {
                             type_error(&format!("invalid RAIM weight satelliteIds: {e}"))
                         })?;
                     let weights = optional_property(&value, "weights")?
                         .or(optional_property(&value, "values")?);
                     let weights: Vec<f64> = match weights {
-                        Some(values) => serde_wasm_bindgen::from_value(values)
+                        Some(values) => crate::decode::from_value(values)
                             .map_err(|e| type_error(&format!("invalid RAIM weight values: {e}")))?,
                         None if satellite_ids.is_empty() => Vec::new(),
                         None => return Err(type_error("weights must include weights values")),
@@ -255,52 +273,30 @@ fn parse_weights_value(value: JsValue) -> Result<CoreRaimWeights, JsValue> {
         return Ok(CoreRaimWeights::Solution);
     }
     if let Some(satellite_ids) = optional_property(&value, "satelliteIds")? {
-        let satellite_ids: Vec<String> = serde_wasm_bindgen::from_value(satellite_ids)
+        let satellite_ids: Vec<String> = crate::decode::from_value(satellite_ids)
             .map_err(|e| type_error(&format!("invalid RAIM weight satelliteIds: {e}")))?;
         let weights = optional_property(&value, "weights")?
             .or(optional_property(&value, "values")?)
             .ok_or_else(|| type_error("weights must include weights values"))?;
-        let weights: Vec<f64> = serde_wasm_bindgen::from_value(weights)
+        let weights: Vec<f64> = crate::decode::from_value(weights)
             .map_err(|e| type_error(&format!("invalid RAIM weight values: {e}")))?;
         return weights_from_vectors(&satellite_ids, &weights);
     }
-    let input: RaimWeightsInput = serde_wasm_bindgen::from_value(value)
+    let input: RaimWeightsInput = crate::decode::from_value(value)
         .map_err(|e| type_error(&format!("invalid RAIM weights: {e}")))?;
     input.to_core()
 }
 
-#[derive(Deserialize)]
-#[serde(untagged)]
 enum RaimWeightsInput {
-    Vector {
-        #[serde(rename = "satelliteIds")]
-        satellite_ids: Vec<String>,
-        #[serde(default)]
-        weights: Option<Vec<f64>>,
-        #[serde(default)]
-        values: Option<Vec<f64>>,
-    },
     Entries(Vec<WeightPairInput>),
     Map(BTreeMap<String, f64>),
 }
 
+crate::decode::decode_by_type!(RaimWeightsInput, "an array or an object", is_list => Entries, is_object => Map);
+
 impl RaimWeightsInput {
     fn to_core(&self) -> Result<CoreRaimWeights, JsValue> {
         match self {
-            Self::Vector {
-                satellite_ids,
-                weights,
-                values,
-            } => {
-                let weights = match (weights, values) {
-                    (Some(_), Some(_)) => {
-                        return Err(type_error("set either weights or values, not both"))
-                    }
-                    (Some(weights), None) | (None, Some(weights)) => weights,
-                    (None, None) => return Err(type_error("weights must include weights values")),
-                };
-                weights_from_vectors(satellite_ids, weights)
-            }
             Self::Entries(entries) => weights_from_pairs(
                 entries
                     .iter()
@@ -314,6 +310,7 @@ impl RaimWeightsInput {
 }
 
 #[derive(Deserialize)]
+#[serde(rename(deserialize = "record"))]
 #[serde(rename_all = "camelCase")]
 struct WeightPairInput {
     satellite_id: String,
@@ -351,6 +348,7 @@ fn weights_from_vectors(
 }
 
 #[derive(Deserialize)]
+#[serde(rename(deserialize = "record"))]
 #[serde(rename_all = "camelCase")]
 struct WeightEntryInput {
     satellite_id: String,
@@ -461,7 +459,7 @@ pub(crate) fn result_from_core(result: CoreRaimResult, input: &CoreRaimInput) ->
 /// RMS residual, and degrees of freedom.
 #[wasm_bindgen(js_name = raim)]
 pub fn raim(input: JsValue, options: JsValue) -> Result<JsValue, JsValue> {
-    let input: RaimInput = serde_wasm_bindgen::from_value(input)
+    let input: RaimInput = crate::decode::from_value(input)
         .map_err(|e| type_error(&format!("invalid RAIM input: {e}")))?;
     let core_input = input.to_core();
     let core_options = options_from_js(&options, false)?;
@@ -493,6 +491,7 @@ pub fn raim_for_solution(solution: &SppSolution, options: JsValue) -> Result<JsV
 
 /// One linearized range measurement: `{ id, residualM, designRow, weight }`.
 #[derive(Deserialize)]
+#[serde(rename(deserialize = "record"))]
 #[serde(rename_all = "camelCase")]
 struct RangeFdeRowInput {
     id: String,
@@ -619,12 +618,12 @@ impl From<&RangeFdeResult> for RangeFdeResultObject {
 /// an `Error`.
 #[wasm_bindgen(js_name = raimFdeDesign)]
 pub fn raim_fde_design_js(rows: JsValue, options: JsValue) -> Result<JsValue, JsValue> {
-    let rows: Vec<RangeFdeRowInput> = serde_wasm_bindgen::from_value(rows)
+    let rows: Vec<RangeFdeRowInput> = crate::decode::from_value(rows)
         .map_err(|e| type_error(&format!("invalid RAIM/FDE rows: {e}")))?;
     let options: RangeFdeOptionsInput = if options.is_undefined() || options.is_null() {
         RangeFdeOptionsInput::default()
     } else {
-        serde_wasm_bindgen::from_value(options)
+        crate::decode::from_value(options)
             .map_err(|e| type_error(&format!("invalid RAIM/FDE options: {e}")))?
     };
 

@@ -731,7 +731,7 @@ fn parse_dcb(bytes: &[u8], options: JsValue, policy: Option<String>) -> Result<B
     let options = if options.is_undefined() || options.is_null() {
         None
     } else {
-        let input: CodeDcbOptionsInput = serde_wasm_bindgen::from_value(options)
+        let input: CodeDcbOptionsInput = crate::decode::from_value(options)
             .map_err(|e| type_error(&format!("invalid CODE DCB options: {e}")))?;
         Some(input.to_core()?)
     };
