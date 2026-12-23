@@ -7,6 +7,7 @@ import { IDBKeyRange, indexedDB } from "fake-indexeddb";
 import { DtedTerrain, initSync, productIdentity } from "../pkg/sidereon.js";
 import {
   BrowserExactProductCache,
+  ExactCachePruneOptionsError,
   ExactCacheSingleFlightOptionsError,
   ExactCacheSingleFlightTimeoutError,
 } from "../exact-cache.js";
@@ -281,4 +282,233 @@ test("single-flight rejects invalid duration options with its typed error", asyn
 
   cache.close();
   await idbRequest(indexedDB.deleteDatabase(name));
+});
+
+// Three committed products of 30, 20 and 10 bytes with commit times 1000, 2000
+// and 3000 ms before `now`.
+async function prunableCache(label) {
+  const name = databaseName(label);
+  const cache = await BrowserExactProductCache.open({ name });
+  const now = Date.now();
+  const products = [];
+  for (const [index, bytes] of [30, 20, 10].entries()) {
+    const identity = productIdentity("cod_prd1", "ionex", 2026, 7, 14 + index);
+    const part = new Uint8Array(bytes / 5);
+    const { entryId } = await cache.withLock(identity, "direct", (locked) =>
+      locked.publish(new Uint8Array((bytes * 3) / 5), part, part),
+    );
+    const committedAtMs = now - 3000 + 1000 * index;
+    await editMarker(cache, identity, (marker) => ({ ...marker, committedAtMs }));
+    products.push({ identity, entryId, bytes, committedAtMs, cacheKey: identity.cacheKey });
+  }
+  return { cache, products };
+}
+
+async function editMarker(cache, identity, edit) {
+  const transaction = cache.database.transaction("markers", "readwrite");
+  const store = transaction.objectStore("markers");
+  const key = `direct\0${identity.cacheKey}`;
+  store.put(edit(await idbRequest(store.get(key))), key);
+  await idbComplete(transaction);
+}
+
+async function countRecords(cache, store) {
+  return idbRequest(cache.database.transaction(store).objectStore(store).count());
+}
+
+const pruned = (report) => report.items.map((item) => [item.cacheKey, item.reason, item.action]);
+
+test("prune refuses a call without a limit and invalid limits", async () => {
+  const cache = await BrowserExactProductCache.open({ name: databaseName("prune-options") });
+  for (const options of [
+    undefined,
+    {},
+    { dryRun: true },
+    { maxAgeMs: null, maxTotalBytes: null },
+    { maxAgeMs: -1 },
+    { maxAgeMs: NaN },
+    { maxTotalBytes: 1.5 },
+    { maxTotalBytes: -1 },
+    { maxAgeMs: 0, dryRun: "yes" },
+    null,
+    [],
+  ]) {
+    await assert.rejects(
+      cache.prune(options),
+      (error) => error instanceof ExactCachePruneOptionsError && error instanceof TypeError,
+    );
+  }
+  assert.deepEqual(await cache.prune({ maxTotalBytes: 0 }), {
+    dryRun: false,
+    entriesSeen: 0,
+    bytesBefore: 0,
+    bytesAfter: 0,
+    bytesRemoved: 0,
+    bytesOverLimit: 0,
+    items: [],
+  });
+  cache.close();
+});
+
+test("prune removes by age, then the oldest commits by total size", async () => {
+  const { cache, products } = await prunableCache("prune-selection");
+  const [oldest, middle, newest] = products;
+  const limits = { maxAgeMs: 2500, maxTotalBytes: 15 };
+
+  const planned = await cache.prune({ ...limits, dryRun: true });
+  assert.equal(planned.dryRun, true);
+  assert.equal(await countRecords(cache, "entries"), 3);
+  assert.equal(await countRecords(cache, "markers"), 3);
+
+  const report = await cache.prune(limits);
+  assert.deepEqual({ ...planned, dryRun: false }, report);
+  assert.deepEqual(pruned(report), [
+    [oldest.cacheKey, "age", "removed"],
+    [middle.cacheKey, "total_size", "removed"],
+  ]);
+  assert.deepEqual(report.items[0], {
+    source: "direct",
+    cacheKey: oldest.cacheKey,
+    entryId: oldest.entryId,
+    bytes: 30,
+    committedAtMs: oldest.committedAtMs,
+    reason: "age",
+    action: "removed",
+    detail: null,
+  });
+  assert.deepEqual(
+    [report.entriesSeen, report.bytesBefore, report.bytesAfter, report.bytesRemoved],
+    [3, 60, 10, 50],
+  );
+  assert.equal(report.bytesOverLimit, 0);
+  assert.equal(await cache.read(oldest.identity, "direct"), null);
+  assert.equal(await cache.read(middle.identity, "direct"), null);
+  assert.equal((await cache.read(newest.identity, "direct")).entryId, newest.entryId);
+  assert.equal(await countRecords(cache, "entries"), 1);
+  assert.equal(await countRecords(cache, "markers"), 1);
+  cache.close();
+});
+
+test("prune removes an entry that is exactly as old as the maximum age", async (t) => {
+  const { cache, products } = await prunableCache("prune-exact-age");
+  const [oldest, middle] = products;
+  t.mock.method(Date, "now", () => middle.committedAtMs + 2500);
+  const report = await cache.prune({ maxAgeMs: 2500, dryRun: true });
+  assert.deepEqual(
+    report.items.map((item) => item.cacheKey),
+    [oldest.cacheKey, middle.cacheKey],
+  );
+  cache.close();
+});
+
+test("a misspelled option is refused by name and nothing is removed", async () => {
+  const { cache, products } = await prunableCache("misspelled-options");
+  for (const [options, key] of [
+    [{ maxTotalBytes: 0, dryrun: true }, "dryrun"],
+    [{ maxAgeMs: 0, maxTotalByte: 1e9 }, "maxTotalByte"],
+  ]) {
+    await assert.rejects(
+      cache.prune(options),
+      (error) =>
+        error instanceof ExactCachePruneOptionsError &&
+        error.message.startsWith(`unknown property '${key}'`),
+    );
+  }
+  assert.equal(await countRecords(cache, "entries"), 3);
+  const { identity } = products[0];
+  await assert.rejects(
+    cache.openSingleFlight(identity, "direct", { waitTimeoutMS: 1 }),
+    /unknown property 'waitTimeoutMS'/,
+  );
+  await assert.rejects(
+    cache.withLock(identity, "direct", () => {}, { timeoutMS: 1 }),
+    /unknown property 'timeoutMS'/,
+  );
+  await assert.rejects(BrowserExactProductCache.open({ nme: "x" }), /unknown property 'nme'/);
+  cache.close();
+});
+
+test("prune keeps entries without a commit time by age and takes them first by size", async () => {
+  const { cache, products } = await prunableCache("prune-old-records");
+  const newest = products[2];
+  // The marker record of 4.7.0.
+  await editMarker(cache, newest.identity, ({ entry, marker }) => ({ entry, marker }));
+
+  const byAge = await cache.prune({ maxAgeMs: 0, dryRun: true });
+  assert.deepEqual(
+    byAge.items.map((item) => item.cacheKey),
+    [products[0].cacheKey, products[1].cacheKey],
+  );
+  const bySize = await cache.prune({ maxTotalBytes: 50 });
+  assert.deepEqual(pruned(bySize), [[newest.cacheKey, "total_size", "removed"]]);
+  assert.equal(bySize.items[0].committedAtMs, null);
+  cache.close();
+});
+
+test("publish records the commit time on both paths", async () => {
+  const cache = await BrowserExactProductCache.open({ name: databaseName("commit-time") });
+  const { identity, source, product, archive, provenance } = exactCacheFixture();
+  const other = productIdentity("cod_prd1", "ionex", 2026, 7, 17);
+  const before = Date.now();
+  await cache.withLock(identity, source, (locked) => locked.publish(product, archive, provenance));
+  const opened = await cache.openSingleFlight(other, source);
+  await opened.owner.publish(product, archive, provenance);
+  const store = cache.database.transaction("markers").objectStore("markers");
+  const markers = await idbRequest(store.getAll());
+  assert.equal(markers.length, 2);
+  for (const { committedAtMs } of markers) {
+    assert.ok(committedAtMs >= before && committedAtMs <= Date.now());
+  }
+  cache.close();
+});
+
+test("prune skips a locked, an in-flight and a changed entry", async () => {
+  const { cache, products } = await prunableCache("prune-skips");
+  const [locked, inFlight, changed] = products;
+  const transaction = cache.database.transaction("inFlight", "readwrite");
+  transaction
+    .objectStore("inFlight")
+    .put({ ownerToken: "owner" }, `direct\0${inFlight.identity.cacheKey}`);
+  await idbComplete(transaction);
+
+  // Another entry is committed between the selection and the removal.
+  const list = cache._listEntries;
+  cache._listEntries = async () => {
+    const entries = await list.call(cache);
+    const bytes = new Uint8Array(1);
+    await cache.withLock(changed.identity, "direct", (entry) => entry.publish(bytes, bytes, bytes));
+    return entries;
+  };
+  const report = await cache.withLock(locked.identity, "direct", () =>
+    cache.prune({ maxTotalBytes: 0 }),
+  );
+  cache._listEntries = list;
+  assert.deepEqual(pruned(report), [
+    [locked.cacheKey, "total_size", "skipped_locked"],
+    [inFlight.cacheKey, "total_size", "skipped_in_flight"],
+    [changed.cacheKey, "total_size", "skipped_changed"],
+  ]);
+  assert.deepEqual([report.bytesRemoved, report.bytesAfter, report.bytesOverLimit], [0, 60, 60]);
+  assert.equal((await cache.read(locked.identity, "direct")).entryId, locked.entryId);
+  assert.equal((await cache.read(inFlight.identity, "direct")).entryId, inFlight.entryId);
+  assert.notEqual((await cache.read(changed.identity, "direct")).entryId, changed.entryId);
+
+  // The replaced entry is left without a commit and goes with any limit.
+  const cleanup = await cache.prune({ maxTotalBytes: 1000 });
+  assert.deepEqual(pruned(cleanup), [[changed.cacheKey, "abandoned", "removed"]]);
+  assert.equal(cleanup.items[0].entryId, changed.entryId);
+  assert.equal(cleanup.bytesBefore, cleanup.bytesAfter);
+  assert.equal(cleanup.bytesRemoved, 10);
+  cache.close();
+});
+
+test("a pruned product can be fetched again", async () => {
+  const { cache, products } = await prunableCache("prune-refetch");
+  await cache.prune({ maxTotalBytes: 0 });
+  const opened = await cache.openSingleFlight(products[0].identity, "direct");
+  assert.equal(opened.kind, "owner");
+  const bytes = new Uint8Array(3);
+  const entry = await opened.owner.publish(bytes, bytes, bytes);
+  assert.equal((await cache.read(products[0].identity, "direct")).entryId, entry.entryId);
+  cache.close();
 });

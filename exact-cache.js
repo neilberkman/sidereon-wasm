@@ -9,6 +9,7 @@ const ENTRIES = "entries";
 const IN_FLIGHT = "inFlight";
 const HEARTBEATS = "heartbeats";
 const REVISION_ENCODER = new globalThis.TextEncoder();
+const ENTRY_ID = /^[0-9a-f]{32}$/;
 const MAX_TIMER_DELAY_MS = 2_147_483_647;
 
 const SINGLE_FLIGHT_DEFAULTS = Object.freeze({
@@ -36,6 +37,13 @@ export class ExactCacheSingleFlightOwnershipLostError extends Error {
   constructor(message = "exact-cache single-flight ownership was lost", options) {
     super(message, options);
     this.name = "ExactCacheSingleFlightOwnershipLostError";
+  }
+}
+
+export class ExactCachePruneOptionsError extends TypeError {
+  constructor(message = "invalid exact-cache prune options", options) {
+    super(message, options);
+    this.name = "ExactCachePruneOptionsError";
   }
 }
 
@@ -109,11 +117,24 @@ function ownerRevision(inFlight, heartbeat) {
   return JSON.stringify([inFlight, heartbeat]);
 }
 
-function singleFlightWait(options, startedMs) {
-  if (options === undefined) options = {};
-  if (options === null || typeof options !== "object" || Array.isArray(options)) {
-    throw new ExactCacheSingleFlightOptionsError();
+/** The stated options. Refuses a property that is not in `known` by name. */
+function statedOptions(options, known, OptionsError) {
+  if (options === undefined || options === null) return {};
+  if (typeof options !== "object" || Array.isArray(options)) throw new OptionsError();
+  for (const key of Object.getOwnPropertyNames(options)) {
+    if (!known.includes(key)) {
+      throw new OptionsError(`unknown property '${key}'; expected one of ${known.join(", ")}`);
+    }
   }
+  return options;
+}
+
+function singleFlightWait(stated, startedMs) {
+  const options = statedOptions(
+    stated,
+    Object.keys(SINGLE_FLIGHT_DEFAULTS),
+    ExactCacheSingleFlightOptionsError,
+  );
   const normalized = {
     pollIntervalMs: options.pollIntervalMs ?? SINGLE_FLIGHT_DEFAULTS.pollIntervalMs,
     heartbeatIntervalMs: options.heartbeatIntervalMs ?? SINGLE_FLIGHT_DEFAULTS.heartbeatIntervalMs,
@@ -134,6 +155,93 @@ function singleFlightWait(options, startedMs) {
   } catch (cause) {
     throw new ExactCacheSingleFlightOptionsError(undefined, { cause });
   }
+}
+
+function pruneOptions(stated) {
+  const options = statedOptions(
+    stated,
+    ["maxAgeMs", "maxTotalBytes", "dryRun"],
+    ExactCachePruneOptionsError,
+  );
+  const maxAgeMs = options.maxAgeMs ?? null;
+  const maxTotalBytes = options.maxTotalBytes ?? null;
+  const dryRun = options.dryRun ?? false;
+  if (maxAgeMs === null && maxTotalBytes === null) {
+    throw new ExactCachePruneOptionsError(
+      "exact-cache prune needs a maximum age or a maximum total size",
+    );
+  }
+  if (maxAgeMs !== null && !(Number.isFinite(maxAgeMs) && maxAgeMs >= 0)) {
+    throw new ExactCachePruneOptionsError("maxAgeMs must be finite and non-negative");
+  }
+  if (maxTotalBytes !== null && !(Number.isSafeInteger(maxTotalBytes) && maxTotalBytes >= 0)) {
+    throw new ExactCachePruneOptionsError("maxTotalBytes must be a non-negative integer");
+  }
+  if (typeof dryRun !== "boolean") {
+    throw new ExactCachePruneOptionsError("dryRun must be a boolean");
+  }
+  return { maxAgeMs, maxTotalBytes, dryRun };
+}
+
+function eachRecord(source, visit) {
+  return new Promise((resolve, reject) => {
+    const cursor = source.openCursor();
+    cursor.onerror = () => reject(cursor.error);
+    cursor.onsuccess = () => {
+      const item = cursor.result;
+      if (!item) {
+        resolve();
+        return;
+      }
+      try {
+        visit(item);
+        item.continue();
+      } catch (error) {
+        reject(error);
+      }
+    };
+  });
+}
+
+/** Splits an entry key into its cache key and entry id, null for another key. */
+function parseEntryKey(key) {
+  if (typeof key !== "string") return null;
+  const end = key.lastIndexOf("\0");
+  if (end < 0 || !ENTRY_ID.test(key.slice(end + 1))) return null;
+  return { base: key.slice(0, end), entry: key.slice(end + 1) };
+}
+
+/** The selected entries: uncommitted ones, then by age, then by total size. */
+function selectForPrune(entries, { maxAgeMs, maxTotalBytes }, nowMs) {
+  const selected = entries
+    .filter((entry) => !entry.committed)
+    .map((entry) => ({ ...entry, reason: "abandoned" }));
+  // Entries without a commit time come first in line for the size limit.
+  const committed = entries
+    .filter((entry) => entry.committed)
+    .sort(
+      (a, b) =>
+        (a.committedAtMs ?? -Infinity) - (b.committedAtMs ?? -Infinity) ||
+        (a.base < b.base ? -1 : 1),
+    );
+  let total = committed.reduce((sum, entry) => sum + entry.bytes, 0);
+  const kept = [];
+  for (const entry of committed) {
+    const old =
+      maxAgeMs !== null && entry.committedAtMs !== null && nowMs - entry.committedAtMs >= maxAgeMs;
+    if (!old) {
+      kept.push(entry);
+      continue;
+    }
+    selected.push({ ...entry, reason: "age" });
+    total -= entry.bytes;
+  }
+  for (const entry of kept) {
+    if (maxTotalBytes === null || total <= maxTotalBytes) break;
+    selected.push({ ...entry, reason: "total_size" });
+    total -= entry.bytes;
+  }
+  return selected;
 }
 
 async function readCommitted(transaction, identity, source, base) {
@@ -220,7 +328,9 @@ class LockedExactCache {
       },
       entryKey(this.base, entry),
     );
-    transaction.objectStore(MARKERS).put({ entry, marker: marker.slice() }, this.base);
+    transaction
+      .objectStore(MARKERS)
+      .put({ entry, marker: marker.slice(), committedAtMs: Date.now() }, this.base);
     await complete(transaction);
     return { entryId: entry, product, archive, provenance, marker };
   }
@@ -376,15 +486,17 @@ export class ExactCacheSingleFlightOwner {
  * Web Locks behavior.
  */
 export class BrowserExactProductCache {
-  static async open({ name = "sidereon-exact-products-v3" } = {}) {
-    return new BrowserExactProductCache(await openDatabase(name));
+  static async open(options) {
+    const { name } = statedOptions(options, ["name"], TypeError);
+    return new BrowserExactProductCache(await openDatabase(name ?? "sidereon-exact-products-v3"));
   }
 
   constructor(database) {
     this.database = database;
   }
 
-  async withLock(identity, source, operation, { timeoutMs = 30_000 } = {}) {
+  async withLock(identity, source, operation, options) {
+    const timeoutMs = statedOptions(options, ["timeoutMs"], TypeError).timeoutMs ?? 30_000;
     if (!Number.isFinite(timeoutMs) || timeoutMs < 0) {
       throw new TypeError("timeoutMs must be finite and non-negative");
     }
@@ -547,7 +659,9 @@ export class BrowserExactProductCache {
         },
         entryKey(base, entry),
       );
-      transaction.objectStore(MARKERS).put({ entry, marker: marker.slice() }, base);
+      transaction
+        .objectStore(MARKERS)
+        .put({ entry, marker: marker.slice(), committedAtMs: Date.now() }, base);
       transaction.objectStore(IN_FLIGHT).delete(base);
       transaction.objectStore(HEARTBEATS).delete(base);
       return { entryId: entry, product, archive, provenance, marker };
@@ -566,6 +680,123 @@ export class BrowserExactProductCache {
         transaction.objectStore(HEARTBEATS).delete(base);
       }
     });
+  }
+
+  /**
+   * Remove committed entries by age and total size, and entries that no commit
+   * names. At least one of `maxAgeMs` and `maxTotalBytes` has to be given.
+   *
+   * First every entry committed at least `maxAgeMs` ago is selected, then the
+   * oldest commits until the committed entries together have at most
+   * `maxTotalBytes`. This is the order of commits and not of last use. Entries of
+   * 4.7.0 and earlier have no commit time: they are never removed by age and are
+   * the first to go for the size limit.
+   *
+   * An entry is skipped while its lock is held and while a single-flight owner
+   * is recorded for the same product, also when the page of that owner is gone. The
+   * prune never waits. A commit and its
+   * entry are deleted in one transaction, so a read gives the complete entry or
+   * a miss. With `dryRun` the same selection and tests are made and nothing is
+   * changed.
+   */
+  async prune(options) {
+    const limits = pruneOptions(options);
+    if (!globalThis.navigator?.locks) {
+      throw new Error("BrowserExactProductCache requires the Web Locks API");
+    }
+    const entries = await this._listEntries();
+    const committed = entries.filter((entry) => entry.committed);
+    const bytesBefore = committed.reduce((sum, entry) => sum + entry.bytes, 0);
+    const report = {
+      dryRun: limits.dryRun,
+      entriesSeen: committed.length,
+      bytesBefore,
+      bytesAfter: bytesBefore,
+      bytesRemoved: 0,
+      bytesOverLimit: 0,
+      items: [],
+    };
+    for (const entry of selectForPrune(entries, limits, Date.now())) {
+      let action;
+      let detail = null;
+      try {
+        action = await this._pruneEntry(entry, limits.dryRun);
+      } catch (error) {
+        action = "failed";
+        detail = String(error);
+      }
+      if (action === "removed") {
+        report.bytesRemoved += entry.bytes;
+        if (entry.committed) report.bytesAfter -= entry.bytes;
+      }
+      const [source, cacheKey] = entry.base.split("\0");
+      report.items.push({
+        source,
+        cacheKey,
+        entryId: entry.entry,
+        bytes: entry.bytes,
+        committedAtMs: entry.committedAtMs,
+        reason: entry.reason,
+        action,
+        detail,
+      });
+    }
+    if (limits.maxTotalBytes !== null) {
+      report.bytesOverLimit = Math.max(0, report.bytesAfter - limits.maxTotalBytes);
+    }
+    return report;
+  }
+
+  async _listEntries() {
+    const transaction = this.database.transaction([MARKERS, ENTRIES], "readonly");
+    return runTransaction(transaction, async () => {
+      const markers = new Map();
+      await eachRecord(transaction.objectStore(MARKERS), (item) => {
+        markers.set(item.key, item.value);
+      });
+      const entries = [];
+      await eachRecord(transaction.objectStore(ENTRIES), (item) => {
+        const key = parseEntryKey(item.key);
+        if (key === null) return;
+        const marker = markers.get(key.base);
+        const { product, archive, provenance } = item.value;
+        const committed = marker?.entry === key.entry;
+        entries.push({
+          ...key,
+          committed,
+          committedAtMs: (committed ? marker.committedAtMs : undefined) ?? null,
+          bytes: product.byteLength + archive.byteLength + provenance.byteLength,
+        });
+      });
+      return entries;
+    });
+  }
+
+  _pruneEntry({ base, entry, committed }, dryRun) {
+    return globalThis.navigator.locks.request(
+      `sidereon-exact-cache:${base}`,
+      { mode: "exclusive", ifAvailable: true },
+      (lock) => {
+        if (lock === null) return "skipped_locked";
+        const transaction = this.database.transaction(
+          [MARKERS, ENTRIES, IN_FLIGHT],
+          dryRun ? "readonly" : "readwrite",
+          { durability: "strict" },
+        );
+        return runTransaction(transaction, async () => {
+          if ((await request(transaction.objectStore(IN_FLIGHT).get(base))) !== undefined) {
+            return "skipped_in_flight";
+          }
+          const marker = await request(transaction.objectStore(MARKERS).get(base));
+          if ((marker?.entry === entry) !== committed) return "skipped_changed";
+          if (!dryRun) {
+            if (committed) transaction.objectStore(MARKERS).delete(base);
+            transaction.objectStore(ENTRIES).delete(entryKey(base, entry));
+          }
+          return "removed";
+        });
+      },
+    );
   }
 
   close() {

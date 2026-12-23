@@ -142,6 +142,7 @@ try {
   }
 
   const requiredExports = [
+    "CommonIssuePlan",
     "ExactSatellitePass",
     "ExactSp3Coverage",
     "ExactSp3ParseResult",
@@ -168,6 +169,8 @@ try {
     "MoonFrameSeries",
     "NavMessagePreference",
     "PredictMediaBatch",
+    "catalogSourceAction",
+    "centerAbsenceIsFailure",
     "chanHoInitialGuess",
     "closedFormInitialGuess",
     "decodeCcsdsCds",
@@ -179,6 +182,7 @@ try {
     "ionexSlantDelayAtRtklibEpoch",
     "locateSource",
     "lookAngleAtInstant",
+    "maxProductRedirects",
     "nextIssueDue",
     "observeFromBodySurface",
     "parseExactSp3",
@@ -187,9 +191,13 @@ try {
     "predictBatch",
     "predictBatchWithMedia",
     "predictWithMedia",
+    "productCacheLayoutRoot",
+    "productRequestTarget",
     "productSolutionClass",
+    "resolveProductRedirect",
     "sp3ContentStartConvention",
     "sp3ContentStartOffsetSeconds",
+    "summarizeCatalogSources",
     "supportedSamples",
     "tcaCollisionProbability",
     "temeToGcrsMatrix",
@@ -352,6 +360,7 @@ try {
 import * as Sidereon from "@neilberkman/sidereon";
 import {
   BrowserExactProductCache,
+  ExactCachePruneOptionsError,
   ExactCacheSingleFlightOptionsError,
   ExactCacheSingleFlightOwnershipLostError,
   ExactCacheSingleFlightTimeoutError,
@@ -388,6 +397,8 @@ assert.equal(nextIssue.identity.issue, "0000");
 assert.equal(nextIssue.dueAt.toISOString(), "2026-08-04T03:00:00.000Z");
 assert.equal(nextIssue.covers.observed.from.toISOString(), "2026-08-03T00:00:00.000Z");
 assert.equal(typeof BrowserExactProductCache, "function");
+assert.equal(typeof BrowserExactProductCache.prototype.prune, "function");
+assert.equal(typeof ExactCachePruneOptionsError, "function");
 assert.equal(typeof ExactCacheSingleFlightOptionsError, "function");
 assert.equal(typeof ExactCacheSingleFlightOwnershipLostError, "function");
 assert.equal(typeof ExactCacheSingleFlightTimeoutError, "function");

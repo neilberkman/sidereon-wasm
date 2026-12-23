@@ -14,6 +14,7 @@
 //! one masked row at a time. rayon links in (it is an unconditional core
 //! dependency) but its runtime is never entered under wasm32.
 
+mod acquisition;
 mod almanac;
 mod analytic;
 mod anomaly;

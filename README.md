@@ -260,13 +260,52 @@ optional producing agency to one exact request. `Sp3.declaredEpochCount` and
 
 `GnssExactProductSet.validate()` rejects an empty declaration, duplicates,
 missing products, undeclared products, and same-filename identities with
-different prediction metadata. Start dependent processing only after it
-returns successfully. For SP3 observed/predicted timing, use
-`sp3.predictionSummary()`; do not infer the boundary from issue times or catalog
-fields.
+different prediction metadata. An expected identity without a format version
+accepts the one available identity that is equal in every other field; two or
+more such identities are refused. `identity.withFormatVersion("IONEX-1.1")`
+states the version, and then only this version is accepted. Start dependent
+processing only after `validate()` returns successfully. For SP3
+observed/predicted timing, use `sp3.predictionSummary()`; do not infer the
+boundary from issue times or catalog fields.
 
 Browser and Node callers retain control of `fetch`, Earthdata credentials,
-retries, and product-format validation. The browser cache validates commit records through WASM:
+retries, and product-format validation. The decisions of a fetch are functions
+that send nothing:
+
+```js
+import { productRequestTarget, resolveProductRedirect } from "@neilberkman/sidereon";
+
+let target = productRequestTarget("nasa_cddis", cddis.originalUrl);
+let response;
+for (let followed = 0; ; followed += 1) {
+  response = await fetch(target.url, {
+    redirect: "manual",
+    headers: headersFor(target.credentials), // built anew for every request
+  });
+  if (![301, 302, 303, 307, 308].includes(response.status)) break;
+  target = resolveProductRedirect(
+    "nasa_cddis",
+    target.url,
+    response.headers.get("location"),
+    followed,
+  );
+}
+```
+
+`target.credentials` is `"none"`, `"earthdata_archive"` (a bearer token, never a
+password) or `"earthdata_login"`. An address outside the archive of the source
+throws `ProductRequestRefusalError`, whose text holds no part of the address. A
+browser does not show the target of a redirect to a page, so this loop is for
+Node and other servers.
+
+`catalogSourceAction(outcome)` says whether the next source of a catalog list is
+asked, `summarizeCatalogSources(outcomes)` which attempt describes a list without
+a product, and `centerAbsenceIsFailure(reason)` whether a center failed or only
+does not have the product. `CommonIssuePlan` finds the newest ultra-rapid issue
+that all, or a given number, of several centers have: fetch what `step()` names
+and give the outcome to `record`.
+
+The browser cache validates commit records through WASM:
 
 ```js
 import { BrowserExactProductCache } from "@neilberkman/sidereon/exact-cache";
@@ -293,9 +332,22 @@ The owner heartbeat and every takeover decision use the engine's bounded
 single-flight policy. Publication writes the immutable entry and marker in one
 strict-durability transaction; reads return bytes only after shared schema-v3
 verification. Call `owner.abandon()` when acquisition stops before publication.
-The legacy `withLock` method remains available for Web Locks callers. Node hosts
-can call `buildExactCacheCommit` and `verifyExactCacheCommit` with their own
-storage transaction.
+The legacy `withLock` method remains available for Web Locks callers.
+
+`cache.prune({ maxAgeMs, maxTotalBytes, dryRun })` removes entries committed at
+least `maxAgeMs` ago, then the oldest commits until the rest has at most
+`maxTotalBytes`, and returns a report with one item per selected entry. One of the
+two limits has to be given. Entries that are locked or being fetched are skipped.
+Entries of 4.7.0 and earlier have no commit time: they are never removed by age
+and are the first to go for the size limit.
+
+The format version is part of the cache key. After a miss, read the entries of
+`identity.cacheLookupAlternatives()` in their order and accept one if
+`identity.isServedByCached(source, entrySource, entryIdentity)` is true for the
+source and identity in its provenance.
+
+Node hosts can call `buildExactCacheCommit` and `verifyExactCacheCommit` with
+their own storage transaction.
 
 Send credentials only to NASA's documented hosts;
 remove URL queries from diagnostics; reject HTML success bodies; validate

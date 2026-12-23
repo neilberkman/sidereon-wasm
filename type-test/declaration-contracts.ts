@@ -2,6 +2,7 @@ import * as NodeBindings from "../pkg-node/sidereon.js";
 import * as WebBindings from "../pkg/sidereon.js";
 import {
   type BrowserExactProductCache,
+  type ExactCachePruneReport,
   type ExactCacheSingleFlightOpen,
   type ExactCacheSingleFlightOptions,
   ExactCacheSingleFlightOptionsError,
@@ -189,6 +190,12 @@ type _NodeMultipathResultMatchesRuntime = Assert<
   >
 >;
 
+type _ExactCachePruneReturn = Assert<
+  Equal<Awaited<ReturnType<BrowserExactProductCache["prune"]>>, ExactCachePruneReport>
+>;
+type _ExactCachePruneNeedsOptions = Assert<
+  Equal<Parameters<BrowserExactProductCache["prune"]>["length"], 1>
+>;
 type _ExactCacheOpenReturn = Assert<
   Equal<
     Awaited<ReturnType<BrowserExactProductCache["openSingleFlight"]>>,
@@ -669,6 +676,35 @@ const nodePredicted: NodeBindings.NominalCoverageInterval | null =
 const mergeOptions: WebBindings.Sp3MergeOptions = {
   verifyContinuity: { orbitClass: null, residualToleranceM: 0.5 },
 };
+const openIdentity = nodeIdentity.withoutFormatVersion();
+const statedIdentity: NodeBindings.GnssProductIdentity = nodeIdentity.withFormatVersion("SP3-d");
+const alternatives: NodeBindings.GnssProductIdentity[] = openIdentity.cacheLookupAlternatives();
+const satisfied: boolean = openIdentity.isSatisfiedBy(statedIdentity);
+const served: boolean = openIdentity.isServedByCached("direct", "nasa_cddis", statedIdentity);
+const relpath: string = statedIdentity.cacheProductRelpath("direct");
+const layoutRoot: string = NodeBindings.productCacheLayoutRoot();
+const requestTarget: NodeBindings.ProductRequestTarget = NodeBindings.productRequestTarget(
+  "nasa_cddis",
+  "https://cddis.nasa.gov/archive/a",
+);
+const redirectTarget: WebBindings.ProductRequestTarget = WebBindings.resolveProductRedirect(
+  "nasa_cddis",
+  requestTarget.url,
+  null,
+  NodeBindings.maxProductRedirects(),
+);
+const sourceAction: "continue" | "stop" = NodeBindings.catalogSourceAction("notPublished");
+const sourceSummary: NodeBindings.ProductSourceSummary | null =
+  NodeBindings.summarizeCatalogSources(["retired", "unavailable"]);
+const centerFailed: boolean = NodeBindings.centerAbsenceIsFailure("http_status");
+// @ts-expect-error a source outcome is one of the listed names
+NodeBindings.catalogSourceAction("missing");
+const issuePlan = new NodeBindings.CommonIssuePlan(["igs_ult", "esa_ult"], new Date(), "all");
+const issueStep: NodeBindings.CommonIssueStep = issuePlan.step();
+if (issueStep.kind === "probe") issuePlan.record(issueStep, "available");
+else if (issueStep.kind === "selected") void issueStep.available.length;
+void [alternatives, satisfied, served, relpath, layoutRoot];
+void [redirectTarget, sourceAction, sourceSummary, centerFailed];
 void webDueAt;
 void nodeDueAt;
 void webIdentity;

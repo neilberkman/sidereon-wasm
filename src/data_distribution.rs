@@ -147,6 +147,93 @@ impl GnssProductIdentity {
     pub fn cache_key(&self) -> Result<String, JsValue> {
         self.inner.key().map_err(engine_error)
     }
+
+    /// This identity with a stated format version, for example `"IONEX-1.1"` or
+    /// `"SP3-d"`. An empty version throws. The cache key and path of an identity
+    /// with a version differ from those without one.
+    #[wasm_bindgen(js_name = withFormatVersion)]
+    pub fn with_format_version(&self, version: &str) -> Result<GnssProductIdentity, JsValue> {
+        let inner = ProductIdentity {
+            format_version: Some(version.to_owned()),
+            ..self.inner.clone()
+        };
+        inner.validate().map_err(engine_error)?;
+        Ok(Self { inner })
+    }
+
+    /// This identity without a format version, as the catalog gives it.
+    #[wasm_bindgen(js_name = withoutFormatVersion)]
+    pub fn without_format_version(&self) -> GnssProductIdentity {
+        Self {
+            inner: self.inner.without_format_version(),
+        }
+    }
+
+    /// Whether `available` is a product that this request asks for.
+    ///
+    /// Every field except the format version has to be equal. Without a format
+    /// version this identity accepts any version, also an unknown one. A stated
+    /// version accepts exactly the same version.
+    #[wasm_bindgen(js_name = isSatisfiedBy)]
+    pub fn is_satisfied_by(&self, available: &GnssProductIdentity) -> bool {
+        self.inner.is_satisfied_by(&available.inner)
+    }
+
+    /// Whether a cached entry may serve this request from `source`.
+    ///
+    /// `entrySource` and `entryResolved` are the source and the resolved identity
+    /// that the provenance of the entry states. The bytes and the commit record
+    /// still have to be verified.
+    #[wasm_bindgen(js_name = isServedByCached)]
+    pub fn is_served_by_cached(
+        &self,
+        source: &str,
+        entry_source: &str,
+        entry_resolved: &GnssProductIdentity,
+    ) -> Result<bool, JsValue> {
+        Ok(self.inner.is_served_by_cached(
+            distribution_source(source)?,
+            distribution_source(entry_source)?,
+            &entry_resolved.inner,
+        ))
+    }
+
+    /// Other identities whose cached entry may hold the product of this request.
+    ///
+    /// The format version is part of the cache key. After this identity's own
+    /// entry is absent, read the entries of the returned identities in their
+    /// order and take the first that is complete and that `isServedByCached`
+    /// accepts. A stated version gives the identity without one. Without a
+    /// version, SP3 gives versions d, c, b and a, and IONEX gives 1.1 and 1.0;
+    /// other families give none.
+    #[wasm_bindgen(js_name = cacheLookupAlternatives)]
+    pub fn cache_lookup_alternatives(&self) -> Result<Vec<GnssProductIdentity>, JsValue> {
+        let identities = self
+            .inner
+            .cache_lookup_alternatives()
+            .map_err(engine_error)?;
+        Ok(identities.into_iter().map(|inner| Self { inner }).collect())
+    }
+
+    /// Stable path of this identity and source below a product cache root:
+    /// `products/v1/<source>/<family>/<key>/<official filename>`.
+    ///
+    /// It names the entry. In a cache directory of the native packages there is
+    /// normally no file at the path itself; the committed files are below its
+    /// directory and change with every commit.
+    #[wasm_bindgen(js_name = cacheProductRelpath)]
+    pub fn cache_product_relpath(&self, source: &str) -> Result<String, JsValue> {
+        self.inner
+            .cache_product_relpath(distribution_source(source)?)
+            .map_err(engine_error)
+    }
+}
+
+/// First part of every path of `GnssProductIdentity.cacheProductRelpath`,
+/// `products/v1`.
+#[wasm_bindgen(js_name = productCacheLayoutRoot)]
+pub fn product_cache_layout_root() -> String {
+    core_data::PRODUCT_CACHE_LAYOUT_ROOT.to_owned()
 }
 
 /// Build the shared exact-cache commit bytes for a complete immutable candidate.
@@ -233,11 +320,11 @@ fn product_type(value: &str) -> Result<ProductType, JsValue> {
         .ok_or_else(|| type_error("family must be sp3, ionex, clk, or nav"))
 }
 
-fn analysis_center(value: &str) -> Result<AnalysisCenter, JsValue> {
+pub(crate) fn analysis_center(value: &str) -> Result<AnalysisCenter, JsValue> {
     AnalysisCenter::from_code(value).ok_or_else(|| type_error("unknown analysis center"))
 }
 
-fn distribution_source(value: &str) -> Result<DistributionSource, JsValue> {
+pub(crate) fn distribution_source(value: &str) -> Result<DistributionSource, JsValue> {
     match value {
         "direct" => Ok(DistributionSource::Direct),
         "nasa_cddis" => Ok(DistributionSource::NasaCddis),
@@ -249,26 +336,37 @@ fn distribution_source(value: &str) -> Result<DistributionSource, JsValue> {
     }
 }
 
+/// The whole second at or after `value`.
 fn product_datetime_from_js(value: &js_sys::Date) -> Result<ProductDateTime, JsValue> {
+    product_datetime(value, f64::ceil)
+}
+
+/// The whole second at or before `value`.
+pub(crate) fn product_datetime_before(value: &js_sys::Date) -> Result<ProductDateTime, JsValue> {
+    product_datetime(value, f64::floor)
+}
+
+fn product_datetime(
+    value: &js_sys::Date,
+    round: fn(f64) -> f64,
+) -> Result<ProductDateTime, JsValue> {
     let milliseconds = value.get_time();
     if !milliseconds.is_finite() {
-        return Err(type_error("now must be a valid Date"));
+        return Err(type_error("the time must be a valid Date"));
     }
-    let rounded = js_sys::Date::new(&JsValue::from_f64(
-        (milliseconds / 1_000.0).ceil() * 1_000.0,
-    ));
+    let rounded = js_sys::Date::new(&JsValue::from_f64(round(milliseconds / 1_000.0) * 1_000.0));
     let year = i32::try_from(rounded.get_utc_full_year())
-        .map_err(|_| type_error("now has an unsupported UTC year"))?;
+        .map_err(|_| type_error("the time has an unsupported UTC year"))?;
     let month = u8::try_from(rounded.get_utc_month() + 1)
-        .map_err(|_| type_error("now has an unsupported UTC month"))?;
+        .map_err(|_| type_error("the time has an unsupported UTC month"))?;
     let day = u8::try_from(rounded.get_utc_date())
-        .map_err(|_| type_error("now has an unsupported UTC day"))?;
+        .map_err(|_| type_error("the time has an unsupported UTC day"))?;
     let hour = u8::try_from(rounded.get_utc_hours())
-        .map_err(|_| type_error("now has an unsupported UTC hour"))?;
+        .map_err(|_| type_error("the time has an unsupported UTC hour"))?;
     let minute = u8::try_from(rounded.get_utc_minutes())
-        .map_err(|_| type_error("now has an unsupported UTC minute"))?;
+        .map_err(|_| type_error("the time has an unsupported UTC minute"))?;
     let second = u8::try_from(rounded.get_utc_seconds())
-        .map_err(|_| type_error("now has an unsupported UTC second"))?;
+        .map_err(|_| type_error("the time has an unsupported UTC second"))?;
     let date = ProductDate::new(year, month, day).map_err(engine_error)?;
     ProductDateTime::new(date, hour, minute, second).map_err(engine_error)
 }
@@ -702,7 +800,9 @@ pub fn product_identity(
 ///
 /// The expected set must be non-empty. Both lists reject duplicates; missing
 /// and undeclared identities fail. Comparison includes every identity field,
-/// not only the official filename. SP3 observed/predicted timing comes from
+/// not only the official filename. An expected identity without a format version
+/// accepts the one available identity that is equal in every other field; two or
+/// more such identities are refused. SP3 observed/predicted timing comes from
 /// `Sp3.predictionSummary()`, not catalog fields or issue times.
 #[wasm_bindgen]
 pub struct GnssExactProductSet {
