@@ -499,6 +499,13 @@ Options objects refuse an unknown, misspelled or misplaced name with a
 `TypeError` that names it, at every depth, and `null` counts as not stated. Data
 records such as observations, samples, stations and messages may have further
 properties; a misspelled optional field of a record has no effect.
+A known option that the chosen mode does not use is refused as well: `fScale` with
+the linear loss, `zonal` with `kind: "two_body"`. A value that states what happens
+anyway and the default of the option are accepted. The data and the model of a
+correction (`klobuchar`, `beidouKlobuchar`, `galileoNequick`, `sbasIono`,
+`nequickGArithmetic`, `met`, `troposphereModel`) may stay in a request that states
+`corrections.ionosphere` or `corrections.troposphere` as `false`; they are refused
+where the correction is off and not stated.
 `OrbitFitOptions.integratorOptions` refuses `denseOutput`, in the orbit fits and
 in `gapFit.fit` of `sp3OrbitEvents`.
 The `condCutoff` and
@@ -509,7 +516,7 @@ positive (`RangeError`).
 `propagateStateWithSpaceWeather` and in
 `OrbitFitOptions`, applies to `"two_body"`, `"two_body_j2"` and the two-body
 gravity of a composite. The Earth Phase A and Earth Phase B force models have
-their own gravitational parameter and refuse a value given here. An orbit fit
+their own gravitational parameter and refuse another value given here. An orbit fit
 without `forceModel` uses Earth Phase A, so it refuses `muKm3S2` too.
 
 `sp3OrbitEvents` throws `SatelliteEventError` with `detail.kind`
@@ -714,8 +721,8 @@ const batch = solveSppFromRinexObs(nav, obs, {
 
 The epochs of a static solve must agree on it unless the static options set it.
 It has no effect where the solve does not evaluate NeQuick-G: with
-`"gpsKlobuchar"`, without `galileoNequick` or the ionosphere correction, or with
-an SBAS grid. Assembled epochs do not carry it: set it again in the request, as
+`"gpsKlobuchar"`, without `galileoNequick`, with an ionosphere correction stated as
+`false`, or with an SBAS grid. Assembled epochs do not carry it: set it again in the request, as
 `nav.solveBroadcast({ ...epoch, nequickGArithmetic: "fast" })`; otherwise the solve
 is exact.
 

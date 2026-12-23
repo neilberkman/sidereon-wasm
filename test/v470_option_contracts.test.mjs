@@ -758,6 +758,9 @@ test("OrbitFitOptions honors spaceWeather and propagationContext bit-for-bit wit
     },
   };
 
+  const bareDrag = { ...dragBase.drag, spaceWeather: undefined };
+  const sourcedDrag = { ...dragBase, drag: bareDrag };
+
   // An epoch in J2000 seconds is the split with the nearest fraction of its day.
   const [atSeconds, atSplit] = [
     (t) => ({ epoch: t }),
@@ -783,7 +786,7 @@ test("OrbitFitOptions honors spaceWeather and propagationContext bit-for-bit wit
   assertBitsVec(fitNone.fits[0].initialPositionKm, g.swNonePosHex, "fit sw=none");
 
   const fitTable = s.fitPreciseEphemerisSampleOrbit(samples, "G01", {
-    ...dragBase,
+    ...sourcedDrag,
     spaceWeather: table,
   });
   assertBitsVec(fitTable.fits[0].initialPositionKm, g.swTablePosHex, "fit sw=table");
@@ -794,13 +797,13 @@ test("OrbitFitOptions honors spaceWeather and propagationContext bit-for-bit wit
 
   // Table handle was not consumed and works again with an explicit policy.
   const fitPolicy = s.fitPreciseEphemerisSampleOrbit(samples, "G01", {
-    ...dragBase,
+    ...sourcedDrag,
     spaceWeather: { table, policy: "lenient" },
   });
   assertBitsVec(fitPolicy.fits[0].initialPositionKm, g.swPolicyPosHex, "fit sw=table+policy");
 
   const fitFixed = s.fitPreciseEphemerisSampleOrbit(samples, "G01", {
-    ...dragBase,
+    ...sourcedDrag,
     spaceWeather: { f107: 220, f107a: 200, ap: 80 },
   });
   assertBitsVec(fitFixed.fits[0].initialPositionKm, g.swFixedPosHex, "fit sw=fixed");
@@ -837,7 +840,7 @@ test("OrbitFitOptions honors spaceWeather and propagationContext bit-for-bit wit
   // Freed handles, wrong handles, and unknown keys on spaceWeather are refused.
   const sp3 = s.loadSp3(fixture("GRG0MGXFIN_20201760000_01D_15M_ORB.SP3"));
   assert.throws(
-    () => s.fitPreciseEphemerisSampleOrbit(samples, "G01", { ...dragBase, spaceWeather: sp3 }),
+    () => s.fitPreciseEphemerisSampleOrbit(samples, "G01", { ...sourcedDrag, spaceWeather: sp3 }),
     TypeError,
   );
   assert.throws(
@@ -847,7 +850,7 @@ test("OrbitFitOptions honors spaceWeather and propagationContext bit-for-bit wit
   assert.throws(
     () =>
       s.fitPreciseEphemerisSampleOrbit(samples, "G01", {
-        ...dragBase,
+        ...sourcedDrag,
         spaceWeather: { table, bogus: 1 },
       }),
     TypeError,
@@ -855,7 +858,7 @@ test("OrbitFitOptions honors spaceWeather and propagationContext bit-for-bit wit
   assert.throws(
     () =>
       s.fitPreciseEphemerisSampleOrbit(samples, "G01", {
-        ...dragBase,
+        ...sourcedDrag,
         spaceWeather: { f107: 150, bogus: 1 },
       }),
     TypeError,
@@ -865,7 +868,10 @@ test("OrbitFitOptions honors spaceWeather and propagationContext bit-for-bit wit
   freedTable.free();
   assert.throws(
     () =>
-      s.fitPreciseEphemerisSampleOrbit(samples, "G01", { ...dragBase, spaceWeather: freedTable }),
+      s.fitPreciseEphemerisSampleOrbit(samples, "G01", {
+        ...sourcedDrag,
+        spaceWeather: freedTable,
+      }),
     /freed/,
   );
 
@@ -1271,11 +1277,7 @@ test("SpaceWeatherSource TableWithPolicy and Fixed match engine bits on a policy
   const provider = new s.Iers2010EarthOrientationProvider(eopSamples);
   const context = new s.PropagationContext().withBodyFixedFrameProvider(provider);
 
-  const drag = {
-    bcFactorM2Kg: 0.02,
-    cutoffAltitudeKm: 100.0,
-    spaceWeather: { f107: 150, f107a: 150, ap: 12 },
-  };
+  const drag = { bcFactorM2Kg: 0.02, cutoffAltitudeKm: 100.0 };
   const fixedSw = { f107: 220, f107a: 200, ap: 80 };
   const initPos = [6678.0, 0.0, 0.0];
   const initVel = [0.0, 7.725, 0.15];

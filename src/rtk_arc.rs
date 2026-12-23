@@ -48,7 +48,7 @@ use sidereon_core::rtk_filter::{
 };
 use sidereon_core::GnssSystem;
 
-use crate::error::{engine_error, type_error};
+use crate::error::{engine_error, stated, type_error};
 use crate::geometry_quality::GeometryQualityJs;
 use crate::rinex_obs::RinexObs;
 use crate::rtk::{FixedOptionsInput, FloatOptionsInput, MeasModelInput, ResidualOptionsInput};
@@ -252,6 +252,7 @@ impl RinexStaticBaselineConfigInput {
         wavelengths_m: BTreeMap<String, f64>,
         offsets_m: BTreeMap<String, f64>,
     ) -> Result<RtkStaticArcConfig, JsValue> {
+        reject_static_priors(self.baseline_prior_sigma_m, self.ambiguity_prior_sigma_m)?;
         let model = match &self.model {
             Some(model) => model.to_core()?,
             None => default_measurement_model(),
@@ -265,10 +266,10 @@ impl RinexStaticBaselineConfigInput {
             self.initial_baseline_m,
             wavelengths_m,
             offsets_m,
-            self.update_opts.to_core()?,
+            self.update_opts.to_static_core()?,
             self.preprocessing.to_core(),
         );
-        Ok(RtkStaticArcConfig::new(arc, self.opts.to_core()))
+        Ok(RtkStaticArcConfig::new(arc, self.opts.to_core()?))
     }
 }
 
@@ -285,7 +286,7 @@ struct StaticReferenceStationConfigInput {
     #[serde(default)]
     with_geodetic: Option<bool>,
     #[serde(default)]
-    carrier: StaticReferenceCarrierConfigInput,
+    carrier: Option<StaticReferenceCarrierConfigInput>,
 }
 
 impl StaticReferenceStationConfigInput {
@@ -339,6 +340,7 @@ impl StaticReferenceCarrierConfigInput {
         &self,
         reference_position_m: [f64; 3],
     ) -> Result<StaticReferenceCarrierRinexOptions, JsValue> {
+        reject_static_priors(self.baseline_prior_sigma_m, self.ambiguity_prior_sigma_m)?;
         let model = match &self.model {
             Some(model) => model.to_core()?,
             None => default_measurement_model(),
@@ -352,10 +354,10 @@ impl StaticReferenceCarrierConfigInput {
             self.initial_baseline_m,
             BTreeMap::new(),
             BTreeMap::new(),
-            self.update_opts.to_core()?,
+            self.update_opts.to_static_core()?,
             self.preprocessing.to_core(),
         );
-        let static_config = RtkStaticArcConfig::new(arc, self.opts.to_core());
+        let static_config = RtkStaticArcConfig::new(arc, self.opts.to_core()?);
         Ok(StaticReferenceCarrierRinexOptions::new(
             self.arc_options.to_core()?,
             static_config,
@@ -398,6 +400,7 @@ impl RinexWideLaneFixedBaselineConfigInput {
     }
 
     fn static_core(&self) -> Result<RtkStaticArcConfig, JsValue> {
+        reject_static_priors(self.baseline_prior_sigma_m, self.ambiguity_prior_sigma_m)?;
         let model = match &self.model {
             Some(model) => model.to_core()?,
             None => default_measurement_model(),
@@ -411,10 +414,10 @@ impl RinexWideLaneFixedBaselineConfigInput {
             self.initial_baseline_m,
             BTreeMap::new(),
             BTreeMap::new(),
-            self.update_opts.to_core()?,
+            self.update_opts.to_static_core()?,
             RtkArcPreprocessing::default(),
         );
-        Ok(RtkStaticArcConfig::new(arc, self.opts.to_core()))
+        Ok(RtkStaticArcConfig::new(arc, self.opts.to_core()?))
     }
 
     fn combined_core(&self) -> Result<RtkWideLaneFixedArcConfig, JsValue> {
@@ -582,6 +585,33 @@ struct ReferenceSelectionInput {
 
 impl ReferenceSelectionInput {
     fn to_core(&self) -> Result<BaselineReferenceSelection, JsValue> {
+        let mode = self.mode.as_deref().unwrap_or("auto");
+        // Both statements of one satellite: alone and under its constellation.
+        let satellite = self
+            .satellite
+            .iter()
+            .filter_map(|sat| Some((sat.get(..1)?.to_string(), sat.clone())))
+            .collect::<BTreeMap<_, _>>();
+        let same = !satellite.is_empty() && self.references == satellite;
+        crate::error::reject_unused(
+            &format!("the reference mode {mode:?}"),
+            &[
+                stated(
+                    "reference.satellite",
+                    self.satellite
+                        .as_ref()
+                        .map(|_| mode == "satellite" || (mode == "perSystem" && same)),
+                    &[true],
+                ),
+                stated(
+                    "reference.references",
+                    Some(&self.references)
+                        .filter(|references| !references.is_empty())
+                        .map(|_| mode == "perSystem" || (mode == "satellite" && same)),
+                    &[true],
+                ),
+            ],
+        )?;
         match self.mode.as_deref() {
             None | Some("auto") => Ok(BaselineReferenceSelection::Auto),
             Some("satellite") => {
@@ -771,6 +801,78 @@ impl UpdateOptsInput {
     }
 }
 
+impl UpdateOptsInput {
+    /// The options of a static solve, which has no filter: only
+    /// `floatOnlySystems` and `receiverAntennaCorrections` apply to it.
+    fn to_static_core(&self) -> Result<UpdateOpts, JsValue> {
+        let defaults = UpdateOpts::default();
+        let options = self.to_core()?;
+        crate::error::reject_unused(
+            "a static solve",
+            &[
+                stated(
+                    "updateOpts.holdSigmaM",
+                    Some(options.hold_sigma_m),
+                    &[defaults.hold_sigma_m],
+                ),
+                stated(
+                    "updateOpts.positionTolM",
+                    Some(options.position_tol_m),
+                    &[defaults.position_tol_m],
+                ),
+                stated(
+                    "updateOpts.ambiguityTolM",
+                    Some(options.ambiguity_tol_m),
+                    &[defaults.ambiguity_tol_m],
+                ),
+                stated(
+                    "updateOpts.maxIterations",
+                    Some(options.max_iterations),
+                    &[defaults.max_iterations],
+                ),
+                stated(
+                    "updateOpts.processNoiseBaselineSigmaM",
+                    Some(options.process_noise_baseline_sigma_m),
+                    &[defaults.process_noise_baseline_sigma_m],
+                ),
+                stated(
+                    "updateOpts.dynamicsModel",
+                    Some(options.dynamics_model),
+                    &[defaults.dynamics_model],
+                ),
+                stated(
+                    "updateOpts.reportResiduals",
+                    Some(options.report_residuals),
+                    &[defaults.report_residuals],
+                ),
+                stated(
+                    "updateOpts.arArmingSigmaM",
+                    Some(options.ar_arming_sigma_m),
+                    &[defaults.ar_arming_sigma_m],
+                ),
+                stated(
+                    "updateOpts.ratioThreshold",
+                    Some(options.search.ratio_threshold),
+                    &[defaults.search.ratio_threshold],
+                ),
+            ],
+        )?;
+        Ok(options)
+    }
+}
+
+/// Refuse prior sigmas that a static solve does not use.
+fn reject_static_priors(baseline_m: f64, ambiguity_m: f64) -> Result<(), JsValue> {
+    let default = default_rinex_prior_sigma_m();
+    crate::error::reject_unused(
+        "a static solve",
+        &[
+            stated("baselinePriorSigmaM", Some(baseline_m), &[default]),
+            stated("ambiguityPriorSigmaM", Some(ambiguity_m), &[default]),
+        ],
+    )
+}
+
 /// Complete typed configuration for a sequential RTK arc solve.
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -796,6 +898,10 @@ struct ArcConfigInput {
 
 impl ArcConfigInput {
     fn to_core(&self) -> Result<RtkArcConfig, JsValue> {
+        self.with_update_opts(self.update_opts.to_core()?)
+    }
+
+    fn with_update_opts(&self, update_opts: UpdateOpts) -> Result<RtkArcConfig, JsValue> {
         Ok(RtkArcConfig::new(
             self.base_m,
             self.reference.to_core()?,
@@ -805,7 +911,7 @@ impl ArcConfigInput {
             self.initial_baseline_m,
             self.wavelengths_m.clone(),
             self.offsets_m.clone(),
-            self.update_opts.to_core()?,
+            update_opts,
             self.preprocessing.to_core(),
         ))
     }
@@ -822,12 +928,12 @@ struct ValidatedFixedOptionsInput {
 }
 
 impl ValidatedFixedOptionsInput {
-    fn to_core(&self) -> ValidatedFixedSolveOpts {
-        ValidatedFixedSolveOpts {
+    fn to_core(&self) -> Result<ValidatedFixedSolveOpts, JsValue> {
+        Ok(ValidatedFixedSolveOpts {
             float: self.float.to_core(),
-            fixed: self.fixed.to_core(),
+            fixed: self.fixed.to_core()?,
             residual: self.residual.to_core(),
-        }
+        })
     }
 }
 
@@ -843,8 +949,9 @@ struct StaticArcConfigInput {
 impl StaticArcConfigInput {
     fn to_core(&self) -> Result<RtkStaticArcConfig, JsValue> {
         Ok(RtkStaticArcConfig::new(
-            self.arc.to_core()?,
-            self.opts.to_core(),
+            self.arc
+                .with_update_opts(self.arc.update_opts.to_static_core()?)?,
+            self.opts.to_core()?,
         ))
     }
 }
@@ -2409,8 +2516,25 @@ pub fn solve_static_reference_station_rinex_js(
         None
     };
     let carrier_options = if cfg.carrier_enabled() {
-        Some(cfg.carrier.to_core(cfg.reference_position_m)?)
+        Some(
+            cfg.carrier
+                .as_ref()
+                .unwrap_or(&StaticReferenceCarrierConfigInput::default())
+                .to_core(cfg.reference_position_m)?,
+        )
     } else {
+        crate::error::reject_unused(
+            "enableCarrierRtk false",
+            &[stated(
+                "carrier",
+                cfg.carrier
+                    .as_ref()
+                    .map(|carrier| carrier.to_core(cfg.reference_position_m))
+                    .transpose()?,
+                &[StaticReferenceCarrierConfigInput::default()
+                    .to_core(cfg.reference_position_m)?],
+            )],
+        )?;
         None
     };
     let options =
@@ -2493,7 +2617,37 @@ impl<'de> Deserialize<'de> for WideLaneFixedSolveConfigInput {
 }
 
 impl WideLaneFixedSolveConfigInput {
-    fn to_core(&self) -> Result<RtkWideLaneFixedArcSolveConfig, JsValue> {
+    fn to_core(
+        &self,
+        ionosphere_free: &RtkIonosphereFreeArcConfig,
+    ) -> Result<RtkWideLaneFixedArcSolveConfig, JsValue> {
+        let arc = match self {
+            Self::Static { config } => &config.arc,
+            Self::Sequential { config } => config,
+        };
+        crate::error::reject_unused(
+            "the wide-lane solve, which takes it from its earlier steps",
+            &[
+                stated(
+                    "solve.config reference",
+                    Some(arc.reference.to_core()?),
+                    &[
+                        BaselineReferenceSelection::Auto,
+                        ionosphere_free.reference.clone(),
+                    ],
+                ),
+                stated(
+                    "solve.config wavelengthsM",
+                    Some(arc.wavelengths_m.is_empty()),
+                    &[true],
+                ),
+                stated(
+                    "solve.config offsetsM",
+                    Some(arc.offsets_m.is_empty()),
+                    &[true],
+                ),
+            ],
+        )?;
         match self {
             Self::Static { config } => {
                 Ok(RtkWideLaneFixedArcSolveConfig::Static(config.to_core()?))
@@ -2515,10 +2669,11 @@ struct WideLaneFixedStructuredConfigInput {
 
 impl WideLaneFixedStructuredConfigInput {
     fn to_core(&self) -> Result<RtkWideLaneFixedArcConfig, JsValue> {
+        let ionosphere_free = self.ionosphere_free.to_core()?;
         Ok(RtkWideLaneFixedArcConfig::new(
             self.wide_lane.to_core()?,
-            self.ionosphere_free.to_core()?,
-            self.solve.to_core()?,
+            ionosphere_free.clone(),
+            self.solve.to_core(&ionosphere_free)?,
         ))
     }
 }

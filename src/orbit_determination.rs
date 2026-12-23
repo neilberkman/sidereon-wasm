@@ -28,7 +28,7 @@ use sidereon_core::{GnssSatelliteId, GnssSystem};
 
 use crate::earth_orientation::EarthOrientation;
 use crate::error::{
-    engine_error, index_arg, range_error, reject_unknown_keys, type_error, ut1_validity,
+    engine_error, index_arg, range_error, reject_unknown_keys, stated, type_error, ut1_validity,
     validated_object,
 };
 use crate::force_model_input::{
@@ -102,10 +102,10 @@ export interface OrbitFitOptions {
   /**
    * Gravitational parameter in km^3/s^2 for `"two_body"`, `"two_body_j2"` and
    * the two-body gravity of a composite. The Earth Phase A and Earth Phase B
-   * force models have their own gravitational parameter and refuse one given
-   * here. In a composite the other components keep their own values, and a
-   * value in the `forceModel` object wins over this one. It is refused without
-   * a `forceModel`.
+   * force models have their own gravitational parameter and refuse another
+   * value here, and so does a fit without `forceModel`. In a composite the
+   * other components keep their own values. A different value in the
+   * `forceModel` object is refused.
    */
   muKm3S2?: number;
   /** `"dp54"` (Dormand–Prince 5(4)) or `"rk4"`. Without it the method is that of the estimator: Dormand–Prince 8(5,3) for normalized QR, 5(4) for column-scaled. */
@@ -345,7 +345,10 @@ fn orbit_options_impl(input: JsValue, ctx_name: &str) -> Result<OrbitFitOptions,
     )?;
     let mu_km3_s2 = opt_f64_prop(&input, "muKm3S2", "muKm3S2")?;
     let force_model_input = parse_force_model_js(&get_js_prop(&input, "forceModel", ctx_name)?)?;
-    if mu_km3_s2.is_some() && force_model_input.is_none() {
+    // The default force model uses MU_EARTH.
+    if !crate::error::agrees(&mu_km3_s2, &[sidereon_core::astro::constants::MU_EARTH])
+        && force_model_input.is_none()
+    {
         return Err(type_error(
             "muKm3S2 needs a forceModel it applies to, such as \"two_body\": \
              the default force model has its own gravitational parameter",
@@ -375,8 +378,36 @@ fn orbit_options_impl(input: JsValue, ctx_name: &str) -> Result<OrbitFitOptions,
         defaults.solver_options,
     )?;
     let linear_solve_label = opt_string_prop(&input, "linearSolve", "linearSolve")?;
+    let linear_solve = linear_solve(linear_solve_label, defaults.linear_solve)?;
+    if estimator == CoreOrbitFitEstimator::NormalizedQr {
+        let default = &defaults.solver_options;
+        crate::error::reject_unused(
+            "the estimator \"normalizedQr\"",
+            &[
+                stated(
+                    "solverOptions.gtol",
+                    Some(solver_opts.gtol),
+                    &[default.gtol],
+                ),
+                stated(
+                    "solverOptions.ftol",
+                    Some(solver_opts.ftol),
+                    &[default.ftol],
+                ),
+                stated(
+                    "solverOptions.xtol",
+                    Some(solver_opts.xtol),
+                    &[default.xtol],
+                ),
+                stated("linearSolve", Some(linear_solve), &[defaults.linear_solve]),
+            ],
+        )?;
+    }
     let min_ledger_samples = opt_usize_prop(&input, "minLedgerSamples", "minLedgerSamples")?;
-    let drag = parse_drag_js(&get_js_prop(&input, "drag", ctx_name)?)?;
+    let drag = parse_drag_js(
+        &get_js_prop(&input, "drag", ctx_name)?,
+        space_weather.as_ref(),
+    )?;
 
     options = options
         .with_estimator(estimator)
@@ -387,7 +418,7 @@ fn orbit_options_impl(input: JsValue, ctx_name: &str) -> Result<OrbitFitOptions,
         .with_integrator(integrator_kind(integrator_label.as_deref())?)
         .with_integrator_options(integrator_options)
         .with_solver_options(solver_opts)
-        .with_linear_solve(linear_solve(linear_solve_label, defaults.linear_solve)?)
+        .with_linear_solve(linear_solve)
         .with_geometry_thresholds(geometry_thresholds)
         .with_min_ledger_samples(min_ledger_samples.unwrap_or(defaults.min_ledger_samples))
         .with_drag(drag)

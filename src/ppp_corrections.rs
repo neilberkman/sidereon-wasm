@@ -25,7 +25,9 @@ use sidereon_core::ppp_corrections::{
 use sidereon_core::{GnssSatelliteId, GnssSystem};
 
 use crate::bias::{clone_bias_set_from_js, BiasSet};
-use crate::error::{engine_error, error_with_detail, range_error, reject_unknown_keys, type_error};
+use crate::error::{
+    engine_error, error_with_detail, range_error, reject_unknown_keys, stated, type_error,
+};
 use crate::marshal::vec3_finite;
 use crate::sp3::Sp3;
 use crate::tides::StationTideConstants;
@@ -359,7 +361,7 @@ impl OceanLoadingInput {
 #[derive(Deserialize, Default)]
 #[serde(rename_all = "camelCase", default)]
 struct OptionsInput {
-    solid_earth_tide: bool,
+    solid_earth_tide: Option<bool>,
     phase_windup: bool,
     satellite_antenna: Option<SatelliteAntennaOptionsInput>,
     pole_tide: Option<PoleTideInput>,
@@ -708,6 +710,18 @@ pub(crate) fn parse_ppp_options(
         let _ = crate::error::ut1_validity(opts.ut1_validity.clone())?;
         let _ = station_tide_constants_from_input(opts.station_tide_constants)?;
     }
+    crate::error::reject_correction_data(
+        "solidEarthTide",
+        opts.solid_earth_tide,
+        opts.solid_earth_tide == Some(true),
+        &[stated(
+            "stationTideConstants",
+            opts.station_tide_constants
+                .map(|_| station_tide_constants_from_input(opts.station_tide_constants))
+                .transpose()?,
+            &[sidereon_core::tides::StationTideConstants::default()],
+        )],
+    )?;
     let mut core = opts.to_core()?;
     core.code_bias = code_bias;
     Ok(ParsedPppOptions {
@@ -721,7 +735,7 @@ pub(crate) fn parse_ppp_options(
 impl OptionsInput {
     fn to_core(&self) -> Result<PppCorrectionsOptions, JsValue> {
         let options = PppCorrectionsOptions::new()
-            .with_solid_earth_tide(self.solid_earth_tide)
+            .with_solid_earth_tide(self.solid_earth_tide.unwrap_or(false))
             .with_pole_tide(
                 self.pole_tide
                     .as_ref()

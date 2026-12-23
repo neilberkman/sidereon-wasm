@@ -33,7 +33,7 @@ use sidereon_core::ssr::{
 use sidereon_core::GnssSatelliteId;
 
 use crate::ephemeris_source::{EphemerisSource as JsEphemerisSource, EphemerisSourceInner};
-use crate::error::{engine_error, type_error};
+use crate::error::{engine_error, stated, type_error};
 use crate::label::{lower_camel_variant, Label};
 use crate::marshal::mat3_flat;
 use crate::ppp_range::PppRangeCorrections;
@@ -301,7 +301,7 @@ impl VmfSampleInput {
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub(crate) struct TroposphereInput {
-    enabled: bool,
+    enabled: Option<bool>,
     estimate_ztd: bool,
     estimate_tropo_gradients: bool,
     pressure_hpa: f64,
@@ -316,7 +316,7 @@ impl Default for TroposphereInput {
     fn default() -> Self {
         let met = SurfaceMet::default();
         Self {
-            enabled: false,
+            enabled: None,
             estimate_ztd: false,
             estimate_tropo_gradients: false,
             pressure_hpa: met.pressure_hpa,
@@ -330,7 +330,7 @@ impl Default for TroposphereInput {
 
 impl TroposphereInput {
     pub(crate) fn to_core(&self) -> Result<TroposphereOptions, JsValue> {
-        if self.enabled {
+        if self.enabled == Some(true) {
             let met = Met::new(
                 self.pressure_hpa,
                 self.temperature_k,
@@ -351,6 +351,45 @@ impl TroposphereInput {
                 .with_mapping(mapping);
             Ok(opts)
         } else {
+            let defaults = Self::default();
+            crate::error::reject_unused(
+                "tropo.enabled false",
+                &[
+                    stated(
+                        "tropo.estimateZtd",
+                        Some(self.estimate_ztd),
+                        &[defaults.estimate_ztd],
+                    ),
+                    stated(
+                        "tropo.estimateTropoGradients",
+                        Some(self.estimate_tropo_gradients),
+                        &[defaults.estimate_tropo_gradients],
+                    ),
+                ],
+            )?;
+            crate::error::reject_correction_data(
+                "tropo.enabled",
+                self.enabled,
+                false,
+                &[
+                    stated(
+                        "tropo.pressureHpa",
+                        Some(self.pressure_hpa),
+                        &[defaults.pressure_hpa],
+                    ),
+                    stated(
+                        "tropo.temperatureK",
+                        Some(self.temperature_k),
+                        &[defaults.temperature_k],
+                    ),
+                    stated(
+                        "tropo.relativeHumidity",
+                        Some(self.relative_humidity),
+                        &[defaults.relative_humidity],
+                    ),
+                    stated("tropo.vmf1", Some(self.vmf1.is_empty()), &[true]),
+                ],
+            )?;
             Ok(TroposphereOptions::disabled())
         }
     }
@@ -557,20 +596,51 @@ impl SppMetInput {
 struct AutoInitOptionsInput {
     initial_guess: Option<InitialGuessInput>,
     spp_initial_guess: [f64; 4],
-    spp_troposphere: bool,
-    spp_met: SppMetInput,
+    spp_troposphere: Option<bool>,
+    spp_met: Option<SppMetInput>,
     #[serde(default, rename = "nequickGArithmetic")]
     _nequick_g_arithmetic: crate::ionosphere::MisplacedNequickGArithmetic,
 }
 
 impl AutoInitOptionsInput {
-    fn to_core(&self) -> PppAutoInitOptions {
+    fn to_core(&self) -> Result<PppAutoInitOptions, JsValue> {
+        let defaults = PppAutoInitOptions::default();
+        let spp_troposphere = self.spp_troposphere.unwrap_or(defaults.spp_troposphere);
+        if self.initial_guess.is_some() {
+            crate::error::reject_unused(
+                "initialGuess, which replaces the SPP start",
+                &[
+                    stated(
+                        "sppInitialGuess",
+                        Some(self.spp_initial_guess),
+                        &[defaults.spp_initial_guess],
+                    ),
+                    stated(
+                        "sppTroposphere",
+                        Some(spp_troposphere),
+                        &[defaults.spp_troposphere],
+                    ),
+                ],
+            )?;
+        }
+        crate::error::reject_correction_data(
+            "sppTroposphere",
+            self.spp_troposphere,
+            spp_troposphere,
+            &[stated(
+                "sppMet",
+                self.spp_met.as_ref().map(SppMetInput::to_core),
+                &[defaults.spp_met],
+            )],
+        )?;
         let mut options = PppAutoInitOptions::default();
         options.initial_guess = self.initial_guess.as_ref().map(InitialGuessInput::to_core);
         options.spp_initial_guess = self.spp_initial_guess;
-        options.spp_troposphere = self.spp_troposphere;
-        options.spp_met = self.spp_met.to_core();
-        options
+        options.spp_troposphere = spp_troposphere;
+        if let Some(met) = &self.spp_met {
+            options.spp_met = met.to_core();
+        }
+        Ok(options)
     }
 }
 
@@ -581,7 +651,7 @@ fn auto_init_options(options: JsValue) -> Result<PppAutoInitOptions, JsValue> {
         crate::decode::from_value(options)
             .map_err(|e| type_error(&format!("invalid PPP auto-init options: {e}")))?
     };
-    Ok(input.to_core())
+    input.to_core()
 }
 
 fn auto_init_strategy(strategy: &str) -> Result<PppAutoInitStrategy, JsValue> {

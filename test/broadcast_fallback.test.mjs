@@ -379,6 +379,7 @@ test("SPP requests expose the core QZSS-clock and troposphere choices", () => {
   const selected = nav.solveBroadcast({
     ...request,
     qzssClock: "separate",
+    corrections: { troposphere: true },
     troposphereModel: "saastamoinenNiell",
   });
   assert.ok(selected.positionM.every(Number.isFinite));

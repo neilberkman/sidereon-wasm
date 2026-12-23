@@ -21,7 +21,7 @@ use sidereon_core::rtk_filter::{
     ValidatedFixedBaselineSolution, ValidatedFixedSolveOpts,
 };
 
-use crate::error::{engine_error, type_error};
+use crate::error::{engine_error, stated, type_error};
 use crate::geometry_quality::GeometryQuality;
 
 // --- input objects ----------------------------------------------------------
@@ -111,7 +111,17 @@ impl MeasModelInput {
             "simple" => StochasticModel::Simple {
                 elevation_weighting: self.elevation_weighting,
             },
-            "rtklib" => StochasticModel::Rtklib,
+            "rtklib" => {
+                crate::error::reject_unused(
+                    "the stochastic model \"rtklib\"",
+                    &[stated(
+                        "elevationWeighting",
+                        Some(self.elevation_weighting),
+                        &[false],
+                    )],
+                )?;
+                StochasticModel::Rtklib
+            }
             other => {
                 return Err(type_error(&format!(
                     "invalid stochastic model {other:?}: expected \"simple\" or \"rtklib\""
@@ -182,15 +192,25 @@ impl Default for FixedOptionsInput {
 }
 
 impl FixedOptionsInput {
-    pub(crate) fn to_core(&self) -> FixedSolveOpts {
-        FixedSolveOpts {
+    pub(crate) fn to_core(&self) -> Result<FixedSolveOpts, JsValue> {
+        if !self.partial_ambiguity_resolution {
+            crate::error::reject_unused(
+                "partialAmbiguityResolution false",
+                &[stated(
+                    "partialMinAmbiguities",
+                    Some(self.partial_min_ambiguities),
+                    &[PARTIAL_MIN_AMBIGUITIES],
+                )],
+            )?;
+        }
+        Ok(FixedSolveOpts {
             position_tol_m: self.position_tol_m,
             ambiguity_tol_m: self.ambiguity_tol_m,
             max_iterations: self.max_iterations,
             ratio_threshold: self.ratio_threshold,
             partial_ambiguity_resolution: self.partial_ambiguity_resolution,
             partial_min_ambiguities: self.partial_min_ambiguities,
-        }
+        })
     }
 }
 
@@ -319,7 +339,7 @@ pub fn solve_rtk_fixed(config: JsValue) -> Result<RtkFixedSolution, JsValue> {
 
     let opts = ValidatedFixedSolveOpts {
         float: cfg.float_options.to_core(),
-        fixed: cfg.fixed_options.to_core(),
+        fixed: cfg.fixed_options.to_core()?,
         residual: cfg.residual_options.to_core(),
     };
 

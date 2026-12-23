@@ -22,7 +22,7 @@ use sidereon_core::astro::observation::{
     terminator_latitude_deg as core_terminator_latitude_deg, SurfacePoint,
 };
 
-use crate::error::{engine_error, type_error, ut1_validity, validated_object};
+use crate::error::{engine_error, stated, type_error, ut1_validity, validated_object};
 use crate::marshal::{utc_instant, vec3_finite};
 use crate::spk::Spk;
 
@@ -280,6 +280,27 @@ pub fn sub_observer_point(
     surface_point_to_object(point)
 }
 
+/// The options of an observation of the analytic Sun or Moon, which has neither
+/// polar motion nor deflection nor aberration.
+fn parse_analytic_options(options: JsValue) -> Result<CoreObserveOptions, JsValue> {
+    let input: Option<ObserveOptionsInput> = crate::decode::from_value(options)
+        .map_err(|e| type_error(&format!("invalid observe options: {e}")))?;
+    if let Some(input) = &input {
+        crate::error::reject_unused(
+            "the analytic Sun and Moon",
+            &[stated(
+                "polarMotion",
+                input
+                    .polar_motion
+                    .as_ref()
+                    .map(|pole| [pole.xp_arcsec, pole.yp_arcsec]),
+                &[[0.0; 2]],
+            )],
+        )?;
+    }
+    input.unwrap_or_default().to_core()
+}
+
 fn sun_or_moon(target: &str) -> Result<Target<'static>, JsValue> {
     match target {
         "sun" => Ok(Target::Sun),
@@ -308,7 +329,7 @@ pub fn observe_with_validity(
         &station,
         utc_instant("epochUnixUs", epoch_unix_us)?,
         sun_or_moon(target)?,
-        parse_options(options)?,
+        parse_analytic_options(options)?,
         ut1_validity(ut1)?,
     )
     .map_err(crate::astro_error::observe_error)?;
@@ -355,7 +376,7 @@ pub fn observe(
         &station,
         utc_instant("epochUnixUs", epoch_unix_us)?,
         target,
-        parse_options(options)?,
+        parse_analytic_options(options)?,
     )
     .map_err(crate::astro_error::observe_error)?;
     observation_to_js(observation)

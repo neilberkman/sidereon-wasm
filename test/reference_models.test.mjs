@@ -149,6 +149,17 @@ test("RTKLIB SPP solve, fault exclusion, handle reuse and every RtklibSppError v
   assert.equal(exclSol.excluded, fx.excludedAlways.excluded);
   assert.deepEqual(exclSol.usedSatellites, fx.excludedAlways.usedSatellites);
 
+  // The coefficients of a correction that is off and not stated
+  const klobuchar = { alpha: [1e-8, 0, 0, 0], beta: [1e5, 0, 0, 0] };
+  assert.throws(() => s.solveRtklib(nav, { observations, klobuchar }, rxEpoch), {
+    name: "TypeError",
+    message: /klobuchar has no effect without corrections\.ionosphere/,
+  });
+  const off = { ionosphere: false };
+  assert.doesNotThrow(() =>
+    s.solveRtklib(nav, { observations, klobuchar, corrections: off }, rxEpoch).free(),
+  );
+
   // Variant 1: RtklibSppError("invalidInput")
   assert.throws(
     () => s.solveRtklib(nav, { ...request, pseudorangeCode: "ionosphereFree" }, rxEpoch),

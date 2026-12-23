@@ -254,6 +254,90 @@ pub fn steps_fit<T>(span: f64, step: f64, field: &str) -> Result<(), JsValue> {
     Ok(())
 }
 
+/// Whether what a caller states agrees with what a call does anyway.
+///
+/// `stated` is the value as the call would use it, `None` where the caller
+/// states nothing. `happens` lists what the call does without it and the default
+/// of the option. Every refusal of a known option goes through this comparison.
+pub fn agrees<T: PartialEq>(stated: &Option<T>, happens: &[T]) -> bool {
+    stated.as_ref().is_none_or(|value| happens.contains(value))
+}
+
+/// A known option beside a choice that may leave it without effect.
+pub struct Stated<'a> {
+    name: &'a str,
+    agrees: bool,
+}
+
+/// The option `name` under the comparison of [`agrees`].
+pub fn stated<'a, T: PartialEq>(name: &'a str, value: Option<T>, happens: &[T]) -> Stated<'a> {
+    Stated {
+        name,
+        agrees: agrees(&value, happens),
+    }
+}
+
+/// A number that comes from a division or a product, equal to another one that
+/// differs by rounding only.
+#[derive(Clone, Copy)]
+pub struct Rounded(pub f64);
+
+impl PartialEq for Rounded {
+    fn eq(&self, other: &Self) -> bool {
+        (self.0 - other.0).abs() <= 4.0 * f64::EPSILON * self.0.abs().max(other.0.abs())
+    }
+}
+
+/// Refuse options that do not agree with what the chosen `mode` does.
+pub fn reject_unused(mode: &str, options: &[Stated]) -> Result<(), JsValue> {
+    match options.iter().find(|option| !option.agrees) {
+        Some(Stated { name, .. }) => Err(type_error(&format!("{name} has no effect with {mode}"))),
+        None => Ok(()),
+    }
+}
+
+/// Refuse the data and the model of a correction that is off although the caller
+/// does not say so. One who states `switch` as false may leave them in place.
+pub fn reject_correction_data(
+    switch: &str,
+    stated: Option<bool>,
+    applied: bool,
+    options: &[Stated],
+) -> Result<(), JsValue> {
+    if applied || stated == Some(false) {
+        return Ok(());
+    }
+    match options.iter().find(|option| !option.agrees) {
+        Some(Stated { name, .. }) => Err(type_error(&format!(
+            "{name} has no effect without {switch}: state {switch} as true to apply it or as false to leave it unused"
+        ))),
+        None => Ok(()),
+    }
+}
+
+/// The value that a caller states under one of two names. Two different values
+/// are refused.
+pub fn one_value<T: PartialEq>(
+    first: &str,
+    first_value: Option<T>,
+    second: &str,
+    second_value: Option<T>,
+) -> Result<Option<T>, JsValue> {
+    match (first_value, second_value) {
+        (Some(value), other) if agrees(&other, std::slice::from_ref(&value)) => Ok(Some(value)),
+        (Some(_), _) => Err(type_error(&format!(
+            "state either {first} or {second}, not both with different values"
+        ))),
+        (None, other) => Ok(other),
+    }
+}
+
+/// A loss scale for the comparison of [`agrees`]. A scale that no loss accepts is
+/// left to the engine, which refuses it with every loss.
+pub fn loss_scale(stated: Option<f64>) -> Option<f64> {
+    stated.filter(|scale| scale.is_finite() && *scale > 0.0)
+}
+
 /// Read a signed 64-bit integer from a `bigint` parameter.
 pub fn i64_arg(value: js_sys::BigInt, field: &str) -> Result<i64, JsValue> {
     i64_bigint(value.into(), field)

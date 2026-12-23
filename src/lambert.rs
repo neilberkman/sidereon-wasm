@@ -63,7 +63,8 @@ impl LambertTransfer {
 /// flight (seconds). `v1` (length-3, km/s) is only consulted for the degenerate
 /// 180-degree transfer where the transfer-plane normal is otherwise undefined.
 /// `directionOfMotion` is `"short"` or `"long"`, `directionOfEnergy` is `"low"`
-/// or `"high"`, and `nrev` is the number of complete revolutions. Returns the
+/// or `"high"`, and `nrev` is the number of complete revolutions. Without a
+/// revolution there is one transfer, and `"high"` is refused. Returns the
 /// departure and arrival transfer velocities, each component the exact value for
 /// the given inputs and `398600.4415` km^3/s^2, rounded once. Delegates to
 /// `sidereon_core::astro::lambert::battin`.
@@ -92,6 +93,16 @@ pub fn lambert_battin(
     let v1 = vec3_finite("v1", v1)?;
     let dm = direction_of_motion(direction_of_motion_label)?;
     let de = direction_of_energy(direction_of_energy_label)?;
+    if nrev == 0 {
+        crate::error::reject_unused(
+            "nrev 0, which has one transfer",
+            &[crate::error::stated(
+                "directionOfEnergy",
+                Some(de),
+                &[DirectionOfEnergy::Low],
+            )],
+        )?;
+    }
     let (v1t, v2t) = battin(&r1, &r2, &v1, dm, de, nrev, dtsec).map_err(engine_error)?;
     Ok(LambertTransfer {
         departure_velocity_km_s: v1t.to_vec(),

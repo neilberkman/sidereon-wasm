@@ -17,7 +17,7 @@ use sidereon_core::quality::{
     WeightEntry as CoreWeightEntry,
 };
 
-use crate::error::{engine_error, reject_unknown_keys, type_error};
+use crate::error::{engine_error, reject_unknown_keys, stated, type_error};
 use crate::spp::SppSolution;
 
 fn serializer() -> serde_wasm_bindgen::Serializer {
@@ -69,13 +69,25 @@ struct RaimOptionsInput {
 
 fn raim_weight_entries(input: &RaimOptionsInput) -> Result<Option<CoreRaimWeights>, JsValue> {
     let Some(entries) = &input.weight_entries else {
+        crate::error::reject_unused(
+            "weights that are not computed from weightEntries",
+            &[stated(
+                "varianceOptions",
+                input
+                    .variance_options
+                    .as_ref()
+                    .map(|options| options.to_core(&[]))
+                    .transpose()?,
+                &[PseudorangeVarianceOptions::default()],
+            )],
+        )?;
         return Ok(None);
     };
     let entries: Vec<CoreWeightEntry> = entries.iter().map(WeightEntryInput::to_core).collect();
     let variance_options = input
         .variance_options
         .as_ref()
-        .map(PseudorangeVarianceOptionsInput::to_core)
+        .map(|options| options.to_core(&entries))
         .transpose()?
         .unwrap_or_default();
     Ok(Some(CoreRaimWeights::BySatellite(quality::weight_vector(
@@ -382,7 +394,10 @@ struct PseudorangeVarianceOptionsInput {
 }
 
 impl PseudorangeVarianceOptionsInput {
-    fn to_core(&self) -> Result<PseudorangeVarianceOptions, JsValue> {
+    /// The options for `entries`. An entry with its own C/N0 is weighted with
+    /// `cn0ScaleM2` under the elevation model too.
+    fn to_core(&self, entries: &[CoreWeightEntry]) -> Result<PseudorangeVarianceOptions, JsValue> {
+        let entry_cn0 = entries.iter().any(|entry| entry.cn0_dbhz.is_some());
         let model = match self.model.as_deref() {
             None | Some("elevation") => PseudorangeVarianceModel::Elevation,
             Some("elevation_cn0") => PseudorangeVarianceModel::ElevationCn0,
@@ -393,6 +408,19 @@ impl PseudorangeVarianceOptionsInput {
             }
         };
         let defaults = PseudorangeVarianceOptions::default();
+        if model == PseudorangeVarianceModel::Elevation {
+            crate::error::reject_unused(
+                "the variance model \"elevation\"",
+                &[
+                    stated("cn0Dbhz", self.cn0_dbhz, &[]),
+                    stated(
+                        "cn0ScaleM2",
+                        self.cn0_scale_m2.filter(|_| !entry_cn0),
+                        &[defaults.cn0_scale_m2],
+                    ),
+                ],
+            )?;
+        }
         let mut options = PseudorangeVarianceOptions::default();
         options.a_m = self.a_m.unwrap_or(defaults.a_m);
         options.b_m = self.b_m.unwrap_or(defaults.b_m);

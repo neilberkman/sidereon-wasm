@@ -734,7 +734,6 @@ impl OrbitParameterFitOptions {
             "forceModel",
             "orbit parameter fit options",
         )?)?;
-        let drag = parse_drag_js(&get_js_prop(&input, "drag", "orbit parameter fit options")?)?;
         let integrator_label = opt_string_prop(&input, "integrator", "integrator")?;
         let integrator_options = parse_integrator_options_js(
             &get_js_prop(&input, "integratorOptions", "orbit parameter fit options")?,
@@ -754,6 +753,10 @@ impl OrbitParameterFitOptions {
                 )?,
             )
         };
+        let drag = parse_drag_js(
+            &get_js_prop(&input, "drag", "orbit parameter fit options")?,
+            parsed_sw.as_ref().map(|(source, _)| source),
+        )?;
         let estimated_parameters = parse_estimated_parameters_js(&get_js_prop(
             &input,
             "estimatedParameters",

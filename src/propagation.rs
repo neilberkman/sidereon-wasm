@@ -164,6 +164,10 @@ impl PropagateRequest {
         &self,
         space_weather: Option<SpaceWeatherSource>,
     ) -> Result<CoreStatePropagator, JsValue> {
+        match (&self.drag, &space_weather) {
+            (Some(drag), Some(source)) => drag.reject_space_weather(source)?,
+            _ => {}
+        }
         Ok(CoreStatePropagator {
             initial: self.initial_state()?,
             force_model: force_model_kind(self.force_model.as_ref(), stated_mu(self.mu_km3_s2)?)?,
@@ -409,6 +413,9 @@ impl StatePropagator {
                 .to_core(options.integrator.as_deref())?,
         );
         if let Some(drag) = options.drag {
+            if let Some(source) = &space_weather {
+                drag.reject_space_weather(source)?;
+            }
             propagator = propagator.with_drag(drag.to_core()?);
         }
         if let Some(sw) = space_weather {
@@ -658,9 +665,9 @@ interface SampledPropagationRequest extends IntegratorOptions {
     /**
      * Gravitational parameter in km^3/s^2 for `"two_body"`, `"two_body_j2"` and
      * the two-body gravity of a composite. The Earth Phase A and Earth Phase B
-     * force models have their own gravitational parameter and refuse one given
-     * here. In a composite the other components keep their own values, and a
-     * value in the `forceModel` object wins over this one.
+     * force models have their own gravitational parameter and refuse another
+     * value here. In a composite the other components keep their own values. A
+     * different value in the `forceModel` object is refused.
      */
     muKm3S2?: number;
     /** Forces summed after the configured gravity and drag, in array order. */

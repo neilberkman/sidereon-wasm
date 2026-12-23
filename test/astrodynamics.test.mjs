@@ -581,7 +581,12 @@ test("propagation composes additional forces and refuses unknown keys", () => {
       (error) => error instanceof TypeError && error.message.includes(`'${name}'`),
     );
   }
-  using sourced = orbit.propagateStateWithSpaceWeather({ ...request, drag }, table, context);
+  const bareDrag = { ...drag, spaceWeather: undefined };
+  using sourced = orbit.propagateStateWithSpaceWeather(
+    { ...request, drag: bareDrag },
+    table,
+    context,
+  );
   for (const [result, kind] of [
     [fixed, "fixed"],
     [sourced, "table"],

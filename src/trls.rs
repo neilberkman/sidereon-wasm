@@ -31,7 +31,7 @@ use trust_region_least_squares::trf::{
 };
 
 use crate::error::{
-    engine_error, enum_arg, index_arg, range_error, reject_unknown_keys, type_error,
+    engine_error, enum_arg, index_arg, range_error, reject_unknown_keys, stated, type_error,
 };
 
 #[wasm_bindgen(typescript_custom_section)]
@@ -510,6 +510,16 @@ fn build_problem(request: JsValue) -> Result<BuiltProblem, JsValue> {
     let mut problem = DataProblem::new(kind, input.x0.clone());
     problem.loss = parse_loss(input.loss.as_deref())?;
     problem.x_scale = parse_x_scale(&input)?;
+    if problem.loss == Loss::Linear {
+        crate::error::reject_unused(
+            "the linear loss",
+            &[stated(
+                "fScale",
+                crate::error::loss_scale(input.f_scale),
+                &[problem.f_scale],
+            )],
+        )?;
+    }
     if let Some(f_scale) = input.f_scale {
         problem.f_scale = f_scale;
     }

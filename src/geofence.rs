@@ -19,7 +19,7 @@ use sidereon_core::geofence::{
 };
 use sidereon_core::Wgs84Geodetic;
 
-use crate::error::{engine_error, range_error, type_error};
+use crate::error::{engine_error, range_error, stated, type_error};
 use crate::marshal::mat3_from_flat;
 
 fn to_js<T: Serialize>(value: &T) -> Result<JsValue, JsValue> {
@@ -166,6 +166,31 @@ fn hysteresis(input: &ProbabilityOptionsInput) -> Result<CoreHysteresis, JsValue
 }
 
 fn uncertainty(input: UncertaintyInput) -> Result<CorePositionUncertainty, JsValue> {
+    if let Some(kind) = input.kind.as_deref() {
+        let covariance = kind.to_ascii_lowercase().contains("covariance");
+        let horizontal = matches!(kind, "horizontalRadius" | "horizontal_radius");
+        // The circular error probable is the radius with probability 0.5.
+        let probability: &[f64] = match kind {
+            "cepRadiusM" | "cep_radius_m" => &[0.5],
+            _ => &[],
+        };
+        crate::error::reject_unused(
+            &format!("the uncertainty kind {kind:?}"),
+            &[
+                stated(
+                    "covarianceM2",
+                    input.covariance_m2.as_ref().filter(|_| !covariance),
+                    &[],
+                ),
+                stated("radiusM", input.radius_m.filter(|_| covariance), &[]),
+                stated(
+                    "probability",
+                    input.probability.filter(|_| !horizontal),
+                    probability,
+                ),
+            ],
+        )?;
+    }
     match input.kind.as_deref() {
         Some("enuCovarianceM2") | Some("enu_covariance_m2") => {
             let matrix = input

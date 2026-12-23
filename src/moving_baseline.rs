@@ -96,7 +96,7 @@ pub fn solve_moving_baseline(config: JsValue) -> Result<Vec<MovingBaselineSoluti
     let opts = MovingBaselineOpts {
         model: defaults.model,
         float: cfg.float_options.to_core(),
-        fixed: cfg.fixed_options.to_core(),
+        fixed: cfg.fixed_options.to_core()?,
         initial_baseline_m: cfg.initial_baseline_m,
         warm_start: cfg.warm_start.unwrap_or(defaults.warm_start),
     };

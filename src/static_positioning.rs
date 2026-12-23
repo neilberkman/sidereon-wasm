@@ -20,7 +20,7 @@ use sidereon_core::positioning::{
 };
 use sidereon_core::{GnssSystem, Wgs84Geodetic};
 
-use crate::error::{engine_error, range_error, type_error};
+use crate::error::{engine_error, range_error, stated, type_error};
 use crate::geometry_quality::GeometryQuality;
 use crate::marshal::mat3_flat;
 use crate::positioning_error::{positioning_error, static_detail};
@@ -105,7 +105,7 @@ struct FirstEpoch {
     qzss_clock: QzssClock,
     troposphere_model: TroposphereModel,
     nequick_g_arithmetic: NequickGArithmetic,
-    with_geodetic: Option<bool>,
+    with_geodetic: bool,
 }
 
 /// Whether every epoch has the setting of the first one.
@@ -120,6 +120,7 @@ fn static_options(
     options: JsValue,
     first: Option<&FirstEpoch>,
     agree: &EpochsAgree,
+    corrections: &spp::CorrectionsInput,
 ) -> Result<(CoreStaticSolveOptions, NequickGArithmetic), JsValue> {
     let input: StaticSolveOptionsInput = if options.is_undefined() || options.is_null() {
         StaticSolveOptionsInput::default()
@@ -131,10 +132,26 @@ fn static_options(
         .initial_position_m
         .or_else(|| first.map(|epoch| std::array::from_fn(|axis| epoch.initial_guess[axis])))
         .unwrap_or([0.0; 3]);
-    let robust = match input.robust {
-        Some(robust) => Some(robust_config(&robust)?),
+    let robust = match &input.robust {
+        Some(robust) => Some(robust_config(robust)?),
         None => first.and_then(|epoch| epoch.robust),
     };
+    corrections.check_troposphere(
+        corrections.troposphere == Some(true),
+        &[stated(
+            "troposphereModel",
+            input.troposphere_model.map(TroposphereModel::from),
+            &[TroposphereModel::default()],
+        )],
+    )?;
+    corrections.check_ionosphere(
+        corrections.ionosphere == Some(true),
+        &[stated(
+            "nequickGArithmetic",
+            input.nequick_g_arithmetic.map(NequickGArithmetic::from),
+            &[NequickGArithmetic::default()],
+        )],
+    )?;
     if !agree.qzss_clock && input.qzss_clock.is_none() {
         return Err(type_error(
             "static epochs select different qzssClock values; set static options.qzssClock",
@@ -164,7 +181,7 @@ fn static_options(
     options.initial_position_m = initial_position_m;
     options.with_geodetic = input
         .with_geodetic
-        .or(first.and_then(|epoch| epoch.with_geodetic))
+        .or(first.map(|epoch| epoch.with_geodetic))
         .unwrap_or(true);
     options.robust = robust;
     options.qzss_clock = input
@@ -187,6 +204,7 @@ where
     let epoch_values = decode_epoch_array(epochs)?;
     let mut core_epochs = Vec::with_capacity(epoch_values.len());
     let mut first: Option<FirstEpoch> = None;
+    let mut corrections = Vec::with_capacity(epoch_values.len());
     let mut agree = EpochsAgree {
         qzss_clock: true,
         troposphere_model: true,
@@ -196,9 +214,7 @@ where
 
     for value in epoch_values {
         spp::reject_stated_policy(&value, "solveStatic")?;
-        let with_geodetic =
-            js_sys::Reflect::get(&value, &JsValue::from_str("withGeodetic"))?.as_bool();
-        let (inputs, _, nequick_g_arithmetic) = spp::build_inputs(value)?;
+        let (inputs, with_geodetic, nequick_g_arithmetic, switches) = spp::build_inputs(value)?;
         match &first {
             None => {
                 first = Some(FirstEpoch {
@@ -217,10 +233,13 @@ where
                 agree.with_geodetic &= first.with_geodetic == with_geodetic;
             }
         }
+        corrections.push(switches);
         core_epochs.push(CoreStaticEpoch::from_solve_inputs(inputs));
     }
 
-    let (options, nequick_g_arithmetic) = static_options(options, first.as_ref(), &agree)?;
+    let corrections = spp::CorrectionsInput::of_epochs(corrections.iter());
+    let (options, nequick_g_arithmetic) =
+        static_options(options, first.as_ref(), &agree, &corrections)?;
     let source = NequickGArithmeticSource::new(eph, nequick_g_arithmetic);
     let inner = core_solve_static(&source, &core_epochs, options)
         .map_err(|e| positioning_error(&static_detail(&e)))?;
