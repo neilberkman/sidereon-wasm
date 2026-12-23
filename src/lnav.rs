@@ -384,7 +384,10 @@ pub fn lnav_subframe_id(bits: &[u8]) -> Option<u64> {
 /// `D30*` complementation). `d29Prev` / `d30Prev` are the previous word's two
 /// trailing parity bits. Delegates to `sidereon_core::navigation::lnav::parity`.
 #[wasm_bindgen(js_name = lnavParity)]
-pub fn lnav_parity(data24: &[u8], d29_prev: u8, d30_prev: u8) -> Result<Vec<u8>, JsValue> {
+pub fn lnav_parity(data24: &[u8], d29_prev: f64, d30_prev: f64) -> Result<Vec<u8>, JsValue> {
+    let d29_prev = crate::error::u8_arg(d29_prev, "d29Prev")?;
+    let d30_prev = crate::error::u8_arg(d30_prev, "d30Prev")?;
+
     core_parity(data24, d29_prev, d30_prev)
         .map(|bits| bits.to_vec())
         .map_err(lnav_err)
@@ -397,8 +400,10 @@ pub fn lnav_parity(data24: &[u8], d29_prev: u8, d30_prev: u8) -> Result<Vec<u8>,
 /// previous word's trailing parity bits. Delegates to
 /// `sidereon_core::navigation::lnav::parity_valid`.
 #[wasm_bindgen(js_name = lnavParityValid)]
-pub fn lnav_parity_valid(word30: &[u8], d29_prev: u8, d30_prev: u8) -> bool {
-    core_parity_valid(word30, d29_prev, d30_prev)
+pub fn lnav_parity_valid(word30: &[u8], d29_prev: f64, d30_prev: f64) -> Result<bool, JsValue> {
+    let d29_prev = crate::error::u8_arg(d29_prev, "d29Prev")?;
+    let d30_prev = crate::error::u8_arg(d30_prev, "d30Prev")?;
+    Ok(core_parity_valid(word30, d29_prev, d30_prev))
 }
 
 /// Encode clock and ephemeris parameters into LNAV subframes 1-3.

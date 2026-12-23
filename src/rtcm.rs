@@ -2535,7 +2535,9 @@ fn optional_previous_lock(value: JsValue) -> Result<Option<PreviousLock>, JsValu
 /// `kind` is `"msm1"` through `"msm7"`. Kinds without a lock-time field and
 /// reserved or out-of-range indicators return `undefined`.
 #[wasm_bindgen(js_name = rtcmMinimumLockTimeMs)]
-pub fn rtcm_minimum_lock_time_ms(kind: &str, indicator: u16) -> Result<JsValue, JsValue> {
+pub fn rtcm_minimum_lock_time_ms(kind: &str, indicator: f64) -> Result<JsValue, JsValue> {
+    let indicator = crate::error::u16_arg(indicator, "indicator")?;
+
     Ok(optional_number(core_minimum_lock_time_ms(
         msm_kind_from_label(kind)?,
         indicator,
@@ -2564,9 +2566,12 @@ pub fn rtcm_derive_lli(
 #[wasm_bindgen(js_name = rtcmMsmEpochDtMs)]
 pub fn rtcm_msm_epoch_dt_ms(
     system: &str,
-    previous_epoch_time: u32,
-    current_epoch_time: u32,
+    previous_epoch_time: f64,
+    current_epoch_time: f64,
 ) -> Result<f64, JsValue> {
+    let previous_epoch_time = crate::error::u32_arg(previous_epoch_time, "previousEpochTime")?;
+    let current_epoch_time = crate::error::u32_arg(current_epoch_time, "currentEpochTime")?;
+
     Ok(core_msm_epoch_dt_ms(
         gnss_system_from_label(system)?,
         previous_epoch_time,
@@ -2577,7 +2582,9 @@ pub fn rtcm_msm_epoch_dt_ms(
 /// RINEX 3 observation-code suffix for an MSM signal id, or `undefined` for
 /// reserved ids.
 #[wasm_bindgen(js_name = rtcmMsmSignalRinexCode)]
-pub fn rtcm_msm_signal_rinex_code(system: &str, signal_id: u8) -> Result<JsValue, JsValue> {
+pub fn rtcm_msm_signal_rinex_code(system: &str, signal_id: f64) -> Result<JsValue, JsValue> {
+    let signal_id = crate::error::u8_arg(signal_id, "signalId")?;
+
     Ok(optional_string(core_msm_signal_rinex_code(
         gnss_system_from_label(system)?,
         signal_id,
@@ -4376,8 +4383,12 @@ pub fn encode_rtcm(
 pub fn encode_rtcm_frame(
     #[wasm_bindgen(unchecked_param_type = "RtcmMessageInput")] message: JsValue,
     policy: Option<String>,
-    reserved: Option<u8>,
+    reserved: Option<f64>,
 ) -> Result<Vec<u8>, JsValue> {
+    let reserved = reserved
+        .map(|value| crate::error::u8_arg(value, "reserved"))
+        .transpose()?;
+
     let policy = rtcm_policy(policy)?;
     let (body, _) = message_from_value(message)?
         .encode_with_policy(policy)

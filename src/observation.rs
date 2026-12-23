@@ -295,11 +295,13 @@ fn sun_or_moon(target: &str) -> Result<Target<'static>, JsValue> {
 #[wasm_bindgen(js_name = observeWithValidity, unchecked_return_type = "Ut1Validated<ObserveResult>")]
 pub fn observe_with_validity(
     #[wasm_bindgen(unchecked_param_type = "ObserveStation")] station: JsValue,
-    epoch_unix_us: i64,
+    epoch_unix_us: js_sys::BigInt,
     target: &str,
     #[wasm_bindgen(unchecked_param_type = "ObserveOptions | undefined | null")] options: JsValue,
     ut1: Option<String>,
 ) -> Result<JsValue, JsValue> {
+    let epoch_unix_us = crate::error::i64_arg(epoch_unix_us, "epochUnixUs")?;
+
     let station = parse_station(station)?;
     let validated = core_observe_with_validity(
         &station,
@@ -316,11 +318,14 @@ pub fn observe_with_validity(
 #[wasm_bindgen(js_name = observeSpkBodyWithValidity, unchecked_return_type = "Ut1Validated<ObserveResult>")]
 pub fn observe_spk_body_with_validity(
     #[wasm_bindgen(unchecked_param_type = "ObserveStation")] station: JsValue,
-    epoch_unix_us: i64,
+    epoch_unix_us: js_sys::BigInt,
     spk: &Spk,
-    naif_id: i32,
+    naif_id: f64,
     ut1: Option<String>,
 ) -> Result<JsValue, JsValue> {
+    let epoch_unix_us = crate::error::i64_arg(epoch_unix_us, "epochUnixUs")?;
+    let naif_id = crate::error::i32_arg(naif_id, "naifId")?;
+
     let station = parse_station(station)?;
     let validated = core_observe_spk_body_with_validity(
         &station,
@@ -337,10 +342,12 @@ pub fn observe_spk_body_with_validity(
 #[wasm_bindgen(js_name = observe, unchecked_return_type = "ObserveResult")]
 pub fn observe(
     #[wasm_bindgen(unchecked_param_type = "ObserveStation")] station: JsValue,
-    epoch_unix_us: i64,
+    epoch_unix_us: js_sys::BigInt,
     target: &str,
     #[wasm_bindgen(unchecked_optional_param_type = "ObserveOptions")] options: JsValue,
 ) -> Result<JsValue, JsValue> {
+    let epoch_unix_us = crate::error::i64_arg(epoch_unix_us, "epochUnixUs")?;
+
     let station = parse_station(station)?;
     let target = sun_or_moon(target)?;
     let observation = core_observe(
@@ -357,10 +364,13 @@ pub fn observe(
 #[wasm_bindgen(js_name = observeSpkBody, unchecked_return_type = "ObserveResult")]
 pub fn observe_spk_body(
     #[wasm_bindgen(unchecked_param_type = "ObserveStation")] station: JsValue,
-    epoch_unix_us: i64,
+    epoch_unix_us: js_sys::BigInt,
     spk: &Spk,
-    naif_id: i32,
+    naif_id: f64,
 ) -> Result<JsValue, JsValue> {
+    let epoch_unix_us = crate::error::i64_arg(epoch_unix_us, "epochUnixUs")?;
+    let naif_id = crate::error::i32_arg(naif_id, "naifId")?;
+
     let station = parse_station(station)?;
     let observation = core_observe_spk_body(
         &station,
@@ -376,12 +386,14 @@ pub fn observe_spk_body(
 #[wasm_bindgen(js_name = observeBarycentricState)]
 pub fn observe_barycentric_state(
     station: JsValue,
-    epoch_unix_us: i64,
+    epoch_unix_us: js_sys::BigInt,
     spk: &Spk,
     position_km: &[f64],
     velocity_km_s: &[f64],
     options: JsValue,
 ) -> Result<JsValue, JsValue> {
+    let epoch_unix_us = crate::error::i64_arg(epoch_unix_us, "epochUnixUs")?;
+
     let station = parse_station(station)?;
     let position_km = vec3_finite("positionKm", position_km)?;
     let velocity_km_s = vec3_finite("velocityKmS", velocity_km_s)?;

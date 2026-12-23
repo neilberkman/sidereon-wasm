@@ -449,7 +449,11 @@ impl SpaceWeatherTable {
     }
 
     #[wasm_bindgen(js_name = day)]
-    pub fn day(&self, year: i32, month: u8, day: u8) -> Result<JsValue, JsValue> {
+    pub fn day(&self, year: f64, month: f64, day: f64) -> Result<JsValue, JsValue> {
+        let year = crate::error::i32_arg(year, "year")?;
+        let month = crate::error::u8_arg(month, "month")?;
+        let day = crate::error::u8_arg(day, "day")?;
+
         self.inner
             .day(year, month, day)
             .map(SpaceWeatherDayJs::from)

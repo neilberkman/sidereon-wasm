@@ -24,7 +24,7 @@ use sidereon_core::geometry::{
 };
 use sidereon_core::{GnssSatelliteId, GnssSystem};
 
-use crate::error::{engine_error, range_error, type_error};
+use crate::error::{engine_error, range_error, steps_fit, type_error};
 use crate::marshal::{rows3, same_len, vec3_finite};
 use crate::sp3::Sp3;
 
@@ -542,8 +542,9 @@ impl DopSeries {
 
     /// Satellite tokens used at finite sample `index`, ascending in elevation.
     #[wasm_bindgen(js_name = satellitesAt)]
-    pub fn satellites_at(&self, index: usize) -> Option<Vec<String>> {
-        self.satellites.get(index).cloned()
+    pub fn satellites_at(&self, index: f64) -> Result<Option<Vec<String>>, JsValue> {
+        let index = crate::error::index_arg(index, "index")?;
+        Ok(self.satellites.get(index).cloned())
     }
 
     /// Number of finite DOP samples.
@@ -864,6 +865,11 @@ pub fn gnss_dop_series_window(
     let step_seconds = step_seconds_u64(step_seconds)?;
     let opts = parse_dop_series_options(options)?;
     let (explicit_satellites, dop_options) = dop_options_from(&opts)?;
+    steps_fit::<[f64; 16]>(
+        end_j2000_s - start_j2000_s,
+        step_seconds as f64,
+        "the window over stepSeconds",
+    )?;
     let points = core_dop_series(
         &sp3.inner,
         sp3.inner.satellites(),
@@ -1066,6 +1072,11 @@ pub fn gnss_visibility_series(
     }
     let step_seconds = step_seconds_u64(step_seconds)?;
     let opts = visibility_options(options)?;
+    steps_fit::<[f64; 16]>(
+        end_j2000_s - start_j2000_s,
+        step_seconds as f64,
+        "the window over stepSeconds",
+    )?;
     let points = core_visibility_series(
         &sp3.inner,
         sp3.inner.satellites(),

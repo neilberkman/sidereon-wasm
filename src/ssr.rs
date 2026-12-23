@@ -782,10 +782,12 @@ impl SsrCorrectionStore {
         &mut self,
         bytes: &[u8],
         framed: Option<bool>,
-        week: u32,
+        week: f64,
         tow_s: f64,
         time_scale: Option<String>,
     ) -> Result<(), JsValue> {
+        let week = crate::error::u32_arg(week, "week")?;
+
         let message = decode_message(bytes, framed.unwrap_or(false))?;
         let epoch = GnssWeekTow::new(parse_time_scale(time_scale)?, week, tow_s)
             .and_then(GnssWeekTow::normalized)
@@ -974,10 +976,12 @@ fn ingest_refusals_to_js(
 #[wasm_bindgen(js_name = ssrStoreFromRtcm)]
 pub fn ssr_store_from_rtcm(
     bytes: &[u8],
-    week: u32,
+    week: f64,
     tow_s: f64,
     time_scale: Option<String>,
 ) -> Result<SsrRtcmIngest, JsValue> {
+    let week = crate::error::u32_arg(week, "week")?;
+
     let ingest = sidereon::ssr_store_from_rtcm(bytes, gnss_week_tow(week, tow_s, time_scale)?);
     let diagnostics = crate::rtcm::stream_diagnostics_to_js(&ingest.diagnostics)?;
     let is_complete = ingest.is_complete();
@@ -998,10 +1002,12 @@ pub fn ssr_store_from_rtcm(
 #[wasm_bindgen(js_name = ssrStoreFromRtcmStrict)]
 pub fn ssr_store_from_rtcm_strict(
     bytes: &[u8],
-    week: u32,
+    week: f64,
     tow_s: f64,
     time_scale: Option<String>,
 ) -> Result<SsrCorrectionStore, JsValue> {
+    let week = crate::error::u32_arg(week, "week")?;
+
     let inner =
         sidereon::ssr_store_from_rtcm_strict(bytes, gnss_week_tow(week, tow_s, time_scale)?)
             .map_err(|error| match error {

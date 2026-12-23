@@ -105,6 +105,7 @@ struct FirstEpoch {
     qzss_clock: QzssClock,
     troposphere_model: TroposphereModel,
     nequick_g_arithmetic: NequickGArithmetic,
+    with_geodetic: Option<bool>,
 }
 
 /// Whether every epoch has the setting of the first one.
@@ -112,6 +113,7 @@ struct EpochsAgree {
     qzss_clock: bool,
     troposphere_model: bool,
     nequick_g_arithmetic: bool,
+    with_geodetic: bool,
 }
 
 fn static_options(
@@ -148,6 +150,11 @@ fn static_options(
             "static epochs select different nequickGArithmetic values; set static options.nequickGArithmetic",
         ));
     }
+    if !agree.with_geodetic && input.with_geodetic.is_none() {
+        return Err(type_error(
+            "static epochs select different withGeodetic values; set static options.withGeodetic",
+        ));
+    }
     let nequick_g_arithmetic = input
         .nequick_g_arithmetic
         .map(Into::into)
@@ -155,7 +162,10 @@ fn static_options(
         .unwrap_or_default();
     let mut options = CoreStaticSolveOptions::default();
     options.initial_position_m = initial_position_m;
-    options.with_geodetic = input.with_geodetic.unwrap_or(true);
+    options.with_geodetic = input
+        .with_geodetic
+        .or(first.and_then(|epoch| epoch.with_geodetic))
+        .unwrap_or(true);
     options.robust = robust;
     options.qzss_clock = input
         .qzss_clock
@@ -181,11 +191,14 @@ where
         qzss_clock: true,
         troposphere_model: true,
         nequick_g_arithmetic: true,
+        with_geodetic: true,
     };
 
     for value in epoch_values {
         spp::reject_stated_policy(&value, "solveStatic")?;
-        let (inputs, _with_geodetic, nequick_g_arithmetic) = spp::build_inputs(value)?;
+        let with_geodetic =
+            js_sys::Reflect::get(&value, &JsValue::from_str("withGeodetic"))?.as_bool();
+        let (inputs, _, nequick_g_arithmetic) = spp::build_inputs(value)?;
         match &first {
             None => {
                 first = Some(FirstEpoch {
@@ -194,12 +207,14 @@ where
                     qzss_clock: inputs.qzss_clock,
                     troposphere_model: inputs.troposphere_model,
                     nequick_g_arithmetic,
+                    with_geodetic,
                 });
             }
             Some(first) => {
                 agree.qzss_clock &= first.qzss_clock == inputs.qzss_clock;
                 agree.troposphere_model &= first.troposphere_model == inputs.troposphere_model;
                 agree.nequick_g_arithmetic &= first.nequick_g_arithmetic == nequick_g_arithmetic;
+                agree.with_geodetic &= first.with_geodetic == with_geodetic;
             }
         }
         core_epochs.push(CoreStaticEpoch::from_solve_inputs(inputs));

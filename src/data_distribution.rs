@@ -459,11 +459,15 @@ struct PredictedLineCandidate {
 /// Returns an array of `{center, date, sample, issue, filename, url}`.
 #[wasm_bindgen(js_name = predictedIonexLineCandidates)]
 pub fn predicted_ionex_line_candidates(
-    year: i32,
-    month: u8,
-    day: u8,
+    year: f64,
+    month: f64,
+    day: f64,
     sample: Option<String>,
 ) -> Result<JsValue, JsValue> {
+    let year = crate::error::i32_arg(year, "year")?;
+    let month = crate::error::u8_arg(month, "month")?;
+    let day = crate::error::u8_arg(day, "day")?;
+
     let date = ProductDate::new(year, month, day).map_err(engine_error)?;
     let candidates = core_data::predicted_ionex_line_candidates(date, sample.as_deref())
         .map_err(engine_error)?;
@@ -566,10 +570,14 @@ pub fn newest_published_product(
 pub fn publication_listing_urls(
     center: &str,
     family: &str,
-    year: i32,
-    month: u8,
-    day: u8,
+    year: f64,
+    month: f64,
+    day: f64,
 ) -> Result<Vec<String>, JsValue> {
+    let year = crate::error::i32_arg(year, "year")?;
+    let month = crate::error::u8_arg(month, "month")?;
+    let day = crate::error::u8_arg(day, "day")?;
+
     let date = ProductDate::new(year, month, day).map_err(engine_error)?;
     core_data::publication_listing_urls(analysis_center(center)?, product_type(family)?, date)
         .map_err(engine_error)
@@ -582,18 +590,28 @@ pub fn publication_listing_urls(
 #[wasm_bindgen(js_name = publishedIssueAgeMinutes)]
 #[allow(clippy::too_many_arguments)]
 pub fn published_issue_age_minutes(
-    year: i32,
-    month: u8,
-    day: u8,
+    year: f64,
+    month: f64,
+    day: f64,
     issue: &str,
     filename: &str,
-    now_year: i32,
-    now_month: u8,
-    now_day: u8,
-    now_hour: u8,
-    now_minute: u8,
-    now_second: u8,
+    now_year: f64,
+    now_month: f64,
+    now_day: f64,
+    now_hour: f64,
+    now_minute: f64,
+    now_second: f64,
 ) -> Result<i64, JsValue> {
+    let year = crate::error::i32_arg(year, "year")?;
+    let month = crate::error::u8_arg(month, "month")?;
+    let day = crate::error::u8_arg(day, "day")?;
+    let now_year = crate::error::i32_arg(now_year, "nowYear")?;
+    let now_month = crate::error::u8_arg(now_month, "nowMonth")?;
+    let now_day = crate::error::u8_arg(now_day, "nowDay")?;
+    let now_hour = crate::error::u8_arg(now_hour, "nowHour")?;
+    let now_minute = crate::error::u8_arg(now_minute, "nowMinute")?;
+    let now_second = crate::error::u8_arg(now_second, "nowSecond")?;
+
     let published = core_data::PublishedProduct {
         date: ProductDate::new(year, month, day).map_err(engine_error)?,
         issue: issue.to_owned(),
@@ -675,12 +693,16 @@ pub fn next_issue_due(
 /// provenance.
 #[wasm_bindgen(js_name = resolveFirstPublishedPredictedIonex)]
 pub fn resolve_first_published_predicted_ionex(
-    year: i32,
-    month: u8,
-    day: u8,
+    year: f64,
+    month: f64,
+    day: f64,
     sample: Option<String>,
     listing_body: &str,
 ) -> Result<Option<usize>, JsValue> {
+    let year = crate::error::i32_arg(year, "year")?;
+    let month = crate::error::u8_arg(month, "month")?;
+    let day = crate::error::u8_arg(day, "day")?;
+
     let date = ProductDate::new(year, month, day).map_err(engine_error)?;
     let candidates = core_data::predicted_ionex_line_candidates(date, sample.as_deref())
         .map_err(engine_error)?;
@@ -710,10 +732,14 @@ pub fn product_solution_class(center: &str, family: &str) -> Result<String, JsVa
 pub fn default_sample_for_date(
     center: &str,
     family: &str,
-    year: i32,
-    month: u8,
-    day: u8,
+    year: f64,
+    month: f64,
+    day: f64,
 ) -> Result<String, JsValue> {
+    let year = crate::error::i32_arg(year, "year")?;
+    let month = crate::error::u8_arg(month, "month")?;
+    let day = crate::error::u8_arg(day, "day")?;
+
     let date = ProductDate::new(year, month, day).map_err(engine_error)?;
     core_data::default_sample_for_date(analysis_center(center)?, product_type(family)?, date)
         .map(str::to_owned)
@@ -732,11 +758,15 @@ pub fn default_sample_for_date(
 pub fn supported_samples(
     center: &str,
     family: &str,
-    year: i32,
-    month: u8,
-    day: u8,
+    year: f64,
+    month: f64,
+    day: f64,
     issue: Option<String>,
 ) -> Result<Vec<String>, JsValue> {
+    let year = crate::error::i32_arg(year, "year")?;
+    let month = crate::error::u8_arg(month, "month")?;
+    let day = crate::error::u8_arg(day, "day")?;
+
     let date = ProductDate::new(year, month, day).map_err(engine_error)?;
     core_data::supported_samples(
         analysis_center(center)?,
@@ -757,11 +787,15 @@ pub fn supported_samples(
 #[wasm_bindgen(js_name = sp3ContentStartConvention)]
 pub fn sp3_content_start_convention(
     center: &str,
-    year: i32,
-    month: u8,
-    day: u8,
+    year: f64,
+    month: f64,
+    day: f64,
     issue: Option<String>,
 ) -> Result<Sp3ContentStartConvention, JsValue> {
+    let year = crate::error::i32_arg(year, "year")?;
+    let month = crate::error::u8_arg(month, "month")?;
+    let day = crate::error::u8_arg(day, "day")?;
+
     let date = ProductDate::new(year, month, day).map_err(engine_error)?;
     core_data::sp3_content_start_convention(analysis_center(center)?, date, issue.as_deref())
         .map_err(engine_error)
@@ -784,12 +818,16 @@ pub fn sp3_content_start_offset_seconds(convention: Sp3ContentStartConvention) -
 pub fn product_identity(
     center: &str,
     family: &str,
-    year: i32,
-    month: u8,
-    day: u8,
+    year: f64,
+    month: f64,
+    day: f64,
     sample: Option<String>,
     issue: Option<String>,
 ) -> Result<GnssProductIdentity, JsValue> {
+    let year = crate::error::i32_arg(year, "year")?;
+    let month = crate::error::u8_arg(month, "month")?;
+    let day = crate::error::u8_arg(day, "day")?;
+
     let inner = product_spec(center, family, year, month, day, sample, issue)?
         .identity()
         .map_err(engine_error)?;
@@ -857,13 +895,17 @@ impl Default for GnssExactProductSet {
 pub fn distribution_location(
     center: &str,
     family: &str,
-    year: i32,
-    month: u8,
-    day: u8,
+    year: f64,
+    month: f64,
+    day: f64,
     sample: Option<String>,
     issue: Option<String>,
     source: &str,
 ) -> Result<GnssDistributionLocation, JsValue> {
+    let year = crate::error::i32_arg(year, "year")?;
+    let month = crate::error::u8_arg(month, "month")?;
+    let day = crate::error::u8_arg(day, "day")?;
+
     let source = distribution_source(source)?;
     let location = product_spec(center, family, year, month, day, sample, issue)?
         .distribution_location(source)

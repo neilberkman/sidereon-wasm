@@ -145,10 +145,13 @@ impl PppCycleSlipConfig {
     pub fn new(
         melbourne_wubbena_threshold_cycles: Option<f64>,
         geometry_free_threshold_m: Option<f64>,
-        minimum_arc_length: Option<usize>,
+        minimum_arc_length: Option<f64>,
         running_statistic_k_factor: Option<f64>,
         maximum_gap_s: Option<f64>,
-    ) -> Self {
+    ) -> Result<Self, JsValue> {
+        let minimum_arc_length = minimum_arc_length
+            .map(|value| crate::error::index_arg(value, "minimumArcLength"))
+            .transpose()?;
         let mut inner = CycleSlipConfig::default();
         if let Some(v) = melbourne_wubbena_threshold_cycles {
             inner.melbourne_wubbena_threshold_cycles = v;
@@ -165,7 +168,7 @@ impl PppCycleSlipConfig {
         if let Some(v) = maximum_gap_s {
             inner.maximum_gap_s = v;
         }
-        Self { inner }
+        Ok(Self { inner })
     }
     #[wasm_bindgen(js_name = default)]
     pub fn default_js() -> Self {
@@ -649,12 +652,14 @@ impl PppWideLanePrepResult {
 #[wasm_bindgen(js_name=preparePppWidelaneFixedEpochs)]
 pub fn prepare(
     #[wasm_bindgen(unchecked_param_type = "PppDualFrequencyEpoch[]")] value: JsValue,
-    min_epochs: usize,
+    min_epochs: f64,
     tolerance_cycles: f64,
     cycle_slip_policy: String,
     #[wasm_bindgen(unchecked_param_type = "PppCycleSlipOptions | null | undefined")]
     options: JsValue,
 ) -> Result<PppWideLanePrepResult, JsValue> {
+    let min_epochs = crate::error::index_arg(min_epochs, "minEpochs")?;
+
     core_prepare(
         &epochs(value)?,
         WideLanePrepOptions::new(min_epochs, tolerance_cycles),

@@ -303,11 +303,14 @@ fn seasons_with_source(
 
 #[wasm_bindgen(js_name = seasons)]
 pub fn seasons(
-    start_unix_us: i64,
-    end_unix_us: i64,
+    start_unix_us: js_sys::BigInt,
+    end_unix_us: js_sys::BigInt,
     step_s: f64,
     tolerance_s: f64,
 ) -> Result<JsValue, JsValue> {
+    let start_unix_us = crate::error::i64_arg(start_unix_us, "startUnixUs")?;
+    let end_unix_us = crate::error::i64_arg(end_unix_us, "endUnixUs")?;
+
     seasons_with_source(
         EphemerisSource::Analytic,
         start_unix_us,
@@ -320,11 +323,14 @@ pub fn seasons(
 #[wasm_bindgen(js_name = seasonsSpk)]
 pub fn seasons_spk(
     spk: &Spk,
-    start_unix_us: i64,
-    end_unix_us: i64,
+    start_unix_us: js_sys::BigInt,
+    end_unix_us: js_sys::BigInt,
     step_s: f64,
     tolerance_s: f64,
 ) -> Result<JsValue, JsValue> {
+    let start_unix_us = crate::error::i64_arg(start_unix_us, "startUnixUs")?;
+    let end_unix_us = crate::error::i64_arg(end_unix_us, "endUnixUs")?;
+
     seasons_with_source(
         source_spk(spk),
         start_unix_us,
@@ -361,11 +367,14 @@ fn moon_phases_with_source(
 
 #[wasm_bindgen(js_name = moonPhases)]
 pub fn moon_phases(
-    start_unix_us: i64,
-    end_unix_us: i64,
+    start_unix_us: js_sys::BigInt,
+    end_unix_us: js_sys::BigInt,
     step_s: f64,
     tolerance_s: f64,
 ) -> Result<JsValue, JsValue> {
+    let start_unix_us = crate::error::i64_arg(start_unix_us, "startUnixUs")?;
+    let end_unix_us = crate::error::i64_arg(end_unix_us, "endUnixUs")?;
+
     moon_phases_with_source(
         EphemerisSource::Analytic,
         start_unix_us,
@@ -378,11 +387,14 @@ pub fn moon_phases(
 #[wasm_bindgen(js_name = moonPhasesSpk)]
 pub fn moon_phases_spk(
     spk: &Spk,
-    start_unix_us: i64,
-    end_unix_us: i64,
+    start_unix_us: js_sys::BigInt,
+    end_unix_us: js_sys::BigInt,
     step_s: f64,
     tolerance_s: f64,
 ) -> Result<JsValue, JsValue> {
+    let start_unix_us = crate::error::i64_arg(start_unix_us, "startUnixUs")?;
+    let end_unix_us = crate::error::i64_arg(end_unix_us, "endUnixUs")?;
+
     moon_phases_with_source(
         source_spk(spk),
         start_unix_us,
@@ -397,11 +409,14 @@ pub fn planetary_events(
     spk: &Spk,
     planet: &str,
     kind: &str,
-    start_unix_us: i64,
-    end_unix_us: i64,
+    start_unix_us: js_sys::BigInt,
+    end_unix_us: js_sys::BigInt,
     step_s: f64,
     tolerance_s: f64,
 ) -> Result<JsValue, JsValue> {
+    let start_unix_us = crate::error::i64_arg(start_unix_us, "startUnixUs")?;
+    let end_unix_us = crate::error::i64_arg(end_unix_us, "endUnixUs")?;
+
     let planet = parse_planet(planet)?;
     let kind = parse_planet_event_kind(kind)?;
     let events = core_planetary_events(
@@ -514,12 +529,15 @@ fn transits_with_source_validity(
 pub fn meridian_transits_with_validity(
     body: &str,
     #[wasm_bindgen(unchecked_param_type = "ObserveStation")] station: JsValue,
-    start_unix_us: i64,
-    end_unix_us: i64,
+    start_unix_us: js_sys::BigInt,
+    end_unix_us: js_sys::BigInt,
     step_s: f64,
     tolerance_s: f64,
     ut1: Option<String>,
 ) -> Result<JsValue, JsValue> {
+    let start_unix_us = crate::error::i64_arg(start_unix_us, "startUnixUs")?;
+    let end_unix_us = crate::error::i64_arg(end_unix_us, "endUnixUs")?;
+
     transits_with_source_validity(
         EphemerisSource::Analytic,
         body,
@@ -543,12 +561,15 @@ pub fn meridian_transits_spk_with_validity(
     spk: &Spk,
     body: &str,
     #[wasm_bindgen(unchecked_param_type = "ObserveStation")] station: JsValue,
-    start_unix_us: i64,
-    end_unix_us: i64,
+    start_unix_us: js_sys::BigInt,
+    end_unix_us: js_sys::BigInt,
     step_s: f64,
     tolerance_s: f64,
     ut1: Option<String>,
 ) -> Result<JsValue, JsValue> {
+    let start_unix_us = crate::error::i64_arg(start_unix_us, "startUnixUs")?;
+    let end_unix_us = crate::error::i64_arg(end_unix_us, "endUnixUs")?;
+
     transits_with_source_validity(
         source_spk(spk),
         body,
@@ -565,11 +586,14 @@ pub fn meridian_transits_spk_with_validity(
 pub fn meridian_transits(
     body: &str,
     #[wasm_bindgen(unchecked_param_type = "ObserveStation")] station: JsValue,
-    start_unix_us: i64,
-    end_unix_us: i64,
+    start_unix_us: js_sys::BigInt,
+    end_unix_us: js_sys::BigInt,
     step_s: f64,
     tolerance_s: f64,
 ) -> Result<JsValue, JsValue> {
+    let start_unix_us = crate::error::i64_arg(start_unix_us, "startUnixUs")?;
+    let end_unix_us = crate::error::i64_arg(end_unix_us, "endUnixUs")?;
+
     transits_with_source(
         EphemerisSource::Analytic,
         body,
@@ -586,11 +610,14 @@ pub fn meridian_transits_spk(
     spk: &Spk,
     body: &str,
     #[wasm_bindgen(unchecked_param_type = "ObserveStation")] station: JsValue,
-    start_unix_us: i64,
-    end_unix_us: i64,
+    start_unix_us: js_sys::BigInt,
+    end_unix_us: js_sys::BigInt,
     step_s: f64,
     tolerance_s: f64,
 ) -> Result<JsValue, JsValue> {
+    let start_unix_us = crate::error::i64_arg(start_unix_us, "startUnixUs")?;
+    let end_unix_us = crate::error::i64_arg(end_unix_us, "endUnixUs")?;
+
     transits_with_source(
         source_spk(spk),
         body,
@@ -633,11 +660,14 @@ fn eclipses_with_source(
 
 #[wasm_bindgen(js_name = lunarSolarEclipses)]
 pub fn lunar_solar_eclipses(
-    start_unix_us: i64,
-    end_unix_us: i64,
+    start_unix_us: js_sys::BigInt,
+    end_unix_us: js_sys::BigInt,
     step_s: f64,
     tolerance_s: f64,
 ) -> Result<JsValue, JsValue> {
+    let start_unix_us = crate::error::i64_arg(start_unix_us, "startUnixUs")?;
+    let end_unix_us = crate::error::i64_arg(end_unix_us, "endUnixUs")?;
+
     eclipses_with_source(
         EphemerisSource::Analytic,
         start_unix_us,
@@ -650,11 +680,14 @@ pub fn lunar_solar_eclipses(
 #[wasm_bindgen(js_name = lunarSolarEclipsesSpk)]
 pub fn lunar_solar_eclipses_spk(
     spk: &Spk,
-    start_unix_us: i64,
-    end_unix_us: i64,
+    start_unix_us: js_sys::BigInt,
+    end_unix_us: js_sys::BigInt,
     step_s: f64,
     tolerance_s: f64,
 ) -> Result<JsValue, JsValue> {
+    let start_unix_us = crate::error::i64_arg(start_unix_us, "startUnixUs")?;
+    let end_unix_us = crate::error::i64_arg(end_unix_us, "endUnixUs")?;
+
     eclipses_with_source(
         source_spk(spk),
         start_unix_us,

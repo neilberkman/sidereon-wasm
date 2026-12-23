@@ -2261,11 +2261,13 @@ pub fn ionex_from_node_samples(
     #[wasm_bindgen(unchecked_param_type = "TecSample[]")] samples: JsValue,
     shell_height_km: f64,
     base_radius_km: f64,
-    exponent: i32,
+    exponent: f64,
     #[wasm_bindgen(unchecked_optional_param_type = "IonexHeaderInput | null")] header: Option<
         JsValue,
     >,
 ) -> Result<Ionex, JsValue> {
+    let exponent = crate::error::i32_arg(exponent, "exponent")?;
+
     // Each row is checked and converted on its own, so an unknown property can
     // name the sample it is on. `rmsTecu` and `heightOffsetKm` are optional, and
     // a typo of either would otherwise read as a node carrying neither.

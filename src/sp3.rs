@@ -1062,13 +1062,17 @@ impl ExactSp3Request {
     /// Construct an exact request from explicit catalog identity fields.
     #[wasm_bindgen(constructor)]
     pub fn new(
-        year: i32,
-        month: u8,
-        day: u8,
+        year: f64,
+        month: f64,
+        day: f64,
         span: &str,
         sample: &str,
         issue: Option<String>,
     ) -> Result<ExactSp3Request, JsValue> {
+        let year = crate::error::i32_arg(year, "year")?;
+        let month = crate::error::u8_arg(month, "month")?;
+        let day = crate::error::u8_arg(day, "day")?;
+
         let date = ProductDate::new(year, month, day).map_err(engine_error)?;
         let inner =
             CoreExactSp3Request::new(date, issue.as_deref(), span, sample).map_err(engine_error)?;
@@ -1471,7 +1475,9 @@ impl Sp3 {
     /// interpolation). Throws a `RangeError` past the last epoch and a
     /// `TypeError` if the satellite has no record there.
     #[wasm_bindgen]
-    pub fn state(&self, satellite: &str, epoch_index: usize) -> Result<Sp3State, JsValue> {
+    pub fn state(&self, satellite: &str, epoch_index: f64) -> Result<Sp3State, JsValue> {
+        let epoch_index = crate::error::index_arg(epoch_index, "epochIndex")?;
+
         let sat = parse_sat(satellite)?;
         let state = self.inner.state(sat, epoch_index).map_err(|e| match e {
             CoreError::EpochOutOfRange => {
@@ -1695,8 +1701,10 @@ impl Sp3 {
     pub fn record_accuracy_codes(
         &self,
         satellite: &str,
-        epoch_index: usize,
+        epoch_index: f64,
     ) -> Result<JsValue, JsValue> {
+        let epoch_index = crate::error::index_arg(epoch_index, "epochIndex")?;
+
         let satellite = parse_sat(satellite)?;
         let accuracy = self
             .inner
@@ -1715,7 +1723,9 @@ impl Sp3 {
     }
 
     #[wasm_bindgen(js_name = recordAccuracy, unchecked_return_type = "Sp3RecordAccuracy")]
-    pub fn record_accuracy(&self, satellite: &str, epoch_index: usize) -> Result<JsValue, JsValue> {
+    pub fn record_accuracy(&self, satellite: &str, epoch_index: f64) -> Result<JsValue, JsValue> {
+        let epoch_index = crate::error::index_arg(epoch_index, "epochIndex")?;
+
         let satellite = parse_sat(satellite)?;
         let accuracy = self
             .inner
@@ -1889,8 +1899,12 @@ impl Sp3 {
     pub fn clock_reference_offset(
         &self,
         other: &Sp3,
-        min_common: Option<usize>,
+        min_common: Option<f64>,
     ) -> Result<Vec<Sp3ClockReferenceOffset>, JsValue> {
+        let min_common = min_common
+            .map(|value| crate::error::index_arg(value, "minCommon"))
+            .transpose()?;
+
         let min_common = min_common.unwrap_or(5);
         if min_common == 0 {
             return Err(range_error("minCommon must be at least 1"));
@@ -1910,8 +1924,12 @@ impl Sp3 {
     pub fn align_clock_reference(
         &self,
         other: &Sp3,
-        min_common: Option<usize>,
+        min_common: Option<f64>,
     ) -> Result<Sp3, JsValue> {
+        let min_common = min_common
+            .map(|value| crate::error::index_arg(value, "minCommon"))
+            .transpose()?;
+
         let min_common = min_common.unwrap_or(5);
         if min_common == 0 {
             return Err(range_error("minCommon must be at least 1"));

@@ -324,7 +324,9 @@ impl MetadataEpoch {
     /// Convert to a UTC [`Instant`].
     #[wasm_bindgen(js_name = toUtcInstant)]
     pub fn to_utc_instant(&self) -> Instant {
-        Instant::from_unix_micros(self.inner.to_utc_instant().unix_microseconds())
+        Instant {
+            unix_micros: self.inner.to_utc_instant().unix_microseconds(),
+        }
     }
 
     /// Four-digit year.

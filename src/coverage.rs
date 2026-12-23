@@ -16,7 +16,7 @@ use sidereon_core::astro::coverage::{
 use sidereon_core::astro::sgp4::Satellite;
 use sidereon_core::astro::time::DegradeReason;
 
-use crate::error::{type_error, ut1_validity};
+use crate::error::{index_arg, type_error, ut1_validity};
 use crate::marshal::utc_instant;
 use crate::sgp4::{GroundStation, Tle};
 
@@ -57,26 +57,46 @@ impl CoverageGrid {
     /// satellite was below the horizon geometry the kernel rejects) or the
     /// indices are out of range.
     #[wasm_bindgen(js_name = lookAngle)]
-    pub fn look_angle(&self, satellite_index: usize, station_index: usize) -> Option<Vec<f64>> {
-        match self.grid.get(satellite_index)?.get(station_index)? {
-            Ok(look) => Some(vec![look.azimuth_deg, look.elevation_deg, look.range_km]),
-            Err(_) => None,
-        }
+    pub fn look_angle(
+        &self,
+        satellite_index: f64,
+        station_index: f64,
+    ) -> Result<Option<Vec<f64>>, JsValue> {
+        let satellite_index = index_arg(satellite_index, "satelliteIndex")?;
+        let station_index = index_arg(station_index, "stationIndex")?;
+        Ok(
+            match self
+                .grid
+                .get(satellite_index)
+                .and_then(|row| row.get(station_index))
+            {
+                Some(Ok(look)) => Some(vec![look.azimuth_deg, look.elevation_deg, look.range_km]),
+                _ => None,
+            },
+        )
     }
 
     /// Complete typed error for one failed satellite/station cell, or
     /// `undefined` for a successful cell or an out-of-range index. The value
     /// uses the same `Error.detail` mapper as the scalar look-angle API.
     #[wasm_bindgen(js_name = cellError, unchecked_return_type = "(Error & { detail: LookAngleErrorDetail }) | undefined")]
-    pub fn cell_error(&self, satellite_index: usize, station_index: usize) -> Option<JsValue> {
-        let Some(Err(error)) = self
-            .grid
-            .get(satellite_index)
-            .and_then(|row| row.get(station_index))
-        else {
-            return None;
-        };
-        Some(crate::sgp4_error::look_angle_error(error.clone()))
+    pub fn cell_error(
+        &self,
+        satellite_index: f64,
+        station_index: f64,
+    ) -> Result<Option<JsValue>, JsValue> {
+        let satellite_index = index_arg(satellite_index, "satelliteIndex")?;
+        let station_index = index_arg(station_index, "stationIndex")?;
+        Ok(
+            match self
+                .grid
+                .get(satellite_index)
+                .and_then(|row| row.get(station_index))
+            {
+                Some(Err(error)) => Some(crate::sgp4_error::look_angle_error(error.clone())),
+                _ => None,
+            },
+        )
     }
 
     /// Row-major `[satellite][station]` visibility mask at `minElevationDeg`, as a
@@ -139,9 +159,11 @@ impl CoverageGrid {
 pub fn coverage_look_angles(
     satellites: Vec<Tle>,
     stations: Vec<GroundStation>,
-    epoch_unix_us: i64,
+    epoch_unix_us: js_sys::BigInt,
     ut1: Option<String>,
 ) -> Result<CoverageGrid, JsValue> {
+    let epoch_unix_us = crate::error::i64_arg(epoch_unix_us, "epochUnixUs")?;
+
     let mode = ut1_validity(ut1)?;
     if satellites.is_empty() {
         return Err(type_error("satellites must not be empty"));

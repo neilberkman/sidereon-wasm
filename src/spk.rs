@@ -222,7 +222,10 @@ impl Spk {
     /// Throws a `RangeError` if `et` is not finite, and an `Error` if the bodies
     /// are absent, unconnected, out of coverage, or in an unsupported segment.
     #[wasm_bindgen]
-    pub fn state(&self, target: i32, center: i32, et: f64) -> Result<SpkState, JsValue> {
+    pub fn state(&self, target: f64, center: f64, et: f64) -> Result<SpkState, JsValue> {
+        let target = crate::error::i32_arg(target, "target")?;
+        let center = crate::error::i32_arg(center, "center")?;
+
         if !et.is_finite() {
             return Err(range_error("et must be a finite number"));
         }
@@ -240,11 +243,15 @@ impl Spk {
     #[wasm_bindgen(js_name = stateInFrame)]
     pub fn state_in_frame(
         &self,
-        target: i32,
-        center: i32,
+        target: f64,
+        center: f64,
         et: f64,
-        frame: i32,
+        frame: f64,
     ) -> Result<SpkState, JsValue> {
+        let target = crate::error::i32_arg(target, "target")?;
+        let center = crate::error::i32_arg(center, "center")?;
+        let frame = crate::error::i32_arg(frame, "frame")?;
+
         if !et.is_finite() {
             return Err(range_error("et must be a finite number"));
         }
@@ -315,7 +322,10 @@ impl SpkKernels {
 
     /// Query the state of `target` relative to `center` at `et`, ET/TDB
     /// seconds past J2000, in the frame of the first segment evaluated.
-    pub fn state(&self, target: i32, center: i32, et: f64) -> Result<SpkState, JsValue> {
+    pub fn state(&self, target: f64, center: f64, et: f64) -> Result<SpkState, JsValue> {
+        let target = crate::error::i32_arg(target, "target")?;
+        let center = crate::error::i32_arg(center, "center")?;
+
         if !et.is_finite() {
             return Err(range_error("et must be a finite number"));
         }
@@ -330,11 +340,15 @@ impl SpkKernels {
     #[wasm_bindgen(js_name = stateInFrame)]
     pub fn state_in_frame(
         &self,
-        target: i32,
-        center: i32,
+        target: f64,
+        center: f64,
         et: f64,
-        frame: i32,
+        frame: f64,
     ) -> Result<SpkState, JsValue> {
+        let target = crate::error::i32_arg(target, "target")?;
+        let center = crate::error::i32_arg(center, "center")?;
+        let frame = crate::error::i32_arg(frame, "frame")?;
+
         if !et.is_finite() {
             return Err(range_error("et must be a finite number"));
         }
@@ -348,8 +362,9 @@ impl SpkKernels {
 /// Name of NAIF built-in inertial frame `frame` (1-21), as CSPICE `IRFNAM`
 /// gives it, or `undefined` outside that range.
 #[wasm_bindgen(js_name = spkInertialFrameName)]
-pub fn spk_inertial_frame_name(frame: i32) -> Option<String> {
-    inertial_frame_name(frame).map(str::to_owned)
+pub fn spk_inertial_frame_name(frame: f64) -> Result<Option<String>, JsValue> {
+    let frame = crate::error::i32_arg(frame, "frame")?;
+    Ok(inertial_frame_name(frame).map(str::to_owned))
 }
 
 /// CSPICE `IRFROT`: the constant rotation taking a vector expressed in NAIF
@@ -357,7 +372,10 @@ pub fn spk_inertial_frame_name(frame: i32) -> Option<String> {
 /// 3-by-3 `Float64Array`. Throws an `Error` when either frame lies outside
 /// 1-21.
 #[wasm_bindgen(js_name = spkInertialFrameRotation)]
-pub fn spk_inertial_frame_rotation(from: i32, to: i32) -> Result<Vec<f64>, JsValue> {
+pub fn spk_inertial_frame_rotation(from: f64, to: f64) -> Result<Vec<f64>, JsValue> {
+    let from = crate::error::i32_arg(from, "from")?;
+    let to = crate::error::i32_arg(to, "to")?;
+
     let matrix = inertial_frame_rotation(from, to).map_err(spk_error)?;
     Ok(matrix.iter().flatten().copied().collect())
 }

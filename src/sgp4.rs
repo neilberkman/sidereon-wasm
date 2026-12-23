@@ -1209,12 +1209,15 @@ impl Tle {
     pub fn find_passes(
         &self,
         station: &GroundStation,
-        start_unix_us: i64,
-        end_unix_us: i64,
+        start_unix_us: js_sys::BigInt,
+        end_unix_us: js_sys::BigInt,
         elevation_mask_deg: Option<f64>,
         step_seconds: Option<f64>,
         time_tolerance_s: Option<f64>,
     ) -> Result<Vec<SatellitePass>, JsValue> {
+        let start_unix_us = crate::error::i64_arg(start_unix_us, "startUnixUs")?;
+        let end_unix_us = crate::error::i64_arg(end_unix_us, "endUnixUs")?;
+
         let options = pass_options(elevation_mask_deg, step_seconds, time_tolerance_s)?;
         if end_unix_us <= start_unix_us {
             return Err(range_error("endUnixUs must be after startUnixUs"));
@@ -1240,13 +1243,16 @@ impl Tle {
     pub fn find_passes_with_validity(
         &self,
         station: &GroundStation,
-        start_unix_us: i64,
-        end_unix_us: i64,
+        start_unix_us: js_sys::BigInt,
+        end_unix_us: js_sys::BigInt,
         elevation_mask_deg: Option<f64>,
         step_seconds: Option<f64>,
         time_tolerance_s: Option<f64>,
         ut1: Option<String>,
     ) -> Result<JsValue, JsValue> {
+        let start_unix_us = crate::error::i64_arg(start_unix_us, "startUnixUs")?;
+        let end_unix_us = crate::error::i64_arg(end_unix_us, "endUnixUs")?;
+
         let options = pass_options(elevation_mask_deg, step_seconds, time_tolerance_s)?;
         if end_unix_us <= start_unix_us {
             return Err(range_error("endUnixUs must be after startUnixUs"));
@@ -2027,9 +2033,11 @@ pub fn visible_from_satellites_js(
     satellites: Vec<Tle>,
     ids: Vec<String>,
     station: &GroundStation,
-    epoch_unix_us: i64,
+    epoch_unix_us: js_sys::BigInt,
     min_elevation_deg: f64,
 ) -> Result<Vec<VisibleSatellite>, JsValue> {
+    let epoch_unix_us = crate::error::i64_arg(epoch_unix_us, "epochUnixUs")?;
+
     let sats: Vec<Satellite> = satellites.into_iter().map(|t| t.satellite).collect();
     let visible = visible_from_satellites(
         &sats,
@@ -2053,10 +2061,12 @@ pub fn visible_from_satellites_with_validity_js(
     satellites: Vec<Tle>,
     ids: Vec<String>,
     station: &GroundStation,
-    epoch_unix_us: i64,
+    epoch_unix_us: js_sys::BigInt,
     min_elevation_deg: f64,
     ut1: Option<String>,
 ) -> Result<JsValue, JsValue> {
+    let epoch_unix_us = crate::error::i64_arg(epoch_unix_us, "epochUnixUs")?;
+
     let sats: Vec<Satellite> = satellites.into_iter().map(|t| t.satellite).collect();
     let validated = visible_from_satellites_with_validity(
         &sats,
@@ -2270,9 +2280,11 @@ impl Constellation {
     pub fn visible(
         &self,
         station: &GroundStation,
-        epoch_unix_us: i64,
+        epoch_unix_us: js_sys::BigInt,
         min_elevation_deg: f64,
     ) -> Result<Vec<VisibleSatellite>, JsValue> {
+        let epoch_unix_us = crate::error::i64_arg(epoch_unix_us, "epochUnixUs")?;
+
         let visible = visible_from_satellites(
             &self.satellites,
             &self.ids,
@@ -2498,12 +2510,15 @@ impl Constellation {
     pub fn passes(
         &self,
         station: &GroundStation,
-        start_unix_us: i64,
-        end_unix_us: i64,
+        start_unix_us: js_sys::BigInt,
+        end_unix_us: js_sys::BigInt,
         elevation_mask_deg: Option<f64>,
         step_seconds: Option<f64>,
         time_tolerance_s: Option<f64>,
     ) -> Result<Vec<FleetPass>, JsValue> {
+        let start_unix_us = crate::error::i64_arg(start_unix_us, "startUnixUs")?;
+        let end_unix_us = crate::error::i64_arg(end_unix_us, "endUnixUs")?;
+
         let options = pass_options(elevation_mask_deg, step_seconds, time_tolerance_s)?;
         if end_unix_us <= start_unix_us {
             return Err(range_error("endUnixUs must be after startUnixUs"));
@@ -2535,12 +2550,15 @@ impl Constellation {
     pub fn pass_outcomes(
         &self,
         station: &GroundStation,
-        start_unix_us: i64,
-        end_unix_us: i64,
+        start_unix_us: js_sys::BigInt,
+        end_unix_us: js_sys::BigInt,
         elevation_mask_deg: Option<f64>,
         step_seconds: Option<f64>,
         time_tolerance_s: Option<f64>,
     ) -> Result<js_sys::Array, JsValue> {
+        let start_unix_us = crate::error::i64_arg(start_unix_us, "startUnixUs")?;
+        let end_unix_us = crate::error::i64_arg(end_unix_us, "endUnixUs")?;
+
         let options = pass_options(elevation_mask_deg, step_seconds, time_tolerance_s)?;
         if end_unix_us <= start_unix_us {
             return Err(range_error("endUnixUs must be after startUnixUs"));

@@ -6,7 +6,7 @@ use sidereon_core::astro::forces;
 use wasm_bindgen::prelude::*;
 
 use crate::domain_error::propagation_error;
-use crate::error::{index_arg, type_error};
+use crate::error::{fits_memory, index_arg, type_error};
 use crate::events::{
     earth_shadow_model, shadow_function, shadow_function_label, EarthShadowModel, ShadowFunction,
 };
@@ -661,11 +661,11 @@ impl Ecom2SolarRadiationPressure {
     /// Coefficient layout for the selected D and B harmonic orders.
     #[wasm_bindgen(js_name = parameterNames)]
     pub fn parameter_names(n_d: f64, n_b: f64) -> JsResult<Vec<String>> {
-        forces::Ecom2SolarRadiationPressure::parameter_names(
-            index_arg(n_d, "nD")?,
-            index_arg(n_b, "nB")?,
-        )
-        .map_err(propagation_error)
+        let (n_d, n_b) = (index_arg(n_d, "nD")?, index_arg(n_b, "nB")?);
+        // Two names of some 20 characters for each order.
+        fits_memory::<[u8; 128]>(n_d, "nD")?;
+        fits_memory::<[u8; 128]>(n_b, "nB")?;
+        forces::Ecom2SolarRadiationPressure::parameter_names(n_d, n_b).map_err(propagation_error)
     }
 
     /// Build the ECOM2 D2B1 coefficient layout.

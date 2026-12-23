@@ -41,8 +41,8 @@ use sidereon_core::{GnssSatelliteId, GnssSystem};
 use crate::dop::Dop;
 use crate::ephemeris_source::EphemerisSource as JsEphemerisSource;
 use crate::error::{
-    engine_error, enum_arg, index_arg, range_error, reject_unknown_keys, type_error, typed_error,
-    u8_arg,
+    engine_error, enum_arg, fits_memory, index_arg, range_error, reject_unknown_keys, type_error,
+    typed_error, u8_arg,
 };
 use crate::frames::{ExactEpochValue, RtklibEpoch, TimeScale};
 use crate::geometry_quality::GeometryQuality;
@@ -875,6 +875,7 @@ fn make_policy(
         if seeds < 1 {
             return Err(range_error("coarseSearchSeeds must be at least 1"));
         }
+        fits_memory::<[f64; 4]>(seeds, "coarseSearchSeeds")?;
     }
     let mut validation = SolutionValidationOptions::default();
     validation.max_pdop = max_pdop;
@@ -2136,7 +2137,9 @@ impl RinexSppSolutionBatch {
 
     /// Original RINEX OBS epoch index for assembled batch item `index`.
     #[wasm_bindgen(js_name = epochIndex)]
-    pub fn epoch_index(&self, index: usize) -> Result<usize, JsValue> {
+    pub fn epoch_index(&self, index: f64) -> Result<usize, JsValue> {
+        let index = crate::error::index_arg(index, "index")?;
+
         self.epochs
             .get(index)
             .map(|epoch| epoch.epoch_index)
@@ -2145,7 +2148,9 @@ impl RinexSppSolutionBatch {
 
     /// Whether assembled batch item `index` converged to a solution.
     #[wasm_bindgen(js_name = isOk)]
-    pub fn is_ok(&self, index: usize) -> Result<bool, JsValue> {
+    pub fn is_ok(&self, index: f64) -> Result<bool, JsValue> {
+        let index = crate::error::index_arg(index, "index")?;
+
         self.epochs
             .get(index)
             .map(|epoch| epoch.solution.is_ok())
@@ -2153,7 +2158,9 @@ impl RinexSppSolutionBatch {
     }
 
     /// The SPP solution for assembled batch item `index`.
-    pub fn solution(&self, index: usize) -> Result<SppSolution, JsValue> {
+    pub fn solution(&self, index: f64) -> Result<SppSolution, JsValue> {
+        let index = crate::error::index_arg(index, "index")?;
+
         match self
             .epochs
             .get(index)
@@ -2169,7 +2176,9 @@ impl RinexSppSolutionBatch {
     /// The solve failure of assembled batch item `index` as a
     /// `PositioningErrorDetail`, or `undefined` when it solved.
     #[wasm_bindgen(unchecked_return_type = "PositioningErrorDetail | undefined")]
-    pub fn error(&self, index: usize) -> Result<JsValue, JsValue> {
+    pub fn error(&self, index: f64) -> Result<JsValue, JsValue> {
+        let index = crate::error::index_arg(index, "index")?;
+
         match self
             .epochs
             .get(index)
@@ -2272,7 +2281,9 @@ impl SppBatchSolution {
     /// Whether epoch `index` converged to a solution. Throws a `RangeError` for
     /// an out-of-range index.
     #[wasm_bindgen(js_name = isOk)]
-    pub fn is_ok(&self, index: usize) -> Result<bool, JsValue> {
+    pub fn is_ok(&self, index: f64) -> Result<bool, JsValue> {
+        let index = crate::error::index_arg(index, "index")?;
+
         self.epochs
             .get(index)
             .map(Result::is_ok)
@@ -2282,7 +2293,9 @@ impl SppBatchSolution {
     /// The solution for epoch `index`. Throws a `RangeError` for an out-of-range
     /// index and a `PositioningError` carrying that epoch's failure when the
     /// epoch did not converge (check [`SppBatchSolution.isOk`] first).
-    pub fn solution(&self, index: usize) -> Result<SppSolution, JsValue> {
+    pub fn solution(&self, index: f64) -> Result<SppSolution, JsValue> {
+        let index = crate::error::index_arg(index, "index")?;
+
         match self
             .epochs
             .get(index)
@@ -2299,7 +2312,9 @@ impl SppBatchSolution {
     /// `undefined` when the epoch converged. Throws a `RangeError` for an
     /// out-of-range index.
     #[wasm_bindgen(unchecked_return_type = "PositioningErrorDetail | undefined")]
-    pub fn error(&self, index: usize) -> Result<JsValue, JsValue> {
+    pub fn error(&self, index: f64) -> Result<JsValue, JsValue> {
+        let index = crate::error::index_arg(index, "index")?;
+
         match self
             .epochs
             .get(index)

@@ -149,13 +149,17 @@ fn ocean_grid(name: &str, values: &[f64]) -> Result<[[f64; NUM_OCEAN_CONSTITUENT
 #[wasm_bindgen(js_name = solidEarthTide)]
 pub fn solid_earth_tide_js(
     station_ecef_m: &[f64],
-    year: i32,
-    month: i32,
-    day: i32,
+    year: f64,
+    month: f64,
+    day: f64,
     fractional_hour: f64,
     sun_ecef_m: &[f64],
     moon_ecef_m: &[f64],
 ) -> Result<Vec<f64>, JsValue> {
+    let year = crate::error::i32_arg(year, "year")?;
+    let month = crate::error::i32_arg(month, "month")?;
+    let day = crate::error::i32_arg(day, "day")?;
+
     let xsta = vec3_finite("stationEcefM", station_ecef_m)?;
     let xsun = vec3_finite("sunEcefM", sun_ecef_m)?;
     let xmon = vec3_finite("moonEcefM", moon_ecef_m)?;
@@ -311,13 +315,17 @@ pub fn ocean_tide_loading_rtklib_js(
 #[wasm_bindgen(js_name = solidEarthPoleTide)]
 pub fn solid_earth_pole_tide_js(
     station_ecef_m: &[f64],
-    year: i32,
-    month: i32,
-    day: i32,
+    year: f64,
+    month: f64,
+    day: f64,
     fractional_hour: f64,
     xp_arcsec: f64,
     yp_arcsec: f64,
 ) -> Result<Vec<f64>, JsValue> {
+    let year = crate::error::i32_arg(year, "year")?;
+    let month = crate::error::i32_arg(month, "month")?;
+    let day = crate::error::i32_arg(day, "day")?;
+
     let xsta = vec3_finite("stationEcefM", station_ecef_m)?;
     let d = solid_earth_pole_tide(
         &xsta,
@@ -503,6 +511,7 @@ pub fn station_displacement_js(
         "permissive" => ValidityMode::Permissive,
         other => return Err(type_error(&format!("unknown UT1 validity mode {other:?}"))),
     };
+    let defaults = StationDisplacementOptions::default();
     let validated = station_displacement_ecef_m_with_validity(
         position,
         epoch,

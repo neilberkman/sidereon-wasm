@@ -78,10 +78,13 @@ fn solve_err(err: SolveError) -> JsValue {
 #[wasm_bindgen(js_name = normalCovariance)]
 pub fn normal_covariance(
     jacobian: &[f64],
-    m: usize,
-    n: usize,
+    m: f64,
+    n: f64,
     variance_scale: f64,
 ) -> Result<Vec<f64>, JsValue> {
+    let m = crate::error::index_arg(m, "m")?;
+    let n = crate::error::index_arg(n, "n")?;
+
     let jac = matrix_from_flat("jacobian", jacobian, m, n)?;
     let cov = core_normal_covariance(&jac, variance_scale).map_err(solve_err)?;
     Ok(matrix_to_flat(&cov))
@@ -93,7 +96,10 @@ pub fn normal_covariance(
 /// `jacobian` is a flat row-major `(m, n)` `Float64Array`. Delegates to
 /// `sidereon_core::astro::math::least_squares::hessian_trace`.
 #[wasm_bindgen(js_name = hessianTrace)]
-pub fn hessian_trace(jacobian: &[f64], m: usize, n: usize) -> Result<f64, JsValue> {
+pub fn hessian_trace(jacobian: &[f64], m: f64, n: f64) -> Result<f64, JsValue> {
+    let m = crate::error::index_arg(m, "m")?;
+    let n = crate::error::index_arg(n, "n")?;
+
     let jac = matrix_from_flat("jacobian", jacobian, m, n)?;
     Ok(core_hessian_trace(&jac))
 }
@@ -112,10 +118,13 @@ pub fn hessian_trace(jacobian: &[f64], m: usize, n: usize) -> Result<f64, JsValu
 #[wasm_bindgen(js_name = covarianceFromJacobian)]
 pub fn covariance_from_jacobian(
     jacobian: &[f64],
-    m: usize,
-    n: usize,
+    m: f64,
+    n: f64,
     cost: f64,
 ) -> Result<Vec<f64>, JsValue> {
+    let m = crate::error::index_arg(m, "m")?;
+    let n = crate::error::index_arg(n, "n")?;
+
     if !cost.is_finite() {
         return Err(range_error("cost must be finite"));
     }

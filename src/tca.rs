@@ -419,10 +419,15 @@ pub fn find_tca_candidates(
     primary_line2: &str,
     secondary_line1: &str,
     secondary_line2: &str,
-    window_start_unix_micros: i64,
-    window_end_unix_micros: i64,
+    window_start_unix_micros: js_sys::BigInt,
+    window_end_unix_micros: js_sys::BigInt,
     #[wasm_bindgen(unchecked_param_type = "TcaFinderOptions | undefined | null")] options: JsValue,
 ) -> Result<JsValue, JsValue> {
+    let window_start_unix_micros =
+        crate::error::i64_arg(window_start_unix_micros, "windowStartUnixMicros")?;
+    let window_end_unix_micros =
+        crate::error::i64_arg(window_end_unix_micros, "windowEndUnixMicros")?;
+
     let opts = parse_finder_options(options)?;
     let candidates = find_tca_candidates_from_tles(
         primary_line1,
@@ -458,11 +463,16 @@ pub fn find_tca_conjunctions(
     primary_line2: &str,
     secondary_line1: &str,
     secondary_line2: &str,
-    window_start_unix_micros: i64,
-    window_end_unix_micros: i64,
+    window_start_unix_micros: js_sys::BigInt,
+    window_end_unix_micros: js_sys::BigInt,
     #[wasm_bindgen(unchecked_param_type = "TcaPcOptions")] pc_options: JsValue,
     #[wasm_bindgen(unchecked_param_type = "TcaFinderOptions | undefined | null")] options: JsValue,
 ) -> Result<JsValue, JsValue> {
+    let window_start_unix_micros =
+        crate::error::i64_arg(window_start_unix_micros, "windowStartUnixMicros")?;
+    let window_end_unix_micros =
+        crate::error::i64_arg(window_end_unix_micros, "windowEndUnixMicros")?;
+
     let tca_options = parse_finder_options(options)?;
     let pc_options = parse_pc_options(pc_options)?;
     let conjunctions = find_tca_conjunctions_from_tles(
@@ -494,11 +504,16 @@ pub fn screen_tca_candidates(
     primary_line1: &str,
     primary_line2: &str,
     #[wasm_bindgen(unchecked_param_type = "TcaTle[]")] secondaries: JsValue,
-    window_start_unix_micros: i64,
-    window_end_unix_micros: i64,
+    window_start_unix_micros: js_sys::BigInt,
+    window_end_unix_micros: js_sys::BigInt,
     miss_distance_threshold_km: f64,
     #[wasm_bindgen(unchecked_param_type = "TcaFinderOptions | undefined | null")] options: JsValue,
 ) -> Result<JsValue, JsValue> {
+    let window_start_unix_micros =
+        crate::error::i64_arg(window_start_unix_micros, "windowStartUnixMicros")?;
+    let window_end_unix_micros =
+        crate::error::i64_arg(window_end_unix_micros, "windowEndUnixMicros")?;
+
     let opts = parse_finder_options(options)?;
     let catalog = parse_tle_catalog(secondaries)?;
     let secondary_tles: Vec<TcaTle<'_>> = catalog
@@ -539,12 +554,17 @@ pub fn screen_tca_conjunctions(
     primary_line1: &str,
     primary_line2: &str,
     #[wasm_bindgen(unchecked_param_type = "TcaTle[]")] secondaries: JsValue,
-    window_start_unix_micros: i64,
-    window_end_unix_micros: i64,
+    window_start_unix_micros: js_sys::BigInt,
+    window_end_unix_micros: js_sys::BigInt,
     miss_distance_threshold_km: f64,
     #[wasm_bindgen(unchecked_param_type = "TcaPcOptions")] pc_options: JsValue,
     #[wasm_bindgen(unchecked_param_type = "TcaFinderOptions | undefined | null")] options: JsValue,
 ) -> Result<JsValue, JsValue> {
+    let window_start_unix_micros =
+        crate::error::i64_arg(window_start_unix_micros, "windowStartUnixMicros")?;
+    let window_end_unix_micros =
+        crate::error::i64_arg(window_end_unix_micros, "windowEndUnixMicros")?;
+
     let tca_options = parse_finder_options(options)?;
     let pc_options = parse_pc_options(pc_options)?;
     let catalog = parse_tle_catalog(secondaries)?;

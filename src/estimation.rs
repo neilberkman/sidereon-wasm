@@ -935,13 +935,17 @@ pub fn nis(innovation: f64, innovation_variance: f64) -> Result<f64, JsValue> {
 
 /// Bar-Shalom expected NIS value for `dof` measurement degrees of freedom.
 #[wasm_bindgen(js_name = nisExpectedValue)]
-pub fn nis_expected_value(dof: usize) -> Result<f64, JsValue> {
+pub fn nis_expected_value(dof: f64) -> Result<f64, JsValue> {
+    let dof = crate::error::index_arg(dof, "dof")?;
+
     core_nis_expected_value(dof).map_err(primitive_error)
 }
 
 /// Chi-square NIS gate threshold for `dof` and confidence probability.
 #[wasm_bindgen(js_name = nisGateThreshold)]
-pub fn nis_gate_threshold(dof: usize, confidence: f64) -> Result<f64, JsValue> {
+pub fn nis_gate_threshold(dof: f64, confidence: f64) -> Result<f64, JsValue> {
+    let dof = crate::error::index_arg(dof, "dof")?;
+
     core_nis_gate_threshold(dof, confidence).map_err(primitive_error)
 }
 
@@ -952,9 +956,11 @@ pub fn nis_gate_threshold(dof: usize, confidence: f64) -> Result<f64, JsValue> {
 pub fn nis_gate(
     innovation: f64,
     innovation_variance: f64,
-    dof: usize,
+    dof: f64,
     confidence: f64,
 ) -> Result<JsValue, JsValue> {
+    let dof = crate::error::index_arg(dof, "dof")?;
+
     let gate = core_nis_gate_test(innovation, innovation_variance, dof, confidence)
         .map_err(primitive_error)?;
     to_js(&NisGateJs {
@@ -993,7 +999,9 @@ pub fn ewma_update(previous: f64, sample: f64, alpha: f64) -> Result<f64, JsValu
 
 /// EWMA update with `alpha = 1 / 2^shift`.
 #[wasm_bindgen(js_name = ewmaUpdatePowerOfTwo)]
-pub fn ewma_update_power_of_two(previous: f64, sample: f64, shift: u32) -> Result<f64, JsValue> {
+pub fn ewma_update_power_of_two(previous: f64, sample: f64, shift: f64) -> Result<f64, JsValue> {
+    let shift = crate::error::u32_arg(shift, "shift")?;
+
     core_ewma_update_power_of_two(previous, sample, shift).map_err(primitive_error)
 }
 
@@ -1001,16 +1009,20 @@ pub fn ewma_update_power_of_two(previous: f64, sample: f64, shift: u32) -> Resul
 /// probability.
 #[wasm_bindgen(js_name = cfarCaMultiplierFromPfa)]
 pub fn cfar_ca_multiplier_from_pfa(
-    searched_cells: usize,
+    searched_cells: f64,
     false_alarm_probability: f64,
 ) -> Result<f64, JsValue> {
+    let searched_cells = crate::error::index_arg(searched_cells, "searchedCells")?;
+
     core_cfar_ca_multiplier_from_pfa(searched_cells, false_alarm_probability)
         .map_err(primitive_error)
 }
 
 /// CA-CFAR false alarm probability from searched-cell count and multiplier.
 #[wasm_bindgen(js_name = cfarCaPfaFromMultiplier)]
-pub fn cfar_ca_pfa_from_multiplier(searched_cells: usize, multiplier: f64) -> Result<f64, JsValue> {
+pub fn cfar_ca_pfa_from_multiplier(searched_cells: f64, multiplier: f64) -> Result<f64, JsValue> {
+    let searched_cells = crate::error::index_arg(searched_cells, "searchedCells")?;
+
     core_cfar_ca_pfa_from_multiplier(searched_cells, multiplier).map_err(primitive_error)
 }
 
@@ -1018,10 +1030,12 @@ pub fn cfar_ca_pfa_from_multiplier(searched_cells: usize, multiplier: f64) -> Re
 /// probability, and mean noise level.
 #[wasm_bindgen(js_name = cfarCaThreshold)]
 pub fn cfar_ca_threshold(
-    searched_cells: usize,
+    searched_cells: f64,
     false_alarm_probability: f64,
     noise_level: f64,
 ) -> Result<f64, JsValue> {
+    let searched_cells = crate::error::index_arg(searched_cells, "searchedCells")?;
+
     core_cfar_ca_threshold(searched_cells, false_alarm_probability, noise_level)
         .map_err(primitive_error)
 }
@@ -1030,10 +1044,12 @@ pub fn cfar_ca_threshold(
 /// threshold, and mean noise level.
 #[wasm_bindgen(js_name = cfarCaFalseAlarmProbability)]
 pub fn cfar_ca_false_alarm_probability(
-    searched_cells: usize,
+    searched_cells: f64,
     threshold: f64,
     noise_level: f64,
 ) -> Result<f64, JsValue> {
+    let searched_cells = crate::error::index_arg(searched_cells, "searchedCells")?;
+
     core_cfar_ca_false_alarm_probability(searched_cells, threshold, noise_level)
         .map_err(primitive_error)
 }

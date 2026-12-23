@@ -691,8 +691,9 @@ fn core_delay_term(term: BroadcastDelayTerm) -> BroadcastGroupDelayTerm {
 
 /// Nominal GPS/QZSS CNAV URA meters for an ED/NED0 index.
 #[wasm_bindgen(js_name = cnavUraNominalM)]
-pub fn cnav_ura_nominal_m(index: i8) -> Option<f64> {
-    core_cnav_ura_nominal_m(index)
+pub fn cnav_ura_nominal_m(index: f64) -> Result<Option<f64>, JsValue> {
+    let index = crate::error::i8_arg(index, "index")?;
+    Ok(core_cnav_ura_nominal_m(index))
 }
 
 pub(crate) fn map_nav_message(message: sidereon_core::ephemeris::NavMessage) -> NavMessage {
@@ -980,7 +981,9 @@ impl CnavParametersJs {
     }
 
     #[wasm_bindgen(js_name = uraNedM)]
-    pub fn ura_ned_m(&self, week: u32, tow_s: f64) -> Result<Option<f64>, JsValue> {
+    pub fn ura_ned_m(&self, week: f64, tow_s: f64) -> Result<Option<f64>, JsValue> {
+        let week = crate::error::u32_arg(week, "week")?;
+
         let t = GnssWeekTow::new(self.inner.top.system, week, tow_s).map_err(engine_error)?;
         Ok(core_cnav_ura_ned_m(&self.inner, t))
     }

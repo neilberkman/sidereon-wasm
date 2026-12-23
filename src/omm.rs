@@ -63,15 +63,26 @@ impl OmmEpoch {
     #[wasm_bindgen(constructor)]
     #[allow(clippy::too_many_arguments)]
     pub fn new(
-        year: i32,
-        month: u32,
-        day: u32,
-        hour: u32,
-        minute: u32,
-        second: u32,
-        microsecond: u32,
-        femtosecond: Option<u32>,
+        year: f64,
+        month: f64,
+        day: f64,
+        hour: f64,
+        minute: f64,
+        second: f64,
+        microsecond: f64,
+        femtosecond: Option<f64>,
     ) -> Result<OmmEpoch, JsValue> {
+        let year = crate::error::i32_arg(year, "year")?;
+        let month = crate::error::u32_arg(month, "month")?;
+        let day = crate::error::u32_arg(day, "day")?;
+        let hour = crate::error::u32_arg(hour, "hour")?;
+        let minute = crate::error::u32_arg(minute, "minute")?;
+        let second = crate::error::u32_arg(second, "second")?;
+        let microsecond = crate::error::u32_arg(microsecond, "microsecond")?;
+        let femtosecond = femtosecond
+            .map(|value| crate::error::u32_arg(value, "femtosecond"))
+            .transpose()?;
+
         if !(1..=12).contains(&month) {
             return Err(range_error("month must be in 1..=12"));
         }
@@ -397,9 +408,13 @@ impl Omm {
         ra_of_asc_node_deg: f64,
         arg_of_pericenter_deg: f64,
         mean_anomaly_deg: f64,
-        norad_cat_id: Option<u32>,
+        norad_cat_id: Option<f64>,
         #[wasm_bindgen(unchecked_param_type = "OmmMeta | undefined | null")] meta: JsValue,
     ) -> Result<Omm, JsValue> {
+        let norad_cat_id = norad_cat_id
+            .map(|value| crate::error::u32_arg(value, "noradCatId"))
+            .transpose()?;
+
         let m: OmmMeta = if meta.is_undefined() || meta.is_null() {
             OmmMeta::default()
         } else {
