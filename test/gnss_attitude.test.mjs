@@ -126,6 +126,14 @@ test("GNSS attitude on continuous DP5(4) output and outside the integration arc"
   using automatic = new orbit.StatePropagator(initial, options);
   using automaticResult = automatic.propagateTo(300, { denseOutput: true });
   assert.equal(automaticResult.dense, undefined);
+  const { points } = automaticResult;
+  assert.ok(points.length > 1);
+  assert.equal(points[0].epochTdbSeconds, 0);
+  assert.equal(points.at(-1).epochTdbSeconds, 300);
+  {
+    using last = automaticResult.finalState;
+    assert.deepEqual(points.at(-1).positionKm, Array.from(last.positionKm));
+  }
   using propagator = new orbit.StatePropagator(initial, {
     ...options,
     integratorOptions: { method: orbit.IntegrationMethod.DormandPrince54 },

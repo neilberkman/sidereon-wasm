@@ -7,6 +7,7 @@
 - `solveBroadcast` and `solveSppSbas` accept the limits of `solveSpp`: `maxGdop`, `minPlausibleRadiusM`, `maxPlausibleRadiusM`, `maxConvergedResidualRmsM` and `validation`. They were refused with a `TypeError`.
 - Decisions for fetching products, without any network access: `productRequestTarget`, `resolveProductRedirect` and `maxProductRedirects` check addresses and redirects and state which credentials a request may carry; `catalogSourceAction` and `summarizeCatalogSources` decide the order of sources and describe a fetch without a product; `centerAbsenceIsFailure` separates failed centers from missing products; `CommonIssuePlan` finds the newest ultra-rapid issue that all, or a given number, of several centers have.
 - `GnssProductIdentity`: `withFormatVersion`, `withoutFormatVersion`, `isSatisfiedBy`, `isServedByCached`, `cacheLookupAlternatives` and `cacheProductRelpath`; `productCacheLayoutRoot`.
+- `points` of the result of `StatePropagator.propagateTo` and `propagateToWithContext`: the state at the end of every accepted step with `denseOutput: true`. Dormand–Prince 8(5,3) has no continuous solution, so `dense` stays `undefined` for it.
 - `BrowserExactProductCache.prune({ maxAgeMs, maxTotalBytes, dryRun })` removes entries by age and total size and reports each one. Commits now record their time. Entries of 4.7.0 and earlier have none: they are never removed by age and are the first to go for the size limit.
 
 ### Changed
