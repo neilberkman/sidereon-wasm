@@ -367,6 +367,7 @@ export interface SppRequest {
     coarseSearchSeeds?: number;
     maxPdop?: number;
     maxGdop?: number;
+    /** This limit and the next two are checked with the engine's values when left out. */
     minPlausibleRadiusM?: number;
     maxPlausibleRadiusM?: number;
     maxConvergedResidualRmsM?: number;
@@ -1110,6 +1111,7 @@ export interface RtkWideLaneCombinedConfig {
     initialBaselineM?: Vec3;
     baselinePriorSigmaM?: number;
     ambiguityPriorSigmaM?: number;
+    /** Remove the modelled tropospheric delay of each baseline end. Defaults to true. */
     applyTroposphere?: boolean;
     updateOpts?: RtkUpdateOptions;
     opts?: RtkValidatedFixedOptions;
@@ -1181,6 +1183,7 @@ export interface RtkIonosphereFreeArcConfig {
     baseM: Vec3;
     initialBaselineM?: Vec3;
     reference?: { mode?: "auto" | "satellite" | "perSystem"; satellite?: string; references?: Record<string, string> };
+    /** Remove the modelled tropospheric delay of each baseline end. Defaults to true. */
     applyTroposphere?: boolean;
 }
 
