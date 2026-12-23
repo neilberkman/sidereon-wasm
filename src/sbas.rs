@@ -1711,11 +1711,11 @@ pub fn solve_spp_sbas(
     broadcast: &BroadcastEphemeris,
     store: &SbasCorrectionStore,
     geo: &str,
-    #[wasm_bindgen(unchecked_param_type = "SppInputRequestArgument")] request: JsValue,
+    #[wasm_bindgen(unchecked_param_type = "SppRequestArgument")] request: JsValue,
     mode: Option<String>,
 ) -> Result<SppSolution, JsValue> {
     let geo = parse_sat(geo)?;
-    let (mut inputs, with_geodetic, arithmetic) = spp::build_inputs(request)?;
+    let (mut inputs, with_geodetic, arithmetic, policy) = spp::build_inputs_and_policy(request)?;
     let eph = CoreSbasCorrectedEphemeris::new(broadcast.inner.as_ref(), store.core(), geo)
         .with_mode(parse_mode(mode)?);
     if inputs.sbas_iono.is_none() {
@@ -1725,7 +1725,7 @@ pub fn solve_spp_sbas(
         &NequickGArithmeticSource::new(&eph, arithmetic),
         &inputs,
         with_geodetic,
-        sidereon_core::positioning::SolvePolicy::default(),
+        policy,
     )
     .map_err(|e| crate::positioning_error::facade_error(&e))?;
     Ok(SppSolution { inner: solution })

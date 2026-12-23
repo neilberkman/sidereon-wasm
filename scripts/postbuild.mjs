@@ -2564,7 +2564,7 @@ const classMemberReplacements = [
       ["fde(request: any): FdeSolution;", "fde(request: FdeRequest): FdeSolution;"],
       [
         "solveBroadcast(request: any): SppSolution;",
-        "solveBroadcast(request: SppInputRequest): SppSolution;",
+        "solveBroadcast(request: SppRequest): SppSolution;",
       ],
     ],
   ],

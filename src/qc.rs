@@ -167,10 +167,8 @@ impl RobustInput {
                 "robust.scaleFloorM must be finite and positive",
             ));
         }
-        if !(outer_tol_m.is_finite() && outer_tol_m >= 0.0) {
-            return Err(range_error(
-                "robust.outerTolM must be finite and non-negative",
-            ));
+        if !(outer_tol_m.is_finite() && outer_tol_m > 0.0) {
+            return Err(range_error("robust.outerTolM must be finite and positive"));
         }
         if max_outer < 1 {
             return Err(range_error("robust.maxOuter must be at least 1"));

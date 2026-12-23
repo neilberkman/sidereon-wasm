@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Added
+
+- `solveBroadcast` and `solveSppSbas` accept the limits of `solveSpp`: `maxGdop`, `minPlausibleRadiusM`, `maxPlausibleRadiusM`, `maxConvergedResidualRmsM` and `validation`. They were refused with a `TypeError`.
+
 ### Changed
 
 - Times are converted by one set of engine functions, exact and rounded once. Results that differ from 4.7.0:
@@ -12,6 +16,12 @@
   - Split Julian dates whose parts have a day to carry are accepted by `TimeScales.fromSplitJulianDate`, the troposphere functions and precise samples.
   - `galileoNequickDelay` refuses calendar fields out of range, such as hour 25, instead of carrying them.
 - `terrain` lookups accept the interpolation `"nearest_posting"` beside `"nearest"` in every function. `dynamicsModel: null` in RTK update options and `warmStart: null` in moving-baseline options count as not given.
+- `solveBroadcast` (every overload) and `solveSppSbas` check each solution against the engine's default limits, as `solveSpp` does: a receiver radius, a residual RMS or a geometry outside them throws a `PositioningError` with the kind `SOLUTION_REJECTED`. 4.7.0 returned such solutions. State wider limits to accept them. Accepted solutions are the same, and the text of an error starts with `SPP solve failed:`, as from `solveSpp`.
+
+### Fixed
+
+- `solveBroadcast` and `solveSppSbas` apply `maxPdop` and `coarseSearchSeeds`, which they accepted and ignored. A solution above `maxPdop` is refused, and a coarse search can start the solve from another position. An invalid value throws a `RangeError`.
+- The robust setting `outerTolM: 0` is refused by the fault-detection functions with a `RangeError`, as in every other solve. It was accepted there.
 
 ## [4.7.0] - 2026-12-22
 

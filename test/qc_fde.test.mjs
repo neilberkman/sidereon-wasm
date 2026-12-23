@@ -132,6 +132,12 @@ test("the robust FDE driver accepts robust tuning and excludes the fault", async
     observations: faulted,
     robust: { huberK: 1.5, scaleFloorM: 3.0, maxOuter: 8, outerTolM: 1e-5 },
   });
+  for (const outerTolM of [0, -1, Infinity]) {
+    assert.throws(
+      () => sp3.sppRobustFdeDriver({ ...request, observations: faulted, robust: { outerTolM } }),
+      RangeError,
+    );
+  }
   assert.ok(fde.excluded.includes(faultSat), `excluded ${faultSat}`);
   assert.ok(!fde.usedSats.includes(faultSat));
   assert.ok(fde.positionM.every(Number.isFinite));

@@ -124,6 +124,96 @@ test("solveBroadcast solves a position from broadcast ephemeris alone", () => {
   );
 });
 
+// solveBroadcast on both of its paths: `epoch` selects the exact receive epoch.
+function policySolves() {
+  const { rx, request } = scenario();
+  const exact = {
+    ...request,
+    epoch: { year: 2020, month: 6, day: 25, hour: 1, minute: 0, second: 0 },
+  };
+  return {
+    rx,
+    solves: [
+      ["solveBroadcast", (extra) => nav.solveBroadcast({ ...request, ...extra })],
+      ["solveBroadcast with epoch", (extra) => nav.solveBroadcast({ ...exact, ...extra })],
+      [
+        "solveSppSbas",
+        (extra) =>
+          solveSppSbas(
+            nav,
+            new SbasCorrectionStore(),
+            "S29",
+            { ...request, ...extra },
+            "mixedAugmentation",
+          ),
+      ],
+    ],
+    observations: request.observations,
+  };
+}
+
+test("maxPdop is applied by the broadcast and SBAS solves", () => {
+  for (const [name, solve] of policySolves().solves) {
+    const free = solve({});
+    const pdop = free.dop.pdop;
+    assert.ok(Number.isFinite(pdop) && pdop > 0, name);
+    assertSolutionBitsEq(solve({ maxPdop: pdop * 2 }), free);
+    assertSolutionBitsEq(solve({ maxPdop: null, coarseSearchSeeds: null }), free);
+    assert.throws(
+      () => solve({ maxPdop: pdop / 2 }),
+      (error) =>
+        error.name === "PositioningError" &&
+        error.detail.kind === "SOLUTION_REJECTED" &&
+        error.detail.validation.kind === "DEGENERATE_GEOMETRY_PDOP" &&
+        error.detail.validation.pdop === pdop,
+      name,
+    );
+    assert.throws(() => solve({ maxPdop: 0 }), RangeError, name);
+    assert.throws(() => solve({ coarseSearchSeeds: 0 }), RangeError, name);
+  }
+});
+
+test("coarseSearchSeeds is applied by the broadcast and SBAS solves", () => {
+  const { rx, solves } = policySolves();
+  const initialGuess = [-rx[0], -rx[1], -rx[2], 0];
+  for (const [name, solve] of solves) {
+    assert.throws(() => solve({ initialGuess }), { name: "PositioningError" }, name);
+    const found = solve({ initialGuess, coarseSearchSeeds: 24 });
+    const error = norm3(sub3(Array.from(found.positionM), Array.from(solve({}).positionM)));
+    assert.ok(error < 1, `${name}: ${error} m from the solution of a near start`);
+  }
+});
+
+test("solveBroadcast applies the validation limits with and without stated ones", () => {
+  const { solves, observations } = policySolves();
+  // Errors of alternating sign leave residuals beyond the engine's limit.
+  const distorted = observations.map((observation, i) => ({
+    ...observation,
+    pseudorangeM: observation.pseudorangeM + (i % 2 === 0 ? 3e5 : -3e5),
+  }));
+  for (const [name, solve] of solves.slice(0, 2)) {
+    for (const stated of [{}, { maxPdop: 1e6 }]) {
+      assert.throws(
+        () => solve({ observations: distorted, ...stated }),
+        (error) => error.detail.kind === "SOLUTION_REJECTED",
+        name,
+      );
+    }
+    for (const limits of [
+      { maxConvergedResidualRmsM: 1e9 },
+      { validation: { maxConvergedResidualRmsM: 1e9 } },
+    ]) {
+      const accepted = solve({
+        observations: distorted,
+        minPlausibleRadiusM: 1,
+        maxPlausibleRadiusM: 1e12,
+        ...limits,
+      });
+      assert.ok(accepted.usedSats.length >= 5, name);
+    }
+  }
+});
+
 test("BroadcastEphemeris.fde excludes a faulty broadcast SPP observation", () => {
   const { request } = scenario();
   const faultSat = request.observations[0].satelliteId;
@@ -304,11 +394,17 @@ test("broadcast FDE applies GDOP limits and policy-free paths reject them", () =
       error.detail?.kind === "SOLUTION_REJECTED" &&
       error.detail.validation.kind === "DEGENERATE_GEOMETRY_GDOP",
   );
-  assert.throws(() => nav.solveBroadcast({ ...request, maxGdop: 30 }), /maxGdop is unsupported/);
-  assert.throws(
-    () => solveSppSbas(nav, new SbasCorrectionStore(), "S20", { ...request, maxGdop: 30 }),
-    /maxGdop is unsupported/,
-  );
+  for (const solve of [
+    (extra) => nav.solveBroadcast({ ...request, ...extra }),
+    (extra) => solveSppSbas(nav, new SbasCorrectionStore(), "S20", { ...request, ...extra }),
+  ]) {
+    assert.ok(solve({ maxGdop: 30 }).usedSats.length >= 5);
+    assert.throws(
+      () => solve({ validation: { maxGdop: 0.1 } }),
+      (error) => error.detail?.validation?.kind === "DEGENERATE_GEOMETRY_GDOP",
+    );
+    assert.throws(() => solve({ validation: { maxGDOP: 30 } }), TypeError);
+  }
   assert.throws(
     () => solveWithFallback([sp3Day177()], nav, { ...request, maxGdop: 30 }, {}),
     /maxGdop is unsupported/,
