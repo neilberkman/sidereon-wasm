@@ -1,6 +1,7 @@
 // Times are converted by the engine only. This test reads the sources of the
 // package and refuses a hand-built conversion: the constants of the day, the
-// epochs and the Unix units, and arithmetic on the parts of a split Julian date.
+// epochs and the Unix units, however they are written, offsets between time
+// scales, and arithmetic on the parts of a split Julian date.
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -10,25 +11,55 @@ import { fileURLToPath } from "node:url";
 
 const root = dirname(dirname(fileURLToPath(import.meta.url)));
 
-const digits = (text) => text.split("").join("_?");
-// `number` not inside a longer number or a name.
-const number = (text) => `(?<![\\w.])${text}(?![\\d_]*\\d)`;
+// Numbers are compared by value, so 86400, 86_400.0 and 8.64e4 are one form.
+const NUMBER = /(?<![\w.])\d[\d_]*(?:\.\d[\d_]*|\.(?![.\w]))?(?:[eE][+-]?\d+)?/g;
+const CONSTANTS = [
+  ["day length", (x) => near(x, 86_400) || near(x, 1440)],
+  ["hour length", (x) => near(x, 3600)],
+  ["week length", (x) => near(x, 604_800)],
+  ["J2000 Julian date", (x) => x >= 2_451_544 && x <= 2_451_546],
+  ["Unix epoch Julian date", (x) => x >= 2_440_587 && x <= 2_440_589],
+  ["GPS epoch Julian date", (x) => x >= 2_444_244 && x <= 2_444_245],
+  ["MJD origin", (x) => x >= 2_400_000 && x <= 2_400_001],
+  ["MJD of an epoch", (x) => [40_587, 44_244, 51_544, 51_544.5].includes(x)],
+  ["J2000 Unix time", (x) => Math.abs(x - 946_728_000) <= 86_400],
+  ["GPS epoch Unix time", (x) => Math.abs(x - 315_964_800) <= 86_400],
+  ["GPS epoch in J2000 seconds", (x) => Math.abs(x - 630_763_200) <= 86_400],
+  ["1e6 or 1e9 step", (x) => [1e6, 1e9, 1e-6, 1e-9].includes(x)],
+  ["TT offset", (x) => [32.184, 51.184].includes(x)],
+];
+const near = (x, constant) => Math.abs(x / constant - 1) < 1e-3;
+
+const TIME_UNIT =
+  "(?:\\w*_)?(?:us|ns|ms|micros|nanos|millis|\\w*(?:microseconds|nanoseconds|milliseconds))(?:_\\w+)?";
+const SCALE =
+  "(?:\\w*_)?(?:tai|gps|gpst|utc|unix|tt|tdb|ut1|bdt|gst|glonasst|jd|mjd|j2000)(?:_\\w+)?";
+const CAST = "\\)?(?:\\s+as\\s+\\w+)?\\)?";
+const SPLIT = "(?:jd_whole|mjd_whole|whole|fraction|\\w+_fraction|fraction_\\w+)";
 const FORMS = [
-  ["day length", number(digits("86400"))],
-  ["week length", number(digits("604800"))],
-  ["J2000 Julian date", number(`${digits("24515")}_?4_?[45]`)],
-  ["Unix epoch Julian date", number(`${digits("244058")}_?[78]`)],
-  ["MJD origin", number(`${digits("240000")}_?[01]`)],
-  ["J2000 Unix time", number(digits("946728000"))],
-  ["GPS epoch Unix time", number(digits("315964800"))],
-  ["1e6 or 1e9 step", number(`(?:${digits("1000000")}(?:_?0_?0_?0)?|1(?:\\.0)?[eE]\\+?[69])`)],
-  ["millisecond to microsecond step", "\\*\\s*1_?000n\\b"],
+  [
+    "day built from its parts",
+    "\\*\\s*(?:60|24)(?:\\.0?)?\\b(?:.*[*/(]\\s*(?:60|24)(?:\\.0?)?\\b)",
+  ],
+  ["day built from its parts", "\\b(?:60|24)(?:\\.0?)?\\s*\\*.*\\b(?:60|24)(?:\\.0?)?\\b"],
+  [
+    "power of ten",
+    "\\b1_?0(?:\\.0?)?(?:_?[iuf]\\d+)?\\s*\\.\\s*(?:pow|powi|powf)\\(\\s*-?[369]\\b",
+  ],
+  ["step between units of a second", `\\b${TIME_UNIT}${CAST}\\s*[*/%]\\s*1_?000\\b`],
+  ["step between units of a second", `\\b1_?000(?:\\.0)?\\s*\\*\\s*${TIME_UNIT}\\b`],
+  [
+    "step between units of a second",
+    `\\b${TIME_UNIT}${CAST}\\s*\\.\\s*(?:\\w+_)?(?:mul|div|rem|div_euclid|rem_euclid)\\(\\s*1_?000\\b`,
+  ],
+  ["millisecond to microsecond step", "[*/]\\s*1_?000n\\b"],
+  ["offset between time scales", `\\b${SCALE}${CAST}\\s*[-+]\\s*\\d`],
+  ["offset between time scales", "\\bLEAP_SECONDS?\\b|[-+]\\s*(?:\\w+\\.)*leap_seconds?\\b"],
   ["engine time constant", "\\b(?:J2000_JD|UNIX_EPOCH_\\w+|J2000_UNIX_\\w+|\\w+_PER_DAY\\w*)\\b"],
   ["split date built by hand", "(?<!-> |for )\\bJulianDateSplit\\s*\\{|\\bJulianDateSplit::new\\b"],
   [
     "arithmetic on a split date",
-    "\\b(?:jd_whole|mjd_whole|tt_fraction|ut1_fraction|tdb_fraction|jd_fraction)\\)?\\s*[-+*/]" +
-      "(?!/)|[-+*/]\\s*(?:\\w+\\.)*(?:jd_whole|mjd_whole|tt_fraction|ut1_fraction|tdb_fraction|jd_fraction)\\b",
+    `(?<![\\w:])${SPLIT}\\)?\\s*[-+*/](?![/=>])|[-+*/]\\s*(?:\\w+\\.)*${SPLIT}\\b(?!\\()`,
   ],
   [
     "older split-date function",
@@ -71,7 +102,32 @@ const ALLOWED = new Map(
       "j2000_seconds_from_split(split.jd_whole, split.fraction)",
       "a date beyond the f64 range of seconds",
     ],
+    [
+      "src/frames.rs",
+      "JulianDateSplit { jd_whole, fraction }.to_jd()",
+      "hands the two parts of a JulianDate to the engine's sum",
+    ],
     ["src/broadcast_comparison.rs", "let max_epochs = 1_000_000usize;", "a number of epochs"],
+    [
+      "src/broadcast_comparison.rs",
+      "while t <= to_j2000_s + 1.0e-6 {",
+      "keeps the last step of a window",
+    ],
+    [
+      "src/data_distribution.rs",
+      "let rounded = js_sys::Date::new(&JsValue::from_f64(round(milliseconds / 1_000.0) * 1_000.0));",
+      "drops the milliseconds of a Date",
+    ],
+    [
+      "src/rinex_clock.rs",
+      '#[serde(rename = "LEAP_SECONDS", rename_all = "camelCase")]',
+      "name of a header record",
+    ],
+    [
+      "src/rinex_clock.rs",
+      '| { kind: "LEAP_SECONDS"; seconds: string; secondsNumber: number | null }',
+      "name of a header record",
+    ],
     [
       "src/sat_metadata.rs",
       'integer_u32(second_of_day, "second of day above 86400").map_err(sat_metadata_error)?;',
@@ -89,6 +145,13 @@ function isComment(line) {
   return /^(?:\/\/|\/\*|\*)/.test(line);
 }
 
+/** The name of the form that `line` holds, or undefined. */
+function formOf(line) {
+  const values = (line.match(NUMBER) ?? []).map((text) => Number(text.replaceAll("_", "")));
+  const constant = CONSTANTS.find(([, matches]) => values.some(matches));
+  return (constant ?? FORMS.find(([, pattern]) => pattern.test(line)))?.[0];
+}
+
 /** The hand-built conversions in `text`, as `{ line, form, key }`. */
 function handBuilt(file, text) {
   const found = [];
@@ -99,8 +162,8 @@ function handBuilt(file, text) {
   code.split("\n").forEach((raw, index) => {
     const line = raw.trim();
     if (isComment(line)) return;
-    const form = FORMS.find(([, pattern]) => pattern.test(line.replace(/\s\/\/ .*$/, "")));
-    if (form) found.push({ line: index + 1, form: form[0], key: `${file}: ${line}` });
+    const form = formOf(line.replace(/\s\/\/ .*$/, ""));
+    if (form) found.push({ line: index + 1, form, key: `${file}: ${line}` });
   });
   return found;
 }
@@ -164,6 +227,32 @@ test("each form of a hand-built time conversion is refused", () => {
     "let jd = date + self.tt_fraction;",
     "let s = j2000_seconds_from_split(a, b);",
     "let (a, b) = split_julian_date(y, m, d, 0, 0, 0.0);",
+    "let days = seconds / (24.0 * 3600.0);",
+    "let seconds = hours * 60 * 60 * 24;",
+    "let seconds = hour * 3600 + minute * 60;",
+    "let seconds = 8.64e4 * days;",
+    "let minutes = days * 1440.0;",
+    "let ns = us * 1_000;",
+    "let ns = epoch_us as i64 * 1000;",
+    "let ns = us.saturating_mul(1_000);",
+    "let ms = us / 1_000;",
+    "let ms = us.div_euclid(1000);",
+    "let ms = epoch_microseconds / 1000.0;",
+    "let us = 1000 * ms;",
+    "let s = ns / 10_i64.pow(9);",
+    "let us = s * 10f64.powi(6);",
+    "let j2000 = t - 9.46728e8;",
+    "let j2000 = gps + 630_763_200.0;",
+    "let jd = 2.451545e6 + x;",
+    "let jd = 2_451_545. + x;",
+    "let mjd = 51_544.5 + days;",
+    "let tt = tai + 32.184;",
+    "let tai = gps + 19.0;",
+    "let gps = unix + 18;",
+    "let gps = unix_s as f64 - 315_964_782.0;",
+    "let gps = utc_s + leap_seconds;",
+    "let jd = whole + fraction;",
+    "let seconds = (whole - base) + day_fraction;",
   ];
   for (const line of planted) {
     assert.equal(handBuilt("src/planted.rs", `fn f() {\n    ${line}\n}\n`).length, 1, line);
