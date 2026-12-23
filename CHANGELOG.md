@@ -26,6 +26,7 @@
 
 - `solveBroadcast` and `solveSppSbas` apply `maxPdop` and `coarseSearchSeeds`, which they accepted and ignored. A solution above `maxPdop` is refused, and a coarse search can start the solve from another position. An invalid value throws a `RangeError`.
 - The robust setting `outerTolM: 0` is refused by the fault-detection functions with a `RangeError`, as in every other solve. It was accepted there.
+- `propagateState` and `propagateStateWithSpaceWeather` accept `method`, which their types declare. They refused it with a `TypeError`.
 
 ## [4.7.0] - 2026-12-22
 

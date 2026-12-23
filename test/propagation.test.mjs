@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
-import { propagateState, Tle, GroundStation } from "../pkg-node/sidereon.js";
+import { propagateState, Tle, GroundStation, IntegrationMethod } from "../pkg-node/sidereon.js";
 import { fixtureJson, hexToF64 } from "./helpers.mjs";
 
 test("numerical propagation matches core bit for bit", () => {
@@ -223,4 +223,21 @@ test("SGP4 look angles reproduce the engine bit for bit", () => {
     assert.equal(el[i], hexToF64(epoch.elevation_deg_hex), `el[${i}]`);
     assert.equal(rng[i], hexToF64(epoch.range_km_hex), `range[${i}]`);
   });
+});
+
+test("sampled propagation accepts the integration method", () => {
+  const request = {
+    epochS: 0,
+    positionKm: [7000, 0, 0],
+    velocityKmS: [0, 7.5, 0.5],
+    timesS: [300],
+  };
+  const positions = (options) => {
+    using arc = propagateState({ ...request, ...options });
+    return Array.from(arc.positionKm);
+  };
+  const byDefault = positions({});
+  assert.deepEqual(positions({ method: IntegrationMethod.DormandPrince853 }), byDefault);
+  assert.notDeepEqual(positions({ method: IntegrationMethod.DormandPrince54 }), byDefault);
+  assert.throws(() => positions({ method: 9 }), RangeError);
 });
