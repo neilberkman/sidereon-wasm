@@ -504,7 +504,9 @@ export type SppNoPolicyRequest = Omit<
 >;
 
 /**
- * Settings shared by every epoch of solveSppBatch and solveSppFromRinexObs.
+ * Settings for every epoch of solveSppBatch and solveSppFromRinexObs. A stated
+ * one replaces that of the epochs of solveSppBatch, which otherwise keep their
+ * own.
  *
  * The call is synchronous and blocks its thread until every epoch is solved. Run
  * long batches in a worker, or choose nequickGArithmetic: "fast".
@@ -923,7 +925,14 @@ export interface RtkArcConfig {
     wavelengthsM?: Record<string, number>;
     offsetsM?: Record<string, number>;
     updateOpts?: RtkUpdateOptions;
-    preprocessing?: Record<string, number | boolean | string[]>;
+    preprocessing?: RtkArcPreprocessing;
+}
+
+export interface RtkArcPreprocessing {
+    /** How a loss-of-lock flag, lli, is handled. */
+    cycleSlip?: "error" | "dropSatellite" | "splitArc" | null;
+    hatchWindowCap?: number | null;
+    elevationMaskDeg?: number | null;
 }
 
 export interface RtkFloatSolveOptions {
@@ -2443,7 +2452,7 @@ const topLevelReplacements = [
   ],
   [
     "export function solveStatic(sp3: Sp3, epochs: any, options: any): StaticSolution;",
-    "export function solveStatic(sp3: Sp3, epochs: SppInputRequest[], options?: StaticSolveOptions | null): StaticSolution;",
+    "export function solveStatic(sp3: Sp3, epochs: SppNoPolicyRequest[], options?: StaticSolveOptions | null): StaticSolution;",
   ],
   [
     "export function pppCorrections(sp3: Sp3, epochs: any, receiver_ecef_m: Float64Array, options: any): any;",
@@ -2612,11 +2621,11 @@ const classMemberReplacements = [
       ["solveSpp(request: any): SppSolution;", "solveSpp(request: SppRequest): SppSolution;"],
       [
         "solveSppBatch(epochs: any, options: any): SppBatchSolution;",
-        "solveSppBatch(epochs: SppInputRequest[], options?: SppBatchOptions | null): SppBatchSolution;",
+        "solveSppBatch(epochs: SppRequest[], options?: SppBatchOptions | null): SppBatchSolution;",
       ],
       [
         "solveStatic(epochs: any, options: any): StaticSolution;",
-        "solveStatic(epochs: SppInputRequest[], options?: StaticSolveOptions | null): StaticSolution;",
+        "solveStatic(epochs: SppNoPolicyRequest[], options?: StaticSolveOptions | null): StaticSolution;",
       ],
       [
         "sppRobustFdeDriver(request: any): FdeSolution;",

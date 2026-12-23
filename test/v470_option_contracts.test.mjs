@@ -476,7 +476,7 @@ test("SPP SolvePolicy exposes minPlausibleRadiusM, maxPlausibleRadiusM, maxConve
     assert.throws(() => sp3.solveSppWithPlacementPseudoranges(withField, placement), re);
     assert.throws(() => sp3.solveSppWithDopplerVelocityWithOptions(withField, []), re);
     assert.throws(() => sp3.solveSppWithDopplerVelocity(withField, []), re);
-    assert.throws(() => sp3.solveSppBatch([withField]), re);
+    assert.throws(() => sp3.solveStatic([withField, withField]), re);
   }
 });
 

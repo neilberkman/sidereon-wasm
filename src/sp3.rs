@@ -1797,8 +1797,7 @@ impl Sp3 {
     /// Solve a batch of independent SPP epochs against this ephemeris in one call.
     ///
     /// `epochs` is an array of SPP request objects (the `SppRequest` shape) and
-    /// `options` the shared `{ withGeodetic?, maxPdop?, maxGdop?, coarseSearchSeeds?,
-    /// nequickGArithmetic? }` applied to every epoch. Returns an `SppBatchSolution` whose per-epoch
+    /// `options` the `SppBatchOptions` that replace those of every epoch. Returns an `SppBatchSolution` whose per-epoch
     /// results are index-aligned to `epochs`; each epoch independently converged
     /// or failed. Delegates to the serial reference batch kernel.
     ///
