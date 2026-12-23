@@ -96,15 +96,15 @@ test("sidereal duration retains its legacy prefix and typed time refusal", () =>
   );
 });
 
-test("ionosphere civil split keeps the existing Error class and message", () => {
+test("ionosphere calendar fields out of range keep the Error class", () => {
   assert.throws(
     () => galileoNequickDelay(0, 0, 0, 40, -3, 120, 30, 2020, 6, 24, 12, 0, 86401, 1.57542e9),
     (error) => {
       assertTimeModelDetail(error, {
         name: "Error",
-        message: "invalid time model fraction: must be within one residual day",
-        field: "fraction",
-        reason: "must be within one residual day",
+        message: "invalid time model second: must lie in [0.0, 60.0)",
+        field: "second",
+        reason: "must lie in [0.0, 60.0)",
       });
       return true;
     },

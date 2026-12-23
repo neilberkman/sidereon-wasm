@@ -13,8 +13,9 @@
 use serde::Deserialize;
 use wasm_bindgen::prelude::*;
 
-use sidereon_core::astro::time::model::TimeModelError;
-use sidereon_core::astro::time::model::{Instant, JulianDateSplit, TimeScale};
+use sidereon_core::astro::time::{
+    instant_from_julian_date_split, Instant, TimeModelError, TimeScale,
+};
 use sidereon_core::atmosphere::troposphere::{
     tropo_mapping, tropo_mapping_at_rtklib_epoch, tropo_slant, tropo_slant_at_rtklib_epoch,
     tropo_zenith, tropo_zwd_delay_xyz as core_tropo_zwd_delay_xyz,
@@ -370,8 +371,8 @@ fn receiver(lat_deg: f64, lon_deg: f64, height_m: f64) -> Result<Wgs84Geodetic, 
 }
 
 fn epoch(jd_whole: f64, jd_fraction: f64) -> Result<Instant, JsValue> {
-    let split = JulianDateSplit::new(jd_whole, jd_fraction).map_err(time_model_error)?;
-    Ok(Instant::from_julian_date(TimeScale::Gpst, split))
+    instant_from_julian_date_split(TimeScale::Gpst, jd_whole, jd_fraction)
+        .map_err(|error| time_model_error(crate::marshal::time_input_error(error)))
 }
 
 /// Zenith hydrostatic and wet tropospheric delays, positive metres.

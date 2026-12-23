@@ -709,11 +709,24 @@ test("DecayConfig exposes muKm3S2, integratorOptions, and explicit DP54 dispatch
   );
 });
 
+function gpstSplit(jdWhole, fraction) {
+  return { scale: "GPST", representation: { kind: "julianDate", jdWhole, fraction } };
+}
+
+// The split of the reference samples: noon plus the remainder of the rounded
+// quotient, which is not the nearest fraction.
+function roundedDaySplit(j2000S) {
+  const days = j2000S / 86_400;
+  const whole = 2_451_545 + Math.floor(days);
+  const fraction = days - Math.floor(days);
+  return gpstSplit(whole, fraction);
+}
+
 test("OrbitFitOptions honors spaceWeather and propagationContext bit-for-bit without consuming handles", () => {
   const g = fx.orbitFitOptions;
   const samples = g.samples.map((row) => ({
     sat: row.sat,
-    epoch: hexToF64(row.epochHex),
+    instant: roundedDaySplit(hexToF64(row.epochHex)),
     positionEcefM: row.positionEcefMHex.map(hexToF64),
   }));
   const table = s.parseSpaceWeather(fixture("space_weather/SW-All-20260702-trim.csv"));
@@ -733,6 +746,27 @@ test("OrbitFitOptions honors spaceWeather and propagationContext bit-for-bit wit
       spaceWeather: { f107: 150, f107a: 150, ap: 12 },
     },
   };
+
+  // An epoch in J2000 seconds is the split with the nearest fraction of its day.
+  const [atSeconds, atSplit] = [
+    (t) => ({ epoch: t }),
+    (t) => {
+      const day = Math.floor((t + 43_200) / 86_400);
+      const fraction = (t + 43_200 - day * 86_400) / 86_400;
+      return { instant: gpstSplit(2_451_544.5 + day, fraction) };
+    },
+  ].map((epoch) => {
+    const arc = g.samples.map(({ epochHex }, i) => {
+      const { sat, positionEcefM } = samples[i];
+      return { sat, positionEcefM, ...epoch(hexToF64(epochHex)) };
+    });
+    return s.fitPreciseEphemerisSampleOrbit(arc, "G01", dragBase).fits[0].initialPositionKm;
+  });
+  assertBitsVec(
+    atSeconds,
+    Array.from(atSplit, (value) => f64Bits(value).toString(16).padStart(16, "0")),
+    "fit from J2000 seconds",
+  );
 
   const fitNone = s.fitPreciseEphemerisSampleOrbit(samples, "G01", dragBase);
   assertBitsVec(fitNone.fits[0].initialPositionKm, g.swNonePosHex, "fit sw=none");
@@ -1338,7 +1372,7 @@ test("SpaceWeatherSource TableWithPolicy and Fixed match engine bits on a policy
   // 3. OrbitFitOptions on policy-sensitive epoch: default policy fails; lenient succeeds bit-for-bit.
   const prmFitSamples = g.fitSamples.map((row) => ({
     sat: row.sat,
-    epoch: hexToF64(row.epochHex),
+    instant: roundedDaySplit(hexToF64(row.epochHex)),
     positionEcefM: row.positionEcefMHex.map(hexToF64),
   }));
   const orbitFitBase = {

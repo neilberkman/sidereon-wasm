@@ -17,10 +17,10 @@
 use serde::{Deserialize, Serialize};
 use wasm_bindgen::prelude::*;
 
-use sidereon_core::astro::time::model::{
-    Instant, InstantRepr, JulianDateSplit, TimeModelError, TimeScale,
+use sidereon_core::astro::time::{
+    instant_from_julian_date_split, split_julian_date_from_binary_j2000_seconds, Instant,
+    InstantRepr, JulianDateSplit, TimeModelError, TimeScale,
 };
-use sidereon_core::constants::{J2000_JD, SECONDS_PER_DAY};
 use sidereon_core::ephemeris::{
     sample as core_sample, EphemerisSampleStatus, ObservableStateBatch as CoreObservableStateBatch,
     ObservableStateElementStatus as CoreObservableStateElementStatus,
@@ -42,9 +42,10 @@ use sidereon_core::GnssSatelliteId;
 use crate::core_error::{core_error_js, observables_error_js, ObservablesErrorDetail};
 use crate::error::{engine_error, error_with_detail, range_error, to_plain_js, type_error};
 use crate::frames::{ExactEpochQueryValue, TimeScale as JsTimeScale};
+use crate::marshal::{instant_to_j2000_seconds, time_input_error};
 use crate::rinex_nav::BroadcastEphemeris;
 use crate::sp3::{
-    instant_to_j2000_seconds, precise_clock_relativity_at_query, precise_variance_at_queries,
+    precise_clock_relativity_at_query, precise_variance_at_queries,
     selected_position_clock_at_queries, sp3_state_from_core, transmit_epoch_clock_at_queries,
     velocity_selected_at_query, Sp3, Sp3State,
 };
@@ -137,33 +138,26 @@ pub(crate) fn instant_from_js(value: InstantJs) -> Result<Instant, JsValue> {
         "QZSST" => TimeScale::Qzsst,
         _ => return Err(type_error("instant scale is not recognized")),
     };
-    let repr = match value.representation {
+    match value.representation {
         InstantRepresentationJs::JulianDate { jd_whole, fraction } => {
-            let split = JulianDateSplit::new(jd_whole, fraction).map_err(time_model_error_to_js)?;
-            InstantRepr::JulianDate(split)
+            instant_from_julian_date_split(scale, jd_whole, fraction)
+                .map_err(|error| time_model_error_to_js(time_input_error(error)))
         }
-        InstantRepresentationJs::Nanos { nanos } => {
-            InstantRepr::Nanos(nanos.parse::<i128>().map_err(|_| {
-                range_error("instant nanos must be a signed 128-bit decimal integer")
-            })?)
-        }
-    };
-    Ok(Instant { scale, repr })
+        InstantRepresentationJs::Nanos { nanos } => nanos
+            .parse::<i128>()
+            .map(|nanos| Instant::from_nanos(scale, nanos))
+            .map_err(|_| range_error("instant nanos must be a signed 128-bit decimal integer")),
+    }
 }
 
-/// Rebuild a Julian-date split from a J2000 second, keeping the whole-day count
-/// separate from the `J2000_JD` anchor so the fraction never absorbs the
-/// ~2.45e6 magnitude of the absolute Julian date (the shared idiom with the
-/// broadcast comparator).
+/// The Julian-date split of a J2000 second: the opening civil midnight and the
+/// nearest fraction of the day.
 pub(crate) fn j2000_to_split(t_j2000_s: f64) -> Result<JulianDateSplit, JsValue> {
     if !t_j2000_s.is_finite() {
         return Err(range_error("sample epoch must be a finite number"));
     }
-    let days = t_j2000_s / SECONDS_PER_DAY;
-    let whole = J2000_JD + days.floor();
-    let fraction = days - days.floor();
-    let split = crate::marshal::carry_split_jd(whole, fraction);
-    JulianDateSplit::new(split.jd_whole, split.fraction).map_err(time_model_error_to_js)
+    split_julian_date_from_binary_j2000_seconds(t_j2000_s)
+        .map_err(|error| time_model_error_to_js(time_input_error(error)))
 }
 
 /// One precise-ephemeris sample crossing the JS boundary: a satellite's ECEF

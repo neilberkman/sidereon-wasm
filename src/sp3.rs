@@ -5,8 +5,6 @@
 use serde::Serialize;
 use wasm_bindgen::prelude::*;
 
-use sidereon_core::astro::time::civil::j2000_seconds_from_split;
-use sidereon_core::astro::time::{Instant, InstantRepr};
 use sidereon_core::data::ProductDate;
 use sidereon_core::ephemeris::PositionClockGroupDelay;
 use sidereon_core::ephemeris::{
@@ -57,6 +55,7 @@ use crate::error::{
     engine_error, error_with_detail, range_error, safe_integer_number, type_error, u64_bigint,
 };
 use crate::frames::{ExactEpochQueryValue, RtklibEpoch};
+use crate::marshal::instant_to_j2000_seconds;
 use crate::spp::{self, SppSolution};
 
 #[derive(Serialize)]
@@ -602,21 +601,6 @@ fn exact_sp3_validation_error_detail(error: &ExactSp3ValidationError) -> serde_j
 fn exact_sp3_validation_error_js(error: ExactSp3ValidationError) -> JsValue {
     let detail = exact_sp3_validation_error_detail(&error);
     error_with_detail("ExactSp3ValidationError", &error.to_string(), &detail)
-}
-
-/// Seconds since J2000 in the instant's own scale, reduced as the engine's SP3
-/// code reduces an instant: a split Julian date as whole days, then the day
-/// fraction, each scaled to seconds; an integer-nanosecond count as its whole
-/// seconds plus the sub-second remainder, split in `i128`.
-pub(crate) fn instant_to_j2000_seconds(epoch: &Instant) -> f64 {
-    match epoch.repr {
-        InstantRepr::JulianDate(jd) => j2000_seconds_from_split(jd.jd_whole, jd.fraction),
-        InstantRepr::Nanos(nanos) => {
-            const NANOS_PER_SECOND: i128 = 1_000_000_000;
-            nanos.div_euclid(NANOS_PER_SECOND) as f64
-                + nanos.rem_euclid(NANOS_PER_SECOND) as f64 / 1.0e9
-        }
-    }
 }
 
 pub(crate) fn parse_orbit_class(label: &str) -> Result<OrbitClass, JsValue> {

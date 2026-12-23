@@ -1911,12 +1911,12 @@ impl ClockInstant {
         jd_whole: f64,
         fraction: f64,
     ) -> Result<Self, JsValue> {
-        let date = sidereon_core::astro::time::JulianDateSplit::new(jd_whole, fraction)
-            .map_err(crate::tropo::time_model_error)?;
-        Ok(Self(Instant::from_julian_date(
-            crate::frames::time_scale_arg(scale)?.into(),
-            date,
-        )))
+        let scale = crate::frames::time_scale_arg(scale)?.into();
+        sidereon_core::astro::time::instant_from_julian_date_split(scale, jd_whole, fraction)
+            .map(Self)
+            .map_err(|error| {
+                crate::tropo::time_model_error(crate::marshal::time_input_error(error))
+            })
     }
 
     /// Label a civil clock epoch with a time scale.

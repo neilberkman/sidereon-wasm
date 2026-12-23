@@ -4,7 +4,7 @@
 //! (the Klobuchar L1 polynomial and frequency scaling, and the Galileo
 //! coefficient-driven NeQuick-G correction) live in the crate; this layer only
 //! assembles the coefficient structs, builds the receiver geodetic and the epoch
-//! (the epoch via the core `split_julian_date` helper, so no date arithmetic
+//! (the epoch via the core `instant_from_calendar` function, so no date arithmetic
 //! lives here), and returns the engine's positive-metre delay. The IONEX
 //! vertical-TEC grid product and its slant delay are wrapped separately in
 //! [`crate::ionex`].
@@ -15,8 +15,7 @@ use serde::de::{Error as _, IgnoredAny};
 use serde::{Deserialize, Deserializer};
 use wasm_bindgen::prelude::*;
 
-use sidereon_core::astro::time::civil::split_julian_date;
-use sidereon_core::astro::time::model::{Instant, JulianDateSplit, TimeScale};
+use sidereon_core::astro::time::TimeScale;
 use sidereon_core::atmosphere::ionosphere::{
     ionosphere_delay, klobuchar_native, nequick_g_delay_m_with_arithmetic,
     nequick_g_stec_tecu_with_arithmetic, GalileoNequickCoeffs, IonoModel, KlobucharParams,
@@ -25,6 +24,7 @@ use sidereon_core::atmosphere::ionosphere::{
 use sidereon_core::Wgs84Geodetic;
 
 use crate::error::{engine_error, type_error};
+use crate::marshal::{instant_from_civil_fields, time_input_error};
 
 /// pi/180 as a single rounded constant, matching the engine's other bindings.
 const DEG_TO_RAD: f64 = PI / 180.0;
@@ -110,12 +110,12 @@ pub fn galileo_nequick_delay(
 ) -> Result<f64, JsValue> {
     let receiver = Wgs84Geodetic::new(lat_deg * DEG_TO_RAD, lon_deg * DEG_TO_RAD, 0.0)
         .map_err(engine_error)?;
-    let (jd_whole, fraction) = split_julian_date(year, month, day, hour, minute, second);
-    let jd = JulianDateSplit::new(jd_whole, fraction).map_err(|error| {
+    let epoch = instant_from_civil_fields(TimeScale::Gst, year, month, day, hour, minute, second)
+        .map_err(|error| {
+        let error = time_input_error(error);
         let message = error.to_string();
         crate::tropo::time_model_error_with(error, "Error", &message)
     })?;
-    let epoch = Instant::from_julian_date(TimeScale::Gst, jd);
     let model = IonoModel::GalileoNequickG(GalileoNequickCoeffs { ai0, ai1, ai2 });
     ionosphere_delay(
         receiver,

@@ -407,24 +407,27 @@ test("split instant construction preserves typed time-model validation", () => {
   });
 
   assert.throws(
-    () => preciseEphemerisSamplesFromSamples([sample(2)]),
+    () => preciseEphemerisSamplesFromSamples([sample(Infinity)]),
     (error) => {
       assert.equal(error.name, "Error");
       assert.deepEqual(error.detail, {
         kind: "INVALID_INPUT",
         field: "fraction",
-        reason: "must be within one residual day",
-        message: "invalid time model fraction: must be within one residual day",
+        reason: "must be finite",
+        message: "invalid time model fraction: must be finite",
       });
       return true;
     },
   );
 
-  const source = preciseEphemerisSamplesFromSamples([sample(0), sample(1 / 86_400)]);
-  try {
-    assert.deepEqual(source.satellites, ["G01"]);
-  } finally {
-    source.free();
+  // A split with whole days in its fraction is carried.
+  for (const day of [0, 2]) {
+    const source = preciseEphemerisSamplesFromSamples([sample(day), sample(day + 1 / 86_400)]);
+    try {
+      assert.deepEqual(source.satellites, ["G01"]);
+    } finally {
+      source.free();
+    }
   }
 });
 

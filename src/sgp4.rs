@@ -41,7 +41,7 @@ use crate::error::{
     i64_bigint, range_error, to_plain_js, type_error, ut1_validity, validated_object,
 };
 use crate::frames::RtklibEpoch;
-use crate::marshal::{instants, unix_us_to_sgp4_jd, utc_instant, utc_instants, vec3_finite};
+use crate::marshal::{instants, utc_instant, utc_instants, vec3_finite};
 use crate::ndm_error::omm_error;
 use crate::omm::Omm;
 use crate::rinex_clock::ClockInstant;
@@ -1152,7 +1152,7 @@ impl Tle {
         let mut positions = Vec::with_capacity(epochs_unix_us.len() * 3);
         let mut velocities = Vec::with_capacity(epochs_unix_us.len() * 3);
         for &epoch_unix_us in epochs_unix_us {
-            let jd = unix_us_to_sgp4_jd(epoch_unix_us);
+            let jd = CoreJulianDate::from_unix_microseconds(epoch_unix_us);
             let prediction = self
                 .satellite
                 .propagate_jd_with_decay_latch(jd, &mut latch.inner)

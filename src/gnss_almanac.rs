@@ -12,7 +12,9 @@ use serde_json::json;
 use wasm_bindgen::prelude::*;
 use wasm_bindgen::JsCast;
 
-use sidereon_core::astro::time::model::{Instant as CoreInstant, TimeScale as CoreTimeScale};
+use sidereon_core::astro::time::{
+    instant_from_unix_microseconds, Instant as CoreInstant, TimeScale as CoreTimeScale,
+};
 use sidereon_core::gnss_almanac::{
     resolve_week_rollover as core_resolve_week_rollover, AlmanacError as CoreAlmanacError,
     AlmanacFormat as CoreAlmanacFormat, AlmanacHealth as CoreAlmanacHealth,
@@ -30,12 +32,11 @@ use crate::error::{
 };
 use crate::gnss::GnssSystem;
 use crate::label::upper_snake_variant;
-use crate::marshal::carry_split_jd;
-use crate::precise_samples::{instant_from_js, instant_to_js, InstantJs, InstantRepresentationJs};
+use crate::marshal::time_input_error;
+use crate::precise_samples::{instant_from_js, instant_to_js, InstantJs};
 use crate::spp::parse_gnss_system;
 
 /// Microseconds from the Unix epoch (1970-01-01T00:00:00Z) to J2000 (2000-01-01T12:00:00Z).
-const J2000_UNIX_MICROS: i128 = 946_728_000_000_000;
 
 #[wasm_bindgen(typescript_custom_section)]
 const TS_GNSS_ALMANAC: &str = r#"
@@ -363,10 +364,8 @@ pub(crate) fn parse_scale_instant(value: JsValue, field: &str) -> Result<CoreIns
             }
             let us: i64 = serde_wasm_bindgen::from_value(unix_micros)
                 .map_err(|_| range_error(&format!("{field}.unixMicros exceeds i64 range")))?;
-            let nanos = (i128::from(us) - J2000_UNIX_MICROS)
-                .checked_mul(1_000)
-                .ok_or_else(|| range_error(&format!("{field} overflows Instant nanoseconds")))?;
-            return Ok(CoreInstant::from_nanos(CoreTimeScale::Utc, nanos));
+            return instant_from_unix_microseconds(CoreTimeScale::Utc, us)
+                .map_err(|error| crate::tropo::time_model_error(time_input_error(error)));
         }
     }
 
@@ -403,15 +402,8 @@ pub(crate) fn parse_scale_instant(value: JsValue, field: &str) -> Result<CoreIns
                 )));
             }
         }
-        let mut instant: InstantJs = serde_wasm_bindgen::from_value(value)
+        let instant: InstantJs = serde_wasm_bindgen::from_value(value)
             .map_err(|e| type_error(&format!("invalid {field}: {e}")))?;
-        if let InstantRepresentationJs::JulianDate { jd_whole, fraction } =
-            &mut instant.representation
-        {
-            let carried = carry_split_jd(*jd_whole, *fraction);
-            *jd_whole = carried.jd_whole;
-            *fraction = carried.fraction;
-        }
         return instant_from_js(instant);
     }
 

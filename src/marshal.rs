@@ -11,90 +11,101 @@ use wasm_bindgen::prelude::*;
 
 use sidereon::passes::UtcInstant;
 use sidereon_core::astro::covariance::{Covariance6, Covariance6Error};
-use sidereon_core::astro::sgp4::JulianDate as Sgp4JulianDate;
-use sidereon_core::astro::time::{JulianDateSplit, TimeScales};
+use sidereon_core::astro::time::{
+    instant_from_calendar, instant_to_calendar,
+    instant_to_j2000_seconds as core_instant_to_j2000_seconds,
+    instant_to_rounded_whole_j2000_seconds, j2000_seconds_from_split, normalize_julian_date_split,
+    Instant, InstantRepr, JulianDateSplit, LeapSecondHandling, TimeConversionError, TimeModelError,
+    TimeRounding, TimeScale, TimeScales,
+};
 
 use crate::error::{range_error, type_error};
 
-const UNIX_EPOCH_JD_WHOLE: i128 = 2_440_587;
-const UNIX_EPOCH_JD_FRACTION: f64 = 0.5;
-const MICROSECONDS_PER_DAY_I64: i64 = 86_400_000_000;
-
 /// Carry whole days from `fraction` (and any fractional part of `whole`) into
-/// `jd_whole` without recombining into a single `f64`.
-///
-/// Matches the engine's split-Julian-date carry arithmetic: when `fraction`
-/// leaves `[0, 1)` (for example `TimeScales.ttFraction` / `tdbFraction`
-/// exceeding `1.0` during 11:58:51-11:59:22 UTC each day), the whole-day carry
-/// is folded into `jd_whole` and the residual stays in `[0, 1)`. Non-finite or
-/// unrepresentable inputs are returned unchanged so the engine's own validator
-/// produces its typed error.
+/// `jd_whole` with the engine's `normalize_julian_date_split`, for example a
+/// `TimeScales.ttFraction` above `1.0`. A `*.5` or `*.0` whole part stays on
+/// its boundary. A pair the engine cannot carry (non-finite or beyond the day
+/// range) is returned unchanged, so the function that receives it reports its
+/// own typed error.
 pub fn carry_split_jd(whole: f64, fraction: f64) -> JulianDateSplit {
-    if !whole.is_finite() || !fraction.is_finite() {
-        return JulianDateSplit {
-            jd_whole: whole,
-            fraction,
-        };
-    }
-    if whole.fract() == 0.0 && (0.0..1.0).contains(&fraction) {
-        return JulianDateSplit {
-            jd_whole: whole,
-            fraction,
-        };
-    }
-    let whole_int = whole.floor();
-    let whole_frac = whole - whole_int;
-    let rem = whole_frac + fraction;
-    let carry = rem.floor();
-    let mut jd_whole = whole_int + carry;
-    if !jd_whole.is_finite() || (jd_whole - whole_int) != carry || (jd_whole - carry) != whole_int {
-        return JulianDateSplit {
-            jd_whole: whole,
-            fraction,
-        };
-    }
-    let mut frac = rem - carry;
-    if frac >= 1.0 {
-        let next = jd_whole + 1.0;
-        if !next.is_finite() || (next - jd_whole) != 1.0 {
-            return JulianDateSplit {
-                jd_whole: whole,
-                fraction,
-            };
-        }
-        jd_whole = next;
-        frac -= 1.0;
-    } else if frac < 0.0 {
-        let prev = jd_whole - 1.0;
-        if !prev.is_finite() || (jd_whole - prev) != 1.0 {
-            return JulianDateSplit {
-                jd_whole: whole,
-                fraction,
-            };
-        }
-        jd_whole = prev;
-        frac += 1.0;
-    }
-    JulianDateSplit {
-        jd_whole: jd_whole + 0.0,
-        fraction: frac + 0.0,
-    }
+    normalize_julian_date_split(whole, fraction).unwrap_or(JulianDateSplit {
+        jd_whole: whole,
+        fraction,
+    })
 }
 
-/// Convert a Unix-microsecond UTC timestamp into an SGP4 split Julian date
-/// `(whole, fraction)` with `fraction` in `[0, 1)`, carrying whole days in
-/// integer arithmetic so sub-second precision is never lost through a single
-/// `f64` sum.
-pub fn unix_us_to_sgp4_jd(epoch_unix_us: i64) -> Sgp4JulianDate {
-    let days = i128::from(epoch_unix_us.div_euclid(MICROSECONDS_PER_DAY_I64));
-    let rem = epoch_unix_us.rem_euclid(MICROSECONDS_PER_DAY_I64);
-    let mut whole = UNIX_EPOCH_JD_WHOLE + days;
-    let mut fraction = UNIX_EPOCH_JD_FRACTION + rem as f64 / MICROSECONDS_PER_DAY_I64 as f64;
-    if fraction >= 1.0 {
-        whole += 1;
-        fraction -= 1.0;
-    }
-    Sgp4JulianDate(whole as f64, fraction)
+/// Seconds since J2000 of an epoch in its own scale.
+///
+/// A `:60` label has no second of its own on this axis. It gives the second
+/// that follows it plus its fraction, the reading of
+/// `LeapSecondHandling::FollowingSecond` and, for whole seconds, of
+/// `Sp3::epochs_j2000_seconds`.
+pub fn instant_to_j2000_seconds(epoch: &Instant) -> f64 {
+    core_instant_to_j2000_seconds(*epoch)
+        .or_else(|error| match error {
+            TimeConversionError::InvalidLeapSecond { .. } => {
+                let following = instant_to_rounded_whole_j2000_seconds(
+                    *epoch,
+                    TimeRounding::Floor,
+                    LeapSecondHandling::FollowingSecond,
+                )?;
+                let label = instant_to_calendar(*epoch)?;
+                Ok(following as f64 + label.second.fract())
+            }
+            other => Err(other),
+        })
+        // Only a date whose seconds exceed the f64 range gets here: infinity.
+        .unwrap_or_else(|_| match epoch.repr {
+            InstantRepr::JulianDate(split) => {
+                j2000_seconds_from_split(split.jd_whole, split.fraction)
+            }
+            InstantRepr::Nanos(nanos) => nanos as f64,
+        })
+}
+
+/// `instant_from_calendar` for the signed calendar fields of a JS call.
+pub fn instant_from_civil_fields(
+    scale: TimeScale,
+    year: i32,
+    month: i32,
+    day: i32,
+    hour: i32,
+    minute: i32,
+    second: f64,
+) -> Result<Instant, TimeConversionError> {
+    let field = |field: &'static str, value: i32| {
+        u8::try_from(value).map_err(|_| TimeConversionError::OutOfRange {
+            field,
+            reason: "is not a calendar field",
+        })
+    };
+    instant_from_calendar(
+        scale,
+        year,
+        field("month", month)?,
+        field("day", day)?,
+        field("hour", hour)?,
+        field("minute", minute)?,
+        second,
+    )
+}
+
+/// The refusal of an engine time conversion in the shape of the other time
+/// input errors: the refused field and the reason.
+pub fn time_input_error(error: TimeConversionError) -> TimeModelError {
+    let field = error.field();
+    let reason = match error {
+        TimeConversionError::NotFinite { .. } => "must be finite",
+        TimeConversionError::OutOfRange { reason, .. }
+        | TimeConversionError::InvalidLeapSecond { reason, .. }
+        | TimeConversionError::UnsupportedScale { reason, .. }
+        | TimeConversionError::NotWholeUnit { reason, .. } => reason,
+        TimeConversionError::BeforeLeapSecondTable { .. } => {
+            "must not precede the leap-second table (1960-01-01T00:00:00 UTC)"
+        }
+        _ => "is not a valid time",
+    };
+    TimeModelError::InvalidInput { field, reason }
 }
 
 /// Build TEME instants from unix-microsecond epochs (a `BigInt64Array`).
@@ -342,68 +353,35 @@ pub fn lower_triangle21_to_full(values: &[f64; 21]) -> Vec<f64> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use sidereon_core::astro::sgp4::JulianDate as CoreSgp4Jd;
 
     #[test]
-    fn unix_us_to_sgp4_jd_difference_from_core_from_unix_microseconds_is_documented() {
-        // Core `JulianDate::from_unix_microseconds` anchors `whole` on TAI noon
-        // (`tai_whole`) and subtracts the TAI-UTC offset from the fraction,
-        // yielding negative fractions during the 37 s before UTC noon and
-        // 1-ULP rounding differences relative to the 4.6.0 UTC split helper.
-        // Verify the helper preserves its 4.6.0 UTC noon-centered split across
-        // a full day, Jan 1, and a leap-second day, and record where the bits
-        // differ from `CoreSgp4Jd::from_unix_microseconds`.
-        let samples: &[(&str, i64)] = &[
-            // 2024-01-01T00:00:00Z (Jan 1 midnight)
-            ("jan1_midnight", 1_704_067_200_000_000),
-            // 2024-01-01T11:59:30Z (within 37 s before UTC noon)
-            ("jan1_pre_noon", 1_704_110_370_000_000),
-            // 2024-01-01T12:00:00Z (Jan 1 noon)
-            ("jan1_noon", 1_704_110_400_000_000),
-            // 2016-12-31T23:59:59Z (leap-second day, just before 23:59:60)
-            ("leap_day_end", 1_483_228_799_000_000),
-            // 2017-01-01T00:00:00Z (immediately after leap second)
-            ("post_leap_jan1", 1_483_228_800_000_000),
-        ];
-
-        let mut differing_bits = 0usize;
-        for &(_label, us) in samples {
-            let helper = unix_us_to_sgp4_jd(us);
-            let core = CoreSgp4Jd::from_unix_microseconds(us);
-            assert!(
-                helper.fraction() >= 0.0 && helper.fraction() < 1.0,
-                "helper fraction out of [0, 1): {}",
-                helper.fraction()
-            );
-            let sum_diff =
-                ((helper.whole() - core.whole()) + (helper.fraction() - core.fraction())).abs();
-            assert!(sum_diff < 1e-12, "combined JD mismatch: {sum_diff}");
-            if helper.whole().to_bits() != core.whole().to_bits()
-                || helper.fraction().to_bits() != core.fraction().to_bits()
-            {
-                differing_bits += 1;
-            }
+    fn carried_dates_keep_their_boundary() {
+        for (whole, fraction, expected) in [
+            (2_460_000.5, 1.25, (2_460_001.5, 0.25)),
+            (2_460_000.0, -0.25, (2_459_999.0, 0.75)),
+            (2_460_000.5, 0.75, (2_460_000.5, 0.75)),
+        ] {
+            let split = carry_split_jd(whole, fraction);
+            assert_eq!((split.jd_whole, split.fraction), expected);
         }
-        // Pre-noon sample always differs in `whole` (TAI noon already crossed),
-        // confirming that replacing `unix_us_to_sgp4_jd` would change 4.6.0 bits.
-        assert!(differing_bits > 0);
+        assert!(carry_split_jd(f64::NAN, 0.0).jd_whole.is_nan());
+        assert_eq!(carry_split_jd(1e300, 2.0).fraction, 2.0);
+    }
 
-        // Sweep every 60 s across a full 24-hour day (2024-06-15).
-        let day_start_us: i64 = 1_718_409_600_000_000;
-        let mut day_diffs = 0usize;
-        for m in 0..1440 {
-            let us = day_start_us + m * 60_000_000;
-            let helper = unix_us_to_sgp4_jd(us);
-            let core = CoreSgp4Jd::from_unix_microseconds(us);
-            let sum_diff =
-                ((helper.whole() - core.whole()) + (helper.fraction() - core.fraction())).abs();
-            assert!(sum_diff < 1e-12);
-            if helper.whole().to_bits() != core.whole().to_bits()
-                || helper.fraction().to_bits() != core.fraction().to_bits()
-            {
-                day_diffs += 1;
-            }
-        }
-        assert!(day_diffs > 0);
+    #[test]
+    fn leap_labels_in_both_stored_forms_follow_the_label() {
+        let label = instant_from_calendar(TimeScale::Utc, 2016, 12, 31, 23, 59, 60.25).unwrap();
+        assert_eq!(instant_to_j2000_seconds(&label), 536_500_800.25);
+        // The pair SP3 and RINEX clock epochs hold.
+        let stored = Instant::from_julian_date(
+            TimeScale::Utc,
+            JulianDateSplit {
+                jd_whole: 2_457_754.5,
+                fraction: -0.75 / 86_400.0,
+            },
+        );
+        assert_eq!(instant_to_j2000_seconds(&stored), 536_500_800.25);
+        let before = instant_from_calendar(TimeScale::Utc, 2016, 12, 31, 23, 59, 59.25).unwrap();
+        assert_eq!(instant_to_j2000_seconds(&before), 536_500_799.25);
     }
 }
