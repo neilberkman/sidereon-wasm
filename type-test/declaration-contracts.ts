@@ -3729,8 +3729,14 @@ function astrodynamicsContracts(
   }).dense;
   NodeBindings.propagateState({
     ...request,
-    denseOutput: true,
-    drag: { bcFactorM2Kg: 0.02, extraDragKey: true, spaceWeather: { ap: 12, extraWeatherKey: 1 } },
+    drag: { bcFactorM2Kg: 0.02, spaceWeather: { ap: 12 } },
+  });
+  // @ts-expect-error Sampled propagation returns no dense output.
+  NodeBindings.propagateState({ ...request, denseOutput: true });
+  NodeBindings.propagateState({
+    ...request,
+    // @ts-expect-error Unknown names in drag are refused.
+    drag: { bcFactorM2Kg: 0.02, extraDragKey: true },
   });
   const weather = NodeBindings.parseSpaceWeather(new Uint8Array());
   // @ts-expect-error Table-driven sampled propagation rejects unknown keys.
@@ -3738,8 +3744,10 @@ function astrodynamicsContracts(
   // @ts-expect-error Fit integration options do not include dense output.
   new NodeBindings.OrbitParameterFitOptions({ integratorOptions: { denseOutput: true } });
   const releasedFitOptions: NodeBindings.OrbitFitOptions = {
-    integratorOptions: { initialStepS: 60, extraNumericOption: 1 },
+    integratorOptions: { initialStepS: 60 },
   };
+  // @ts-expect-error Unknown names in the integration options are refused.
+  releasedFitOptions.integratorOptions = { initialStepS: 60, extraNumericOption: 1 };
   // @ts-expect-error An orbit fit returns no dense output.
   releasedFitOptions.integratorOptions = { initialStepS: 60, denseOutput: 1 };
   void releasedFitOptions;

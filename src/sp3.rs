@@ -3529,6 +3529,7 @@ export type ClockRelativity =
 export interface Ut1Validated<T> { value: T; ut1Degraded: "beforeCoverage" | "afterCoverage" | null; }
 export interface SelectedPositionClock { positionEcefM: [number, number, number]; clockS: number; groupDelayS: number | null; }
 export interface SelectedPositionOptionalClock { positionEcefM: [number, number, number]; clockS: number | null; }
+/** Further properties are ignored, and so is a misspelled optional one. */
 export interface Sp3PreciseEphemerisStateSample {
   sat: string;
   epoch?: number;

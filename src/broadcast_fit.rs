@@ -128,7 +128,7 @@ fn parse_options(options: JsValue) -> Result<CoreBroadcastFitOptions, JsValue> {
     if options.is_undefined() || options.is_null() {
         return Ok(CoreBroadcastFitOptions::default());
     }
-    let input: BroadcastFitOptionsInput = serde_wasm_bindgen::from_value(options)
+    let input: BroadcastFitOptionsInput = crate::decode::from_value(options)
         .map_err(|e| type_error(&format!("invalid BroadcastFitOptions: {e}")))?;
     let mut out = match input.message {
         Some(message) => CoreBroadcastFitOptions::for_message(parse_fit_message(message)?),

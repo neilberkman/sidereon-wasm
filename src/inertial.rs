@@ -251,7 +251,7 @@ fn nav_state_from_input(input: NavStateInput) -> Result<core_inertial::NavState,
 
 fn nav_state(value: JsValue) -> Result<core_inertial::NavState, JsValue> {
     reject_nav_state(&value, "inertial navigation state")?;
-    let input: NavStateInput = serde_wasm_bindgen::from_value(value)
+    let input: NavStateInput = crate::decode::from_value(value)
         .map_err(|error| type_error(&format!("invalid inertial navigation state: {error}")))?;
     nav_state_from_input(input)
 }
@@ -287,7 +287,7 @@ struct ImuSampleOutput {
 
 fn imu_sample(value: JsValue) -> Result<core_inertial::ImuSample, JsValue> {
     reject_unknown_keys(&value, "IMU sample", IMU_SAMPLE_KEYS)?;
-    let input: ImuSampleInput = serde_wasm_bindgen::from_value(value)
+    let input: ImuSampleInput = crate::decode::part_from_value(value)
         .map_err(|error| type_error(&format!("invalid IMU sample: {error}")))?;
     match input.kind.as_str() {
         "rate" => Ok(core_inertial::ImuSample::rate(
@@ -386,7 +386,7 @@ impl StrapdownMechanizer {
         #[wasm_bindgen(unchecked_param_type = "InertialErrorModel")] model: JsValue,
     ) -> Result<(), JsValue> {
         reject_imu_error_model(&model)?;
-        let input: ImuErrorModelInput = serde_wasm_bindgen::from_value(model)
+        let input: ImuErrorModelInput = crate::decode::from_value(model)
             .map_err(|error| type_error(&format!("invalid IMU error model: {error}")))?;
         let model = core_inertial::ImuErrorModel {
             bias: input.bias.into(),
@@ -402,7 +402,7 @@ impl StrapdownMechanizer {
         #[wasm_bindgen(unchecked_param_type = "InertialMechanizationConfig")] config: JsValue,
     ) -> Result<(), JsValue> {
         reject_mechanization_config(&config, "mechanization config")?;
-        let config: MechanizationConfigInput = serde_wasm_bindgen::from_value(config)
+        let config: MechanizationConfigInput = crate::decode::from_value(config)
             .map_err(|error| type_error(&format!("invalid mechanization config: {error}")))?;
         if config.coning_correction.as_deref().unwrap_or("off") != "off" {
             return Err(type_error("only 'off' coning correction is supported"));
@@ -544,7 +544,7 @@ fn default_seed() -> u64 {
 
 fn simulator_options(value: JsValue) -> Result<core_inertial::ImuSimulationOptions, JsValue> {
     reject_simulator_options(&value)?;
-    let input: SimulatorOptionsInput = serde_wasm_bindgen::from_value(value)
+    let input: SimulatorOptionsInput = crate::decode::from_value(value)
         .map_err(|error| type_error(&format!("invalid IMU simulation options: {error}")))?;
     let output = match input.output.as_str() {
         "increment" => core_inertial::ImuSimulationOutput::Increment,
@@ -573,7 +573,7 @@ impl ImuSimulator {
         #[wasm_bindgen(unchecked_param_type = "InertialSimulatorOptions")] options: JsValue,
     ) -> Result<ImuSimulator, JsValue> {
         reject_imu_spec(&spec, "IMU specification")?;
-        let spec: ImuSpecInput = serde_wasm_bindgen::from_value(spec)
+        let spec: ImuSpecInput = crate::decode::from_value(spec)
             .map_err(|error| type_error(&format!("invalid IMU specification: {error}")))?;
         let inner = core_inertial::ImuSimulator::new(spec.into(), simulator_options(options)?)
             .map_err(inertial_error)?;
@@ -610,7 +610,7 @@ impl ImuSimulator {
         #[wasm_bindgen(unchecked_param_type = "CorrectedImuIncrementInput")] increment: JsValue,
     ) -> Result<JsValue, JsValue> {
         reject_corrected_increment(&increment, "corrected IMU increment")?;
-        let input: CorrectedIncrementInput = serde_wasm_bindgen::from_value(increment)
+        let input: CorrectedIncrementInput = crate::decode::from_value(increment)
             .map_err(|error| type_error(&format!("invalid corrected IMU increment: {error}")))?;
         let sample = self
             .inner
@@ -649,14 +649,14 @@ pub fn simulate_imu_samples_js(
     #[wasm_bindgen(unchecked_param_type = "InertialSimulatorOptions")] options: JsValue,
 ) -> Result<JsValue, JsValue> {
     reject_array_item_keys(&trajectory, "IMU truth trajectory", NAV_STATE_KEYS)?;
-    let trajectory: Vec<NavStateInput> = serde_wasm_bindgen::from_value(trajectory)
+    let trajectory: Vec<NavStateInput> = crate::decode::from_value(trajectory)
         .map_err(|error| type_error(&format!("invalid IMU truth trajectory: {error}")))?;
     let states = trajectory
         .into_iter()
         .map(nav_state_from_input)
         .collect::<Result<Vec<_>, _>>()?;
     reject_imu_spec(&spec, "IMU specification")?;
-    let spec: ImuSpecInput = serde_wasm_bindgen::from_value(spec)
+    let spec: ImuSpecInput = crate::decode::from_value(spec)
         .map_err(|error| type_error(&format!("invalid IMU specification: {error}")))?;
     let result =
         core_inertial::simulate_imu_samples(&states, spec.into(), simulator_options(options)?)
@@ -688,11 +688,11 @@ pub fn simulate_imu_samples_from_increments_js(
         "corrected IMU increments",
         CORRECTED_INCREMENT_KEYS,
     )?;
-    let inputs: Vec<CorrectedIncrementInput> = serde_wasm_bindgen::from_value(increments)
+    let inputs: Vec<CorrectedIncrementInput> = crate::decode::from_value(increments)
         .map_err(|error| type_error(&format!("invalid corrected IMU increments: {error}")))?;
     let increments = inputs.into_iter().map(Into::into).collect::<Vec<_>>();
     reject_imu_spec(&spec, "IMU specification")?;
-    let spec: ImuSpecInput = serde_wasm_bindgen::from_value(spec)
+    let spec: ImuSpecInput = crate::decode::from_value(spec)
         .map_err(|error| type_error(&format!("invalid IMU specification: {error}")))?;
     let result = core_inertial::simulate_imu_samples_from_increments(
         &increments,
@@ -795,7 +795,7 @@ pub fn quaternion_to_dcm_js(
     #[wasm_bindgen(unchecked_param_type = "InertialQuaternion")] quaternion: JsValue,
 ) -> Result<JsValue, JsValue> {
     reject_unknown_keys(&quaternion, "attitude quaternion", QUATERNION_KEYS)?;
-    let input: QuaternionInput = serde_wasm_bindgen::from_value(quaternion)
+    let input: QuaternionInput = crate::decode::part_from_value(quaternion)
         .map_err(|error| type_error(&format!("invalid attitude quaternion: {error}")))?;
     let quaternion = core_inertial::AttitudeQuaternion::new(input.w, input.x, input.y, input.z)
         .map_err(inertial_error)?;
@@ -850,7 +850,7 @@ pub fn mechanize_ecef_js(
     #[wasm_bindgen(unchecked_param_type = "InertialMechanizationInput")] input: JsValue,
 ) -> Result<JsValue, JsValue> {
     reject_standalone_mechanization(&input)?;
-    let input: StandaloneMechanizationInput = serde_wasm_bindgen::from_value(input)
+    let input: StandaloneMechanizationInput = crate::decode::from_value(input)
         .map_err(|error| type_error(&format!("invalid mechanization input: {error}")))?;
     let state = nav_state_from_input(input.state)?;
     let increment: core_inertial::CorrectedImuIncrement = input.increment.into();
@@ -918,7 +918,7 @@ pub fn imu_spec_from_datasheet_js(
     #[wasm_bindgen(unchecked_param_type = "InertialImuSpec")] spec: JsValue,
 ) -> Result<JsValue, JsValue> {
     reject_imu_spec(&spec, "IMU specification")?;
-    let input: ImuSpecInput = serde_wasm_bindgen::from_value(spec)
+    let input: ImuSpecInput = crate::decode::from_value(spec)
         .map_err(|error| type_error(&format!("invalid IMU specification: {error}")))?;
     let spec = core_inertial::ImuSpec::from(input);
     to_plain_js(&ImuSpecOutput::from(spec), "IMU specification")
@@ -980,7 +980,7 @@ pub fn correct_imu_sample_js(
 ) -> Result<JsValue, JsValue> {
     let sample = imu_sample(sample)?;
     reject_imu_error_model(&model)?;
-    let input: ImuErrorModelInput = serde_wasm_bindgen::from_value(model)
+    let input: ImuErrorModelInput = crate::decode::from_value(model)
         .map_err(|error| type_error(&format!("invalid IMU error model: {error}")))?;
     let model = core_inertial::ImuErrorModel {
         bias: input.bias.into(),
@@ -1005,7 +1005,7 @@ pub fn validate_imu_spec_js(
     #[wasm_bindgen(unchecked_param_type = "InertialImuSpec")] spec: JsValue,
 ) -> Result<(), JsValue> {
     reject_imu_spec(&spec, "IMU specification")?;
-    let input: ImuSpecInput = serde_wasm_bindgen::from_value(spec)
+    let input: ImuSpecInput = crate::decode::from_value(spec)
         .map_err(|error| type_error(&format!("invalid IMU specification: {error}")))?;
     core_inertial::ImuSpec::from(input)
         .validate()
@@ -1017,7 +1017,7 @@ pub fn validate_imu_calibration_js(
     #[wasm_bindgen(unchecked_param_type = "InertialCalibration")] calibration: JsValue,
 ) -> Result<(), JsValue> {
     reject_calibration(&calibration, "IMU calibration")?;
-    let input: CalibrationInput = serde_wasm_bindgen::from_value(calibration)
+    let input: CalibrationInput = crate::decode::from_value(calibration)
         .map_err(|error| type_error(&format!("invalid IMU calibration: {error}")))?;
     core_inertial::ImuCalibration::from(input)
         .validate()
@@ -1029,7 +1029,7 @@ pub fn validate_imu_bias_js(
     #[wasm_bindgen(unchecked_param_type = "InertialBias")] bias: JsValue,
 ) -> Result<(), JsValue> {
     reject_bias(&bias, "IMU bias")?;
-    let input: BiasInput = serde_wasm_bindgen::from_value(bias)
+    let input: BiasInput = crate::decode::from_value(bias)
         .map_err(|error| type_error(&format!("invalid IMU bias: {error}")))?;
     core_inertial::ImuBias::from(input)
         .validate()
@@ -1041,7 +1041,7 @@ pub fn validate_imu_rate_random_walk_js(
     #[wasm_bindgen(unchecked_param_type = "InertialRateRandomWalk")] value: JsValue,
 ) -> Result<(), JsValue> {
     reject_unknown_keys(&value, "IMU rate random walk", RATE_RANDOM_WALK_KEYS)?;
-    let input: RateRandomWalkInput = serde_wasm_bindgen::from_value(value)
+    let input: RateRandomWalkInput = crate::decode::part_from_value(value)
         .map_err(|error| type_error(&format!("invalid IMU rate random walk: {error}")))?;
     core_inertial::ImuRateRandomWalk::from(input)
         .validate()
@@ -1060,7 +1060,7 @@ pub fn normalize_attitude_quaternion_js(
     #[wasm_bindgen(unchecked_param_type = "InertialQuaternion")] quaternion: JsValue,
 ) -> Result<JsValue, JsValue> {
     reject_unknown_keys(&quaternion, "attitude quaternion", QUATERNION_KEYS)?;
-    let input: QuaternionInput = serde_wasm_bindgen::from_value(quaternion)
+    let input: QuaternionInput = crate::decode::part_from_value(quaternion)
         .map_err(|error| type_error(&format!("invalid attitude quaternion: {error}")))?;
     let result = core_inertial::AttitudeQuaternion::new(input.w, input.x, input.y, input.z)
         .map_err(inertial_error)?;

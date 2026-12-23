@@ -17,6 +17,7 @@ export type Vec3 = [number, number, number] | Float64Array;
 export type Vec4 = [number, number, number, number] | Float64Array;
 export type Matrix3 = number[] | Float64Array;
 
+/** Further properties are ignored, and so is a misspelled optional one. */
 export interface SourceSensor {
     /** Sensor position in a caller-chosen 2D or 3D Cartesian frame, in metres. */
     positionM: number[] | Float64Array;
@@ -393,7 +394,10 @@ export interface SppRequest {
  */
 export type NequickGArithmetic = "exact" | "fast";
 
-/** One ray for nequickGStecTecu and nequickGDelayM: degrees and metres. */
+/**
+ * One ray for nequickGStecTecu and nequickGDelayM: degrees and metres.
+ * Further properties are ignored, and so is a misspelled optional one.
+ */
 export interface NequickGEval {
     ai0: number;
     ai1: number;
@@ -790,6 +794,7 @@ export interface AraimGeometry {
     clockSystems: string[];
 }
 
+/** Further properties are ignored, and so is a misspelled optional one. */
 export interface AraimSatelliteIsmModel {
     sigmaUraM: number;
     sigmaUreM: number;
@@ -888,6 +893,7 @@ export interface RtkRinexDualArcOptions {
     includePredictionTime?: boolean;
 }
 
+/** Further properties are ignored, and so is a misspelled optional one. */
 export interface RtkArcObservation {
     satelliteId: string;
     ambiguityId: string;
@@ -1029,6 +1035,7 @@ export interface RtkCycleSlipSplitArc {
     nEpochs: number;
 }
 
+/** Further properties are ignored, and so is a misspelled optional one. */
 export interface RtkDualFrequencyObservation {
     ambiguityId: string;
     p1M: number;
@@ -1211,6 +1218,7 @@ export interface PppCivil {
     second: number;
 }
 
+/** Further properties are ignored, and so is a misspelled optional one. */
 export interface PppObservation {
     satelliteId: string;
     ambiguityId: string;
@@ -1252,6 +1260,7 @@ export interface PppEpoch {
     observations: PppObservation[];
 }
 
+/** Further properties are ignored, and so is a misspelled optional one. */
 export interface PppFloatState {
     positionM: Vec3;
     clocksM: number[];
@@ -1518,7 +1527,10 @@ export interface OmmMeta {
     comments?: OmmComments;
 }
 
-/** A TEME state sample for TLE fitting. */
+/**
+ * A TEME state sample for TLE fitting.
+ * Further properties are ignored, and so is a misspelled optional one.
+ */
 export interface TleFitSample {
     /** Split Julian date. */
     epoch: [number, number];
@@ -2004,7 +2016,10 @@ export interface SbasLogOptions {
 
 export type Ut1Validity = "strict" | "permissive";
 
-/** A geodetic station for the observe and meridian-transit functions. */
+/**
+ * A geodetic station for the observe and meridian-transit functions.
+ * Further properties are ignored, and so is a misspelled optional one.
+ */
 export interface ObserveStation {
     latitudeDeg: number;
     longitudeDeg: number;

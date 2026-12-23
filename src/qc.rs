@@ -26,6 +26,7 @@ use crate::error::{range_error, type_error};
 use crate::spp::KlobucharInput;
 
 #[derive(Deserialize)]
+#[serde(rename(deserialize = "record"))]
 #[serde(rename_all = "camelCase")]
 struct ObservationInput {
     satellite_id: String,
@@ -69,6 +70,26 @@ impl Default for SurfaceMetInput {
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct FdeRequest {
+    // `epoch` and `epochIndex` come with the rows of `sppInputsFromRinexObs`;
+    // the RAIM options of the request are read in `raim::options_from_js`.
+    #[serde(default, rename = "epoch")]
+    _epoch: crate::decode::ReadElsewhere,
+    #[serde(default, rename = "epochIndex")]
+    _epoch_index: crate::decode::ReadElsewhere,
+    #[serde(default, rename = "sbasIono")]
+    _sbas_iono: crate::decode::ReadElsewhere,
+    #[serde(default, rename = "pFa")]
+    _p_fa: crate::decode::ReadElsewhere,
+    #[serde(default, rename = "weights")]
+    _weights: crate::decode::ReadElsewhere,
+    #[serde(default, rename = "weightsMode")]
+    _weights_mode: crate::decode::ReadElsewhere,
+    #[serde(default, rename = "weightEntries")]
+    _weight_entries: crate::decode::ReadElsewhere,
+    #[serde(default, rename = "varianceOptions")]
+    _variance_options: crate::decode::ReadElsewhere,
+    #[serde(default, rename = "nSystems")]
+    _n_systems: crate::decode::ReadElsewhere,
     observations: Vec<ObservationInput>,
     t_rx_j2000_s: f64,
     t_rx_second_of_day_s: f64,
@@ -285,7 +306,7 @@ pub fn fde(eph: &dyn EphemerisSource, request: JsValue) -> Result<FdeSolution, J
         crate::ionosphere::refuse_misplaced_nequick_g_arithmetic(&epoch)?;
     }
     let sbas_iono = crate::spp::parse_sbas_iono_from_request(&request)?;
-    let req: FdeRequest = serde_wasm_bindgen::from_value(request.clone())
+    let req: FdeRequest = crate::decode::from_value(request.clone())
         .map_err(|e| type_error(&format!("invalid FDE request: {e}")))?;
 
     if req.observations.is_empty() {

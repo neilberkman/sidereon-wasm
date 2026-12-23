@@ -394,7 +394,7 @@ impl RtklibRelpos {
         #[wasm_bindgen(unchecked_param_type = "RelposOptions")] options: JsValue,
     ) -> Result<Self, JsValue> {
         check_options(&options)?;
-        let input: Options = serde_wasm_bindgen::from_value(options)
+        let input: Options = crate::decode::from_value(options)
             .map_err(|e| type_error(&format!("invalid RelposOptions: {e}")))?;
         core::RtklibRelpos::new(input.into_core()?)
             .map(Self)
@@ -407,7 +407,7 @@ impl RtklibRelpos {
         #[wasm_bindgen(unchecked_param_type = "RelposEpoch")] epoch: JsValue,
     ) -> Result<bool, JsValue> {
         check_epoch(&epoch)?;
-        let input: Epoch = serde_wasm_bindgen::from_value(epoch)
+        let input: Epoch = crate::decode::from_value(epoch)
             .map_err(|e| type_error(&format!("invalid RelposEpoch: {e}")))?;
         self.0.update(&input.into_core()?).map_err(relpos_error)
     }

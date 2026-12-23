@@ -136,7 +136,7 @@ fn probability_options(value: JsValue) -> Result<CoreProbabilityOptions, JsValue
     let input: ProbabilityOptionsInput = if value.is_undefined() || value.is_null() {
         ProbabilityOptionsInput::default()
     } else {
-        serde_wasm_bindgen::from_value(value)
+        crate::decode::from_value(value)
             .map_err(|e| type_error(&format!("invalid geofence probability options: {e}")))?
     };
     let mut options = CoreProbabilityOptions::default();
@@ -312,6 +312,7 @@ struct ProbabilityOptionsInput {
 }
 
 #[derive(Deserialize)]
+#[serde(rename(deserialize = "record"))]
 #[serde(rename_all = "camelCase")]
 struct UncertaintyInput {
     kind: Option<String>,
@@ -324,6 +325,7 @@ struct UncertaintyInput {
 }
 
 #[derive(Deserialize)]
+#[serde(rename(deserialize = "record"))]
 #[serde(rename_all = "camelCase")]
 struct PositionEstimateInput {
     lat_rad: f64,
@@ -421,7 +423,7 @@ impl Geofence {
         options: JsValue,
     ) -> Result<f64, JsValue> {
         let position = geodetic(lat_rad, lon_rad, height_m)?;
-        let uncertainty_input: UncertaintyInput = serde_wasm_bindgen::from_value(uncertainty_value)
+        let uncertainty_input: UncertaintyInput = crate::decode::from_value(uncertainty_value)
             .map_err(|e| type_error(&format!("invalid geofence uncertainty: {e}")))?;
         let uncertainty = uncertainty(uncertainty_input)?;
         let options = probability_options(options)?;
@@ -434,18 +436,21 @@ impl Geofence {
     /// `samples` is an array of `{ latRad, lonRad, heightM?, uncertainty }`.
     /// `options.enterConfidence` and `options.leaveConfidence` configure
     /// hysteresis; absent values use the core defaults.
+    ///
+    /// A sample may have further properties: a misspelled optional one is
+    /// ignored.
     #[wasm_bindgen(js_name = crossingProbability)]
     pub fn crossing_probability(
         &self,
         samples: JsValue,
         options: JsValue,
     ) -> Result<JsValue, JsValue> {
-        let sample_inputs: Vec<PositionEstimateInput> = serde_wasm_bindgen::from_value(samples)
+        let sample_inputs: Vec<PositionEstimateInput> = crate::decode::from_value(samples)
             .map_err(|e| type_error(&format!("invalid geofence samples: {e}")))?;
         let option_input: ProbabilityOptionsInput = if options.is_undefined() || options.is_null() {
             ProbabilityOptionsInput::default()
         } else {
-            serde_wasm_bindgen::from_value(options.clone())
+            crate::decode::from_value(options.clone())
                 .map_err(|e| type_error(&format!("invalid geofence crossing options: {e}")))?
         };
         let probability_options = probability_options(options)?;
@@ -528,6 +533,8 @@ pub fn geofence_containment_probability(
 }
 
 /// Probabilistic crossing detection with default hysteresis.
+///
+/// A sample may have further properties: a misspelled optional one is ignored.
 #[wasm_bindgen(js_name = geofenceCrossingProbability)]
 pub fn geofence_crossing_probability(
     vertices: &[f64],

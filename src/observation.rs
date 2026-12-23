@@ -42,6 +42,7 @@ fn surface_point_to_object(point: SurfacePoint) -> Result<JsValue, JsValue> {
 }
 
 #[derive(Deserialize)]
+#[serde(rename(deserialize = "record"))]
 #[serde(rename_all = "camelCase")]
 struct StationInput {
     latitude_deg: f64,
@@ -177,13 +178,13 @@ fn parse_options(options: JsValue) -> Result<CoreObserveOptions, JsValue> {
     if options.is_undefined() || options.is_null() {
         return Ok(CoreObserveOptions::default());
     }
-    let input: ObserveOptionsInput = serde_wasm_bindgen::from_value(options)
+    let input: ObserveOptionsInput = crate::decode::from_value(options)
         .map_err(|e| type_error(&format!("invalid observe options: {e}")))?;
     input.to_core()
 }
 
 fn parse_station(station: JsValue) -> Result<GeodeticStationKm, JsValue> {
-    let station: StationInput = serde_wasm_bindgen::from_value(station)
+    let station: StationInput = crate::decode::from_value(station)
         .map_err(|e| type_error(&format!("invalid station: {e}")))?;
     Ok(station.to_core())
 }

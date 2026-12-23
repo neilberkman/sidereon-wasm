@@ -685,6 +685,12 @@ test("combined wide-lane and ionosphere-free driver accepts per-system reference
     },
   }));
   const result = solveWideLaneFixedRtkArc(multi, { baseM: dualBaseM, applyTroposphere: false });
+  const unstated = solveWideLaneFixedRtkArc(multi, { baseM: dualBaseM });
+  assert.deepEqual(
+    unstated,
+    solveWideLaneFixedRtkArc(multi, { baseM: dualBaseM, applyTroposphere: true }),
+  );
+  assert.notDeepEqual(unstated.ionosphereFree, result.ionosphereFree);
   assert.deepEqual(Object.keys(result.wideLane.references).sort(), ["E", "G"]);
   assert.deepEqual(Object.keys(result.ionosphereFree.references).sort(), ["E", "G"]);
   assert.equal(result.solution.elevationMaskConverged, true);

@@ -241,7 +241,7 @@ fn parse_policy(policy: JsValue) -> Result<SpaceWeatherPolicy, JsValue> {
             "requireGeomagnetic",
         ],
     )?;
-    let input: PolicyInput = serde_wasm_bindgen::from_value(policy)
+    let input: PolicyInput = crate::decode::part_from_value(policy)
         .map_err(|e| type_error(&format!("invalid space-weather policy: {e}")))?;
     Ok(input.to_core())
 }
@@ -388,7 +388,7 @@ pub(crate) fn clone_space_weather_source_and_table_from_js(
         f107a: Option<f64>,
         ap: Option<f64>,
     }
-    let input: FixedSpaceWeatherInput = serde_wasm_bindgen::from_value(value.clone())
+    let input: FixedSpaceWeatherInput = crate::decode::part_from_value(value.clone())
         .map_err(|e| type_error(&format!("invalid spaceWeather: {e}")))?;
     let defaults = CoreSpaceWeather::default();
     let sw = CoreSpaceWeather {
@@ -654,7 +654,7 @@ fn decay_impl(
     request: JsValue,
     context: Option<&sidereon_core::astro::propagator::PropagationContext>,
 ) -> Result<JsValue, JsValue> {
-    let req: DecayRequest = serde_wasm_bindgen::from_value(request)
+    let req: DecayRequest = crate::decode::from_value(request)
         .map_err(|e| type_error(&format!("invalid decay request: {e}")))?;
     let position = vec3_finite("positionKm", &req.position_km)?;
     let velocity = vec3_finite("velocityKmS", &req.velocity_km_s)?;

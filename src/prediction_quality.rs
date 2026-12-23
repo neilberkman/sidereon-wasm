@@ -336,15 +336,18 @@ enum ClockDatumInput {
     Label(String),
 }
 
-#[derive(Deserialize)]
-#[serde(untagged)]
 enum SisreWeightsInput {
     Label(String),
-    Fixed {
-        radial: f64,
-        #[serde(rename = "transverseNormalSquared")]
-        transverse_normal_squared: f64,
-    },
+    Fixed(FixedSisreWeightsInput),
+}
+
+crate::decode::decode_by_type!(SisreWeightsInput, "a string or an object", is_text => Label, is_object => Fixed);
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct FixedSisreWeightsInput {
+    radial: f64,
+    transverse_normal_squared: f64,
 }
 
 #[derive(Deserialize, Default)]
@@ -405,10 +408,10 @@ fn parse_sisre_weights(input: SisreWeightsInput) -> Result<CoreSisreWeightSelect
                 "invalid sisreWeights {other:?}: expected \"montenbruck2018\" or {{ radial, transverseNormalSquared }}"
             ))),
         },
-        SisreWeightsInput::Fixed {
+        SisreWeightsInput::Fixed(FixedSisreWeightsInput {
             radial,
             transverse_normal_squared,
-        } => {
+        }) => {
             let weights = CoreSisreWeights::new(radial, transverse_normal_squared).map_err(|_| {
                 pq_error(CorePredictionQualityError::InvalidInput {
                     field: "sisre_weights",
@@ -431,7 +434,7 @@ fn parse_options(
     if options.is_undefined() || options.is_null() {
         return Ok(out);
     }
-    let input: PredictionQualityOptionsInput = serde_wasm_bindgen::from_value(options)
+    let input: PredictionQualityOptionsInput = crate::decode::from_value(options)
         .map_err(|e| type_error(&format!("invalid PredictionQualityOptions: {e}")))?;
     if let Some(triad) = input.triad {
         out.triad = parse_triad(triad)?;
@@ -458,7 +461,7 @@ fn parse_options(
 }
 
 fn parse_satellites(satellites: JsValue) -> Result<Vec<GnssSatelliteId>, JsValue> {
-    let tokens: Vec<String> = serde_wasm_bindgen::from_value(satellites)
+    let tokens: Vec<String> = crate::decode::from_value(satellites)
         .map_err(|e| type_error(&format!("satellites must be an array of strings: {e}")))?;
     tokens
         .iter()

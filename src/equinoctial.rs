@@ -39,6 +39,7 @@ impl From<CoreRetrogradeFactor> for RetrogradeFactor {
 }
 
 #[derive(Serialize, Deserialize)]
+#[serde(rename(deserialize = "record"))]
 #[serde(rename_all = "camelCase")]
 struct EquinoctialObject {
     a: f64,
@@ -51,6 +52,7 @@ struct EquinoctialObject {
 }
 
 #[derive(Serialize, Deserialize)]
+#[serde(rename(deserialize = "record"))]
 #[serde(rename_all = "camelCase")]
 struct ModifiedEquinoctialObject {
     p: f64,
@@ -79,6 +81,7 @@ struct ElementsObject {
 }
 
 #[derive(Deserialize)]
+#[serde(rename(deserialize = "record"))]
 #[serde(rename_all = "camelCase", default)]
 struct ElementsInput {
     p: f64,
@@ -160,7 +163,7 @@ fn parse_orbit_type(value: &str) -> Result<OrbitType, JsValue> {
 }
 
 fn coe_from_js(value: JsValue) -> Result<ClassicalElements, JsValue> {
-    let input: ElementsInput = serde_wasm_bindgen::from_value(value)
+    let input: ElementsInput = crate::decode::from_value(value)
         .map_err(|e| type_error(&format!("invalid ClassicalElements: {e}")))?;
     let mut coe = ClassicalElements::new(
         input.p, input.ecc, input.incl, input.raan, input.argp, input.nu,
@@ -206,7 +209,7 @@ fn eq_to_js(eq: CoreEq) -> Result<JsValue, JsValue> {
 }
 
 fn eq_from_js(value: JsValue) -> Result<CoreEq, JsValue> {
-    let input: EquinoctialObject = serde_wasm_bindgen::from_value(value)
+    let input: EquinoctialObject = crate::decode::from_value(value)
         .map_err(|e| type_error(&format!("invalid EquinoctialElements: {e}")))?;
     Ok(CoreEq {
         a: input.a,
@@ -233,7 +236,7 @@ fn mee_to_js(mee: CoreMee) -> Result<JsValue, JsValue> {
 }
 
 fn mee_from_js(value: JsValue) -> Result<CoreMee, JsValue> {
-    let input: ModifiedEquinoctialObject = serde_wasm_bindgen::from_value(value)
+    let input: ModifiedEquinoctialObject = crate::decode::from_value(value)
         .map_err(|e| type_error(&format!("invalid ModifiedEquinoctialElements: {e}")))?;
     Ok(CoreMee {
         p: input.p,
@@ -268,6 +271,9 @@ fn state_to_js(r: [f64; 3], v: [f64; 3]) -> Result<JsValue, JsValue> {
 /// does not fit the eccentricity are refused with `detail.cause.cause.kind`
 /// `"inconsistentElements"`. Refusals throw an `Error` with `detail.family`
 /// `"equinoctial"`.
+///
+/// The elements may have further properties: a misspelled optional one is
+/// ignored.
 #[wasm_bindgen(js_name = coe2eq)]
 pub fn coe2eq(coe: JsValue, factor: Option<RetrogradeFactor>) -> Result<JsValue, JsValue> {
     let coe = coe_from_js(coe)?;
@@ -302,6 +308,9 @@ pub fn eq2coe(eq: JsValue) -> Result<JsValue, JsValue> {
 /// orbit type are refused with `detail.cause.cause.kind`
 /// `"inconsistentElements"`. `a` is not read. Refusals throw an `Error` with
 /// `detail.family` `"equinoctial"`.
+///
+/// The elements may have further properties: a misspelled optional one is
+/// ignored.
 #[wasm_bindgen(js_name = coe2mee)]
 pub fn coe2mee(coe: JsValue, factor: Option<RetrogradeFactor>) -> Result<JsValue, JsValue> {
     let coe = coe_from_js(coe)?;

@@ -721,7 +721,7 @@ fn log_options(options: JsValue) -> Result<SbasLogOptions, JsValue> {
             "SBAS log options",
             &["policy", "referenceWeek"],
         )?;
-        serde_wasm_bindgen::from_value(options)
+        crate::decode::part_from_value(options)
             .map_err(|e| type_error(&format!("invalid SBAS log options: {e}")))?
     };
     let mut out = SbasLogOptions::default().with_policy(sbas_policy(input.policy.as_deref())?);
@@ -1892,7 +1892,7 @@ impl SbasIonoGrid {
                     "t0J2000S",
                 ],
             )?;
-            let row: SbasIgpCtorInput = serde_wasm_bindgen::from_value(item)
+            let row: SbasIgpCtorInput = crate::decode::part_from_value(item)
                 .map_err(|e| type_error(&format!("invalid igps[{i}]: {e}")))?;
             let igp = SbasIgp {
                 lat_deg: row.lat_deg,

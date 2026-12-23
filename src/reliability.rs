@@ -33,6 +33,7 @@ fn to_js<T: Serialize>(value: &T) -> Result<JsValue, JsValue> {
 }
 
 #[derive(Deserialize)]
+#[serde(rename(deserialize = "record"))]
 #[serde(rename_all = "camelCase")]
 struct RangeReliabilityRowInput {
     id: String,
@@ -193,7 +194,7 @@ fn parse_options(value: JsValue) -> Result<CoreReliabilityOptions, JsValue> {
     if value.is_undefined() || value.is_null() {
         return ReliabilityOptionsInput::default().to_core();
     }
-    let input: ReliabilityOptionsInput = serde_wasm_bindgen::from_value(value)
+    let input: ReliabilityOptionsInput = crate::decode::from_value(value)
         .map_err(|e| type_error(&format!("invalid reliability options: {e}")))?;
     input.to_core()
 }
@@ -225,7 +226,7 @@ pub fn wtest_noncentrality(alpha: f64, power: f64) -> Result<JsValue, JsValue> {
 /// `minRedundancy` return `null` for `mdbM`, `externalEnuM`, and `biasToNoise`.
 #[wasm_bindgen(js_name = reliabilityDesign)]
 pub fn reliability_design(rows: JsValue, options: JsValue) -> Result<JsValue, JsValue> {
-    let rows: Vec<RangeReliabilityRowInput> = serde_wasm_bindgen::from_value(rows)
+    let rows: Vec<RangeReliabilityRowInput> = crate::decode::from_value(rows)
         .map_err(|e| type_error(&format!("invalid reliability rows: {e}")))?;
     let rows = rows
         .into_iter()

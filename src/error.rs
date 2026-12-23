@@ -33,7 +33,7 @@ pub fn u64_bigint(value: JsValue, field: &str) -> Result<u64, JsValue> {
     if !value.is_bigint() {
         return Err(type_error(&format!("{field} must be a bigint")));
     }
-    serde_wasm_bindgen::from_value(value).map_err(|_| {
+    crate::decode::from_value(value).map_err(|_| {
         range_error(&format!(
             "{field} must be between 0n and 18446744073709551615n"
         ))
@@ -288,10 +288,8 @@ pub fn enum_arg<T: Copy>(
 
 /// Refuse an unknown own property on a supplied input object.
 ///
-/// `serde_wasm_bindgen` 0.6.5 deserializes a struct by asking the object for
-/// each declared field in turn, so a property the struct does not declare is
-/// never offered to serde and `deny_unknown_fields` would be inert. Without
-/// this walk a misspelt key reads as an absent field.
+/// For objects that are read property by property; what [`crate::decode`]
+/// reads is checked there.
 ///
 /// `Object::getOwnPropertyNames` lists every own string property name,
 /// enumerable or not, and does not invoke an accessor. A wasm-bindgen class
@@ -307,20 +305,11 @@ pub fn reject_unknown_keys(
     if !object.is_object() || object.is_null() || js_sys::Array::is_array(object) {
         return Err(type_error(&format!("{container} must be an object")));
     }
-    let names = js_sys::Object::get_own_property_names(object.unchecked_ref::<js_sys::Object>());
-    for index in 0..names.length() {
-        let Some(key) = names.get(index).as_string() else {
-            continue;
-        };
-        if key == "__wbg_ptr" {
-            continue;
-        }
-        if !known.contains(&key.as_str()) {
-            return Err(type_error(&format!(
-                "unknown {container} property '{key}'; expected one of {}",
-                known.join(", ")
-            )));
-        }
+    if let Some(key) = crate::decode::unknown_key(object, known) {
+        return Err(type_error(&format!(
+            "unknown {container} property '{key}'; expected one of {}",
+            known.join(", ")
+        )));
     }
     Ok(())
 }

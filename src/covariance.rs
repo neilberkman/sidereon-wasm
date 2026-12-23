@@ -25,7 +25,7 @@ use sidereon_core::astro::state::CartesianState;
 use crate::error::{engine_error, range_error, reject_unknown_keys, type_error};
 use crate::force_model_input::{
     force_model_kind, integrator_kind, reject_drag_property, reject_object_property_keys,
-    ForceModelInput, IntegratorOptionsInput,
+    stated_mu, ForceModelInput, IntegratorOptionsInput,
 };
 use crate::marshal::{covariance6_error, covariance6_flat, covariance6_from_flat, vec3_finite};
 
@@ -241,6 +241,8 @@ struct CovariancePropagationRequest {
     #[serde(default)]
     max_steps: Option<u32>,
     #[serde(default)]
+    method: Option<f64>,
+    #[serde(default)]
     integration_selector: Option<f64>,
     #[serde(default)]
     mu_km3_s2: Option<f64>,
@@ -313,6 +315,7 @@ impl DragInput {
 }
 
 fn force_model(label: Option<&str>, mu_km3_s2: Option<f64>) -> Result<ForceModelKind, JsValue> {
+    let mu_km3_s2 = stated_mu(mu_km3_s2)?;
     match label.unwrap_or("two_body") {
         "two_body" => Ok(match mu_km3_s2 {
             Some(mu_km3_s2) => ForceModelKind::TwoBody { mu_km3_s2 },
@@ -328,24 +331,7 @@ fn force_model(label: Option<&str>, mu_km3_s2: Option<f64>) -> Result<ForceModel
     }
 }
 
-fn parse_method_field(request: &JsValue) -> Result<Option<Option<f64>>, JsValue> {
-    let value = js_sys::Reflect::get(request, &JsValue::from_str("method"))?;
-    if value.is_undefined() {
-        Ok(None)
-    } else if value.is_null() {
-        Ok(Some(None))
-    } else {
-        value
-            .as_f64()
-            .map(|method| Some(Some(method)))
-            .ok_or_else(|| type_error("method must be a number or null"))
-    }
-}
-
-fn integrator_options(
-    req: &CovariancePropagationRequest,
-    method: Option<Option<f64>>,
-) -> Result<IntegratorOptions, JsValue> {
+fn integrator_options(req: &CovariancePropagationRequest) -> Result<IntegratorOptions, JsValue> {
     let input = IntegratorOptionsInput {
         abs_tol: req.abs_tol,
         rel_tol: req.rel_tol,
@@ -353,7 +339,7 @@ fn integrator_options(
         min_step_s: req.min_step_s,
         max_step_s: req.max_step_s,
         max_steps: req.max_steps,
-        method,
+        method: req.method,
         integration_selector: req.integration_selector,
     };
     let options = input
@@ -434,8 +420,7 @@ pub fn propagate_covariance(
         PROCESS_NOISE_KEYS,
     )?;
     reject_drag_property(&request)?;
-    let method = parse_method_field(&request)?;
-    let req: CovariancePropagationRequest = serde_wasm_bindgen::from_value(request)
+    let req: CovariancePropagationRequest = crate::decode::part_from_value(request)
         .map_err(|e| type_error(&format!("invalid covariance propagation request: {e}")))?;
     let position = vec3_finite("positionKm", &req.position_km)?;
     let velocity = vec3_finite("velocityKmS", &req.velocity_km_s)?;
@@ -449,7 +434,7 @@ pub fn propagate_covariance(
         force_model(req.force_model.as_deref(), req.mu_km3_s2)?,
         kind,
     )
-    .with_options(integrator_options(&req, method)?);
+    .with_options(integrator_options(&req)?);
 
     if let Some(drag) = &req.drag {
         let drag_params = drag.to_core()?;
@@ -501,6 +486,7 @@ impl CovarianceEphemeris {
 }
 
 #[derive(Deserialize)]
+#[serde(rename(deserialize = "record"))]
 #[serde(rename_all = "camelCase")]
 struct TransportSegmentInput {
     state_transition_matrix: Vec<f64>,
@@ -560,12 +546,12 @@ pub fn transport_covariance_js(
     options: JsValue,
 ) -> Result<CovarianceTransportResult, JsValue> {
     let covariance0 = covariance6_from_flat("covariance", covariance)?;
-    let segment_inputs: Vec<TransportSegmentInput> = serde_wasm_bindgen::from_value(segments)
+    let segment_inputs: Vec<TransportSegmentInput> = crate::decode::from_value(segments)
         .map_err(|e| type_error(&format!("invalid covariance segments: {e}")))?;
     let options: TransportRequest = if options.is_undefined() || options.is_null() {
         TransportRequest::default()
     } else {
-        serde_wasm_bindgen::from_value(options)
+        crate::decode::from_value(options)
             .map_err(|e| type_error(&format!("invalid covariance transport options: {e}")))?
     };
 

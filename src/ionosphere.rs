@@ -211,6 +211,7 @@ pub(crate) fn nequick_g_arithmetic_or_exact<'de, D: Deserializer<'de>>(
 /// above the reference sphere. `month` is `1..=12` and `utcHours` is the UTC time
 /// of day in `[0, 24]`. `nequickGArithmetic` is `"exact"` (default) or `"fast"`.
 #[derive(Deserialize)]
+#[serde(rename(deserialize = "record"))]
 #[serde(rename_all = "camelCase")]
 struct NequickGEvalInput {
     ai0: f64,
@@ -252,7 +253,7 @@ impl NequickGEvalInput {
 fn nequick_g_eval(
     eval: JsValue,
 ) -> Result<(GalileoNequickCoeffs, NequickGRayEval, NequickGArithmetic), JsValue> {
-    let input: NequickGEvalInput = serde_wasm_bindgen::from_value(eval)
+    let input: NequickGEvalInput = crate::decode::from_value(eval)
         .map_err(|e| type_error(&format!("invalid NeQuick-G evaluation: {e}")))?;
     Ok(input.split())
 }

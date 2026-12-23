@@ -237,6 +237,15 @@ test("mmap terrain store built from DTED fixtures matches DTED terrain", () => {
   const p = cases[0];
   const ellipsoidal = store.ellipsoidalHeightM(p.longitudeDeg, p.latitudeDeg);
   assert.equal(typeof ellipsoidal.valueM, "number");
+  const lookup = { interpolation: "bilinear" };
+  assert.equal(
+    store.ellipsoidalHeightMWithOptions(p.longitudeDeg, p.latitudeDeg, lookup).valueM,
+    ellipsoidal.valueM,
+  );
+  assert.equal(
+    store.orthometricHeightMWithOptions(p.longitudeDeg, p.latitudeDeg, lookup).valueM,
+    p.bilinearM,
+  );
   assert.equal(
     store.ellipsoidalHeightMWithModel(p.longitudeDeg, p.latitudeDeg, {}, oneDegree).valueM,
     ellipsoidal.valueM,

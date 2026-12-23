@@ -1045,7 +1045,7 @@ fn parse_grid_spec(value: JsValue) -> Result<CoreGeoidGridSpec, JsValue> {
         return Err(type_error("spec must be a GeoidGridSpec object"));
     }
     reject_unknown_keys(&value, "GeoidGridSpec", GEOID_GRID_SPEC_KEYS)?;
-    let scalars: GeoidGridSpecScalars = serde_wasm_bindgen::from_value(value.clone())
+    let scalars: GeoidGridSpecScalars = crate::decode::part_from_value(value.clone())
         .map_err(|e| type_error(&format!("invalid GeoidGridSpec: {e}")))?;
     let n_lat = index_arg(scalars.n_lat, "spec.nLat")?;
     let n_lon = index_arg(scalars.n_lon, "spec.nLon")?;

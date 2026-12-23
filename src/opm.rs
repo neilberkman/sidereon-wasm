@@ -25,6 +25,7 @@ use crate::ndm_error::opm_error;
 /// Optional OPM header fields. `ccsdsOpmVers` defaults to `"2.0"`; every
 /// other absent field is absent from the message.
 #[derive(Deserialize, Default)]
+#[serde(rename(deserialize = "record"))]
 #[serde(rename_all = "camelCase", default)]
 struct OpmHeaderMeta {
     ccsds_opm_vers: Option<String>,
@@ -39,6 +40,7 @@ struct OpmHeaderMeta {
 
 /// One `USER_DEFINED_*` parameter, verbatim.
 #[derive(Serialize, Deserialize)]
+#[serde(rename(deserialize = "record"))]
 #[serde(rename_all = "camelCase")]
 struct OpmUserDefinedJs {
     parameter: String,
@@ -63,7 +65,7 @@ fn parse_header_meta(value: JsValue) -> Result<OpmHeaderMeta, JsValue> {
                 "userDefinedComments",
             ],
         )?;
-        serde_wasm_bindgen::from_value(value)
+        crate::decode::part_from_value(value)
             .map_err(|e| type_error(&format!("invalid Opm meta: {e}")))
     }
 }

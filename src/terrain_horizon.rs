@@ -381,7 +381,7 @@ fn parse_station(value: JsValue) -> Result<CoreHorizonStation, JsValue> {
             } else {
                 reject_unknown_keys(&value, "itrf station", &["kind", "xM", "yM", "zM"])?;
             }
-            let input: StationObjectInput = serde_wasm_bindgen::from_value(value)
+            let input: StationObjectInput = crate::decode::part_from_value(value)
                 .map_err(|e| type_error(&format!("invalid itrf station: {e}")))?;
             let coords = match (input.position_m, input.x_m, input.y_m, input.z_m) {
                 (Some(pos), None, None, None) => vec3("station.positionM", &pos)?,
@@ -407,7 +407,7 @@ fn parse_station(value: JsValue) -> Result<CoreHorizonStation, JsValue> {
                 "geodetic station",
                 &["kind", "latRad", "lonRad", "heightM"],
             )?;
-            let input: StationObjectInput = serde_wasm_bindgen::from_value(value)
+            let input: StationObjectInput = crate::decode::part_from_value(value)
                 .map_err(|e| type_error(&format!("invalid geodetic station: {e}")))?;
             let lat_rad = input
                 .lat_rad
@@ -428,7 +428,7 @@ fn parse_station(value: JsValue) -> Result<CoreHorizonStation, JsValue> {
                 "terrainSurface station",
                 &["kind", "latRad", "lonRad"],
             )?;
-            let input: StationObjectInput = serde_wasm_bindgen::from_value(value)
+            let input: StationObjectInput = crate::decode::part_from_value(value)
                 .map_err(|e| type_error(&format!("invalid terrainSurface station: {e}")))?;
             let lat_rad = input
                 .lat_rad
@@ -444,7 +444,7 @@ fn parse_station(value: JsValue) -> Result<CoreHorizonStation, JsValue> {
                 "terrainSurfaceDeg station",
                 &["kind", "latDeg", "lonDeg"],
             )?;
-            let input: StationObjectInput = serde_wasm_bindgen::from_value(value)
+            let input: StationObjectInput = crate::decode::part_from_value(value)
                 .map_err(|e| type_error(&format!("invalid terrainSurfaceDeg station: {e}")))?;
             let lat_deg = input
                 .lat_deg
@@ -549,7 +549,7 @@ fn parse_options<'a>(
             }
         }
     }
-    let input: HorizonMaskOptionsInput = serde_wasm_bindgen::from_value(options)
+    let input: HorizonMaskOptionsInput = crate::decode::part_from_value(options)
         .map_err(|e| type_error(&format!("invalid HorizonMaskOptions: {e}")))?;
     if let Some(v) = input.azimuth_step_deg {
         out = out.with_azimuth_step_deg(v);

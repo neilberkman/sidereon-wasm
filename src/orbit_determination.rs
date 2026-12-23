@@ -34,7 +34,7 @@ use crate::error::{
 use crate::force_model_input::{
     force_model_kind, get_js_prop, integrator_base, integrator_kind, is_plain_js_object,
     opt_f64_prop, opt_string_prop, opt_usize_prop, parse_drag_js, parse_force_model_js,
-    parse_integrator_options_js, IntegrationSelector, INTEGRATOR_OPTION_KEYS,
+    parse_integrator_options_js, IntegrationSelector,
 };
 use crate::geometry_quality::GeometryQualityJs;
 use crate::marshal::instant_to_j2000_seconds;
@@ -97,7 +97,8 @@ export type OrbitFitEstimatorInput =
 export type OrbitFitSpaceWeatherInput = SpaceWeatherSourceInput;
 export interface OrbitFitOptions {
   estimator?: OrbitFitEstimatorInput;
-  forceModel?: unknown;
+  /** Without it the fit uses the Earth Phase A force model. */
+  forceModel?: NumericalForceModel;
   /**
    * Gravitational parameter in km^3/s^2 for `"two_body"`, `"two_body_j2"` and
    * the two-body gravity of a composite. The Earth Phase A and Earth Phase B
@@ -108,19 +109,14 @@ export interface OrbitFitOptions {
   muKm3S2?: number;
   /** `"dp54"` (Dormand–Prince 5(4)) or `"rk4"`. Without it the method is that of the estimator: Dormand–Prince 8(5,3) for normalized QR, 5(4) for column-scaled. */
   integrator?: string;
-  /** Numerical integration overrides. */
-  integratorOptions?:
-    | IntegratorOptions
-    | (Record<string, number> & {
-        /** Refused: a fit returns no dense output. */
-        denseOutput?: never;
-      });
+  /** Numerical integration overrides. `denseOutput` is refused: a fit returns no dense output. */
+  integratorOptions?: IntegratorOptions;
   solverOptions?: { gtol?: number; ftol?: number; xtol?: number; maxNfev?: number };
   linearSolve?: OrbitFitLinearSolve;
   /** Finite positive cutoffs; unknown names are refused. */
   geometryThresholds?: GeometryQualityThresholdsInput | null;
   minLedgerSamples?: number;
-  drag?: unknown;
+  drag?: NumericalDragOptions;
   /** Optional per-epoch space-weather table (with optional policy) or fixed values for drag. */
   spaceWeather?: OrbitFitSpaceWeatherInput | null;
   /** Optional propagation context (e.g. custom EOP/body-fixed provider or DE ephemeris). */
@@ -165,7 +161,7 @@ fn parse_satellite(token: &str) -> Result<GnssSatelliteId, JsValue> {
 }
 
 fn parse_satellites(value: JsValue) -> Result<Vec<GnssSatelliteId>, JsValue> {
-    let tokens: Vec<String> = serde_wasm_bindgen::from_value(value)
+    let tokens: Vec<String> = crate::decode::from_value(value)
         .map_err(|e| type_error(&format!("invalid satellites: {e}")))?;
     tokens.iter().map(|token| parse_satellite(token)).collect()
 }
@@ -206,7 +202,6 @@ fn parse_estimator_js(
 fn parse_solver_options_js(
     value: &JsValue,
     defaults: SolveOptions,
-    strict_keys: bool,
 ) -> Result<SolveOptions, JsValue> {
     if value.is_undefined() || value.is_null() {
         return Ok(defaults);
@@ -214,13 +209,11 @@ fn parse_solver_options_js(
     if !is_plain_js_object(value) {
         return Err(type_error("solverOptions must be an object"));
     }
-    if strict_keys {
-        reject_unknown_keys(
-            value,
-            "solver options",
-            &["gtol", "ftol", "xtol", "maxNfev"],
-        )?;
-    }
+    reject_unknown_keys(
+        value,
+        "solver options",
+        &["gtol", "ftol", "xtol", "maxNfev"],
+    )?;
     let mut options = defaults;
     if let Some(gtol) = opt_f64_prop(value, "gtol", "solverOptions.gtol")? {
         options.gtol = gtol;
@@ -317,7 +310,7 @@ fn parse_geometry_thresholds(
 
 fn orbit_options_impl(
     input: JsValue,
-    strict_keys: bool,
+    ctx_name: &str,
     default_earth_phase_a: bool,
 ) -> Result<OrbitFitOptions, JsValue> {
     let defaults = OrbitFitOptions::default();
@@ -329,20 +322,9 @@ fn orbit_options_impl(
         return Ok(options);
     }
     if !is_plain_js_object(&input) {
-        return Err(type_error(if strict_keys {
-            "gapFit.fit must be an object"
-        } else {
-            "orbit-fit options must be an object"
-        }));
+        return Err(type_error(&format!("{ctx_name} must be an object")));
     }
-    let ctx_name = if strict_keys {
-        "gapFit.fit"
-    } else {
-        "orbit-fit options"
-    };
-    if strict_keys {
-        reject_unknown_keys(&input, "gapFit.fit", ORBIT_FIT_OPTION_KEYS)?;
-    }
+    reject_unknown_keys(&input, ctx_name, ORBIT_FIT_OPTION_KEYS)?;
 
     let sw_val = get_js_prop(&input, "spaceWeather", ctx_name)?;
     let space_weather = if sw_val.is_undefined() || sw_val.is_null() {
@@ -382,7 +364,6 @@ fn orbit_options_impl(
     let integrator_options: IntegratorOptions = parse_integrator_options_js(
         &integrator_input,
         integrator_base(integrator_label.as_deref(), defaults.integrator_options),
-        strict_keys.then_some(INTEGRATOR_OPTION_KEYS),
     )?;
     if !(integrator_options.initial_step.is_finite() && integrator_options.initial_step > 0.0) {
         return Err(range_error(
@@ -392,11 +373,10 @@ fn orbit_options_impl(
     let solver_opts = parse_solver_options_js(
         &get_js_prop(&input, "solverOptions", ctx_name)?,
         defaults.solver_options,
-        strict_keys,
     )?;
     let linear_solve_label = opt_string_prop(&input, "linearSolve", "linearSolve")?;
     let min_ledger_samples = opt_usize_prop(&input, "minLedgerSamples", "minLedgerSamples")?;
-    let drag = parse_drag_js(&get_js_prop(&input, "drag", ctx_name)?, strict_keys)?;
+    let drag = parse_drag_js(&get_js_prop(&input, "drag", ctx_name)?)?;
 
     options = options
         .with_estimator(estimator)
@@ -420,11 +400,11 @@ fn orbit_options_impl(
 }
 
 pub(crate) fn orbit_options(input: JsValue) -> Result<OrbitFitOptions, JsValue> {
-    orbit_options_impl(input, false, false)
+    orbit_options_impl(input, "orbit-fit options", false)
 }
 
 pub(crate) fn orbit_options_for_gap_fit(input: JsValue) -> Result<OrbitFitOptions, JsValue> {
-    orbit_options_impl(input, true, true)
+    orbit_options_impl(input, "gapFit.fit", true)
 }
 
 /// Build `OrbitFitOptions` matching core `OrbitFitOptions::trust_region(linearSolve)`.
@@ -721,6 +701,7 @@ pub fn fit_precise_ephemeris_sample_orbit(
 }
 
 #[derive(Serialize, Deserialize)]
+#[serde(rename(deserialize = "record"))]
 #[serde(rename_all = "camelCase")]
 struct StateSampleInputJs {
     sat: String,
@@ -796,7 +777,7 @@ impl OrientedPreciseEphemerisStateSample {
         #[wasm_bindgen(unchecked_param_type = "Sp3PreciseEphemerisStateSample")] sample: JsValue,
         orientation: &EarthOrientation,
     ) -> Result<OrientedPreciseEphemerisStateSample, JsValue> {
-        let parsed: StateSampleInputJs = serde_wasm_bindgen::from_value(sample)
+        let parsed: StateSampleInputJs = crate::decode::from_value(sample)
             .map_err(|e| type_error(&format!("invalid state sample: {e}")))?;
         let sample = parsed.to_core()?;
         Ok(Self {

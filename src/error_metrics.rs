@@ -39,6 +39,7 @@ fn metrics_error(error: ErrorMetricsError) -> JsValue {
 }
 
 #[derive(Deserialize)]
+#[serde(rename(deserialize = "record"))]
 #[serde(rename_all = "camelCase")]
 struct ReceiverInput {
     lat_rad: f64,
@@ -55,6 +56,7 @@ impl ReceiverInput {
 }
 
 #[derive(Deserialize)]
+#[serde(rename(deserialize = "record"))]
 #[serde(rename_all = "camelCase")]
 struct KinematicSolutionInput {
     #[serde(deserialize_with = "crate::exact::vec3")]
@@ -89,6 +91,7 @@ impl KinematicSolutionInput {
 }
 
 #[derive(Deserialize)]
+#[serde(rename(deserialize = "record"))]
 #[serde(rename_all = "camelCase")]
 struct PositionCovarianceInput {
     #[serde(deserialize_with = "crate::exact::mat3")]
@@ -271,13 +274,16 @@ pub fn metrics_from_enu_covariance_m2(
 /// Rotate an ECEF covariance to ENU and compute position-error metrics.
 ///
 /// `receiver` is `{ latRad, lonRad, heightM? }` with radians and metres.
+///
+/// The receiver may have further properties: a misspelled optional one is
+/// ignored.
 #[wasm_bindgen(js_name = metricsFromEcefCovarianceM2)]
 pub fn metrics_from_ecef_covariance_m2(
     covariance_ecef_m2: JsValue,
     receiver: JsValue,
 ) -> Result<PositionErrorMetrics, JsValue> {
     let covariance = crate::exact::mat3_from_js(covariance_ecef_m2)?;
-    let receiver: ReceiverInput = serde_wasm_bindgen::from_value(receiver)
+    let receiver: ReceiverInput = crate::decode::from_value(receiver)
         .map_err(|e| type_error(&format!("invalid receiver: {e}")))?;
     Ok(PositionErrorMetrics {
         inner: core_metrics_from_ecef_covariance_m2(covariance, receiver.to_core()?)
@@ -293,7 +299,7 @@ pub fn metrics_from_ecef_covariance_m2(
 pub fn metrics_from_position_covariance(
     covariance: JsValue,
 ) -> Result<PositionErrorMetrics, JsValue> {
-    let covariance: PositionCovarianceInput = serde_wasm_bindgen::from_value(covariance)
+    let covariance: PositionCovarianceInput = crate::decode::from_value(covariance)
         .map_err(|e| type_error(&format!("invalid position covariance: {e}")))?;
     Ok(PositionErrorMetrics {
         inner: core_metrics_from_position_covariance(&covariance.to_core())
@@ -307,7 +313,7 @@ pub fn metrics_from_position_covariance(
 /// extra kinematic fields are accepted and ignored by this metric calculation.
 #[wasm_bindgen(js_name = metricsFromKinematicSolution)]
 pub fn metrics_from_kinematic_solution(solution: JsValue) -> Result<PositionErrorMetrics, JsValue> {
-    let solution: KinematicSolutionInput = serde_wasm_bindgen::from_value(solution)
+    let solution: KinematicSolutionInput = crate::decode::from_value(solution)
         .map_err(|e| type_error(&format!("invalid kinematic solution: {e}")))?;
     Ok(PositionErrorMetrics {
         inner: core_metrics_from_kinematic_solution(&solution.to_core()).map_err(metrics_error)?,

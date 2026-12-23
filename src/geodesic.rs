@@ -110,7 +110,7 @@ fn parse_polygon_options(value: JsValue) -> Result<CoreGeodesicPolygonOptions, J
         ));
     }
     reject_unknown_keys(&value, "GeodesicPolygonOptions", POLYGON_OPTION_KEYS)?;
-    let input: GeodesicPolygonOptionsInput = serde_wasm_bindgen::from_value(value)
+    let input: GeodesicPolygonOptionsInput = crate::decode::part_from_value(value)
         .map_err(|e| type_error(&format!("invalid GeodesicPolygonOptions: {e}")))?;
     let mut opts = CoreGeodesicPolygonOptions::default();
     if let Some(reverse) = input.reverse {

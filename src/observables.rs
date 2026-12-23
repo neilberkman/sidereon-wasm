@@ -544,6 +544,7 @@ impl IonoFreePseudorangeResult {
 }
 
 #[derive(Deserialize)]
+#[serde(rename(deserialize = "record"))]
 #[serde(rename_all = "camelCase")]
 struct PseudorangeObsInput {
     satellite_id: String,
@@ -567,15 +568,15 @@ pub fn ionosphere_free_pseudoranges(
     band2: JsValue,
     overrides: JsValue,
 ) -> Result<IonoFreePseudorangeResult, JsValue> {
-    let band1: Vec<PseudorangeObsInput> = serde_wasm_bindgen::from_value(band1)
-        .map_err(|e| type_error(&format!("invalid band1: {e}")))?;
-    let band2: Vec<PseudorangeObsInput> = serde_wasm_bindgen::from_value(band2)
-        .map_err(|e| type_error(&format!("invalid band2: {e}")))?;
+    let band1: Vec<PseudorangeObsInput> =
+        crate::decode::from_value(band1).map_err(|e| type_error(&format!("invalid band1: {e}")))?;
+    let band2: Vec<PseudorangeObsInput> =
+        crate::decode::from_value(band2).map_err(|e| type_error(&format!("invalid band2: {e}")))?;
     let overrides: Vec<PseudorangeOverrideInput> =
         if overrides.is_undefined() || overrides.is_null() {
             Vec::new()
         } else {
-            serde_wasm_bindgen::from_value(overrides)
+            crate::decode::from_value(overrides)
                 .map_err(|e| type_error(&format!("invalid overrides: {e}")))?
         };
 
@@ -661,7 +662,7 @@ fn var_options(options: JsValue) -> Result<CoreVarOptions, JsValue> {
     let input: PseudorangeVarianceOptionsInput = if options.is_undefined() || options.is_null() {
         PseudorangeVarianceOptionsInput::default()
     } else {
-        serde_wasm_bindgen::from_value(options)
+        crate::decode::from_value(options)
             .map_err(|e| type_error(&format!("invalid variance options: {e}")))?
     };
     input.to_core()
@@ -768,6 +769,7 @@ impl SatelliteVector {
 }
 
 #[derive(Deserialize)]
+#[serde(rename(deserialize = "record"))]
 #[serde(rename_all = "camelCase")]
 struct WeightEntryInput {
     satellite_id: String,
@@ -777,7 +779,7 @@ struct WeightEntryInput {
 }
 
 fn weight_entries(entries: JsValue) -> Result<Vec<CoreWeightEntry>, JsValue> {
-    let entries: Vec<WeightEntryInput> = serde_wasm_bindgen::from_value(entries)
+    let entries: Vec<WeightEntryInput> = crate::decode::from_value(entries)
         .map_err(|e| type_error(&format!("invalid weight entries: {e}")))?;
     Ok(entries
         .into_iter()
@@ -807,6 +809,8 @@ pub fn sigmas(entries: JsValue, options: JsValue) -> Result<SatelliteVector, JsV
 }
 
 /// Build satellite-keyed inverse-variance pseudorange weights.
+///
+/// An entry may have further properties: a misspelled optional one is ignored.
 #[wasm_bindgen(js_name = weightVector)]
 pub fn weight_vector(entries: JsValue, options: JsValue) -> Result<SatelliteVector, JsValue> {
     let entries = weight_entries(entries)?;
@@ -901,6 +905,7 @@ impl RaimWeights {
 
 #[wasm_bindgen(typescript_custom_section)]
 const TS_CARRIER_PHASE_EPOCH: &str = r#"
+/** Further properties are ignored, and so is a misspelled optional one. */
 export interface CarrierPhaseArcEpoch {
     phi1Cycles?: number;
     phi2Cycles?: number;
@@ -916,6 +921,7 @@ export interface CarrierPhaseArcEpoch {
 "#;
 
 #[derive(Deserialize, Default)]
+#[serde(rename(deserialize = "record"))]
 #[serde(rename_all = "camelCase", default)]
 struct ArcEpochInput {
     phi1_cycles: Option<f64>,
@@ -948,8 +954,8 @@ impl ArcEpochInput {
 
 fn arc_from_js(arc: JsValue) -> Result<Vec<ArcEpoch>, JsValue> {
     let js_epochs = js_sys::Array::from(&arc);
-    let arc: Vec<ArcEpochInput> = serde_wasm_bindgen::from_value(arc.clone())
-        .map_err(|e| type_error(&format!("invalid arc: {e}")))?;
+    let arc: Vec<ArcEpochInput> =
+        crate::decode::from_value(arc).map_err(|e| type_error(&format!("invalid arc: {e}")))?;
     arc.into_iter()
         .enumerate()
         .map(|(index, input)| {
@@ -975,7 +981,7 @@ fn cycle_slip_options(options: JsValue) -> Result<CoreCycleSlipOptions, JsValue>
     let input: CycleSlipOptionsInput = if options.is_undefined() || options.is_null() {
         CycleSlipOptionsInput::default()
     } else {
-        serde_wasm_bindgen::from_value(options)
+        crate::decode::from_value(options)
             .map_err(|e| type_error(&format!("invalid cycle-slip options: {e}")))?
     };
     let core_default = CoreCycleSlipOptions::default();
@@ -1237,6 +1243,7 @@ impl VelocitySolution {
 }
 
 #[derive(Deserialize)]
+#[serde(rename(deserialize = "record"))]
 #[serde(rename_all = "camelCase")]
 struct VelocityObsInput {
     satellite_id: String,
@@ -1258,7 +1265,7 @@ fn velocity_options(options: JsValue) -> Result<CoreVelOptions, JsValue> {
     let input: VelocitySolveOptionsInput = if options.is_undefined() || options.is_null() {
         VelocitySolveOptionsInput::default()
     } else {
-        serde_wasm_bindgen::from_value(options)
+        crate::decode::from_value(options)
             .map_err(|e| type_error(&format!("invalid velocity options: {e}")))?
     };
     let core_default = CoreVelOptions::default();
@@ -1283,7 +1290,7 @@ fn velocity_options(options: JsValue) -> Result<CoreVelOptions, JsValue> {
 /// `observations` is an array of `{ satelliteId, value, carrierHz,
 /// satClockDriftSS? }`; `receiverEcefM` is a length-3 `Float64Array`.
 fn decode_velocity_observations(observations: JsValue) -> Result<Vec<CoreVelObs>, JsValue> {
-    let observations: Vec<VelocityObsInput> = serde_wasm_bindgen::from_value(observations)
+    let observations: Vec<VelocityObsInput> = crate::decode::from_value(observations)
         .map_err(|e| type_error(&format!("invalid observations: {e}")))?;
     observations
         .into_iter()
@@ -1439,7 +1446,7 @@ pub(crate) fn predict_options(options: JsValue) -> Result<CorePredictOptions, Js
     let input: PredictOptionsInput = if options.is_undefined() || options.is_null() {
         PredictOptionsInput::default()
     } else {
-        serde_wasm_bindgen::from_value(options)
+        crate::decode::from_value(options)
             .map_err(|e| type_error(&format!("invalid predict options: {e}")))?
     };
     let core_default = CorePredictOptions::default();
@@ -2257,7 +2264,7 @@ fn replica_options(options: JsValue) -> Result<CoreReplicaOptions, JsValue> {
     if options.is_undefined() || options.is_null() {
         return Ok(CoreReplicaOptions::one_code_period());
     }
-    let input: ReplicaOptionsInput = serde_wasm_bindgen::from_value(options)
+    let input: ReplicaOptionsInput = crate::decode::from_value(options)
         .map_err(|e| type_error(&format!("invalid replica options: {e}")))?;
     let core_default = CoreReplicaOptions::one_code_period();
     if let Some(count) = input.num_samples {
@@ -2297,7 +2304,7 @@ fn correlate_options(options: JsValue) -> Result<CoreCorrelateOptions, JsValue> 
     if options.is_undefined() || options.is_null() {
         return Ok(CoreCorrelateOptions::default());
     }
-    let input: CorrelateOptionsInput = serde_wasm_bindgen::from_value(options)
+    let input: CorrelateOptionsInput = crate::decode::from_value(options)
         .map_err(|e| type_error(&format!("invalid correlate options: {e}")))?;
     let core_default = CoreCorrelateOptions::default();
     let mut options = CoreCorrelateOptions::default();
@@ -2325,7 +2332,7 @@ fn acquisition_options(options: JsValue) -> Result<CoreAcqOptions, JsValue> {
     if options.is_undefined() || options.is_null() {
         return Ok(CoreAcqOptions::default());
     }
-    let input: AcquisitionOptionsInput = serde_wasm_bindgen::from_value(options)
+    let input: AcquisitionOptionsInput = crate::decode::from_value(options)
         .map_err(|e| type_error(&format!("invalid acquisition options: {e}")))?;
     let core_default = CoreAcqOptions::default();
     let mut options = CoreAcqOptions::default();

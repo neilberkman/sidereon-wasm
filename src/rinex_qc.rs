@@ -481,7 +481,7 @@ fn repair_options(value: JsValue) -> Result<RepairOptions, JsValue> {
     if value.is_null() || value.is_undefined() {
         return Ok(RepairOptions::default());
     }
-    let input: RepairOptionsInput = serde_wasm_bindgen::from_value(value)
+    let input: RepairOptionsInput = crate::decode::from_value(value)
         .map_err(|e| type_error(&format!("invalid RINEX repair options: {e}")))?;
     let defaults = RepairOptions::default();
     let mut options = RepairOptions::default();
@@ -664,7 +664,7 @@ fn observation_qc_options(value: JsValue) -> Result<ObservationQcOptions, JsValu
     if value.is_null() || value.is_undefined() {
         return Ok(ObservationQcOptions::default());
     }
-    let input: ObservationQcOptionsInput = serde_wasm_bindgen::from_value(value)
+    let input: ObservationQcOptionsInput = crate::decode::from_value(value)
         .map_err(|e| type_error(&format!("invalid observation QC options: {e}")))?;
     let defaults = ObservationQcOptions::default();
     let mut options = ObservationQcOptions::default();

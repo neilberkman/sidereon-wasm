@@ -80,18 +80,18 @@ fn season_error(error: CoreSeasonError) -> JsValue {
     error_with_detail("SeasonError", &message, &detail)
 }
 
-#[derive(Deserialize)]
-#[serde(untagged)]
 enum LimitInput {
     Label(String),
     Tagged(LimitTaggedInput),
 }
 
+crate::decode::decode_by_type!(LimitInput, "a string or an object", is_text => Label, is_object => Tagged);
+
 #[derive(Deserialize)]
-#[serde(tag = "kind", rename_all = "camelCase")]
+#[serde(tag = "kind", rename_all = "camelCase", deny_unknown_fields)]
 enum LimitTaggedInput {
-    Penumbra,
-    Umbra,
+    Penumbra {},
+    Umbra {},
     #[serde(rename_all = "camelCase")]
     Beta {
         limit_rad: f64,
@@ -114,8 +114,8 @@ fn parse_limit(input: LimitInput) -> Result<EclipseSeasonLimit, JsValue> {
                 "invalid eclipse season limit {other:?}: expected \"penumbra\", \"umbra\", or {{ kind: \"beta\", limitRad }}"
             ))),
         },
-        LimitInput::Tagged(LimitTaggedInput::Penumbra) => Ok(EclipseSeasonLimit::Penumbra),
-        LimitInput::Tagged(LimitTaggedInput::Umbra) => Ok(EclipseSeasonLimit::Umbra),
+        LimitInput::Tagged(LimitTaggedInput::Penumbra {}) => Ok(EclipseSeasonLimit::Penumbra),
+        LimitInput::Tagged(LimitTaggedInput::Umbra {}) => Ok(EclipseSeasonLimit::Umbra),
         LimitInput::Tagged(LimitTaggedInput::Beta { limit_rad }) => {
             Ok(EclipseSeasonLimit::Beta { limit_rad })
         }
@@ -154,7 +154,7 @@ fn parse_options(options: JsValue) -> Result<SeasonOptions, JsValue> {
     if options.is_undefined() || options.is_null() {
         return Ok(SeasonOptions::default());
     }
-    let input: SeasonOptionsInput = serde_wasm_bindgen::from_value(options)
+    let input: SeasonOptionsInput = crate::decode::from_value(options)
         .map_err(|e| type_error(&format!("invalid SeasonOptions: {e}")))?;
     let mut out = SeasonOptions::default();
     if let Some(limit) = input.limit {

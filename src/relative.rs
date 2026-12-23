@@ -16,6 +16,7 @@ use crate::error::{engine_error, type_error};
 use crate::marshal::{mat3_flat, vec3_finite};
 
 #[derive(Deserialize)]
+#[serde(rename(deserialize = "record"))]
 #[serde(rename_all = "camelCase")]
 struct StateInput {
     epoch_s: f64,
@@ -32,7 +33,7 @@ struct StateOutput {
 }
 
 fn state_from_js(value: JsValue, name: &str) -> Result<CartesianState, JsValue> {
-    let input: StateInput = serde_wasm_bindgen::from_value(value)
+    let input: StateInput = crate::decode::from_value(value)
         .map_err(|e| type_error(&format!("invalid {name}: {e}")))?;
     let position = vec3_finite(&format!("{name}.positionKm"), &input.position_km)?;
     let velocity = vec3_finite(&format!("{name}.velocityKmS"), &input.velocity_km_s)?;

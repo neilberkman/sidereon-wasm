@@ -71,7 +71,7 @@ fn parse_policy(policy: JsValue) -> Result<StalenessPolicy, JsValue> {
     if policy.is_undefined() || policy.is_null() {
         return Ok(StalenessPolicy::default());
     }
-    let parsed: PolicyInput = serde_wasm_bindgen::from_value(policy)
+    let parsed: PolicyInput = crate::decode::from_value(policy)
         .map_err(|e| type_error(&format!("invalid staleness policy: {e}")))?;
     match (parsed.max_staleness_s, parsed.max_staleness_days) {
         (Some(_), Some(_)) => Err(type_error(

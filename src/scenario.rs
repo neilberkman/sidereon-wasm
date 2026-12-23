@@ -27,6 +27,7 @@ fn parse_scenario_value(value: JsValue) -> Result<Scenario, JsValue> {
     if let Some(text) = value.as_string() {
         return parse_scenario_json_value(&text);
     }
+    // A scenario is a data record of the engine; see `crate::decode`.
     serde_wasm_bindgen::from_value(value)
         .map_err(|e| type_error(&format!("invalid scenario schema: {e}")))
 }

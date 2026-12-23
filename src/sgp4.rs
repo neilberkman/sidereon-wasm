@@ -823,6 +823,7 @@ impl Tle {
 }
 
 #[derive(Deserialize)]
+#[serde(rename(deserialize = "record"))]
 #[serde(rename_all = "camelCase")]
 struct FitSampleInput {
     epoch: Vec<f64>,
@@ -979,7 +980,7 @@ fn fit_config(value: JsValue) -> Result<FitConfig, JsValue> {
     let input: FitConfigInput = if value.is_null() || value.is_undefined() {
         FitConfigInput::default()
     } else {
-        serde_wasm_bindgen::from_value(value)
+        crate::decode::from_value(value)
             .map_err(|e| type_error(&format!("invalid TLE fit config: {e}")))?
     };
     let defaults = FitConfig::default();
@@ -1058,7 +1059,7 @@ pub fn fit_tle(
     #[wasm_bindgen(unchecked_param_type = "TleFitSample[]")] samples: JsValue,
     #[wasm_bindgen(unchecked_param_type = "TleFitConfig | null | undefined")] config: JsValue,
 ) -> Result<TleFit, JsValue> {
-    let sample_inputs: Vec<FitSampleInput> = serde_wasm_bindgen::from_value(samples)
+    let sample_inputs: Vec<FitSampleInput> = crate::decode::from_value(samples)
         .map_err(|e| type_error(&format!("invalid TLE fit samples: {e}")))?;
     let core_samples: Vec<_> = sample_inputs
         .iter()

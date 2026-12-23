@@ -63,7 +63,7 @@ test("precise-orbit fit refusals preserve typed core variants and fields", () =>
   }
 });
 
-test("released orbit fitting ignores extra options and refuses denseOutput", () => {
+test("released orbit fitting refuses unknown options and denseOutput", () => {
   using sp3 = loadSp3(fixture("sp3/g02_ecef_two_epoch.sp3"));
   const options = {
     forceModel: "two_body",
@@ -72,14 +72,17 @@ test("released orbit fitting ignores extra options and refuses denseOutput", () 
     solverOptions: { maxNfev: 200 },
     minLedgerSamples: 3,
   };
-  const expected = fitSp3EcefPreciseOrbit(sp3, "G02", options);
-  const report = fitSp3EcefPreciseOrbit(sp3, "G02", {
-    ...options,
-    minledgersamples: 0,
-    integratorOptions: { ...options.integratorOptions, extraNumericOption: 1 },
-    solverOptions: { ...options.solverOptions, maxnfev: 0 },
-  });
-  assert.deepEqual(report, expected);
+  fitSp3EcefPreciseOrbit(sp3, "G02", options);
+  for (const [extra, name] of [
+    [{ minledgersamples: 0 }, "minledgersamples"],
+    [{ integratorOptions: { extraNumericOption: 1 } }, "extraNumericOption"],
+    [{ solverOptions: { maxnfev: 0 } }, "maxnfev"],
+  ]) {
+    assert.throws(
+      () => fitSp3EcefPreciseOrbit(sp3, "G02", { ...options, ...extra }),
+      (error) => error instanceof TypeError && error.message.includes(name),
+    );
+  }
   for (const denseOutput of [1, true]) {
     assert.throws(
       () =>

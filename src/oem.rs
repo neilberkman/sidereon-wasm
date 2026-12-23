@@ -24,6 +24,7 @@ use crate::ndm_error::oem_error;
 /// Optional OEM header fields. `ccsdsOemVers` defaults to `"2.0"`; every
 /// other absent field is absent from the message.
 #[derive(Deserialize, Default)]
+#[serde(rename(deserialize = "record"))]
 #[serde(rename_all = "camelCase", default)]
 struct OemHeaderMeta {
     ccsds_oem_vers: Option<String>,
@@ -45,6 +46,7 @@ const OEM_HEADER_KEYS: &[&str] = &[
 
 /// Optional OEM segment-metadata fields.
 #[derive(Deserialize, Default)]
+#[serde(rename(deserialize = "record"))]
 #[serde(rename_all = "camelCase", default)]
 struct OemMetadataMeta {
     ref_frame_epoch: Option<String>,
@@ -67,6 +69,7 @@ const OEM_METADATA_KEYS: &[&str] = &[
 /// A comment among the ephemeris lines or covariance matrices of a segment:
 /// `position` is the number of items of its list that precede it.
 #[derive(Serialize, Deserialize)]
+#[serde(rename(deserialize = "record"))]
 #[serde(rename_all = "camelCase")]
 struct OemCommentJs {
     position: usize,
@@ -93,7 +96,7 @@ fn comments_from_js(value: JsValue, label: &str) -> Result<Vec<CoreOemComment>, 
     if value.is_undefined() || value.is_null() {
         return Ok(Vec::new());
     }
-    let rows: Vec<OemCommentJs> = serde_wasm_bindgen::from_value(value)
+    let rows: Vec<OemCommentJs> = crate::decode::from_value(value)
         .map_err(|e| type_error(&format!("invalid {label}: {e}")))?;
     Ok(rows.iter().map(OemCommentJs::to_core).collect())
 }
@@ -149,7 +152,7 @@ fn parse_meta<T: Default + for<'de> Deserialize<'de>>(
         Ok(T::default())
     } else {
         reject_unknown_keys(&value, label, known)?;
-        serde_wasm_bindgen::from_value(value)
+        crate::decode::part_from_value(value)
             .map_err(|e| type_error(&format!("invalid {label}: {e}")))
     }
 }

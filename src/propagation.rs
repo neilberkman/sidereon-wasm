@@ -20,7 +20,7 @@ use crate::error::{range_error, reject_unknown_keys, type_error};
 use crate::force_model_input::{
     force_model_kind, force_model_requires_body_fixed_frame, integrator_kind, reject_drag_property,
     reject_force_model_property, reject_integrator_options_property, reject_object_property_keys,
-    DragInput, ForceModelInput, IntegratorOptionsInput,
+    stated_mu, DragInput, ForceModelInput, IntegratorOptionsInput,
 };
 use crate::force_models::ForceModel;
 use crate::space_weather::{
@@ -51,6 +51,27 @@ struct PropagateRequest {
     #[serde(default)]
     drag: Option<DragInput>,
 }
+
+const PROPAGATION_REQUEST_KEYS: &[&str] = &[
+    "epochS",
+    "positionKm",
+    "velocityKmS",
+    "timesS",
+    "forceModel",
+    "integrator",
+    "absTol",
+    "relTol",
+    "initialStepS",
+    "minStepS",
+    "maxStepS",
+    "maxSteps",
+    "method",
+    "integrationSelector",
+    "muKm3S2",
+    "drag",
+    "additionalForces",
+    "context",
+];
 
 fn fixed3(values: &[f64], field: &str) -> Result<[f64; 3], JsValue> {
     if values.len() != 3 {
@@ -94,11 +115,13 @@ fn default_ephemeris_context(propagator: &CoreStatePropagator) -> PropagationCon
 }
 
 fn decode_request(request: JsValue) -> Result<PropagateRequest, JsValue> {
+    reject_unknown_keys(&request, "propagation request", PROPAGATION_REQUEST_KEYS)?;
+    reject_drag_property(&request)?;
     reject_force_model_property(&request, "forceModel")?;
     let invalid = |error| type_error(&format!("invalid propagation request: {error}"));
     let mut decoded: PropagateRequest =
-        serde_wasm_bindgen::from_value(request.clone()).map_err(invalid)?;
-    decoded.integrator_options = serde_wasm_bindgen::from_value(request).map_err(invalid)?;
+        crate::decode::part_from_value(request.clone()).map_err(invalid)?;
+    decoded.integrator_options = crate::decode::part_from_value(request).map_err(invalid)?;
     Ok(decoded)
 }
 
@@ -143,7 +166,7 @@ impl PropagateRequest {
     ) -> Result<CoreStatePropagator, JsValue> {
         Ok(CoreStatePropagator {
             initial: self.initial_state()?,
-            force_model: force_model_kind(self.force_model.as_ref(), self.mu_km3_s2)?,
+            force_model: force_model_kind(self.force_model.as_ref(), stated_mu(self.mu_km3_s2)?)?,
             integrator: integrator_kind(self.integrator.as_deref())?,
             options: self.options()?,
             drag: self.drag.as_ref().map(DragInput::to_core).transpose()?,
@@ -162,31 +185,13 @@ pub fn propagate_state_with_space_weather(
     policy: JsValue,
     force_handles: Vec<ForceModel>,
 ) -> Result<Ephemeris, JsValue> {
-    reject_unknown_keys(
-        &request,
-        "propagation request",
-        &[
-            "epochS",
-            "positionKm",
-            "velocityKmS",
-            "timesS",
-            "forceModel",
-            "integrator",
-            "absTol",
-            "relTol",
-            "initialStepS",
-            "minStepS",
-            "maxStepS",
-            "maxSteps",
-            "method",
-            "integrationSelector",
-            "muKm3S2",
-            "drag",
-            "additionalForces",
-        ],
-    )?;
-    reject_drag_property(&request)?;
     let (source, _) = clone_space_weather_source_and_table_from_js(&table, policy)?;
+    let request_context = js_sys::Reflect::get(&request, &JsValue::from_str("context"))?;
+    if !request_context.is_undefined() && !request_context.is_null() {
+        return Err(type_error(
+            "state the context as an argument, not in the request",
+        ));
+    }
     let req = decode_request(request)?;
     let propagator = req.propagator(Some(source))?;
     sample_ephemeris(req.times_s, propagator, force_handles, &context.inner)
@@ -387,7 +392,7 @@ impl StatePropagator {
         } else {
             None
         };
-        let options: Option<StatePropagatorOptions> = serde_wasm_bindgen::from_value(input)
+        let options: Option<StatePropagatorOptions> = crate::decode::part_from_value(input)
             .map_err(|error| type_error(&format!("invalid state propagator options: {error}")))?;
         let options = options.unwrap_or_default();
         let mut propagator = CoreStatePropagator::new(
@@ -533,7 +538,7 @@ impl StatePropagator {
                 &["qRadialKm2S3", "qTransverseKm2S3", "qNormalKm2S3"],
             )?;
         }
-        let input: Option<CovarianceContextOptions> = serde_wasm_bindgen::from_value(options)
+        let input: Option<CovarianceContextOptions> = crate::decode::part_from_value(options)
             .map_err(|error| type_error(&format!("invalid covariance options: {error}")))?;
         let input = input.unwrap_or_default();
         let covariance = crate::marshal::covariance6_from_flat("covariance", covariance)?;
@@ -604,7 +609,7 @@ impl StatePropagator {
                 &["denseOutput", "additionalForces"],
             )?;
         }
-        let options: Option<StatePropagationOptionsInput> = serde_wasm_bindgen::from_value(input)
+        let options: Option<StatePropagationOptionsInput> = crate::decode::part_from_value(input)
             .map_err(|error| {
             type_error(&format!("invalid state propagation options: {error}"))
         })?;
@@ -640,6 +645,7 @@ export interface DenseOutput {
     readonly [denseOutputHandle]: never;
 }
 
+/** `relTol` and `initialStepS` have no effect without `integrator` or `method`. */
 interface SampledPropagationRequest extends IntegratorOptions {
     epochS: number;
     positionKm: Vec3;
@@ -664,16 +670,10 @@ interface SampledPropagationRequest extends IntegratorOptions {
 /** Cartesian trajectory input with optional gravity, drag, context and additional forces. */
 export interface PropagateStateRequest extends SampledPropagationRequest {
     context?: PropagationContext | null;
-    [key: string]: unknown;
-    drag?: NumericalDragOptions & {
-        [key: string]: unknown;
-        spaceWeather?: { [key: string]: unknown };
-    };
 }
 
 /**
  * Sample a numerical trajectory at the requested TDB epochs.
- * Extra request, drag and fixed space weather properties are ignored.
  */
 export function propagateState(request: PropagateStateRequest): Ephemeris;
 

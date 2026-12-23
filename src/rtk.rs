@@ -28,6 +28,7 @@ use crate::geometry_quality::GeometryQuality;
 
 /// One satellite's base/rover measurements for an RTK epoch.
 #[derive(Deserialize)]
+#[serde(rename(deserialize = "record"))]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct SatMeasInput {
     sat: String,
@@ -62,6 +63,7 @@ impl SatMeasInput {
 
 /// One RTK epoch with reference and non-reference satellite rows.
 #[derive(Deserialize)]
+#[serde(rename(deserialize = "record"))]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct EpochInput {
     references: Vec<SatMeasInput>,
@@ -270,7 +272,7 @@ struct FixedConfigInput {
 /// solve fails.
 #[wasm_bindgen(js_name = solveRtkFloat)]
 pub fn solve_rtk_float(config: JsValue) -> Result<RtkFloatSolution, JsValue> {
-    let cfg: FloatConfigInput = serde_wasm_bindgen::from_value(config)
+    let cfg: FloatConfigInput = crate::decode::from_value(config)
         .map_err(|e| type_error(&format!("invalid RTK float config: {e}")))?;
 
     let epochs: Vec<Epoch> = cfg.epochs.iter().map(EpochInput::to_core).collect();
@@ -299,7 +301,7 @@ pub fn solve_rtk_float(config: JsValue) -> Result<RtkFloatSolution, JsValue> {
 /// a `TypeError` for malformed input and an `Error` if the solve fails.
 #[wasm_bindgen(js_name = solveRtkFixed)]
 pub fn solve_rtk_fixed(config: JsValue) -> Result<RtkFixedSolution, JsValue> {
-    let cfg: FixedConfigInput = serde_wasm_bindgen::from_value(config)
+    let cfg: FixedConfigInput = crate::decode::from_value(config)
         .map_err(|e| type_error(&format!("invalid RTK fixed config: {e}")))?;
 
     let epochs: Vec<Epoch> = cfg.epochs.iter().map(EpochInput::to_core).collect();

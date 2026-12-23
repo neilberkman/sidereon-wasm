@@ -377,6 +377,16 @@ test("mappingFunction and mappingDeclaration must agree, null against DECLARED i
     },
   );
 
+  // Both forms refuse an unknown option.
+  for (const mappingDeclaration of [{ kind: "ABSENT" }, { kind: "DECLARED", function: cosz }]) {
+    build({ mappingDeclaration }).free();
+    assert.throws(
+      () => build({ mappingDeclaration: { ...mappingDeclaration, bogus: 1 } }),
+      (err) => err instanceof TypeError && err.message.includes("bogus"),
+      mappingDeclaration.kind,
+    );
+  }
+
   assert.throws(
     () => build({ mappingFunction: cosz, mappingDeclaration: { kind: "ABSENT" } }),
     (err) => {

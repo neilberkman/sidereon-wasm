@@ -23,6 +23,7 @@ use sidereon_core::{GnssSatelliteId, GnssSystem};
 use crate::error::{engine_error, index_arg, range_error, type_error};
 
 #[derive(Deserialize)]
+#[serde(rename(deserialize = "record"))]
 #[serde(rename_all = "camelCase")]
 struct AraimGeometryInput {
     rows: Vec<AraimRowInput>,
@@ -31,6 +32,7 @@ struct AraimGeometryInput {
 }
 
 #[derive(Deserialize)]
+#[serde(rename(deserialize = "record"))]
 #[serde(rename_all = "camelCase")]
 struct AraimRowInput {
     id: String,
@@ -42,6 +44,7 @@ struct AraimRowInput {
 }
 
 #[derive(Deserialize)]
+#[serde(rename(deserialize = "record"))]
 #[serde(rename_all = "camelCase")]
 struct AraimReceiverInput {
     lat_rad: f64,
@@ -50,6 +53,7 @@ struct AraimReceiverInput {
 }
 
 #[derive(Serialize, Deserialize, Clone, Copy)]
+#[serde(rename(deserialize = "record"))]
 #[serde(rename_all = "camelCase")]
 struct SatelliteIsmModelJs {
     sigma_ura_m: f64,
@@ -63,6 +67,7 @@ struct SatelliteIsmModelJs {
 }
 
 #[derive(Deserialize)]
+#[serde(rename(deserialize = "record"))]
 #[serde(rename_all = "camelCase")]
 struct ConstellationIsmInput {
     system: String,
@@ -71,6 +76,7 @@ struct ConstellationIsmInput {
 }
 
 #[derive(Deserialize)]
+#[serde(rename(deserialize = "record"))]
 #[serde(rename_all = "camelCase")]
 struct SatelliteIsmInput {
     id: String,
@@ -372,13 +378,13 @@ fn allocation_from_core(input: CoreIntegrityAllocation) -> IntegrityAllocationJs
 }
 
 pub(crate) fn parse_geometry(value: JsValue) -> Result<CoreAraimGeometry, JsValue> {
-    let input: AraimGeometryInput = serde_wasm_bindgen::from_value(value)
+    let input: AraimGeometryInput = crate::decode::from_value(value)
         .map_err(|e| type_error(&format!("invalid ARAIM geometry: {e}")))?;
     geometry(input)
 }
 
 pub(crate) fn parse_ism(value: JsValue) -> Result<CoreIsm, JsValue> {
-    let input: IsmInput = serde_wasm_bindgen::from_value(value)
+    let input: IsmInput = crate::decode::from_value(value)
         .map_err(|e| type_error(&format!("invalid ARAIM ISM: {e}")))?;
     ism(input)
 }
@@ -387,7 +393,7 @@ fn parse_allocation(value: JsValue) -> Result<CoreIntegrityAllocation, JsValue> 
     if value.is_undefined() || value.is_null() {
         return Ok(CoreIntegrityAllocation::lpv_200());
     }
-    let input: IntegrityAllocationJs = serde_wasm_bindgen::from_value(value)
+    let input: IntegrityAllocationJs = crate::decode::from_value(value)
         .map_err(|e| type_error(&format!("invalid ARAIM allocation: {e}")))?;
     Ok(allocation(input))
 }

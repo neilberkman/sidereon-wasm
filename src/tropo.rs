@@ -199,7 +199,7 @@ struct ZwdProfileInput {
 
 pub(crate) fn met_from_js(met: JsValue) -> Result<Met, JsValue> {
     reject_unknown_keys(&met, "meteorology", MET_KEYS)?;
-    let input: MetInput = serde_wasm_bindgen::from_value(met)
+    let input: MetInput = crate::decode::part_from_value(met)
         .map_err(|e| type_error(&format!("invalid meteorology: {e}")))?;
     Met::new(
         input.pressure_hpa,
@@ -218,7 +218,7 @@ fn parse_zwd_profile(value: &JsValue) -> Result<ZwdProfile, JsValue> {
     if !clamp_val.is_undefined() && !clamp_val.is_null() {
         reject_unknown_keys(&clamp_val, "ZwdAltitudeClamp", ZWD_CLAMP_KEYS)?;
     }
-    let input: ZwdProfileInput = serde_wasm_bindgen::from_value(value.clone())
+    let input: ZwdProfileInput = crate::decode::part_from_value(value.clone())
         .map_err(|e| type_error(&format!("invalid ZwdProfile: {e}")))?;
     let defaults = ZwdProfile::default();
     let altitude_clamp = match input.altitude_clamp {

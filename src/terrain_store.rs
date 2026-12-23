@@ -54,14 +54,15 @@ struct TerrainStoreOptionsInput {
     interpolation: Option<String>,
 }
 
-#[derive(Deserialize)]
-#[serde(untagged)]
 enum TerrainStorePointInput {
     Pair([f64; 2]),
     Object(TerrainStorePointObjectInput),
 }
 
+crate::decode::decode_by_type!(TerrainStorePointInput, "a pair or an object", is_list => Pair, is_object => Object);
+
 #[derive(Deserialize)]
+#[serde(rename(deserialize = "record"))]
 #[serde(rename_all = "camelCase")]
 struct TerrainStorePointObjectInput {
     longitude_deg: f64,
@@ -178,14 +179,14 @@ fn lookup_options(value: JsValue) -> Result<DtedLookupOptions, JsValue> {
     let options: TerrainStoreOptionsInput = if value.is_undefined() || value.is_null() {
         TerrainStoreOptionsInput::default()
     } else {
-        serde_wasm_bindgen::from_value(value)
+        crate::decode::from_value(value)
             .map_err(|e| type_error(&format!("invalid terrain store options: {e}")))?
     };
     crate::terrain::lookup_options(options.interpolation.as_deref())
 }
 
 fn parse_points(value: JsValue) -> Result<Vec<(f64, f64)>, JsValue> {
-    let points: Vec<TerrainStorePointInput> = serde_wasm_bindgen::from_value(value)
+    let points: Vec<TerrainStorePointInput> = crate::decode::from_value(value)
         .map_err(|e| type_error(&format!("invalid terrain store points: {e}")))?;
     Ok(points.iter().map(TerrainStorePointInput::lon_lat).collect())
 }

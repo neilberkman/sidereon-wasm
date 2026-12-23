@@ -389,7 +389,7 @@ fn build_nav_state(input: NavStateInput) -> Result<core_inertial::NavState, JsVa
 
 fn build_filter(config: JsValue) -> Result<core_fusion::InertialFilter, JsValue> {
     validate_raw_ukf_transform(&config)?;
-    let input: FusionConfigInput = serde_wasm_bindgen::from_value(config)
+    let input: FusionConfigInput = crate::decode::from_value(config)
         .map_err(|e| type_error(&format!("invalid fusion config: {e}")))?;
     let layout = parse_layout(input.layout.as_deref())?;
     let dimension = match layout {
@@ -441,7 +441,7 @@ fn build_filter(config: JsValue) -> Result<core_fusion::InertialFilter, JsValue>
 }
 
 fn parse_imu_sample(value: JsValue) -> Result<core_inertial::ImuSample, JsValue> {
-    let input: ImuSampleInput = serde_wasm_bindgen::from_value(value)
+    let input: ImuSampleInput = crate::decode::from_value(value)
         .map_err(|e| type_error(&format!("invalid IMU sample: {e}")))?;
     parse_imu_sample_input(input)
 }
@@ -486,7 +486,7 @@ fn parse_imu_sample_input(input: ImuSampleInput) -> Result<core_inertial::ImuSam
 }
 
 fn parse_loose_measurement(value: JsValue) -> Result<core_fusion::GnssFixMeasurement, JsValue> {
-    let input: LooseMeasurementInput = serde_wasm_bindgen::from_value(value)
+    let input: LooseMeasurementInput = crate::decode::from_value(value)
         .map_err(|e| type_error(&format!("invalid loose GNSS measurement: {e}")))?;
     let measurement = core_fusion::GnssFixMeasurement {
         t_j2000_s: input.t_j2000_s,
@@ -505,7 +505,7 @@ fn parse_loose_measurement(value: JsValue) -> Result<core_fusion::GnssFixMeasure
 }
 
 fn parse_tight_epoch(value: JsValue) -> Result<core_fusion::TightGnssEpoch, JsValue> {
-    let input: TightEpochInput = serde_wasm_bindgen::from_value(value)
+    let input: TightEpochInput = crate::decode::from_value(value)
         .map_err(|e| type_error(&format!("invalid tight GNSS epoch: {e}")))?;
     let observations = input
         .observations
@@ -680,7 +680,7 @@ impl GnssInsFilter {
     /// Propagate the filter with a JS array of IMU samples.
     #[wasm_bindgen(js_name = propagateBatch)]
     pub fn propagate_batch(&mut self, samples: JsValue) -> Result<JsValue, JsValue> {
-        let samples: Vec<ImuSampleInput> = serde_wasm_bindgen::from_value(samples)
+        let samples: Vec<ImuSampleInput> = crate::decode::from_value(samples)
             .map_err(|e| type_error(&format!("invalid IMU sample array: {e}")))?;
         for sample in samples {
             self.inner
@@ -691,6 +691,9 @@ impl GnssInsFilter {
     }
 
     /// Apply a loose position or position-velocity GNSS fix at the current epoch.
+    ///
+    /// The measurement may have further properties: a misspelled optional one
+    /// is ignored.
     #[wasm_bindgen(js_name = updateLoose)]
     pub fn update_loose(&mut self, measurement: JsValue) -> Result<JsValue, JsValue> {
         let update = self
@@ -765,6 +768,9 @@ impl GnssInsFilter {
     }
 
     /// Apply a tight raw-observation epoch against an SP3 source.
+    ///
+    /// The measurement may have further properties: a misspelled optional one
+    /// is ignored.
     #[wasm_bindgen(js_name = updateTightSp3)]
     pub fn update_tight_sp3(&mut self, sp3: &Sp3, epoch: JsValue) -> Result<JsValue, JsValue> {
         let update = self
@@ -790,6 +796,9 @@ impl GnssInsFilter {
     }
 
     /// Apply a tight raw-observation epoch against a broadcast ephemeris source.
+    ///
+    /// The measurement may have further properties: a misspelled optional one
+    /// is ignored.
     #[wasm_bindgen(js_name = updateTightBroadcast)]
     pub fn update_tight_broadcast(
         &mut self,
@@ -853,7 +862,7 @@ impl GnssInsFilter {
     /// Replace retained-history capacities for later time-sync replay.
     #[wasm_bindgen(js_name = configureTimeSync)]
     pub fn configure_time_sync(&mut self, config: JsValue) -> Result<(), JsValue> {
-        let config: TimeSyncHistoryConfigInput = serde_wasm_bindgen::from_value(config)
+        let config: TimeSyncHistoryConfigInput = crate::decode::from_value(config)
             .map_err(|e| type_error(&format!("invalid time-sync config: {e}")))?;
         self.inner
             .configure_time_sync_history(parse_time_sync(config))
@@ -991,7 +1000,7 @@ pub fn velocity_match_outage(
     first_good_fix: JsValue,
     config: JsValue,
 ) -> Result<JsValue, JsValue> {
-    let states: Vec<VelocityMatchStateInput> = serde_wasm_bindgen::from_value(states)
+    let states: Vec<VelocityMatchStateInput> = crate::decode::from_value(states)
         .map_err(|e| type_error(&format!("invalid velocity-match states: {e}")))?;
     let states = states
         .into_iter()
@@ -1007,7 +1016,7 @@ pub fn velocity_match_outage(
             .map_err(fusion_error)
         })
         .collect::<Result<Vec<_>, JsValue>>()?;
-    let config: VelocityMatchingInput = serde_wasm_bindgen::from_value(config)
+    let config: VelocityMatchingInput = crate::decode::from_value(config)
         .map_err(|e| type_error(&format!("invalid velocity-match config: {e}")))?;
     let matched = core_fusion::velocity_match_outage(
         &states,
@@ -1055,12 +1064,12 @@ struct NavStateInput {
     gyro_bias_rps: Option<Vec<f64>>,
 }
 
-#[derive(Deserialize)]
-#[serde(untagged)]
 enum ImuSpecInput {
     Preset(String),
     Object(ImuSpecObjectInput),
 }
+
+crate::decode::decode_by_type!(ImuSpecInput, "a string or an object", is_text => Preset, is_object => Object);
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -1235,6 +1244,7 @@ struct TimeSyncHistoryConfigInput {
 }
 
 #[derive(Deserialize)]
+#[serde(rename(deserialize = "record"))]
 #[serde(rename_all = "camelCase")]
 struct ImuSampleInput {
     t_j2000_s: f64,
@@ -1247,6 +1257,7 @@ struct ImuSampleInput {
 }
 
 #[derive(Deserialize)]
+#[serde(rename(deserialize = "record"))]
 #[serde(rename_all = "camelCase")]
 struct VelocityMatchStateInput {
     t_j2000_s: f64,
@@ -1255,6 +1266,7 @@ struct VelocityMatchStateInput {
 }
 
 #[derive(Deserialize)]
+#[serde(rename(deserialize = "record"))]
 #[serde(rename_all = "camelCase")]
 struct LooseMeasurementInput {
     t_j2000_s: f64,
@@ -1267,6 +1279,7 @@ struct LooseMeasurementInput {
 }
 
 #[derive(Deserialize)]
+#[serde(rename(deserialize = "record"))]
 #[serde(rename_all = "camelCase")]
 struct TightEpochInput {
     t_j2000_s: f64,
@@ -1274,6 +1287,7 @@ struct TightEpochInput {
 }
 
 #[derive(Deserialize)]
+#[serde(rename(deserialize = "record"))]
 #[serde(rename_all = "camelCase")]
 struct TightObservationInput {
     satellite_id: String,
@@ -1286,6 +1300,7 @@ struct TightObservationInput {
 }
 
 #[derive(Deserialize)]
+#[serde(rename(deserialize = "record"))]
 #[serde(rename_all = "camelCase")]
 struct TightRangeRateInput {
     measured_range_rate_m_s: f64,
@@ -1294,6 +1309,7 @@ struct TightRangeRateInput {
 }
 
 #[derive(Deserialize)]
+#[serde(rename(deserialize = "record"))]
 #[serde(rename_all = "camelCase")]
 struct TightCarrierPhaseInput {
     phase_range_m: f64,

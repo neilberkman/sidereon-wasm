@@ -21,7 +21,7 @@ fn to_js<T: Serialize>(value: &T) -> Result<JsValue, JsValue> {
 }
 
 fn dll_options(options: JsValue) -> Result<core::DllTrackingOptions, JsValue> {
-    let input: DllTrackingOptionsInput = serde_wasm_bindgen::from_value(options)
+    let input: DllTrackingOptionsInput = crate::decode::from_value(options)
         .map_err(|e| type_error(&format!("invalid DLL tracking options: {e}")))?;
     Ok(core::DllTrackingOptions::new(
         input.cn0_db_hz,
@@ -33,7 +33,7 @@ fn dll_options(options: JsValue) -> Result<core::DllTrackingOptions, JsValue> {
 }
 
 fn multipath_options(options: JsValue) -> Result<core::MultipathOptions, JsValue> {
-    let input: MultipathOptionsInput = serde_wasm_bindgen::from_value(options)
+    let input: MultipathOptionsInput = crate::decode::from_value(options)
         .map_err(|e| type_error(&format!("invalid multipath options: {e}")))?;
     Ok(core::MultipathOptions::new(
         input.multipath_to_direct_ratio,

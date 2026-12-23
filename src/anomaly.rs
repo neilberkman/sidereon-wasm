@@ -36,6 +36,7 @@ struct ElementsObject {
 }
 
 #[derive(Deserialize)]
+#[serde(rename(deserialize = "record"))]
 #[serde(rename_all = "camelCase", default)]
 struct ElementsInput {
     p: f64,
@@ -89,7 +90,7 @@ fn parse_orbit_type(value: &str) -> Result<OrbitType, JsValue> {
 }
 
 fn coe_from_js(value: JsValue) -> Result<ClassicalElements, JsValue> {
-    let input: ElementsInput = serde_wasm_bindgen::from_value(value)
+    let input: ElementsInput = crate::decode::from_value(value)
         .map_err(|e| type_error(&format!("invalid ClassicalElements: {e}")))?;
     let mut coe = ClassicalElements::new(
         input.p, input.ecc, input.incl, input.raan, input.argp, input.nu,

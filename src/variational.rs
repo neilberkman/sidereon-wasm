@@ -180,7 +180,7 @@ fn decode_options(
     integrator: Option<&str>,
 ) -> Result<sidereon_core::astro::propagator::IntegratorOptions, JsValue> {
     reject_integrator_option_keys(&options)?;
-    let options: Option<IntegratorOptionsInput> = serde_wasm_bindgen::from_value(options)
+    let options: Option<IntegratorOptionsInput> = crate::decode::part_from_value(options)
         .map_err(|error| type_error(&format!("invalid integrator options: {error}")))?;
     options.unwrap_or_default().to_core(integrator)
 }
@@ -201,7 +201,7 @@ export interface IntegratorOptions {
     maxStepS?: number;
     /** Limit on the number of steps. */
     maxSteps?: number;
-    /** Explicit integration method override, or null to use the entry point's integrator. */
+    /** Integration method. When absent or null, the default of the function that takes the options. */
     method?: IntegrationMethod | null;
     /** Automatic selection. Omit method when supplying this option. */
     integrationSelector?: IntegrationSelector;

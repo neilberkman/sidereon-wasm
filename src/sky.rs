@@ -336,7 +336,7 @@ fn moon_elevation_options(options: JsValue) -> Result<MoonElevationOptionsInput,
     if options.is_undefined() || options.is_null() {
         Ok(MoonElevationOptionsInput::default())
     } else {
-        serde_wasm_bindgen::from_value(options)
+        crate::decode::from_value(options)
             .map_err(|e| type_error(&format!("invalid moon elevation options: {e}")))
     }
 }

@@ -1254,7 +1254,7 @@ test("Orbit parameter integrator selection, normalized QR options and formal cov
   assert.equal(defaultOptions.maxIterations, 40);
 
   const methods = [
-    { integrator: "dp54", method: null },
+    { integrator: "dp54", method: s.IntegrationSelector.Automatic },
     { integrator: "rk4", method: null },
     { integrator: "rk4", method: s.IntegrationMethod.DormandPrince54 },
     { integrator: "dp54", method: s.IntegrationMethod.DormandPrince853 },
@@ -1262,6 +1262,13 @@ test("Orbit parameter integrator selection, normalized QR options and formal cov
     { integrator: "dp54", method: s.IntegrationSelector.Automatic },
     { integrator: "rk4", method: s.IntegrationSelector.Automatic },
   ];
+  {
+    using stated = new s.OrbitParameterFitOptions({
+      integrator: "dp54",
+      integratorOptions: { method: null },
+    });
+    assert.equal(stated.integratorOptions.method, s.IntegrationMethod.DormandPrince54);
+  }
   for (const [index, config] of methods.entries()) {
     const { integrator, method } = config;
     for (const [estimatorIndex, estimator] of [estDef, estCol].entries()) {
@@ -1313,9 +1320,13 @@ test("an undefined integration method keeps automatic selection", () => {
     propagate({ minStepS: 0, integrationSelector: s.IntegrationSelector.Automatic }),
     propagate({ minStepS: 0 }),
   );
-  assert.throws(() => propagate({ minStepS: 0, method: null }), /min_step/);
+  assert.deepEqual(propagate({ minStepS: 0, method: null }), propagate({ minStepS: 0 }));
   assert.throws(
-    () => propagate({ method: null, integrationSelector: s.IntegrationSelector.Automatic }),
+    () =>
+      propagate({
+        method: s.IntegrationMethod.RungeKutta4,
+        integrationSelector: s.IntegrationSelector.Automatic,
+      }),
     TypeError,
   );
 });

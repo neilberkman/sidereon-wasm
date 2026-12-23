@@ -200,7 +200,7 @@ impl PppSatelliteClockCorrections {
             let sat = GnssSatelliteId::from_str(&token)
                 .map_err(|_| type_error(&format!("invalid satellite clock token: {token}")))?;
             let value = Reflect::get(&object, &key)?;
-            let rows: Vec<(f64, f64)> = serde_wasm_bindgen::from_value(value).map_err(|e| {
+            let rows: Vec<(f64, f64)> = crate::decode::from_value(value).map_err(|e| {
                 type_error(&format!("invalid satellite clock series for {token}: {e}"))
             })?;
             out.insert(sat, rows);
@@ -225,6 +225,7 @@ impl PppSatelliteClockCorrections {
 }
 
 #[derive(Deserialize, Serialize)]
+#[serde(rename(deserialize = "record"))]
 #[serde(rename_all = "camelCase")]
 struct EpochVector {
     epoch_index: usize,
@@ -246,6 +247,7 @@ struct SatVector {
 }
 
 #[derive(Deserialize)]
+#[serde(rename(deserialize = "record"))]
 #[serde(rename_all = "camelCase")]
 struct CorrectionsValue {
     tide: Vec<EpochVector>,
@@ -258,6 +260,7 @@ struct CorrectionsValue {
 }
 
 #[derive(Deserialize)]
+#[serde(rename(deserialize = "record"))]
 #[serde(rename_all = "camelCase")]
 struct CorrectionsSatScalar {
     sat: String,
@@ -266,6 +269,7 @@ struct CorrectionsSatScalar {
 }
 
 #[derive(Deserialize)]
+#[serde(rename(deserialize = "record"))]
 #[serde(rename_all = "camelCase")]
 struct CorrectionsSatVector {
     sat: String,
@@ -307,7 +311,7 @@ impl PppCorrectionLookup {
         #[wasm_bindgen(unchecked_optional_param_type = "PppCorrectionLookupOptions | null")]
         options: JsValue,
     ) -> Result<PppCorrectionLookup, JsValue> {
-        let value: CorrectionsValue = serde_wasm_bindgen::from_value(value)
+        let value: CorrectionsValue = crate::decode::from_value(value)
             .map_err(|error| type_error(&format!("invalid PPP corrections value: {error}")))?;
         let parsed = parse_ppp_options(&options, PppOptionsMode::FromCorrections)?;
         let corrections = PppCorrections {

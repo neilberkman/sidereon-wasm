@@ -124,7 +124,7 @@ fn static_options(
     let input: StaticSolveOptionsInput = if options.is_undefined() || options.is_null() {
         StaticSolveOptionsInput::default()
     } else {
-        serde_wasm_bindgen::from_value(options)
+        crate::decode::from_value(options)
             .map_err(|e| type_error(&format!("invalid static solve options: {e}")))?
     };
     let initial_position_m = input
@@ -230,7 +230,7 @@ where
 #[derive(Deserialize, Default)]
 #[serde(rename_all = "camelCase", default)]
 struct StaticSolveOptionsInput {
-    #[serde(deserialize_with = "crate::exact::option_vec3")]
+    #[serde(default, deserialize_with = "crate::exact::option_vec3")]
     initial_position_m: Option<[f64; 3]>,
     with_geodetic: Option<bool>,
     robust: Option<RobustInput>,

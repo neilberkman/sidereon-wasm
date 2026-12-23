@@ -62,6 +62,7 @@ const ROBUST_KEYS: &[&str] = &["huberK", "scaleFloorM", "maxOuter", "outerTolM"]
 
 /// One code pseudorange observation: `{ satelliteId: "G21", pseudorangeM: 2.3e7 }`.
 #[derive(Deserialize)]
+#[serde(rename(deserialize = "record"))]
 #[serde(rename_all = "camelCase")]
 struct CodeObsInput {
     satellite_id: String,
@@ -78,6 +79,7 @@ impl From<&CodeObsInput> for CodeObservation {
 
 /// One per-satellite pseudorange correction: `{ satelliteId, correctionM }`.
 #[derive(Serialize, Deserialize)]
+#[serde(rename(deserialize = "record"))]
 #[serde(rename_all = "camelCase")]
 pub struct CorrectionEntry {
     satellite_id: String,
@@ -160,7 +162,7 @@ fn corrections_to_js(map: BTreeMap<String, f64>) -> Result<JsValue, JsValue> {
 ///
 /// Returns a `{ satelliteId, correctionM }[]` array sorted by satellite token.
 pub fn corrections(eph: &CoreSp3, request: JsValue) -> Result<JsValue, JsValue> {
-    let req: CorrectionsRequest = serde_wasm_bindgen::from_value(request)
+    let req: CorrectionsRequest = crate::decode::from_value(request)
         .map_err(|e| type_error(&format!("invalid DGNSS corrections request: {e}")))?;
     let base = obs_vec(&req.base_observations);
     let map = pseudorange_corrections(eph, req.base_position_m, &base, req.t_rx_j2000_s)
@@ -220,9 +222,9 @@ pub fn dgnss_apply(
     rover_observations: JsValue,
     corrections: JsValue,
 ) -> Result<AppliedCorrections, JsValue> {
-    let rover: Vec<CodeObsInput> = serde_wasm_bindgen::from_value(rover_observations)
+    let rover: Vec<CodeObsInput> = crate::decode::from_value(rover_observations)
         .map_err(|e| type_error(&format!("invalid rover observations: {e}")))?;
-    let entries: Vec<CorrectionEntry> = serde_wasm_bindgen::from_value(corrections)
+    let entries: Vec<CorrectionEntry> = crate::decode::from_value(corrections)
         .map_err(|e| type_error(&format!("invalid corrections: {e}")))?;
     let mut map = BTreeMap::new();
     let mut seen_sats = BTreeSet::new();
@@ -343,7 +345,7 @@ pub fn solve(eph: &CoreSp3, request: JsValue) -> Result<DgnssSolution, JsValue> 
         reject_unknown_keys(&robust_val, "DgnssSolveRequest.robust", ROBUST_KEYS)?;
     }
 
-    let req: SolveRequest = serde_wasm_bindgen::from_value(request)
+    let req: SolveRequest = crate::decode::part_from_value(request)
         .map_err(|e| type_error(&format!("invalid DGNSS solve request: {e}")))?;
 
     let robust = match &req.robust {

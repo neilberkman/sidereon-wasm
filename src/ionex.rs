@@ -39,7 +39,7 @@ use sidereon_core::atmosphere::{
 };
 use sidereon_core::Wgs84Geodetic;
 
-use crate::error::{engine_error, range_error, require_finite, type_error};
+use crate::error::{engine_error, range_error, reject_unknown_keys, require_finite, type_error};
 use crate::marshal::instant_to_j2000_seconds;
 
 /// pi/180 as a single rounded constant, so boundary conversion is `deg * DEG_TO_RAD`
@@ -65,45 +65,6 @@ fn describe_js(value: &JsValue) -> String {
         }
     }
     format!("{value:?}")
-}
-
-/// Refuse an unknown own property on a supplied input object.
-///
-/// serde cannot do this for these inputs, and `deny_unknown_fields` on the DTO
-/// would be inert. `serde_wasm_bindgen` 0.6.5 deserializes a struct by asking
-/// the object for each *declared* field in turn — `ObjectAccess::next_key_seed`
-/// iterates the declared field list and `deserialize_struct` hands it nothing
-/// else (its `src/de.rs`) — so a property the struct does not declare is never
-/// offered to serde at all and there is nothing for serde to reject. Without
-/// this walk, `heightMap` beside `heightMaps` reads as an absent cube and a
-/// typo becomes a silently different product.
-///
-/// `Object::getOwnPropertyNames` lists every own string property name,
-/// enumerable or not, and does not invoke an accessor, so a getter that throws
-/// still surfaces from the read that follows rather than being swallowed here.
-/// Enumerability does not decide whether a name is a typo: `rmsTec` defined
-/// non-enumerably drops just as silently as an enumerable one, so both are
-/// refused. A name the container declares stays usable however it is defined.
-/// An inherited property is deliberately not refused: serde reads these fields
-/// through the prototype chain, so an object holding its state there stays a
-/// usable input. Own symbol keys are not string field names and are not walked;
-/// nothing here validates them. A supplied slant policy is checked by its own
-/// walk in `parse_slant_policy`, which reads the same own string names and
-/// additionally skips a wasm-bindgen instance's pointer property.
-fn reject_unknown_keys(object: &JsValue, container: &str, known: &[&str]) -> Result<(), JsValue> {
-    let names = js_sys::Object::get_own_property_names(object.unchecked_ref::<js_sys::Object>());
-    for index in 0..names.length() {
-        let Some(key) = names.get(index).as_string() else {
-            continue;
-        };
-        if !known.contains(&key.as_str()) {
-            return Err(type_error(&format!(
-                "unknown {container} property '{key}'; expected one of {}",
-                known.join(", ")
-            )));
-        }
-    }
-    Ok(())
 }
 
 // --- Mapping function and declaration representations -----------------------
@@ -196,7 +157,8 @@ impl IonexMappingFunctionJs {
 #[serde(tag = "kind", rename_all = "SCREAMING_SNAKE_CASE", deny_unknown_fields)]
 pub enum IonexMappingDeclarationJs {
     Declared { function: IonexMappingFunctionJs },
-    Absent,
+    // A variant without braces would accept unknown properties.
+    Absent {},
 }
 
 impl IonexMappingDeclarationJs {
@@ -205,12 +167,13 @@ impl IonexMappingDeclarationJs {
             CoreIonexMappingDeclaration::Declared(func) => Self::Declared {
                 function: IonexMappingFunctionJs::from_core(func),
             },
-            CoreIonexMappingDeclaration::Absent => Self::Absent,
+            CoreIonexMappingDeclaration::Absent => Self::Absent {},
         }
     }
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
+#[serde(rename(deserialize = "record"))]
 #[serde(rename_all = "camelCase")]
 pub struct IonexAssumedMappingJs {
     pub kind: String,
@@ -336,7 +299,7 @@ fn header_to_js(header: &CoreIonexHeader) -> IonexHeaderJs {
         Some(function) => IonexMappingDeclarationJs::Declared {
             function: function.clone(),
         },
-        None => IonexMappingDeclarationJs::Absent,
+        None => IonexMappingDeclarationJs::Absent {},
     };
     IonexHeaderJs {
         version: header.version,
@@ -397,7 +360,7 @@ fn supplied_property<T: serde::de::DeserializeOwned>(
     if value.is_undefined() {
         return Ok(Supplied::Absent);
     }
-    let parsed = serde_wasm_bindgen::from_value(value)
+    let parsed = crate::decode::from_value(value)
         .map_err(|err| type_error(&format!("invalid '{key}': {err}")))?;
     Ok(Supplied::Value(parsed))
 }
@@ -421,10 +384,10 @@ fn header_mapping_from_js(object: &JsValue) -> Result<Option<CoreIonexMappingFun
         (Supplied::Absent, Supplied::Value(IonexMappingDeclarationJs::Declared { function })) => {
             Ok(Some(function.to_core()?))
         }
-        (Supplied::Absent, Supplied::Value(IonexMappingDeclarationJs::Absent)) => Ok(None),
+        (Supplied::Absent, Supplied::Value(IonexMappingDeclarationJs::Absent {})) => Ok(None),
 
         // Both records agree that there is no declaration.
-        (Supplied::Null, Supplied::Value(IonexMappingDeclarationJs::Absent)) => Ok(None),
+        (Supplied::Null, Supplied::Value(IonexMappingDeclarationJs::Absent {})) => Ok(None),
 
         // Both records are supplied and contradict each other.
         (Supplied::Null, Supplied::Value(IonexMappingDeclarationJs::Declared { function })) => {
@@ -433,7 +396,7 @@ fn header_mapping_from_js(object: &JsValue) -> Result<Option<CoreIonexMappingFun
                 function.to_core()?.code()
             )))
         }
-        (Supplied::Value(function), Supplied::Value(IonexMappingDeclarationJs::Absent)) => {
+        (Supplied::Value(function), Supplied::Value(IonexMappingDeclarationJs::Absent {})) => {
             Err(type_error(&format!(
                 "mappingFunction declares {} but mappingDeclaration is ABSENT",
                 function.to_core()?.code()
@@ -469,7 +432,7 @@ fn header_from_js(value: &JsValue) -> Result<CoreIonexHeader, JsValue> {
         return Err(type_error("IONEX header must be an object"));
     }
     reject_unknown_keys(value, "IONEX header", IONEX_HEADER_KEYS)?;
-    let scalars: IonexHeaderScalarsJs = serde_wasm_bindgen::from_value(value.clone())
+    let scalars: IonexHeaderScalarsJs = crate::decode::part_from_value(value.clone())
         .map_err(|err| type_error(&format!("invalid IONEX header: {err}")))?;
     let mapping_function = header_mapping_from_js(value)?;
 
@@ -549,6 +512,7 @@ const TEC_GRID_SAMPLES_KEYS: &[&str] = &[
 ];
 
 #[derive(Serialize, Deserialize, Clone, Debug)]
+#[serde(rename(deserialize = "record"))]
 #[serde(rename_all = "camelCase")]
 struct TecSampleJs {
     epoch_j2000_s: f64,
@@ -1052,6 +1016,7 @@ impl IonexSlantPolicy {
 // --- Status and refusal representations -------------------------------------
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
+#[serde(rename(deserialize = "record"))]
 #[serde(rename_all = "camelCase")]
 pub struct IonexCoverageErrorJs {
     pub kind: String,
@@ -1074,6 +1039,7 @@ impl IonexCoverageErrorJs {
 }
 
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
+#[serde(rename(deserialize = "record"))]
 #[serde(rename_all = "camelCase")]
 pub struct IonexMissingNodesJs {
     pub map_number: usize,
@@ -1096,6 +1062,7 @@ impl IonexMissingNodesJs {
 }
 
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
+#[serde(rename(deserialize = "record"))]
 #[serde(rename_all = "camelCase")]
 pub struct IonexNodeGapJs {
     pub earlier: Option<IonexMissingNodesJs>,
@@ -1112,6 +1079,7 @@ impl IonexNodeGapJs {
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
+#[serde(rename(deserialize = "record"))]
 #[serde(rename_all = "camelCase")]
 pub struct IonexSlantDelayStatusJs {
     pub held: Option<IonexCoverageErrorJs>,
@@ -1143,6 +1111,7 @@ impl IonexSlantDelayStatusJs {
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+#[serde(rename(deserialize = "record"))]
 #[serde(rename_all = "camelCase")]
 pub struct IonexSlantDelayEvaluationJs {
     pub delay_m: f64,
@@ -1904,7 +1873,7 @@ impl Ionex {
             Some(function) => IonexMappingDeclarationJs::Declared {
                 function: IonexMappingFunctionJs::from_core(function),
             },
-            None => IonexMappingDeclarationJs::Absent,
+            None => IonexMappingDeclarationJs::Absent {},
         };
         to_js(&declaration)
     }
@@ -2094,7 +2063,7 @@ impl Ionex {
                 ));
                 continue;
             }
-            let request: IonexSlantRequestJs = match serde_wasm_bindgen::from_value(row) {
+            let request: IonexSlantRequestJs = match crate::decode::part_from_value(row) {
                 Ok(request) => request,
                 Err(err) => {
                     *slot = Some(IonexSlantBatchResultJs::refused(
@@ -2245,7 +2214,7 @@ pub fn ionex_from_samples(
     } else {
         header_from_js(&header_value)?
     };
-    let parsed: TecGridSamplesInputJs = serde_wasm_bindgen::from_value(samples)
+    let parsed: TecGridSamplesInputJs = crate::decode::part_from_value(samples)
         .map_err(|err| type_error(&format!("invalid IONEX TEC grid samples: {err}")))?;
     let inner = CoreIonex::from_samples(grid_samples_to_core(parsed, header)?)
         .map_err(tec_samples_error)?;
@@ -2297,7 +2266,7 @@ pub fn ionex_from_node_samples(
             &format!("IONEX TEC node sample {index}"),
             TEC_SAMPLE_KEYS,
         )?;
-        let sample: TecSampleJs = serde_wasm_bindgen::from_value(row)
+        let sample: TecSampleJs = crate::decode::part_from_value(row)
             .map_err(|err| type_error(&format!("invalid IONEX TEC node sample {index}: {err}")))?;
         core_samples.push(node_sample_to_core(sample)?);
     }
@@ -2543,7 +2512,7 @@ impl TecGrid {
         #[wasm_bindgen(unchecked_param_type = "number[] | Float64Array")] longitudes_deg: Vec<f64>,
         #[wasm_bindgen(unchecked_param_type = "(number | null)[]")] values: JsValue,
     ) -> Result<TecGrid, JsValue> {
-        let values: Vec<Option<f64>> = serde_wasm_bindgen::from_value(values)
+        let values: Vec<Option<f64>> = crate::decode::from_value(values)
             .map_err(|err| type_error(&format!("invalid TEC grid values: {err}")))?;
         let inner = CoreTecGrid::new(epochs_ns, latitudes_deg, longitudes_deg, values)
             .map_err(tec_grid_error_to_js)?;

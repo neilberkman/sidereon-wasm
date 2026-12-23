@@ -538,7 +538,7 @@ test("explicit orientation governs nonzero state, transition and covariance prop
   assert.deepEqual(bits(pair.covariance), expected.pairCovariance);
 });
 
-test("propagation composes additional forces and preserves fixed-drag extra keys", () => {
+test("propagation composes additional forces and refuses unknown keys", () => {
   const expected = numerical.contextPropagation;
   const times = vector(expected.epoch, expected.epoch + 60, expected.epoch + 120);
   using context = propagationContext();
@@ -569,13 +569,18 @@ test("propagation composes additional forces and preserves fixed-drag extra keys
     additionalForces,
   };
   using table = orbit.parseSpaceWeather(fixture("space_weather/SW-All-20260702-trim.csv"));
-  using fixed = orbit.propagateState({
-    ...request,
-    context,
-    denseOutput: true,
-    maxsteps: 1,
-    drag: { ...drag, cutoffAltitudekm: 1000, spaceWeather: { ...drag.spaceWeather, Ap: 99 } },
-  });
+  using fixed = orbit.propagateState({ ...request, context, drag });
+  for (const [name, extra] of [
+    ["denseOutput", { denseOutput: true }],
+    ["maxsteps", { maxsteps: 1 }],
+    ["cutoffAltitudekm", { drag: { ...drag, cutoffAltitudekm: 1000 } }],
+    ["Ap", { drag: { ...drag, spaceWeather: { ...drag.spaceWeather, Ap: 99 } } }],
+  ]) {
+    assert.throws(
+      () => orbit.propagateState({ ...request, context, ...extra }),
+      (error) => error instanceof TypeError && error.message.includes(`'${name}'`),
+    );
+  }
   using sourced = orbit.propagateStateWithSpaceWeather({ ...request, drag }, table, context);
   for (const [result, kind] of [
     [fixed, "fixed"],
@@ -638,7 +643,7 @@ test("table-driven propagation rejects unknown request, drag and weather keys", 
     timesS: [30],
   };
   const keys =
-    "epochS, positionKm, velocityKmS, timesS, forceModel, integrator, absTol, relTol, initialStepS, minStepS, maxStepS, maxSteps, method, integrationSelector, muKm3S2, drag, additionalForces";
+    "epochS, positionKm, velocityKmS, timesS, forceModel, integrator, absTol, relTol, initialStepS, minStepS, maxStepS, maxSteps, method, integrationSelector, muKm3S2, drag, additionalForces, context";
   using table = orbit.parseSpaceWeather(fixture("space_weather/SW-All-20260702-trim.csv"));
   using context = new orbit.PropagationContext();
   const propagate = (extra) =>
@@ -646,13 +651,16 @@ test("table-driven propagation rejects unknown request, drag and weather keys", 
   for (const [field, value] of [
     ["denseOutput", true],
     ["maxsteps", 10],
-    ["context", context],
   ]) {
     assert.throws(() => propagate({ [field]: value }), {
       name: "TypeError",
       message: `unknown propagation request property '${field}'; expected one of ${keys}`,
     });
   }
+  assert.throws(() => propagate({ context }), {
+    name: "TypeError",
+    message: "state the context as an argument, not in the request",
+  });
   assert.throws(() => propagate({ drag: { bcFactorM2Kg: 0.02, cutoffAltitudekm: 100 } }), {
     name: "TypeError",
     message:
@@ -843,7 +851,7 @@ test("decay uses explicit IERS orientation and preserves released request keys",
   assert.notDeepEqual(numerical.contextDecay.fixed, numerical.contextDecay.baselineFixed);
   assert.notDeepEqual(numerical.contextDecay.table, numerical.contextDecay.baselineTable);
   for (const [result, kind] of [
-    [orbit.estimateDecay(drag, { ...request, maxscansamples: 0 }), "baselineFixed"],
+    [orbit.estimateDecay(drag, request), "baselineFixed"],
     [orbit.estimateDecayWithContext(drag, request, context), "fixed"],
     [orbit.estimateDecayWithSourceAndContext(drag, table, request, context), "table"],
   ]) {

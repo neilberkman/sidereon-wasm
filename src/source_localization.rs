@@ -33,7 +33,7 @@ fn to_js<T: Serialize>(value: &T) -> Result<JsValue, JsValue> {
 }
 
 fn from_js<T: for<'de> Deserialize<'de>>(value: JsValue, label: &str) -> Result<T, JsValue> {
-    serde_wasm_bindgen::from_value(value).map_err(|e| type_error(&format!("invalid {label}: {e}")))
+    crate::decode::from_value(value).map_err(|e| type_error(&format!("invalid {label}: {e}")))
 }
 
 fn source_error(err: SourceLocalizationError) -> JsValue {
@@ -54,6 +54,7 @@ fn source_error(err: SourceLocalizationError) -> JsValue {
 }
 
 #[derive(Deserialize)]
+#[serde(rename(deserialize = "record"))]
 #[serde(rename_all = "camelCase")]
 struct SensorJs {
     position_m: Vec<f64>,

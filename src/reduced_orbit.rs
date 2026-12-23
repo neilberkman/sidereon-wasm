@@ -31,6 +31,7 @@ use crate::sp3::Sp3;
 /// A civil calendar epoch `{ year, month, day, hour, minute, second }`,
 /// interpreted in the model's time scale.
 #[derive(Deserialize, Serialize)]
+#[serde(rename(deserialize = "record"))]
 #[serde(rename_all = "camelCase")]
 struct CalendarEpochInput {
     year: i32,
@@ -39,6 +40,22 @@ struct CalendarEpochInput {
     hour: i32,
     minute: i32,
     second: f64,
+}
+
+/// An epoch inside an options object, where an unknown property is refused.
+fn option_epoch<'de, D: serde::Deserializer<'de>>(
+    deserializer: D,
+) -> Result<CalendarEpochInput, D::Error> {
+    const KEYS: &[&str] = &["year", "month", "day", "hour", "minute", "second"];
+    let value = crate::decode::kept(deserializer)?;
+    if value.is_object() {
+        if let Some(key) = crate::decode::unknown_key(&value, KEYS) {
+            return Err(serde::de::Error::custom(crate::decode::unknown_text(
+                "", &key, KEYS,
+            )));
+        }
+    }
+    crate::decode::from_value(value).map_err(serde::de::Error::custom)
 }
 
 impl CalendarEpochInput {
@@ -78,6 +95,7 @@ impl CalendarEpochInput {
 
 /// One ECEF position sample `{ epoch, xM, yM, zM }`.
 #[derive(Deserialize)]
+#[serde(rename(deserialize = "record"))]
 #[serde(rename_all = "camelCase")]
 struct EcefSampleInput {
     epoch: CalendarEpochInput,
@@ -93,7 +111,7 @@ impl EcefSampleInput {
 }
 
 fn decode_samples(samples: JsValue) -> Result<Vec<EcefSample>, JsValue> {
-    let input: Vec<EcefSampleInput> = serde_wasm_bindgen::from_value(samples)
+    let input: Vec<EcefSampleInput> = crate::decode::from_value(samples)
         .map_err(|e| type_error(&format!("invalid samples: {e}")))?;
     Ok(input.iter().map(EcefSampleInput::to_core).collect())
 }
@@ -124,7 +142,9 @@ fn source_sampling(
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct SourceFitOptionsInput {
+    #[serde(deserialize_with = "option_epoch")]
     t0: CalendarEpochInput,
+    #[serde(deserialize_with = "option_epoch")]
     t1: CalendarEpochInput,
     cadence_s: f64,
     model: String,
@@ -139,7 +159,9 @@ impl SourceFitOptionsInput {
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct PiecewiseSourceFitOptionsInput {
+    #[serde(deserialize_with = "option_epoch")]
     t0: CalendarEpochInput,
+    #[serde(deserialize_with = "option_epoch")]
     t1: CalendarEpochInput,
     cadence_s: f64,
     model: String,
@@ -155,7 +177,9 @@ impl PiecewiseSourceFitOptionsInput {
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct SourceDriftOptionsInput {
+    #[serde(deserialize_with = "option_epoch")]
     t0: CalendarEpochInput,
+    #[serde(deserialize_with = "option_epoch")]
     t1: CalendarEpochInput,
     cadence_s: f64,
     threshold_m: f64,
@@ -171,19 +195,19 @@ impl SourceDriftOptionsInput {
 }
 
 fn decode_source_fit_options(options: JsValue) -> Result<SourceFitOptionsInput, JsValue> {
-    serde_wasm_bindgen::from_value(options)
+    crate::decode::from_value(options)
         .map_err(|e| type_error(&format!("invalid source fit options: {e}")))
 }
 
 fn decode_piecewise_source_fit_options(
     options: JsValue,
 ) -> Result<PiecewiseSourceFitOptionsInput, JsValue> {
-    serde_wasm_bindgen::from_value(options)
+    crate::decode::from_value(options)
         .map_err(|e| type_error(&format!("invalid piecewise source fit options: {e}")))
 }
 
 fn decode_source_drift_options(options: JsValue) -> Result<SourceDriftOptionsInput, JsValue> {
-    serde_wasm_bindgen::from_value(options)
+    crate::decode::from_value(options)
         .map_err(|e| type_error(&format!("invalid source drift options: {e}")))
 }
 
@@ -367,7 +391,7 @@ impl ReducedOrbit {
     /// Evaluate the model position at `query` in `frame` (`"ecef"` or
     /// `"gcrs"`). Delegates to `sidereon_core::orbit::position`.
     pub fn position(&self, query: JsValue, frame: &str) -> Result<Vec<f64>, JsValue> {
-        let query: CalendarEpochInput = serde_wasm_bindgen::from_value(query)
+        let query: CalendarEpochInput = crate::decode::from_value(query)
             .map_err(|e| type_error(&format!("invalid query epoch: {e}")))?;
         let frame = frame_from_str(frame)?;
         let r = orbit::position(&self.inner.elements, query.to_core(), self.scale, frame)
@@ -383,7 +407,7 @@ impl ReducedOrbit {
         query: JsValue,
         frame: &str,
     ) -> Result<ReducedOrbitState, JsValue> {
-        let query: CalendarEpochInput = serde_wasm_bindgen::from_value(query)
+        let query: CalendarEpochInput = crate::decode::from_value(query)
             .map_err(|e| type_error(&format!("invalid query epoch: {e}")))?;
         let frame = frame_from_str(frame)?;
         let (r, v) =
@@ -630,7 +654,7 @@ impl PiecewiseOrbit {
     /// the epoch is outside coverage.
     #[wasm_bindgen(js_name = segmentIndexAt)]
     pub fn segment_index_at(&self, query: JsValue) -> Result<usize, JsValue> {
-        let query: CalendarEpochInput = serde_wasm_bindgen::from_value(query)
+        let query: CalendarEpochInput = crate::decode::from_value(query)
             .map_err(|e| type_error(&format!("invalid query epoch: {e}")))?;
         let seg =
             orbit::select_piecewise_segment(&self.inner, query.to_core()).map_err(piecewise_err)?;
@@ -645,7 +669,7 @@ impl PiecewiseOrbit {
     /// Evaluate the piecewise model position at `query` in `frame` (`"ecef"` or
     /// `"gcrs"`). Delegates to `sidereon_core::orbit::piecewise_position`.
     pub fn position(&self, query: JsValue, frame: &str) -> Result<Vec<f64>, JsValue> {
-        let query: CalendarEpochInput = serde_wasm_bindgen::from_value(query)
+        let query: CalendarEpochInput = crate::decode::from_value(query)
             .map_err(|e| type_error(&format!("invalid query epoch: {e}")))?;
         let frame = frame_from_str(frame)?;
         let r = orbit::piecewise_position(&self.inner, query.to_core(), self.scale, frame)
@@ -661,7 +685,7 @@ impl PiecewiseOrbit {
         query: JsValue,
         frame: &str,
     ) -> Result<ReducedOrbitState, JsValue> {
-        let query: CalendarEpochInput = serde_wasm_bindgen::from_value(query)
+        let query: CalendarEpochInput = crate::decode::from_value(query)
             .map_err(|e| type_error(&format!("invalid query epoch: {e}")))?;
         let frame = frame_from_str(frame)?;
         let (r, v) =
@@ -755,10 +779,15 @@ pub fn fit_piecewise_reduced_orbit(
     let samples = decode_samples(samples)?;
     let model = model_from_str(model)?;
     let scale: CoreTimeScale = scale.into();
-    let t0: CalendarEpochInput = serde_wasm_bindgen::from_value(t0)
-        .map_err(|e| type_error(&format!("invalid t0 epoch: {e}")))?;
-    let t1: CalendarEpochInput = serde_wasm_bindgen::from_value(t1)
-        .map_err(|e| type_error(&format!("invalid t1 epoch: {e}")))?;
+    let t0: CalendarEpochInput =
+        crate::decode::from_value(t0).map_err(|e| type_error(&format!("invalid t0 epoch: {e}")))?;
+    let t1: CalendarEpochInput =
+        crate::decode::from_value(t1).map_err(|e| type_error(&format!("invalid t1 epoch: {e}")))?;
+    steps_fit::<[f64; 32]>(
+        t1.j2000_seconds() - t0.j2000_seconds(),
+        segment_seconds as f64,
+        "the span over segmentSeconds",
+    )?;
     let inner = orbit::fit_piecewise(
         &samples,
         scale,
@@ -861,6 +890,7 @@ pub fn fit_piecewise_reduced_orbit_tle(
 }
 
 #[derive(Deserialize)]
+#[serde(rename(deserialize = "record"))]
 #[serde(rename_all = "camelCase")]
 struct ReducedOrbitElementsInput {
     model: String,
@@ -923,7 +953,7 @@ impl ReducedOrbitElements {
                 )?;
             }
         }
-        let input: ReducedOrbitElementsInput = serde_wasm_bindgen::from_value(input)
+        let input: ReducedOrbitElementsInput = crate::decode::part_from_value(input)
             .map_err(|error| type_error(&format!("invalid reduced orbit elements: {error}")))?;
         Ok(Self(Elements {
             model: model_from_str(&input.model)?,
@@ -1028,6 +1058,7 @@ impl ReducedOrbitElements {
 }
 
 #[derive(Deserialize)]
+#[serde(rename(deserialize = "record"))]
 #[serde(rename_all = "camelCase")]
 struct GcrsSampleInput {
     elapsed_s: f64,
@@ -1065,7 +1096,7 @@ pub fn fit_gcrs_trust_region(
             )?;
         }
     }
-    let sample_inputs: Vec<GcrsSampleInput> = serde_wasm_bindgen::from_value(samples)
+    let sample_inputs: Vec<GcrsSampleInput> = crate::decode::from_value(samples)
         .map_err(|error| type_error(&format!("invalid GCRS samples: {error}")))?;
     let samples: Vec<(f64, [f64; 3])> = sample_inputs
         .into_iter()
@@ -1084,7 +1115,7 @@ pub fn fit_gcrs_trust_region(
             "trust-region options",
             &["gtol", "ftol", "xtol", "maxNfev"],
         )?;
-        let opts: TrustRegionOptionsInput = serde_wasm_bindgen::from_value(options)
+        let opts: TrustRegionOptionsInput = crate::decode::part_from_value(options)
             .map_err(|error| type_error(&format!("invalid trust-region options: {error}")))?;
         if let Some(gtol) = opts.gtol {
             solve_options.gtol = gtol;
