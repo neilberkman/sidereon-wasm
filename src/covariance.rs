@@ -14,7 +14,7 @@ use sidereon_core::astro::covariance::{
     interpolate_covariance_psd as core_interpolate_covariance_psd,
     rtn_to_eci_covariance6 as core_rtn_to_eci_covariance6, RtnFrameError,
 };
-use sidereon_core::astro::forces::{DragForce, DragParameters, SpaceWeather};
+use sidereon_core::astro::forces::{DragParameters, SpaceWeather};
 use sidereon_core::astro::propagator::{
     transport_covariance, CovarianceFrame as CoreCovarianceFrame, CovariancePropagationOptions,
     CovarianceSegment, ForceModelKind, IntegratorOptions, LabeledCovariance6, ProcessNoise,
@@ -25,7 +25,7 @@ use sidereon_core::astro::state::CartesianState;
 use crate::error::{engine_error, range_error, reject_unknown_keys, type_error};
 use crate::force_model_input::{
     force_model_kind, integrator_kind, reject_drag_property, reject_object_property_keys,
-    stated_mu, ForceModelInput, IntegratorOptionsInput,
+    stated_mu, DragForms, ForceModelInput, IntegratorOptionsInput,
 };
 use crate::marshal::{covariance6_error, covariance6_flat, covariance6_from_flat, vec3_finite};
 
@@ -290,27 +290,18 @@ struct DragInput {
 
 impl DragInput {
     fn to_core(&self) -> Result<DragParameters, JsValue> {
-        let cutoff = self
-            .cutoff_altitude_km
-            .unwrap_or(DragForce::DEFAULT_REENTRY_ALTITUDE_KM);
-        let sw = self.space_weather.to_core();
-        if let Some(bc_factor) = self.bc_factor_m2_kg {
-            return DragParameters::from_bc_factor_m2_kg(bc_factor, sw, cutoff)
-                .map_err(engine_error);
+        DragForms {
+            bc_factor_m2_kg: self.bc_factor_m2_kg,
+            ballistic_coefficient_kg_m2: self.ballistic_coefficient_kg_m2,
+            cd: self.cd,
+            area_m2: self.area_m2,
+            mass_kg: self.mass_kg,
         }
-        if let Some(bc) = self.ballistic_coefficient_kg_m2 {
-            return DragParameters::from_ballistic_coefficient(bc, sw, cutoff)
-                .map_err(engine_error);
-        }
-        match (self.cd, self.area_m2, self.mass_kg) {
-            (Some(cd), Some(area_m2), Some(mass_kg)) => {
-                DragParameters::from_area_mass(cd, area_m2, mass_kg, sw, cutoff)
-                    .map_err(engine_error)
-            }
-            _ => Err(type_error(
-                "drag requires bcFactorM2Kg, ballisticCoefficientKgM2, or cd/areaM2/massKg",
-            )),
-        }
+        .parameters(
+            self.space_weather.to_core(),
+            self.cutoff_altitude_km,
+            engine_error,
+        )
     }
 }
 

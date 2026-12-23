@@ -16,7 +16,7 @@ use sidereon_core::geodetic_time_series::{
     TrajectoryComponent, TrajectoryFitOptions, TrajectoryModel, TrajectoryTerm, Velocity,
 };
 
-use crate::error::{engine_error, range_error, type_error};
+use crate::error::{engine_error, range_error, stated, type_error};
 use crate::geometry_quality::GeometryQualityJs;
 
 fn to_js<T: Serialize>(value: &T) -> Result<JsValue, JsValue> {
@@ -96,7 +96,13 @@ fn frame(input: Option<FrameInput>) -> Result<PositionFrame, JsValue> {
             ))),
         },
         Some(FrameInput::Object(object)) => match object.kind.as_str() {
-            "enu" => Ok(PositionFrame::Enu),
+            "enu" => {
+                crate::error::reject_unused(
+                    "the frame kind \"enu\"",
+                    &[stated("frame.reference", object.reference.map(|_| ()), &[])],
+                )?;
+                Ok(PositionFrame::Enu)
+            }
             "ecef" => Ok(PositionFrame::Ecef {
                 reference: object
                     .reference
@@ -185,8 +191,19 @@ fn loss(label: Option<String>) -> Result<Loss, JsValue> {
 
 fn trajectory_options(input: TrajectoryFitOptionsInput) -> Result<TrajectoryFitOptions, JsValue> {
     let defaults = TrajectoryFitOptions::default();
+    let loss = loss(input.loss)?;
+    if loss == Loss::Linear {
+        crate::error::reject_unused(
+            "the linear loss",
+            &[stated(
+                "fScaleM",
+                crate::error::loss_scale(input.f_scale_m),
+                &[defaults.f_scale_m],
+            )],
+        )?;
+    }
     let options = TrajectoryFitOptions::default()
-        .with_loss(loss(input.loss)?)
+        .with_loss(loss)
         .with_f_scale_m(input.f_scale_m.unwrap_or(defaults.f_scale_m))
         .with_max_nfev(input.max_nfev);
     Ok(options)

@@ -119,6 +119,7 @@ test("solveSppBatch forwards QZSS clock and troposphere selectors", async () => 
   const reqs = requests(sp3, [48]).map((request) => ({
     ...request,
     qzssClock: "separate",
+    corrections: { troposphere: true },
     troposphereModel: "saastamoinenNiell",
   }));
   const batch = sp3.solveSppBatch(reqs);

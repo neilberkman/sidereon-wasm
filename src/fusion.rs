@@ -12,7 +12,7 @@ use sidereon_core::fusion as core_fusion;
 use sidereon_core::inertial as core_inertial;
 use sidereon_core::{astro::math::mat3::Mat3, GnssSatelliteId};
 
-use crate::error::{engine_error, range_error, type_error};
+use crate::error::{engine_error, range_error, stated, type_error};
 use crate::rinex_nav::BroadcastEphemeris;
 use crate::sp3::Sp3;
 
@@ -184,7 +184,53 @@ fn parse_imu_spec(input: Option<ImuSpecInput>) -> Result<core_inertial::ImuSpec,
         }
         Some(ImuSpecInput::Object(input)) => {
             if let Some(preset) = input.preset {
-                return Ok(core_inertial::ImuSpec::preset(parse_imu_grade(&preset)?));
+                let spec = core_inertial::ImuSpec::preset(parse_imu_grade(&preset)?);
+                crate::error::reject_unused(
+                    "imuSpec.preset, which states the whole sensor",
+                    &[
+                        stated(
+                            "accelVrwMpsSqrtS",
+                            input.accel_vrw_mps_sqrt_s,
+                            &[spec.accel_vrw_mps_sqrt_s],
+                        ),
+                        stated(
+                            "gyroArwRadSqrtS",
+                            input.gyro_arw_rad_sqrt_s,
+                            &[spec.gyro_arw_rad_sqrt_s],
+                        ),
+                        stated(
+                            "accelBiasInstabMps2",
+                            input.accel_bias_instab_mps2,
+                            &[spec.accel_bias_instab_mps2],
+                        ),
+                        stated(
+                            "gyroBiasInstabRps",
+                            input.gyro_bias_instab_rps,
+                            &[spec.gyro_bias_instab_rps],
+                        ),
+                        stated(
+                            "accelBiasTauS",
+                            input.accel_bias_tau_s,
+                            &[spec.accel_bias_tau_s],
+                        ),
+                        stated(
+                            "gyroBiasTauS",
+                            input.gyro_bias_tau_s,
+                            &[spec.gyro_bias_tau_s],
+                        ),
+                        stated(
+                            "accelScaleInstabPpm",
+                            input.accel_scale_instab_ppm.map(Some),
+                            &[spec.accel_scale_instab_ppm],
+                        ),
+                        stated(
+                            "gyroScaleInstabPpm",
+                            input.gyro_scale_instab_ppm.map(Some),
+                            &[spec.gyro_scale_instab_ppm],
+                        ),
+                    ],
+                )?;
+                return Ok(spec);
             }
             Ok(core_inertial::ImuSpec::datasheet(
                 input

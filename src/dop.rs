@@ -24,7 +24,7 @@ use sidereon_core::geometry::{
 };
 use sidereon_core::{GnssSatelliteId, GnssSystem};
 
-use crate::error::{engine_error, range_error, steps_fit, type_error};
+use crate::error::{engine_error, range_error, stated, steps_fit, type_error};
 use crate::marshal::{rows3, same_len, vec3_finite};
 use crate::sp3::Sp3;
 
@@ -610,6 +610,17 @@ fn dop_options_from(
         }
         None => None,
     };
+
+    if let (Some(satellites), Some(systems)) = (&explicit_satellites, &systems) {
+        crate::error::reject_unused(
+            "an explicit satellites list, which has satellites of other systems",
+            &[stated(
+                "systems",
+                Some(satellites.iter().all(|id| systems.contains(&id.system))),
+                &[true],
+            )],
+        )?;
+    }
 
     let mut visibility = VisibilityOptions::default();
     visibility.elevation_mask_deg = elevation_mask_deg;

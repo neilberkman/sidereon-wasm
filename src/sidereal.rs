@@ -16,7 +16,7 @@ use sidereon_core::sidereal::{
 };
 use sidereon_core::GnssSatelliteId;
 
-use crate::error::{engine_error, type_error};
+use crate::error::{engine_error, stated, type_error};
 use crate::gnss::GnssSystem;
 use crate::rinex_nav::BroadcastEphemeris;
 
@@ -75,15 +75,21 @@ fn template_method(
                 "invalid sidereal template method {other:?}: expected \"mean\" or \"robustMad\""
             ))),
         },
-        Some(TemplateMethodInput::Object(object)) => match object.method.as_str() {
-            "ewma" => Ok(CoreSiderealTemplateMethod::Ewma {
-                alpha: object
-                    .alpha
-                    .ok_or_else(|| type_error("ewma template method requires alpha"))?,
+        Some(TemplateMethodInput::Object(object)) => match (object.method.as_str(), object.alpha) {
+            ("ewma", alpha) => Ok(CoreSiderealTemplateMethod::Ewma {
+                alpha: alpha.ok_or_else(|| type_error("ewma template method requires alpha"))?,
             }),
-            "mean" => Ok(CoreSiderealTemplateMethod::Mean),
-            "robustMad" | "robust_mad" => Ok(CoreSiderealTemplateMethod::RobustMad),
-            other => Err(type_error(&format!(
+            (method @ ("mean" | "robustMad" | "robust_mad"), alpha) => {
+                crate::error::reject_unused(
+                    &format!("the template method {method:?}"),
+                    &[stated("alpha", alpha, &[])],
+                )?;
+                Ok(match method {
+                    "mean" => CoreSiderealTemplateMethod::Mean,
+                    _ => CoreSiderealTemplateMethod::RobustMad,
+                })
+            }
+            (other, _) => Err(type_error(&format!(
                 "invalid sidereal template method {other:?}: expected \"mean\", \"robustMad\", or \"ewma\""
             ))),
         },

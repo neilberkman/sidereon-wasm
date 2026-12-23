@@ -38,7 +38,7 @@ use sidereon_core::frame::Wgs84Geodetic;
 use sidereon_core::geometry::visible_at_elevation_mask;
 
 use crate::error::{
-    i64_bigint, range_error, to_plain_js, type_error, ut1_validity, validated_object,
+    i64_bigint, range_error, stated, to_plain_js, type_error, ut1_validity, validated_object,
 };
 use crate::frames::RtklibEpoch;
 use crate::marshal::{instants, utc_instant, utc_instants, vec3_finite};
@@ -955,28 +955,65 @@ struct FitOmmHeaderInput {
     originator: String,
 }
 
-fn fit_epoch(input: &FitConfigInput) -> Result<FitEpoch, JsValue> {
-    if let Some(jd) = &input.epoch_jd {
-        return Ok(FitEpoch::Jd(split_jd(jd, "epochJd")?));
-    }
-    if let Some(index) = input.epoch_sample_index {
-        return Ok(FitEpoch::Sample(index));
-    }
-    match input.epoch.as_deref() {
-        None => Ok(FitEpoch::default()),
-        Some("midpoint") => Ok(FitEpoch::Midpoint),
-        Some("first") => Ok(FitEpoch::First),
-        Some("last") => Ok(FitEpoch::Last),
-        Some("sample") => Err(type_error(
-            "epoch \"sample\" requires epochSampleIndex to be set",
-        )),
-        Some(other) => Err(type_error(&format!(
-            "invalid fit epoch {other:?}: expected \"midpoint\", \"first\", or \"last\""
-        ))),
-    }
+/// The epoch of a TLE fit. A second choice beside the one that counts has to
+/// name the same time.
+fn fit_epoch(input: &FitConfigInput, samples: &[FitSample]) -> Result<FitEpoch, JsValue> {
+    let sample_epoch = |index: usize| samples.get(index).map(|sample| sample.epoch);
+    let label =
+        match input.epoch.as_deref() {
+            None => FitEpoch::default(),
+            Some("midpoint") => FitEpoch::Midpoint,
+            Some("first") => FitEpoch::First,
+            Some("last") => FitEpoch::Last,
+            Some("sample") => FitEpoch::Sample(input.epoch_sample_index.ok_or_else(|| {
+                type_error("epoch \"sample\" requires epochSampleIndex to be set")
+            })?),
+            Some(other) => {
+                return Err(type_error(&format!(
+                    "invalid fit epoch {other:?}: expected \"midpoint\", \"first\", or \"last\""
+                )));
+            }
+        };
+    let (name, chosen, time) = match (&input.epoch_jd, input.epoch_sample_index) {
+        (Some(jd), _) => {
+            let jd = split_jd(jd, "epochJd")?;
+            ("epochJd", FitEpoch::Jd(jd), Some(jd))
+        }
+        (None, Some(index)) => (
+            "epochSampleIndex",
+            FitEpoch::Sample(index),
+            sample_epoch(index),
+        ),
+        (None, None) => return Ok(label),
+    };
+    // Days from the time of the choice that counts, NaN where a sample is missing.
+    let days_after = |other: Option<CoreJulianDate>| match (other, time) {
+        (Some(other), Some(time)) => (other.0 - time.0) + (other.1 - time.1),
+        _ => f64::NAN,
+    };
+    let label_time = match label {
+        FitEpoch::First => Some(sample_epoch(0)),
+        FitEpoch::Last => Some(samples.last().map(|sample| sample.epoch)),
+        _ => None,
+    };
+    crate::error::reject_unused(
+        name,
+        &[
+            stated("epoch", label_time.map(days_after), &[0.0]),
+            stated(
+                "epochSampleIndex",
+                input
+                    .epoch_sample_index
+                    .filter(|_| name == "epochJd")
+                    .map(|index| days_after(sample_epoch(index))),
+                &[0.0],
+            ),
+        ],
+    )?;
+    Ok(chosen)
 }
 
-fn fit_config(value: JsValue) -> Result<FitConfig, JsValue> {
+fn fit_config(value: JsValue, samples: &[FitSample]) -> Result<FitConfig, JsValue> {
     let input: FitConfigInput = if value.is_null() || value.is_undefined() {
         FitConfigInput::default()
     } else {
@@ -984,8 +1021,25 @@ fn fit_config(value: JsValue) -> Result<FitConfig, JsValue> {
             .map_err(|e| type_error(&format!("invalid TLE fit config: {e}")))?
     };
     let defaults = FitConfig::default();
+    let loss = loss(input.loss.as_deref())?;
+    if loss == Loss::Linear {
+        crate::error::reject_unused(
+            "the linear loss",
+            &[stated(
+                "fScale",
+                crate::error::loss_scale(input.f_scale),
+                &[defaults.f_scale],
+            )],
+        )?;
+    }
+    if input.use_velocity == Some(false) {
+        crate::error::reject_unused(
+            "useVelocity false",
+            &[stated("velocityWeightS", input.velocity_weight_s, &[])],
+        )?;
+    }
     let options = FitConfig::default()
-        .with_epoch(fit_epoch(&input)?)
+        .with_epoch(fit_epoch(&input, samples)?)
         .with_fit_bstar(input.fit_bstar.unwrap_or(defaults.fit_bstar))
         .with_bstar_seed(input.bstar_seed.unwrap_or(defaults.bstar_seed))
         .with_use_velocity(input.use_velocity.unwrap_or(defaults.use_velocity))
@@ -997,7 +1051,7 @@ fn fit_config(value: JsValue) -> Result<FitConfig, JsValue> {
         .with_gtol(input.gtol)
         .with_max_nfev(input.max_nfev)
         .with_x_scale(x_scale(input.x_scale)?)
-        .with_loss(loss(input.loss.as_deref())?)
+        .with_loss(loss)
         .with_f_scale(input.f_scale.unwrap_or(defaults.f_scale))
         .with_omm_header(input.omm_header.map(|header| {
             sidereon_core::astro::sgp4::fit::FitOmmHeader {
@@ -1066,7 +1120,8 @@ pub fn fit_tle(
         .enumerate()
         .map(|(index, sample)| sample.to_core(index))
         .collect::<Result<_, _>>()?;
-    let inner = core_fit_tle(&core_samples, &fit_config(config)?).map_err(fit_error)?;
+    let inner =
+        core_fit_tle(&core_samples, &fit_config(config, &core_samples)?).map_err(fit_error)?;
     Ok(TleFit { inner })
 }
 

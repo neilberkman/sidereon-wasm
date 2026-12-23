@@ -48,7 +48,7 @@ use sidereon_core::GnssSatelliteId;
 
 use crate::emission_media::{parse_ionosphere_option_with_hint, parse_troposphere_option};
 use crate::ephemeris_source::EphemerisSource;
-use crate::error::{range_error, reject_unknown_keys, to_plain_js, type_error};
+use crate::error::{range_error, reject_unknown_keys, stated, to_plain_js, type_error};
 use crate::gnss::{CarrierBand, GnssSystem};
 use crate::ionex::Ionex;
 use crate::rinex_nav::BroadcastEphemeris;
@@ -637,7 +637,10 @@ struct PseudorangeVarianceOptionsInput {
 }
 
 impl PseudorangeVarianceOptionsInput {
-    fn to_core(&self) -> Result<CoreVarOptions, JsValue> {
+    /// The options for `entries`. An entry with its own C/N0 is weighted with
+    /// `cn0ScaleM2` under the elevation model too.
+    fn to_core(&self, entries: &[CoreWeightEntry]) -> Result<CoreVarOptions, JsValue> {
+        let entry_cn0 = entries.iter().any(|entry| entry.cn0_dbhz.is_some());
         let model = match self.model.as_deref() {
             None | Some("elevation") => CoreVarModel::Elevation,
             Some("elevation_cn0") => CoreVarModel::ElevationCn0,
@@ -648,6 +651,19 @@ impl PseudorangeVarianceOptionsInput {
             }
         };
         let core_default = CoreVarOptions::default();
+        if model == CoreVarModel::Elevation {
+            crate::error::reject_unused(
+                "the variance model \"elevation\"",
+                &[
+                    stated("cn0Dbhz", self.cn0_dbhz, &[]),
+                    stated(
+                        "cn0ScaleM2",
+                        self.cn0_scale_m2.filter(|_| !entry_cn0),
+                        &[core_default.cn0_scale_m2],
+                    ),
+                ],
+            )?;
+        }
         let mut options = CoreVarOptions::default();
         options.a_m = self.a_m.unwrap_or(core_default.a_m);
         options.b_m = self.b_m.unwrap_or(core_default.b_m);
@@ -658,20 +674,20 @@ impl PseudorangeVarianceOptionsInput {
     }
 }
 
-fn var_options(options: JsValue) -> Result<CoreVarOptions, JsValue> {
+fn var_options(options: JsValue, entries: &[CoreWeightEntry]) -> Result<CoreVarOptions, JsValue> {
     let input: PseudorangeVarianceOptionsInput = if options.is_undefined() || options.is_null() {
         PseudorangeVarianceOptionsInput::default()
     } else {
         crate::decode::from_value(options)
             .map_err(|e| type_error(&format!("invalid variance options: {e}")))?
     };
-    input.to_core()
+    input.to_core(entries)
 }
 
 /// Pseudorange measurement variance, square metres.
 #[wasm_bindgen(js_name = pseudorangeVariance)]
 pub fn pseudorange_variance(elevation_deg: f64, options: JsValue) -> Result<f64, JsValue> {
-    let options = var_options(options)?;
+    let options = var_options(options, &[])?;
     quality::pseudorange_variance(elevation_deg, options)
         .map_err(crate::positioning_error::quality_error)
 }
@@ -804,7 +820,7 @@ fn map_to_vector(map: std::collections::BTreeMap<String, f64>) -> SatelliteVecto
 #[wasm_bindgen]
 pub fn sigmas(entries: JsValue, options: JsValue) -> Result<SatelliteVector, JsValue> {
     let entries = weight_entries(entries)?;
-    let options = var_options(options)?;
+    let options = var_options(options, &entries)?;
     Ok(map_to_vector(quality::sigmas(&entries, options)))
 }
 
@@ -814,7 +830,7 @@ pub fn sigmas(entries: JsValue, options: JsValue) -> Result<SatelliteVector, JsV
 #[wasm_bindgen(js_name = weightVector)]
 pub fn weight_vector(entries: JsValue, options: JsValue) -> Result<SatelliteVector, JsValue> {
     let entries = weight_entries(entries)?;
-    let options = var_options(options)?;
+    let options = var_options(options, &entries)?;
     Ok(map_to_vector(quality::weight_vector(&entries, options)))
 }
 
@@ -2554,7 +2570,7 @@ mod drift_tests {
     #[test]
     fn variance_defaults_track_core() {
         let got = PseudorangeVarianceOptionsInput::default()
-            .to_core()
+            .to_core(&[])
             .expect("default variance options are valid");
         let core = CoreVarOptions::default();
         assert_eq!(got.a_m, core.a_m);

@@ -315,7 +315,7 @@ test("RINEX OBS convenience assembles and solves SPP through broadcast NAV", () 
   const obs = parseRinexObs(fixture(ESBC));
   const nav = parseRinexNav(fixture("nav/ESBC00DNK_R_20201770000_01D_MN.rnx"));
   const rinexOptions = {
-    corrections: { ionosphere: false, troposphere: false },
+    corrections: { ionosphere: false, troposphere: true },
     signalPolicy: { G: ["C1C"], E: ["C1C"], C: ["C2I"], R: ["C1C"] },
     qzssClock: "separate",
     troposphereModel: "saastamoinenNiell",

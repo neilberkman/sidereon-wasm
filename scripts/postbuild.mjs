@@ -315,6 +315,11 @@ export interface SppObservation {
     pseudorangeM: number;
 }
 
+/**
+ * Which corrections the solve applies. The data and the model of a correction
+ * may stay in the request if its switch is stated as false. If the correction is
+ * neither on nor stated as false, they are refused with a TypeError.
+ */
 export interface SppCorrections {
     ionosphere?: boolean;
     troposphere?: boolean;
@@ -637,6 +642,7 @@ export interface PppCorrectionOptions {
     solidEarthTide?: boolean;
     phaseWindup?: boolean;
     ut1Validity?: "strict" | "permissive";
+    /** Refused with a TypeError unless solidEarthTide is stated. */
     stationTideConstants?: StationTideConstants;
     satelliteAntenna?: {
         freq1Label: string;
@@ -964,6 +970,7 @@ export interface RtkValidatedFixedOptions {
     residual?: RtkResidualValidationOptions;
 }
 
+/** The two prior sigmas of arc are required by its type; a static solve does not use them. */
 export interface RtkStaticArcConfig {
     arc: RtkArcConfig;
     opts?: RtkValidatedFixedOptions;
@@ -1090,6 +1097,7 @@ export interface RtkReceiverAntennaCorrections {
     rover: RtkReceiverAntennaCalibration;
 }
 
+/** A static solve has no filter: it uses floatOnlySystems and receiverAntennaCorrections and refuses other values that differ from the defaults. */
 export interface RtkUpdateOptions {
     holdSigmaM?: number;
     positionTolM?: number;
@@ -1278,6 +1286,10 @@ export interface PppWeights {
 }
 
 export interface PppTroposphere {
+    /**
+     * Off by default. The weather and vmf1 are refused with a TypeError unless
+     * this is stated, as true to use them or as false to leave them unused.
+     */
     enabled?: boolean;
     estimateZtd?: boolean;
     estimateTropoGradients?: boolean;
@@ -1325,6 +1337,7 @@ export interface PppAutoInitOptions {
     initialGuess?: { positionM: Vec3; clockM: number };
     sppInitialGuess?: Vec4;
     sppTroposphere?: boolean;
+    /** Refused with a TypeError unless sppTroposphere is stated. */
     sppMet?: SurfaceMetInput;
 }
 

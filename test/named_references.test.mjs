@@ -31,6 +31,12 @@ test("assembled Galileo MSM4 L1 pseudoranges match the RTKLIB decoder", () => {
     }),
     { signalPolicy: { E: ["C1C"] }, corrections: { ionosphere: false, troposphere: false } },
   );
+  // The row states both corrections as off, so its coefficients are accepted.
+  try {
+    nav.solveBroadcast(epoch).free();
+  } catch (error) {
+    assert.doesNotMatch(error.message, /has no effect/);
+  }
   assert.deepEqual(
     Object.fromEntries(epoch.observations.map((r) => [r.satelliteId, f64Bits(r.pseudorangeM)])),
     Object.fromEntries(Object.entries(ranges).map(([id, word]) => [id, BigInt(word)])),

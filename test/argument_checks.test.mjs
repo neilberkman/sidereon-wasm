@@ -141,6 +141,8 @@ test("referenceSensor is refused without the mode that uses it", () => {
       () => s.locateSource(sensors, arrivals, 340, { mode, referenceSensor: 3 }),
       /referenceSensor needs mode "tdoa"/,
     );
+    for (const referenceSensor of [0, null])
+      s.locateSource(sensors, arrivals, 340, { mode, referenceSensor });
   }
 });
 

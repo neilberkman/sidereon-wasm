@@ -247,7 +247,7 @@ test("RINEX SPP missing approximate position refusal, assembly, solve and succes
   const obsNoPos = parseRinexObs(Buffer.from(obsTextNoPos, "utf8"));
 
   const rinexOptions = {
-    corrections: { ionosphere: false, troposphere: false },
+    corrections: { ionosphere: false, troposphere: true },
     signalPolicy: { G: ["C1C"], E: ["C1C"], C: ["C2I"], R: ["C1C"] },
     qzssClock: "separate",
     troposphereModel: "saastamoinenNiell",

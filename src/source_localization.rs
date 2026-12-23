@@ -23,7 +23,7 @@ use sidereon_core::source_localization::{
     SourceSolution as CoreSourceSolution, SourceSolveMode as CoreSourceSolveMode,
 };
 
-use crate::error::{engine_error, range_error, type_error};
+use crate::error::{engine_error, range_error, stated, type_error};
 use crate::geometry_quality::GeometryQualityJs;
 
 fn to_js<T: Serialize>(value: &T) -> Result<JsValue, JsValue> {
@@ -300,7 +300,7 @@ fn parse_mode_parts(
     mode: Option<&str>,
     reference_sensor: Option<usize>,
 ) -> Result<CoreSourceSolveMode, JsValue> {
-    if reference_sensor.is_some() && !matches!(mode, Some("tdoa" | "TDOA")) {
+    if !matches!(mode, Some("tdoa" | "TDOA")) && !crate::error::agrees(&reference_sensor, &[0]) {
         return Err(type_error("referenceSensor needs mode \"tdoa\""));
     }
     match mode {
@@ -341,6 +341,16 @@ fn parse_options(value: JsValue) -> Result<(CoreSourceLocateOptions, bool), JsVa
     options.max_nfev = input.max_nfev;
     if let Some(timing_sigma_s) = input.timing_sigma_s {
         options.timing_sigma_s = timing_sigma_s;
+    }
+    if options.loss == Loss::Linear {
+        crate::error::reject_unused(
+            "the linear loss",
+            &[stated(
+                "fScaleS",
+                crate::error::loss_scale(input.f_scale_s),
+                &[options.f_scale_s],
+            )],
+        )?;
     }
     if let Some(f_scale_s) = input.f_scale_s {
         options.f_scale_s = f_scale_s;

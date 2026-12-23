@@ -23,7 +23,7 @@ use sidereon_core::clock_stability::{
     PowerLawOctaveFlag as CorePowerLawOctaveFlag, TauGrid,
 };
 
-use crate::error::{engine_error, range_error, type_error};
+use crate::error::{engine_error, one_value, range_error, reject_unused, stated, type_error};
 
 #[derive(Deserialize)]
 #[serde(rename(deserialize = "record"))]
@@ -427,19 +427,37 @@ fn tau_grid(input: TauGridInput) -> Result<TauGrid, JsValue> {
         TauGridInput::Label(label) if label == "octave" => Ok(TauGrid::Octave),
         TauGridInput::Label(label) if label == "all" => Ok(TauGrid::All),
         TauGridInput::Label(label) => Err(type_error(&format!("invalid Allan tau grid {label:?}"))),
-        TauGridInput::Object(object) => match object.kind.as_deref().unwrap_or("explicit") {
-            "octave" => Ok(TauGrid::Octave),
-            "all" => Ok(TauGrid::All),
-            "explicit" => Ok(TauGrid::Explicit(
-                object
-                    .explicit
-                    .or(object.averaging_factors)
-                    .ok_or_else(|| type_error("explicit tau grid needs averagingFactors"))?,
-            )),
-            other => Err(type_error(&format!(
-                "invalid Allan tau grid kind {other:?}"
-            ))),
-        },
+        TauGridInput::Object(object) => {
+            let kind = object.kind.as_deref().unwrap_or("explicit");
+            // An empty list states no factor beside a grid that needs none.
+            let grid = match kind {
+                "octave" => TauGrid::Octave,
+                "all" => TauGrid::All,
+                "explicit" => {
+                    return one_value(
+                        "explicit",
+                        object.explicit,
+                        "averagingFactors",
+                        object.averaging_factors,
+                    )?
+                    .map(TauGrid::Explicit)
+                    .ok_or_else(|| type_error("explicit tau grid needs averagingFactors"));
+                }
+                other => {
+                    return Err(type_error(&format!(
+                        "invalid Allan tau grid kind {other:?}"
+                    )));
+                }
+            };
+            reject_unused(
+                &format!("the tau grid kind {kind:?}"),
+                &[
+                    stated("explicit", object.explicit, &[Vec::new()]),
+                    stated("averagingFactors", object.averaging_factors, &[Vec::new()]),
+                ],
+            )?;
+            Ok(grid)
+        }
     }
 }
 

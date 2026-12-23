@@ -8,11 +8,13 @@ use serde::Deserialize;
 use wasm_bindgen::prelude::*;
 
 use sidereon_core::astro::constants::{J2_EARTH, MU_EARTH, RE_EARTH};
+use sidereon_core::astro::error::PropagationError;
+use sidereon_core::astro::events::eclipse::ShadowFunction as CoreShadowFunction;
 use sidereon_core::astro::forces::{
     DragForce as CoreDragForce, DragParameters, EarthRadiationPressure, SchwarzschildRelativity,
     SolarRadiationPressure, SolidEarthPoleTideGravity, SolidEarthTideGravity, SpaceWeather,
-    SphericalHarmonicGravityConfig, ThirdBodyBodies, ThirdBodyGravity, TideSystem,
-    ZonalCoefficients, ZonalDegrees, ZonalGravity,
+    SpaceWeatherSource, SphericalHarmonicGravityConfig, ThirdBodyBodies, ThirdBodyGravity,
+    TideSystem, ZonalCoefficients, ZonalDegrees, ZonalGravity,
 };
 use sidereon_core::astro::propagator::{
     ForceModelComponents, ForceModelKind, IntegrationMethod as CoreIntegrationMethod,
@@ -21,7 +23,8 @@ use sidereon_core::astro::propagator::{
 
 use crate::domain_error::propagation_error;
 use crate::error::{
-    index_arg, range_error, reject_unknown_keys, type_error, u16_arg, u32_arg, u8_arg,
+    agrees, index_arg, one_value, range_error, reject_unknown_keys, reject_unused, stated,
+    type_error, u16_arg, u32_arg, u8_arg, Rounded,
 };
 
 /// Explicit integration methods.
@@ -357,6 +360,11 @@ export type SolarRadiationPressureInput = {
   auKm?: number;
   shadowFunction?: ShadowFunction;
   earthShadowModel?: EarthShadowModel;
+  /**
+   * Whether the Moon shadows the satellite too. Defaults to true, and to false
+   * with `ShadowFunction.Conical`, which has no shadow of the Moon and refuses
+   * true.
+   */
   moonEclipse?: boolean;
 } & ({ areaToMassM2Kg: number } | { areaM2: number; massKg: number });
 
@@ -481,28 +489,97 @@ pub(crate) struct DragInput {
 }
 
 impl DragInput {
+    /// Refuse fixed values beside the separate source that replaces them.
+    pub(crate) fn reject_space_weather(&self, source: &SpaceWeatherSource) -> Result<(), JsValue> {
+        let mut happens = vec![SpaceWeather::default()];
+        if let SpaceWeatherSource::Fixed(values) = source {
+            happens.push(*values);
+        }
+        reject_unused(
+            "a separate space weather source",
+            &[stated(
+                "drag.spaceWeather",
+                Some(self.space_weather.to_core()),
+                &happens,
+            )],
+        )
+    }
+
     pub(crate) fn to_core(&self) -> Result<DragParameters, JsValue> {
-        let cutoff = self
-            .cutoff_altitude_km
-            .unwrap_or(CoreDragForce::DEFAULT_REENTRY_ALTITUDE_KM);
-        let sw = self.space_weather.to_core();
-        if let Some(bc_factor) = self.bc_factor_m2_kg {
-            return DragParameters::from_bc_factor_m2_kg(bc_factor, sw, cutoff)
-                .map_err(propagation_error);
+        DragForms {
+            bc_factor_m2_kg: self.bc_factor_m2_kg,
+            ballistic_coefficient_kg_m2: self.ballistic_coefficient_kg_m2,
+            cd: self.cd,
+            area_m2: self.area_m2,
+            mass_kg: self.mass_kg,
         }
-        if let Some(bc) = self.ballistic_coefficient_kg_m2 {
-            return DragParameters::from_ballistic_coefficient(bc, sw, cutoff)
-                .map_err(propagation_error);
+        .parameters(
+            self.space_weather.to_core(),
+            self.cutoff_altitude_km,
+            propagation_error,
+        )
+    }
+}
+
+/// The three ways to state the drag coefficient of a request.
+pub(crate) struct DragForms {
+    pub(crate) bc_factor_m2_kg: Option<f64>,
+    pub(crate) ballistic_coefficient_kg_m2: Option<f64>,
+    pub(crate) cd: Option<f64>,
+    pub(crate) area_m2: Option<f64>,
+    pub(crate) mass_kg: Option<f64>,
+}
+
+impl DragForms {
+    /// The drag of the stated form. Several forms have to give the same
+    /// coefficient.
+    pub(crate) fn parameters(
+        &self,
+        weather: SpaceWeather,
+        cutoff_altitude_km: Option<f64>,
+        error: impl Fn(PropagationError) -> JsValue,
+    ) -> Result<DragParameters, JsValue> {
+        let cutoff = cutoff_altitude_km.unwrap_or(CoreDragForce::DEFAULT_REENTRY_ALTITUDE_KM);
+        let mut forms = Vec::new();
+        if let Some(factor) = self.bc_factor_m2_kg {
+            forms.push(DragParameters::from_bc_factor_m2_kg(
+                factor, weather, cutoff,
+            ));
         }
-        match (self.cd, self.area_m2, self.mass_kg) {
+        if let Some(coefficient) = self.ballistic_coefficient_kg_m2 {
+            forms.push(DragParameters::from_ballistic_coefficient(
+                coefficient,
+                weather,
+                cutoff,
+            ));
+        }
+        let incomplete = match (self.cd, self.area_m2, self.mass_kg) {
             (Some(cd), Some(area_m2), Some(mass_kg)) => {
-                DragParameters::from_area_mass(cd, area_m2, mass_kg, sw, cutoff)
-                    .map_err(propagation_error)
+                forms.push(DragParameters::from_area_mass(
+                    cd, area_m2, mass_kg, weather, cutoff,
+                ));
+                false
             }
-            _ => Err(type_error(
+            (None, None, None) => false,
+            _ => true,
+        };
+        let mut forms = forms
+            .into_iter()
+            .collect::<Result<Vec<_>, _>>()
+            .map_err(error)?
+            .into_iter();
+        let Some(first) = forms.next() else {
+            return Err(type_error(
                 "drag requires bcFactorM2Kg, ballisticCoefficientKgM2, or cd/areaM2/massKg",
-            )),
+            ));
+        };
+        let same = [Rounded(first.bc_factor_m2_kg())];
+        if incomplete || !forms.all(|form| agrees(&Some(Rounded(form.bc_factor_m2_kg())), &same)) {
+            return Err(type_error(
+                "state one of bcFactorM2Kg, ballisticCoefficientKgM2, or cd/areaM2/massKg for drag",
+            ));
         }
+        Ok(first)
     }
 }
 
@@ -638,7 +715,11 @@ pub(crate) fn parse_integrator_options_js(
     input.apply_to(defaults)
 }
 
-pub(crate) fn parse_drag_js(value: &JsValue) -> Result<Option<DragParameters>, JsValue> {
+/// The `drag` of a fit, which may have a `separate_source` of space weather.
+pub(crate) fn parse_drag_js(
+    value: &JsValue,
+    separate_source: Option<&SpaceWeatherSource>,
+) -> Result<Option<DragParameters>, JsValue> {
     if value.is_undefined() || value.is_null() {
         return Ok(None);
     }
@@ -689,6 +770,9 @@ pub(crate) fn parse_drag_js(value: &JsValue) -> Result<Option<DragParameters>, J
         cutoff_altitude_km: opt_f64_prop(value, "cutoffAltitudeKm", "drag.cutoffAltitudeKm")?,
         space_weather,
     };
+    if let Some(source) = separate_source {
+        input.reject_space_weather(source)?;
+    }
     input.to_core().map(Some)
 }
 
@@ -1099,12 +1183,12 @@ pub(crate) fn force_model_requires_body_fixed_frame(kind: &ForceModelKind) -> bo
 
 /// Refuse a gravitational parameter for a force model that has its own.
 fn refuse_mu(model: &str, mu_km3_s2: Option<f64>) -> Result<(), JsValue> {
-    match mu_km3_s2 {
-        None => Ok(()),
-        Some(_) => Err(type_error(&format!(
-            "muKm3S2 is unsupported with forceModel {model:?}, which has its own gravitational parameter"
-        ))),
+    if agrees(&mu_km3_s2, &[MU_EARTH]) {
+        return Ok(());
     }
+    Err(type_error(&format!(
+        "muKm3S2 is unsupported with forceModel {model:?}, which has its own gravitational parameter"
+    )))
 }
 
 fn force_model_label(
@@ -1138,17 +1222,87 @@ fn force_model_label(
     }
 }
 
+/// A component as the caller states it: `None` where it is not stated,
+/// `Some(None)` where it is switched off.
+type StatedComponent<C> = Option<Option<C>>;
+
+fn read_component<T, C>(
+    input: &Option<ComponentInput<T>>,
+    read: impl Fn(&ComponentInput<T>) -> Result<Option<C>, JsValue>,
+) -> Result<StatedComponent<C>, JsValue> {
+    input.as_ref().map(read).transpose()
+}
+
+/// The component stated under one of two names, with the name that counts. One
+/// that is switched off gives way to the other name.
+fn one_component<'a, C: PartialEq>(
+    first: &'a str,
+    first_component: StatedComponent<C>,
+    second: &'a str,
+    second_component: StatedComponent<C>,
+) -> Result<(&'a str, StatedComponent<C>), JsValue> {
+    let first_stated = first_component.is_some();
+    let is_stated = first_stated || second_component.is_some();
+    let first_component = first_component.flatten();
+    let name = if first_component.is_some() || (first_stated && second_component.is_none()) {
+        first
+    } else {
+        second
+    };
+    let component = one_value(first, first_component, second, second_component.flatten())?;
+    Ok((name, is_stated.then_some(component)))
+}
+
 fn force_model_object(
     object: &ForceModelObject,
     mu_override_km3_s2: Option<f64>,
 ) -> Result<ForceModelKind, JsValue> {
     let kind = object.kind.as_deref().unwrap_or("composite");
-    let stated_mu = object
-        .two_body_mu_km3_s2
-        .or(object.mu_km3_s2)
-        .or(mu_override_km3_s2);
+    let object_mu = one_value(
+        "twoBodyMuKm3S2",
+        object.two_body_mu_km3_s2,
+        "muKm3S2",
+        object.mu_km3_s2,
+    )?;
+    let stated_mu = one_value(
+        "the gravitational parameter of forceModel",
+        object_mu,
+        "the muKm3S2 beside it",
+        mu_override_km3_s2,
+    )?;
+    let max_degree = one_value("maxDegree", object.max_degree, "degree", object.degree)?;
+    let max_order = one_value("maxOrder", object.max_order, "order", object.order)?;
+    let zonal = read_component(&object.zonal, |input| {
+        component_zonal(input).map(|zonal| (zonal.degrees != ZonalDegrees::NONE).then_some(zonal))
+    })?;
+    let (harmonic_name, harmonic) = one_component(
+        "sphericalHarmonic",
+        read_component(&object.spherical_harmonic, component_spherical_harmonic)?,
+        "geopotential",
+        read_component(&object.geopotential, component_spherical_harmonic)?,
+    )?;
+    let (pressure_name, pressure) = one_component(
+        "solarRadiationPressure",
+        read_component(&object.solar_radiation_pressure, component_srp)?,
+        "srp",
+        read_component(&object.srp, component_srp)?,
+    )?;
+    let third_body = read_component(&object.third_body, component_third_body)?;
+    let solid_earth_tide = read_component(&object.solid_earth_tide, component_solid_earth_tide)?;
+    let pole_tide = read_component(
+        &object.solid_earth_pole_tide,
+        component_solid_earth_pole_tide,
+    )?;
+    let relativity = read_component(&object.relativity, component_relativity)?;
     if kind.starts_with("earth") {
         refuse_mu(kind, stated_mu)?;
+    }
+    if object.two_body == Some(false) && kind == "composite" {
+        let name = match object.two_body_mu_km3_s2 {
+            Some(_) => "twoBodyMuKm3S2",
+            None => "muKm3S2",
+        };
+        reject_unused("twoBody false", &[stated(name, stated_mu, &[MU_EARTH])])?;
     }
     let mu = stated_mu.unwrap_or(MU_EARTH);
     if object.earth_radiation_pressure.is_some() && kind != "composite" {
@@ -1156,164 +1310,145 @@ fn force_model_object(
             "earthRadiationPressure requires a composite force model",
         ));
     }
-    match kind {
-        "two_body" => Ok(ForceModelKind::TwoBody { mu_km3_s2: mu }),
-        "two_body_j2" => Ok(ForceModelKind::TwoBodyJ2 {
-            mu_km3_s2: mu,
-            re_km: object.re_km.unwrap_or(RE_EARTH),
-            j2: object.j2.unwrap_or(J2_EARTH),
-        }),
-        "earth_phase_a" | "earthPhaseA" => {
-            let srp = match object
-                .solar_radiation_pressure
-                .as_ref()
-                .or(object.srp.as_ref())
-            {
-                None => None,
-                Some(input) => component_srp(input)?,
+    let two_body = ForceModelComponents::EMPTY.with_two_body_mu(mu);
+    // The model of the kind and the components that it has.
+    let (model, used) = match kind {
+        "two_body" => (ForceModelKind::TwoBody { mu_km3_s2: mu }, two_body),
+        "two_body_j2" => {
+            let re_km = object.re_km.unwrap_or(RE_EARTH);
+            let j2 = object.j2.unwrap_or(J2_EARTH);
+            let coefficients = ZonalCoefficients {
+                j2,
+                ..ZonalCoefficients::default()
             };
-            Ok(ForceModelKind::earth_phase_a(srp))
+            let zonal = ZonalGravity::new(mu, re_km, ZonalDegrees::J2_ONLY, coefficients);
+            (
+                ForceModelKind::TwoBodyJ2 {
+                    mu_km3_s2: mu,
+                    re_km,
+                    j2,
+                },
+                two_body.with_zonal(zonal),
+            )
+        }
+        "earth_phase_a" | "earthPhaseA" => {
+            let components = ForceModelComponents::earth_phase_a(pressure.flatten());
+            (ForceModelKind::composite(components), components)
         }
         "earth_phase_b" | "earthPhaseB" => {
-            let (max_degree, max_order) = spherical_degree_order(
-                object.max_degree,
-                object.degree,
-                object.max_order,
-                object.order,
-            );
-            let srp = match object
-                .solar_radiation_pressure
-                .as_ref()
-                .or(object.srp.as_ref())
-            {
-                None => None,
-                Some(input) => component_srp(input)?,
-            };
-            ForceModelKind::earth_phase_b(max_degree, max_order, srp).map_err(propagation_error)
+            let (degree, order) = spherical_degree_order(max_degree, max_order);
+            let components = ForceModelComponents::earth_phase_b(degree, order, pressure.flatten())
+                .map_err(propagation_error)?;
+            (ForceModelKind::composite(components), components)
         }
-        "composite" => composite_object(object, mu),
-        other => Err(type_error(&format!(
-            "invalid forceModel.kind {other:?}: expected \"two_body\", \"two_body_j2\", \"composite\", \"earth_phase_a\", or \"earth_phase_b\""
-        ))),
+        "composite" => {
+            let components = ForceModelComponents {
+                two_body_mu_km3_s2: object.two_body.unwrap_or(true).then_some(mu),
+                zonal: zonal.flatten(),
+                spherical_harmonic: harmonic.flatten(),
+                third_body: third_body.flatten(),
+                solid_earth_tide: solid_earth_tide.flatten(),
+                solid_earth_pole_tide: pole_tide.flatten(),
+                solar_radiation_pressure: pressure.flatten(),
+                earth_radiation_pressure: object
+                    .earth_radiation_pressure
+                    .as_ref()
+                    .map(EarthRadiationPressureInput::to_core)
+                    .transpose()?,
+                relativity: relativity.flatten(),
+            };
+            (composite_model(components), components)
+        }
+        other => {
+            return Err(type_error(&format!(
+                "invalid forceModel.kind {other:?}: expected \"two_body\", \"two_body_j2\", \"composite\", \"earth_phase_a\", or \"earth_phase_b\""
+            )));
+        }
+    };
+
+    let mode = format!("the force model {kind:?}");
+    if kind != "composite" {
+        reject_unused(
+            &mode,
+            &[
+                stated("twoBody", object.two_body, &[true]),
+                stated("zonal", zonal, &[used.zonal]),
+                stated(harmonic_name, harmonic, &[used.spherical_harmonic]),
+                stated("thirdBody", third_body, &[used.third_body]),
+                stated("solidEarthTide", solid_earth_tide, &[used.solid_earth_tide]),
+                stated(
+                    "solidEarthPoleTide",
+                    pole_tide,
+                    &[used.solid_earth_pole_tide],
+                ),
+                stated(pressure_name, pressure, &[used.solar_radiation_pressure]),
+                stated("relativity", relativity, &[used.relativity]),
+            ],
+        )?;
     }
+    if kind != "two_body_j2" {
+        reject_unused(
+            &mode,
+            &[
+                stated("reKm", object.re_km, &[RE_EARTH]),
+                stated("j2", object.j2, &[J2_EARTH]),
+            ],
+        )?;
+    }
+    if !matches!(kind, "earth_phase_b" | "earthPhaseB") {
+        let degree_name = match object.max_degree {
+            Some(_) => "maxDegree",
+            None => "degree",
+        };
+        let order_name = match object.max_order {
+            Some(_) => "maxOrder",
+            None => "order",
+        };
+        reject_unused(
+            &mode,
+            &[
+                stated(
+                    degree_name,
+                    max_degree,
+                    &[DEFAULT_SPHERICAL_HARMONIC_DEGREE],
+                ),
+                stated(order_name, max_order, &[DEFAULT_SPHERICAL_HARMONIC_DEGREE]),
+            ],
+        )?;
+    }
+    Ok(model)
 }
 
-fn composite_object(object: &ForceModelObject, mu: f64) -> Result<ForceModelKind, JsValue> {
-    let include_two_body = object.two_body.unwrap_or(true);
-    let zonal = object
-        .zonal
-        .as_ref()
-        .map(component_zonal)
-        .transpose()?
-        .filter(|zonal| zonal.degrees != ZonalDegrees::NONE);
-    let spherical_harmonic = object
-        .spherical_harmonic
-        .as_ref()
-        .or(object.geopotential.as_ref())
-        .map(component_spherical_harmonic)
-        .transpose()?
-        .flatten();
-    let third_body = object
-        .third_body
-        .as_ref()
-        .map(component_third_body)
-        .transpose()?
-        .flatten();
-    let solid_earth_tide = object
-        .solid_earth_tide
-        .as_ref()
-        .map(component_solid_earth_tide)
-        .transpose()?
-        .flatten();
-    let solid_earth_pole_tide = object
-        .solid_earth_pole_tide
-        .as_ref()
-        .map(component_solid_earth_pole_tide)
-        .transpose()?
-        .flatten();
-    let srp = object
-        .solar_radiation_pressure
-        .as_ref()
-        .or(object.srp.as_ref())
-        .map(component_srp)
-        .transpose()?
-        .flatten();
-    let relativity = object
-        .relativity
-        .as_ref()
-        .map(component_relativity)
-        .transpose()?
-        .flatten();
-
-    let earth_radiation_pressure = object
-        .earth_radiation_pressure
-        .as_ref()
-        .map(EarthRadiationPressureInput::to_core)
-        .transpose()?;
-
-    if earth_radiation_pressure.is_none()
-        && third_body.is_none()
-        && solid_earth_tide.is_none()
-        && solid_earth_pole_tide.is_none()
-        && srp.is_none()
-        && relativity.is_none()
-        && spherical_harmonic.is_none()
-    {
-        if include_two_body && zonal.is_none() {
-            return Ok(ForceModelKind::TwoBody { mu_km3_s2: mu });
-        }
-        if include_two_body && zonal.as_ref().is_some_and(|z| is_default_j2_only(z, mu)) {
-            let zonal = zonal.expect("checked");
-            return Ok(ForceModelKind::TwoBodyJ2 {
+/// A composite as the simpler model that it equals, if there is one.
+fn composite_model(components: ForceModelComponents) -> ForceModelKind {
+    let ForceModelComponents {
+        two_body_mu_km3_s2: Some(mu),
+        zonal,
+        ..
+    } = components
+    else {
+        return ForceModelKind::composite(components);
+    };
+    let mut simple = ForceModelComponents::EMPTY.with_two_body_mu(mu);
+    if components == simple {
+        return ForceModelKind::TwoBody { mu_km3_s2: mu };
+    }
+    if let Some(zonal) = zonal {
+        simple = simple.with_zonal(zonal);
+        if components == simple && is_default_j2_only(&zonal, mu) {
+            return ForceModelKind::TwoBodyJ2 {
                 mu_km3_s2: mu,
                 re_km: zonal.re_km,
                 j2: zonal.coefficients.j2,
-            });
+            };
         }
     }
-
-    let mut components = ForceModelComponents::EMPTY;
-    if include_two_body {
-        components = components.with_two_body_mu(mu);
-    }
-    if let Some(zonal) = zonal {
-        components = components.with_zonal(zonal);
-    }
-    if let Some(spherical_harmonic) = spherical_harmonic {
-        components = components.with_spherical_harmonic(spherical_harmonic);
-    }
-    if let Some(third_body) = third_body {
-        components = components.with_third_body(third_body);
-    }
-    if let Some(tide) = solid_earth_tide {
-        components = components.with_solid_earth_tide(tide);
-    }
-    if let Some(tide) = solid_earth_pole_tide {
-        components = components.with_solid_earth_pole_tide(tide);
-    }
-    if let Some(srp) = srp {
-        components = components.with_solar_radiation_pressure(srp);
-    }
-    if let Some(model) = earth_radiation_pressure {
-        components = components.with_earth_radiation_pressure(model);
-    }
-    if let Some(relativity) = relativity {
-        components = components.with_relativity(relativity);
-    }
-    Ok(ForceModelKind::composite(components))
+    ForceModelKind::composite(components)
 }
 
-fn spherical_degree_order(
-    max_degree: Option<u16>,
-    degree: Option<u16>,
-    max_order: Option<u16>,
-    order: Option<u16>,
-) -> (u16, u16) {
-    let degree = max_degree
-        .or(degree)
-        .unwrap_or(DEFAULT_SPHERICAL_HARMONIC_DEGREE);
-    let order = max_order.or(order).unwrap_or(degree);
-    (degree, order)
+fn spherical_degree_order(max_degree: Option<u16>, max_order: Option<u16>) -> (u16, u16) {
+    let degree = max_degree.unwrap_or(DEFAULT_SPHERICAL_HARMONIC_DEGREE);
+    (degree, max_order.unwrap_or(degree))
 }
 
 fn component_spherical_harmonic(
@@ -1344,8 +1479,10 @@ fn component_spherical_harmonic(
 fn spherical_harmonic_from_object(
     input: &SphericalHarmonicInput,
 ) -> Result<SphericalHarmonicGravityConfig, JsValue> {
-    let (max_degree, max_order) =
-        spherical_degree_order(input.max_degree, input.degree, input.max_order, input.order);
+    let (max_degree, max_order) = spherical_degree_order(
+        one_value("maxDegree", input.max_degree, "degree", input.degree)?,
+        one_value("maxOrder", input.max_order, "order", input.order)?,
+    );
     spherical_harmonic_config(
         input.model.as_deref().unwrap_or("earth"),
         max_degree,
@@ -1403,23 +1540,26 @@ fn component_zonal(input: &ComponentInput<ZonalInput>) -> Result<ZonalGravity, J
 }
 
 fn zonal_from_object(input: &ZonalInput) -> Result<ZonalGravity, JsValue> {
-    let degrees = if input.j2.is_some()
-        || input.j3.is_some()
-        || input.j4.is_some()
-        || input.j5.is_some()
-        || input.j6.is_some()
-    {
-        ZonalDegrees {
-            j2: input.j2.unwrap_or(false),
-            j3: input.j3.unwrap_or(false),
-            j4: input.j4.unwrap_or(false),
-            j5: input.j5.unwrap_or(false),
-            j6: input.j6.unwrap_or(false),
-        }
-    } else if let Some(max_degree) = input.max_degree {
-        ZonalDegrees::through(max_degree).map_err(propagation_error)?
+    let through = input
+        .max_degree
+        .map(ZonalDegrees::through)
+        .transpose()
+        .map_err(propagation_error)?;
+    let selected = [input.j2, input.j3, input.j4, input.j5, input.j6];
+    let degrees = if selected.iter().any(Option::is_some) {
+        let [j2, j3, j4, j5, j6] = selected.map(|degree| degree.unwrap_or(false));
+        let degrees = ZonalDegrees { j2, j3, j4, j5, j6 };
+        reject_unused(
+            "a selection by j2 to j6",
+            &[stated(
+                "zonal.maxDegree",
+                through,
+                &[degrees, ZonalDegrees::J2_THROUGH_J6],
+            )],
+        )?;
+        degrees
     } else {
-        ZonalDegrees::J2_THROUGH_J6
+        through.unwrap_or(ZonalDegrees::J2_THROUGH_J6)
     };
     let defaults = ZonalCoefficients::default();
     let coefficients =
@@ -1437,6 +1577,36 @@ fn zonal_from_object(input: &ZonalInput) -> Result<ZonalGravity, JsValue> {
                     .map(Into::into)
                     .unwrap_or(defaults.tide_system),
             });
+    reject_unused(
+        "a zonal degree that is not selected",
+        &[
+            stated(
+                "zonal.coefficients.j2",
+                (!degrees.j2).then_some(coefficients.j2),
+                &[defaults.j2],
+            ),
+            stated(
+                "zonal.coefficients.j3",
+                (!degrees.j3).then_some(coefficients.j3),
+                &[defaults.j3],
+            ),
+            stated(
+                "zonal.coefficients.j4",
+                (!degrees.j4).then_some(coefficients.j4),
+                &[defaults.j4],
+            ),
+            stated(
+                "zonal.coefficients.j5",
+                (!degrees.j5).then_some(coefficients.j5),
+                &[defaults.j5],
+            ),
+            stated(
+                "zonal.coefficients.j6",
+                (!degrees.j6).then_some(coefficients.j6),
+                &[defaults.j6],
+            ),
+        ],
+    )?;
     Ok(ZonalGravity::new(
         input.mu_km3_s2.unwrap_or(MU_EARTH),
         input.re_km.unwrap_or(RE_EARTH),
@@ -1466,6 +1636,21 @@ fn component_third_body(
                 sun: input.sun.unwrap_or(defaults.bodies.sun),
                 moon: input.moon.unwrap_or(defaults.bodies.moon),
             };
+            reject_unused(
+                "a body that is switched off",
+                &[
+                    stated(
+                        "thirdBody.gmSunKm3S2",
+                        input.gm_sun_km3_s2.filter(|_| !bodies.sun),
+                        &[defaults.gm_sun_km3_s2],
+                    ),
+                    stated(
+                        "thirdBody.gmMoonKm3S2",
+                        input.gm_moon_km3_s2.filter(|_| !bodies.moon),
+                        &[defaults.gm_moon_km3_s2],
+                    ),
+                ],
+            )?;
             if !bodies.sun && !bodies.moon {
                 return Ok(None);
             }
@@ -1545,6 +1730,23 @@ pub(crate) fn srp_from_object(
     let cr = input
         .cr
         .ok_or_else(|| type_error("solarRadiationPressure requires cr"))?;
+    if let Some(ratio) = input.area_to_mass_m2_kg {
+        let options = match (input.area_m2, input.mass_kg) {
+            (Some(area_m2), Some(mass_kg)) => [
+                stated(
+                    "areaM2",
+                    Some(Rounded(area_m2 / mass_kg)),
+                    &[Rounded(ratio)],
+                ),
+                stated("massKg", None::<f64>, &[]),
+            ],
+            (area_m2, mass_kg) => [
+                stated("areaM2", area_m2, &[]),
+                stated("massKg", mass_kg, &[]),
+            ],
+        };
+        reject_unused("areaToMassM2Kg", &options)?;
+    }
     let area_to_mass = match (input.area_to_mass_m2_kg, input.area_m2, input.mass_kg) {
         (Some(value), _, _) => value,
         (None, Some(area_m2), Some(mass_kg)) => area_m2 / mass_kg,
@@ -1569,7 +1771,13 @@ pub(crate) fn srp_from_object(
         .map_err(propagation_error),
     }?;
     if let Some(function) = input.shadow_function {
-        model = model.with_shadow_function(crate::events::shadow_function(function)?);
+        let function = crate::events::shadow_function(function)?;
+        if function == CoreShadowFunction::Conical && input.moon_eclipse == Some(true) {
+            return Err(type_error(
+                "moonEclipse true contradicts ShadowFunction.Conical, which has no shadow of the Moon",
+            ));
+        }
+        model = model.with_shadow_function(function);
     }
     if let Some(figure) = input.earth_shadow_model {
         model = model.with_earth_shadow_model(crate::events::earth_shadow_model(figure)?);

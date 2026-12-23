@@ -23,7 +23,7 @@ use sidereon_core::quality::{
 use sidereon_core::GnssSatelliteId;
 
 use crate::error::{range_error, type_error};
-use crate::spp::KlobucharInput;
+use crate::spp::{CorrectionsInput, KlobucharInput, SurfaceMetInput};
 
 #[derive(Deserialize)]
 #[serde(rename(deserialize = "record"))]
@@ -33,37 +33,6 @@ struct ObservationInput {
     pseudorange_m: f64,
     #[serde(default, rename = "nequickGArithmetic")]
     _nequick_g_arithmetic: crate::ionosphere::MisplacedNequickGArithmetic,
-}
-
-#[derive(Deserialize, Default)]
-#[serde(rename_all = "camelCase", default)]
-struct CorrectionsInput {
-    ionosphere: bool,
-    troposphere: bool,
-    #[serde(default, rename = "nequickGArithmetic")]
-    _nequick_g_arithmetic: crate::ionosphere::MisplacedNequickGArithmetic,
-}
-
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct SurfaceMetInput {
-    pressure_hpa: f64,
-    temperature_k: f64,
-    relative_humidity: f64,
-    #[serde(default, rename = "nequickGArithmetic")]
-    _nequick_g_arithmetic: crate::ionosphere::MisplacedNequickGArithmetic,
-}
-
-impl Default for SurfaceMetInput {
-    fn default() -> Self {
-        let met = SurfaceMet::default();
-        Self {
-            pressure_hpa: met.pressure_hpa,
-            temperature_k: met.temperature_k,
-            relative_humidity: met.relative_humidity,
-            _nequick_g_arithmetic: Default::default(),
-        }
-    }
 }
 
 /// The FDE request: the SPP solve inputs plus the RAIM/exclusion options.
@@ -334,8 +303,8 @@ pub fn fde(eph: &dyn EphemerisSource, request: JsValue) -> Result<FdeSolution, J
         day_of_year: req.day_of_year,
         initial_guess: req.initial_guess,
         corrections: Corrections {
-            ionosphere: req.corrections.ionosphere,
-            troposphere: req.corrections.troposphere,
+            ionosphere: req.corrections.ionosphere.unwrap_or(false),
+            troposphere: req.corrections.troposphere.unwrap_or(false),
         },
         klobuchar: req.klobuchar.into(),
         beidou_klobuchar: req.beidou_klobuchar.map(Into::into),
@@ -352,6 +321,8 @@ pub fn fde(eph: &dyn EphemerisSource, request: JsValue) -> Result<FdeSolution, J
         qzss_clock: req.qzss_clock.into(),
         troposphere_model: req.troposphere_model.into(),
     };
+    req.corrections
+        .check_inputs(&inputs, req.nequick_g_arithmetic.into())?;
 
     let defaults = FdeOptions::default();
     let mut fde = FdeOptions::new(

@@ -1053,37 +1053,6 @@ test("orbit-fit and gap-fit option parsing rejects invalid numerics cleanly with
       { forceModel: { kind: "composite", relativity: { cKmS: Number.POSITIVE_INFINITY } } },
     ],
     [
-      "inactive thirdBody sun=false with gmSunKm3S2=NaN",
-      {
-        forceModel: {
-          kind: "composite",
-          thirdBody: { sun: false, moon: true, gmSunKm3S2: Number.NaN },
-        },
-      },
-    ],
-    [
-      "inactive thirdBody moon=false with gmMoonKm3S2=NaN",
-      {
-        forceModel: {
-          kind: "composite",
-          thirdBody: { sun: true, moon: false, gmMoonKm3S2: Number.NaN },
-        },
-      },
-    ],
-    [
-      "inactive zonal degree j3=NaN with maxDegree=2",
-      {
-        forceModel: {
-          kind: "composite",
-          zonal: { maxDegree: 2, coefficients: { j3: Number.NaN } },
-        },
-      },
-    ],
-    [
-      "inactive trust-region tolerances under normalizedQr",
-      { estimator: "normalizedQr", solverOptions: { gtol: 0, ftol: Number.NaN, xtol: -1 } },
-    ],
-    [
       "inactive adaptive tolerances under rk4",
       { integrator: "rk4", integratorOptions: { absTol: 0, relTol: Number.NaN } },
     ],
@@ -1096,21 +1065,55 @@ test("orbit-fit and gap-fit option parsing rejects invalid numerics cleanly with
       { estimator: "normalizedQr", integratorOptions: { minStepS: 0, maxStepS: 1e-4 } },
     ],
   ];
+  // A value of a part that is switched off is refused by name.
+  const unusedGapFitOptions = [
+    [
+      "thirdBody sun=false with gmSunKm3S2=NaN",
+      {
+        forceModel: {
+          kind: "composite",
+          thirdBody: { sun: false, moon: true, gmSunKm3S2: Number.NaN },
+        },
+      },
+    ],
+    [
+      "thirdBody moon=false with gmMoonKm3S2=NaN",
+      {
+        forceModel: {
+          kind: "composite",
+          thirdBody: { sun: true, moon: false, gmMoonKm3S2: Number.NaN },
+        },
+      },
+    ],
+    [
+      "zonal degree j3=NaN with maxDegree=2",
+      {
+        forceModel: {
+          kind: "composite",
+          zonal: { maxDegree: 2, coefficients: { j3: Number.NaN } },
+        },
+      },
+    ],
+    [
+      "trust-region tolerances under normalizedQr",
+      { estimator: "normalizedQr", solverOptions: { gtol: 0, ftol: Number.NaN, xtol: -1 } },
+    ],
+  ];
+  for (const [label, fit] of unusedGapFitOptions) {
+    assert.throws(
+      () => s.sp3OrbitEvents([day4], { gapFit: { fit } }),
+      { name: "TypeError", message: /has no effect with/ },
+      label,
+    );
+  }
   for (const [label, fit] of validGapFitConfigs) {
     using rep = s.sp3OrbitEvents([day4], { gapFit: { fit } });
     assert.ok(rep !== undefined, `gapFit should accept valid config: ${label}`);
   }
-  // Confirm the four direct engine configurations succeed on fitSp3EcefPreciseOrbit too.
+  // Confirm the direct engine configurations succeed on fitSp3EcefPreciseOrbit too.
   for (const fit of [
     { forceModel: { kind: "two_body", muKm3S2: 0 } },
     { forceModel: { kind: "composite", relativity: { cKmS: Number.POSITIVE_INFINITY } } },
-    {
-      forceModel: {
-        kind: "composite",
-        thirdBody: { sun: false, moon: true, gmSunKm3S2: Number.NaN },
-      },
-    },
-    { estimator: "normalizedQr", solverOptions: { gtol: 0 } },
   ]) {
     const sol = s.fitSp3EcefPreciseOrbit(ecefSp3, "G02", fit);
     assert.equal(sol.fits.length, 1);

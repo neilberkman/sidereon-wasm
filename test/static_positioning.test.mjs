@@ -71,13 +71,25 @@ test("static positioning solve exposes core result surfaces", () => {
 
 test("static solve options expose QZSS clock and troposphere selectors", () => {
   const sp3 = loadSp3(fixture("GRG0MGXFIN_20201760000_01D_15M_ORB.SP3"));
-  const solution = solveStatic(sp3, staticRequests(), {
+  const corrections = { ionosphere: false, troposphere: true };
+  const corrected = staticRequests().map((epoch) => ({ ...epoch, corrections }));
+  const solution = solveStatic(sp3, corrected, {
     qzssClock: "separate",
     troposphereModel: "saastamoinenNiell",
   });
   assert.ok(solution.positionM.every(Number.isFinite));
   assert.throws(() => sp3.solveStatic(staticRequests(), { qzssClock: "own" }), TypeError);
   assert.throws(() => solveStatic(sp3, staticRequests(), { troposphereModel: "niell" }), TypeError);
+});
+
+test("static solve takes withGeodetic from its epochs unless the options state it", () => {
+  const sp3 = loadSp3(fixture("GRG0MGXFIN_20201760000_01D_15M_ORB.SP3"));
+  const requests = staticRequests().map((epoch) => ({ ...epoch, withGeodetic: false }));
+  assert.equal(sp3.solveStatic(requests).geodetic, undefined);
+  assert.ok(sp3.solveStatic(requests, { withGeodetic: true }).geodetic);
+  const mixed = [{ ...requests[0], withGeodetic: true }, ...requests.slice(1)];
+  assert.throws(() => sp3.solveStatic(mixed), /different withGeodetic values/);
+  assert.equal(sp3.solveStatic(mixed, { withGeodetic: false }).geodetic, undefined);
 });
 
 test("static epochs leave out a GLONASS satellite with no carrier and keep the rest", () => {
