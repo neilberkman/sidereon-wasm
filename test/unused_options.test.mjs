@@ -428,7 +428,7 @@ test("a sensor preset states every value of the sensor", () => {
   );
 });
 
-test("a troposphere model for static epochs without the correction", () => {
+test("static epochs that state different settings of the whole solve", () => {
   using sp3 = s.loadSp3(fixture("sp3/g02_ecef_two_epoch.sp3"));
   const epoch = {
     observations: [{ satelliteId: "G02", pseudorangeM: 22e6 }],
@@ -444,6 +444,26 @@ test("a troposphere model for static epochs without the correction", () => {
     }
     return "";
   };
+  const robust = { huberK: 2 };
+  const differ = /different robust values; set static options\.robust/;
+  assert.match(message([{ ...epoch, robust }, epoch]), differ);
+  assert.match(message([epoch, { ...epoch, robust }]), differ);
+  assert.match(
+    message([
+      { ...epoch, robust },
+      { ...epoch, robust: { huberK: 3 } },
+    ]),
+    differ,
+  );
+  assert.doesNotMatch(
+    message([
+      { ...epoch, robust },
+      { ...epoch, robust },
+    ]),
+    differ,
+  );
+  assert.doesNotMatch(message([{ ...epoch, robust }, epoch], { robust }), differ);
+
   const unused = /troposphereModel has no effect/;
   const troposphereModel = "saastamoinenNiell";
   assert.match(message([epoch], { troposphereModel }), unused);

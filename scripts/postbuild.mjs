@@ -625,8 +625,10 @@ export interface AssembledSppEpochInputs extends RinexSppEpochInputs {
  * nequickGArithmetic: "fast" where it evaluates NeQuick-G.
  */
 export interface StaticSolveOptions {
+    /** Start of the iteration. Without it the solve starts at the guess of the first epoch. */
     initialPositionM?: [number, number, number];
     withGeodetic?: boolean;
+    /** Replaces the epochs' robust. Required if the epochs differ. */
     robust?: RobustOptions;
     qzssClock?: QzssClock;
     troposphereModel?: TroposphereModel;
