@@ -110,6 +110,7 @@ struct FirstEpoch {
 
 /// Whether every epoch has the setting of the first one.
 struct EpochsAgree {
+    robust: bool,
     qzss_clock: bool,
     troposphere_model: bool,
     nequick_g_arithmetic: bool,
@@ -136,6 +137,11 @@ fn static_options(
         Some(robust) => Some(robust_config(robust)?),
         None => first.and_then(|epoch| epoch.robust),
     };
+    if !agree.robust && input.robust.is_none() {
+        return Err(type_error(
+            "static epochs select different robust values; set static options.robust",
+        ));
+    }
     corrections.check_troposphere(
         corrections.troposphere == Some(true),
         &[stated(
@@ -206,6 +212,7 @@ where
     let mut first: Option<FirstEpoch> = None;
     let mut corrections = Vec::with_capacity(epoch_values.len());
     let mut agree = EpochsAgree {
+        robust: true,
         qzss_clock: true,
         troposphere_model: true,
         nequick_g_arithmetic: true,
@@ -227,6 +234,7 @@ where
                 });
             }
             Some(first) => {
+                agree.robust &= first.robust == inputs.robust;
                 agree.qzss_clock &= first.qzss_clock == inputs.qzss_clock;
                 agree.troposphere_model &= first.troposphere_model == inputs.troposphere_model;
                 agree.nequick_g_arithmetic &= first.nequick_g_arithmetic == nequick_g_arithmetic;
