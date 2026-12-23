@@ -202,6 +202,21 @@ test("a full DGNSS solve cancels the common error and recovers the rover", async
   const dgClean = sp3.dgnssSolve(solveReq(baseClean, roverClean));
   const dgErr = sp3.dgnssSolve(solveReq(baseErr, roverErr));
 
+  // The differential solve has no solution limits, so it refuses stated ones.
+  for (const stated of [
+    { maxPdop: 0.5 },
+    { maxGdop: 0.5 },
+    { minPlausibleRadiusM: 7e6 },
+    { maxConvergedResidualRmsM: 1e-9 },
+    { validation: { maxPdop: 0.5 } },
+    { coarseSearchSeeds: 16 },
+  ]) {
+    assert.throws(() => sp3.dgnssSolve({ ...solveReq(baseClean, roverClean), ...stated }), {
+      name: "TypeError",
+      message: new RegExp(Object.keys(stated)[0]),
+    });
+  }
+
   // The injected common error is identical on base and rover, so the
   // correction removes it. What remains is the change e makes to the modeled
   // range of satellite i at the base (through the correction) and at the rover:

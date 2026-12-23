@@ -161,6 +161,63 @@ test("a shared maxPdop ceiling surfaces a per-epoch error, not a throw", async (
   }
 });
 
+test("each batch epoch is solved with the options it states", async () => {
+  const sp3 = await loadFixtureSp3();
+  const [first, second] = requests(sp3, [40, 48]);
+  const limits = [
+    [{ maxPdop: 0.5 }, "DEGENERATE_GEOMETRY_PDOP"],
+    [{ maxGdop: 0.5 }, "DEGENERATE_GEOMETRY_GDOP"],
+    [{ minPlausibleRadiusM: 7e6 }, "IMPLAUSIBLE_POSITION"],
+    [{ maxPlausibleRadiusM: 6.35e6 }, "IMPLAUSIBLE_POSITION"],
+    [{ maxConvergedResidualRmsM: 1e-12 }, "NO_CONVERGENCE"],
+  ];
+  for (const [limit, kind] of limits) {
+    for (const stated of [limit, { validation: limit }]) {
+      const batch = sp3.solveSppBatch([first, { ...second, ...stated }]);
+      assert.equal(batch.isOk(0), true, kind);
+      assert.equal(batch.error(1).validation.kind, kind);
+    }
+  }
+
+  // An option stated for the batch replaces that of the epochs.
+  const replaced = sp3.solveSppBatch([{ ...first, maxPdop: 0.5 }, second], { maxPdop: 100 });
+  assert.equal(replaced.isOk(0), true);
+
+  const flags = [{ ...first, withGeodetic: false }, second];
+  assert.equal(sp3.solveSppBatch(flags).solution(0).geodetic, undefined);
+  assert.ok(sp3.solveSppBatch(flags).solution(1).geodetic);
+  assert.ok(sp3.solveSppBatch(flags, { withGeodetic: true }).solution(0).geodetic);
+
+  const far = { ...second, initialGuess: [...rx.map((x) => -x), 0] };
+  const seeded = sp3.solveSppBatch([far, { ...far, coarseSearchSeeds: 24 }]);
+  assert.equal(seeded.isOk(0), false);
+  assert.deepEqual(
+    Array.from(seeded.solution(1).positionM),
+    Array.from(sp3.solveSpp({ ...far, coarseSearchSeeds: 24 }).positionM),
+  );
+
+  assert.throws(() => sp3.solveSppBatch([{ ...first, maxPdop: 0 }]), RangeError);
+  assert.throws(() => sp3.solveSppBatch([{ ...first, coarseSearchSeeds: 0 }]), RangeError);
+  assert.throws(
+    () => sp3.solveSppBatch([{ ...first, maxPdop: 5, validation: { maxPdop: 5 } }]),
+    TypeError,
+  );
+  assert.throws(() => sp3.solveSppBatch([{ ...first, validation: { bogus: 1 } }]), TypeError);
+});
+
+test("solveStatic refuses solution limits and a coarse search, which it cannot apply", async () => {
+  const sp3 = await loadFixtureSp3();
+  const reqs = requests(sp3, [40, 48]);
+  for (const stated of [{ maxPdop: 5 }, { coarseSearchSeeds: 8 }]) {
+    assert.throws(() => sp3.solveStatic([reqs[0], { ...reqs[1], ...stated }]), {
+      name: "TypeError",
+      message: `${Object.keys(stated)[0]} is unsupported by solveStatic`,
+    });
+  }
+  const unstated = { maxPdop: undefined, coarseSearchSeeds: null };
+  assert.equal(sp3.solveStatic([reqs[0], { ...reqs[1], ...unstated }]).usedSats.length, 2);
+});
+
 test("an out-of-range epoch index throws a RangeError", async () => {
   const sp3 = await loadFixtureSp3();
   const batch = sp3.solveSppBatch(requests(sp3, [48]));

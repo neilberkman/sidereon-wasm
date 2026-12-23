@@ -764,32 +764,90 @@ fn merge_validation_bound(
     }
 }
 
-/// Build the SP3-path [`SolvePolicy`] from a parsed request: validation bounds
-/// and the optional coarse-search seed count. Out-of-domain values are rejected
-/// at the boundary with a `RangeError`; specifying the same bound both at top
-/// level and inside `validation` is rejected with a `TypeError`.
+/// The solution limits and the coarse search as a caller states them, each at
+/// top level or inside `validation`; the same one in both is a `TypeError`.
+#[derive(Clone, Copy, Default)]
+struct StatedPolicy {
+    max_pdop: Option<f64>,
+    max_gdop: Option<f64>,
+    min_plausible_radius_m: Option<f64>,
+    max_plausible_radius_m: Option<f64>,
+    max_converged_residual_rms_m: Option<f64>,
+    coarse_search_seeds: Option<usize>,
+}
+
+impl StatedPolicy {
+    fn with_nested(self, nested: Option<&SolutionValidationInput>) -> Result<Self, JsValue> {
+        let Some(nested) = nested else {
+            return Ok(self);
+        };
+        Ok(Self {
+            max_pdop: merge_validation_bound("maxPdop", self.max_pdop, nested.max_pdop)?,
+            max_gdop: merge_validation_bound("maxGdop", self.max_gdop, nested.max_gdop)?,
+            min_plausible_radius_m: merge_validation_bound(
+                "minPlausibleRadiusM",
+                self.min_plausible_radius_m,
+                nested.min_plausible_radius_m,
+            )?,
+            max_plausible_radius_m: merge_validation_bound(
+                "maxPlausibleRadiusM",
+                self.max_plausible_radius_m,
+                nested.max_plausible_radius_m,
+            )?,
+            max_converged_residual_rms_m: merge_validation_bound(
+                "maxConvergedResidualRmsM",
+                self.max_converged_residual_rms_m,
+                nested.max_converged_residual_rms_m,
+            )?,
+            coarse_search_seeds: self.coarse_search_seeds,
+        })
+    }
+
+    /// These values, and those of `other` where this one states none.
+    fn or(self, other: Self) -> Self {
+        Self {
+            max_pdop: self.max_pdop.or(other.max_pdop),
+            max_gdop: self.max_gdop.or(other.max_gdop),
+            min_plausible_radius_m: self.min_plausible_radius_m.or(other.min_plausible_radius_m),
+            max_plausible_radius_m: self.max_plausible_radius_m.or(other.max_plausible_radius_m),
+            max_converged_residual_rms_m: self
+                .max_converged_residual_rms_m
+                .or(other.max_converged_residual_rms_m),
+            coarse_search_seeds: self.coarse_search_seeds.or(other.coarse_search_seeds),
+        }
+    }
+
+    /// The core [`SolvePolicy`], the engine's default where nothing is stated.
+    fn to_core(self) -> Result<SolvePolicy, JsValue> {
+        make_policy(
+            self.max_pdop,
+            self.max_gdop,
+            self.min_plausible_radius_m,
+            self.max_plausible_radius_m,
+            self.max_converged_residual_rms_m,
+            self.coarse_search_seeds,
+        )
+    }
+}
+
+impl SppRequest {
+    fn stated_policy(&self) -> Result<StatedPolicy, JsValue> {
+        StatedPolicy {
+            max_pdop: self.max_pdop,
+            max_gdop: self.max_gdop,
+            min_plausible_radius_m: self.min_plausible_radius_m,
+            max_plausible_radius_m: self.max_plausible_radius_m,
+            max_converged_residual_rms_m: self.max_converged_residual_rms_m,
+            coarse_search_seeds: self.coarse_search_seeds,
+        }
+        .with_nested(self.validation.as_ref())
+    }
+}
+
+/// Build the [`SolvePolicy`] of one request. Out-of-domain values are rejected
+/// at the boundary with a `RangeError`.
 fn build_policy(req: &SppRequest) -> Result<SolvePolicy, JsValue> {
-    let nested = req.validation.as_ref();
-    make_policy(
-        merge_validation_bound("maxPdop", req.max_pdop, nested.and_then(|v| v.max_pdop))?,
-        merge_validation_bound("maxGdop", req.max_gdop, nested.and_then(|v| v.max_gdop))?,
-        merge_validation_bound(
-            "minPlausibleRadiusM",
-            req.min_plausible_radius_m,
-            nested.and_then(|v| v.min_plausible_radius_m),
-        )?,
-        merge_validation_bound(
-            "maxPlausibleRadiusM",
-            req.max_plausible_radius_m,
-            nested.and_then(|v| v.max_plausible_radius_m),
-        )?,
-        merge_validation_bound(
-            "maxConvergedResidualRmsM",
-            req.max_converged_residual_rms_m,
-            nested.and_then(|v| v.max_converged_residual_rms_m),
-        )?,
-        req.coarse_search_seeds,
-    )
+    req.stated_policy()?.to_core()
 }
 
 /// Validate solution-validation bounds and coarse-search seed count at the
@@ -947,6 +1005,21 @@ fn broadcast_request(request: JsValue) -> Result<(SppRequest, Option<SbasIonoGri
     let req: SppRequest = serde_wasm_bindgen::from_value(request)
         .map_err(|e| type_error(&format!("invalid SPP request: {e}")))?;
     Ok((req, sbas_iono))
+}
+
+/// Refuse the solution limits and the coarse search where `request` states a
+/// value for one. `path` has no way to apply them.
+pub(crate) fn reject_stated_policy(request: &JsValue, path: &str) -> Result<(), JsValue> {
+    if !request.is_object() {
+        return Ok(());
+    }
+    for field in ALL_POLICY_FIELDS {
+        let value = js_sys::Reflect::get(request, &JsValue::from_str(field))?;
+        if !value.is_undefined() && !value.is_null() {
+            return Err(type_error(&format!("{field} is unsupported by {path}")));
+        }
+    }
+    Ok(())
 }
 
 /// The solve inputs, the caller's `withGeodetic` flag and the NeQuick-G
@@ -1379,11 +1452,9 @@ pub fn solve_spp_with_doppler_velocity_with_options(
     }
 }
 
-/// Shared batch options applied to every epoch of a batch SPP solve. These are
-/// the `solve_spp_batch_serial` parameters that core shares across the batch (the
-/// `withGeodetic` flag and the `SolvePolicy`); the per-epoch entries carry only
-/// the [`SolveInputs`]. Every field is optional: `withGeodetic` defaults to
-/// `true`, and an absent `maxPdop` / `coarseSearchSeeds` is the engine default.
+/// Options of a batch SPP solve for all of its epochs. Every field is optional. A
+/// stated one replaces that of the epochs; otherwise each epoch keeps its own,
+/// and the default applies where it states none.
 #[derive(Deserialize, Default)]
 #[serde(rename_all = "camelCase", default)]
 struct SppBatchOptions {
@@ -1399,28 +1470,16 @@ struct SppBatchOptions {
 }
 
 impl SppBatchOptions {
-    fn to_policy(&self) -> Result<SolvePolicy, JsValue> {
-        let nested = self.validation.as_ref();
-        make_policy(
-            merge_validation_bound("maxPdop", self.max_pdop, nested.and_then(|v| v.max_pdop))?,
-            merge_validation_bound("maxGdop", self.max_gdop, nested.and_then(|v| v.max_gdop))?,
-            merge_validation_bound(
-                "minPlausibleRadiusM",
-                self.min_plausible_radius_m,
-                nested.and_then(|v| v.min_plausible_radius_m),
-            )?,
-            merge_validation_bound(
-                "maxPlausibleRadiusM",
-                self.max_plausible_radius_m,
-                nested.and_then(|v| v.max_plausible_radius_m),
-            )?,
-            merge_validation_bound(
-                "maxConvergedResidualRmsM",
-                self.max_converged_residual_rms_m,
-                nested.and_then(|v| v.max_converged_residual_rms_m),
-            )?,
-            self.coarse_search_seeds,
-        )
+    fn stated_policy(&self) -> Result<StatedPolicy, JsValue> {
+        StatedPolicy {
+            max_pdop: self.max_pdop,
+            max_gdop: self.max_gdop,
+            min_plausible_radius_m: self.min_plausible_radius_m,
+            max_plausible_radius_m: self.max_plausible_radius_m,
+            max_converged_residual_rms_m: self.max_converged_residual_rms_m,
+            coarse_search_seeds: self.coarse_search_seeds,
+        }
+        .with_nested(self.validation.as_ref())
     }
 }
 
@@ -2023,7 +2082,7 @@ pub fn solve_spp_from_rinex_obs_js(
 ) -> Result<RinexSppSolutionBatch, JsValue> {
     let solve_options = rinex_solve_options(solve_options)?;
     let with_geodetic = solve_options.with_geodetic.unwrap_or(true);
-    let policy = solve_options.to_policy()?;
+    let policy = solve_options.stated_policy()?.to_core()?;
     let rinex_options = rinex_spp_options(
         obs.inner.header().version,
         rinex_options,
@@ -2127,12 +2186,10 @@ impl RinexSppSolutionBatch {
 /// Solve a batch of independent SPP epochs against this shared ephemeris.
 ///
 /// `epochs` is an array of SPP request objects (the same `SppRequest` shape as
-/// `solveSpp`); only the [`SolveInputs`] portion of each entry is used. The
-/// `withGeodetic` flag and the `SolvePolicy` (PDOP ceiling, coarse-search seeds)
-/// are shared across the whole batch and taken from `options`, so any
-/// `withGeodetic` / `maxPdop` / `coarseSearchSeeds` set on an individual entry is
-/// ignored; per-entry `maxGdop` is rejected and must be supplied in `options`. `nequickGArithmetic` in `options` replaces that
-/// of the entries. Element `i` of the result corresponds to `epochs[i]` and is either a
+/// `solveSpp`), and each entry is solved with the options it states:
+/// `withGeodetic`, the solution limits, `coarseSearchSeeds` and
+/// `nequickGArithmetic`. An option stated in `options` replaces that of every
+/// entry. Element `i` of the result corresponds to `epochs[i]` and is either a
 /// solution or that epoch's solve error. Delegates to the serial reference batch
 /// kernel `sidereon_core::positioning::solve_spp_batch_serial`; the binding never spawns
 /// the rayon thread pool the parallel variant uses.
@@ -2144,7 +2201,7 @@ pub fn solve_batch(
     let mut sbas_ionos = Vec::new();
     if js_sys::Array::is_array(&epochs) {
         for epoch in js_sys::Array::from(&epochs).iter() {
-            reject_request_policy_fields(&epoch, EXTRA_UNSUPPORTED_POLICY_FIELDS)?;
+            validate_nested_validation_keys(&epoch)?;
             sbas_ionos.push(parse_sbas_iono_from_request(&epoch)?);
         }
     }
@@ -2158,29 +2215,35 @@ pub fn solve_batch(
             .map_err(|e| type_error(&format!("invalid SPP batch options: {e}")))?
     };
 
-    let with_geodetic = opts.with_geodetic.unwrap_or(true);
-    let policy = opts.to_policy()?;
+    let shared = opts.stated_policy()?;
+    // Limits stated for the batch are checked without an epoch too.
+    shared.to_core()?;
 
     let mut inputs = Vec::with_capacity(reqs.len());
     let mut sbas_iter = sbas_ionos.into_iter();
     for req in &reqs {
-        // Reuse the single-solve marshalling; the per-request `withGeodetic` it
-        // also returns is discarded because the batch shares one flag.
-        let (input, _per_epoch_geodetic) =
-            build_solve_inputs(req, sbas_iter.next().unwrap_or(None))?;
-        inputs.push(input);
+        let (input, with_geodetic) = build_solve_inputs(req, sbas_iter.next().unwrap_or(None))?;
+        inputs.push((
+            input,
+            opts.with_geodetic.unwrap_or(with_geodetic),
+            shared.or(req.stated_policy()?).to_core()?,
+        ));
     }
 
-    // The epochs can differ in their NeQuick-G arithmetic, which is the source's,
-    // so the serial kernel takes one epoch at a time.
+    // The epochs can differ in their policy and in their NeQuick-G arithmetic,
+    // which is the source's, so the serial kernel takes one epoch at a time.
     let mut epochs = Vec::with_capacity(reqs.len());
-    for (req, input) in reqs.iter().zip(&inputs) {
+    for (req, (input, with_geodetic, policy)) in reqs.iter().zip(&inputs) {
         let arithmetic = opts
             .nequick_g_arithmetic
             .unwrap_or(req.nequick_g_arithmetic);
         let source = NequickGArithmeticSource::new(eph, arithmetic.into());
-        let results =
-            solve_spp_batch_serial(&source, std::slice::from_ref(input), with_geodetic, policy);
+        let results = solve_spp_batch_serial(
+            &source,
+            std::slice::from_ref(input),
+            *with_geodetic,
+            *policy,
+        );
         for result in results {
             epochs.push(result.map_err(|error| solve_policy_detail(&error)));
         }

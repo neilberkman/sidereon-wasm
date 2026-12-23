@@ -39,6 +39,9 @@
 ### Fixed
 
 - `solveBroadcast` and `solveSppSbas` apply `maxPdop` and `coarseSearchSeeds`, which they accepted and ignored. A solution above `maxPdop` is refused, and a coarse search can start the solve from another position. An invalid value throws a `RangeError`.
+- `Sp3.solveSppBatch` solves each epoch with the `maxPdop`, `coarseSearchSeeds` and `withGeodetic` it states. They were accepted and ignored there. An epoch may now state `maxGdop`, `minPlausibleRadiusM`, `maxPlausibleRadiusM`, `maxConvergedResidualRmsM` and `validation` too, which were refused. An option stated for the whole batch replaces that of the epochs, as before.
+- `solveStatic` refuses `maxPdop` and `coarseSearchSeeds` in an epoch with a `TypeError`. It has no such limits and ignored them.
+- The type of `preprocessing` in `RtkArcConfig` is `RtkArcPreprocessing`. It did not allow the labels of `cycleSlip`.
 - The robust setting `outerTolM: 0` is refused by the fault-detection functions with a `RangeError`, as in every other solve. It was accepted there.
 - `propagateState` and `propagateStateWithSpaceWeather` accept `method`, which their types declare. They refused it with a `TypeError`.
 

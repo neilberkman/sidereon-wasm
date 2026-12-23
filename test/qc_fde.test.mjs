@@ -83,6 +83,33 @@ test("a clean set passes RAIM with no exclusions and recovers the position", asy
   assert.ok(err < 1.0, `clean FDE recovered within ${err.toFixed(4)} m`);
 });
 
+test("every stated solution limit applies to an FDE solve", async () => {
+  const sp3 = await loadFixtureSp3();
+  const { request } = scenario(sp3);
+  for (const [limit, kind] of [
+    [{ maxPdop: 0.5 }, "DEGENERATE_GEOMETRY_PDOP"],
+    [{ maxGdop: 0.5 }, "DEGENERATE_GEOMETRY_GDOP"],
+    [{ minPlausibleRadiusM: 7e6 }, "IMPLAUSIBLE_POSITION"],
+    [{ maxPlausibleRadiusM: 6.35e6 }, "IMPLAUSIBLE_POSITION"],
+    [{ maxConvergedResidualRmsM: 1e-12 }, "NO_CONVERGENCE"],
+  ]) {
+    for (const stated of [limit, { validation: limit }]) {
+      for (const robust of [undefined, {}]) {
+        assert.throws(
+          () => sp3.fde({ ...request, ...stated, robust }),
+          (error) => {
+            const detail = JSON.stringify(error.detail, (_, v) =>
+              typeof v === "bigint" ? String(v) : v,
+            );
+            return error.name === "PositioningError" && detail.includes(kind);
+          },
+          JSON.stringify({ stated, robust }),
+        );
+      }
+    }
+  }
+});
+
 test("a single large fault is detected and excluded by name", async () => {
   const sp3 = await loadFixtureSp3();
   const { rx, request } = scenario(sp3);

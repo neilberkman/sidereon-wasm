@@ -184,6 +184,7 @@ where
     };
 
     for value in epoch_values {
+        spp::reject_stated_policy(&value, "solveStatic")?;
         let (inputs, _with_geodetic, nequick_g_arithmetic) = spp::build_inputs(value)?;
         match &first {
             None => {
