@@ -509,7 +509,8 @@ positive (`RangeError`).
 `propagateStateWithSpaceWeather` and in
 `OrbitFitOptions`, applies to `"two_body"`, `"two_body_j2"` and the two-body
 gravity of a composite. The Earth Phase A and Earth Phase B force models have
-their own gravitational parameter and refuse a value given here.
+their own gravitational parameter and refuse a value given here. An orbit fit
+without `forceModel` uses Earth Phase A, so it refuses `muKm3S2` too.
 
 `sp3OrbitEvents` throws `SatelliteEventError` with `detail.kind`
 `"GAP_FIT_OPTIONS"` when no samples can be fitted with `gapFit.fit`, with or
