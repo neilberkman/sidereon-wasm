@@ -443,10 +443,11 @@ fn tau_grid(input: TauGridInput) -> Result<TauGrid, JsValue> {
 }
 
 fn gap_policy(value: Option<String>) -> Result<GapPolicy, JsValue> {
-    match value.as_deref().unwrap_or("reject") {
-        "reject" => Ok(GapPolicy::Reject),
-        "omitTerms" => Ok(GapPolicy::OmitTerms),
-        other => Err(type_error(&format!(
+    match value.as_deref() {
+        None => Ok(GapPolicy::default()),
+        Some("reject") => Ok(GapPolicy::Reject),
+        Some("omitTerms") => Ok(GapPolicy::OmitTerms),
+        Some(other) => Err(type_error(&format!(
             "invalid Allan gap policy {other:?}: expected \"reject\" or \"omitTerms\""
         ))),
     }

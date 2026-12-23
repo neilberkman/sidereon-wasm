@@ -668,6 +668,10 @@ pub struct TimeScales {
     inner: CoreTimeScales,
 }
 
+/// Without `skyfieldCompat` the transforms use the matrices of the other engine
+/// paths, so that a transform and its inverse agree.
+const SKYFIELD_COMPAT: bool = false;
+
 const CORE_TIME_SCALES: &[CoreTimeScale] = &[
     CoreTimeScale::Utc,
     CoreTimeScale::Tai,
@@ -1034,7 +1038,7 @@ impl TimeScales {
             p[1],
             p[2],
             &self.inner,
-            skyfield_compat.unwrap_or(true),
+            skyfield_compat.unwrap_or(SKYFIELD_COMPAT),
         )
         .map_err(frame_error)?;
         Ok(vec![x, y, z])
@@ -1064,7 +1068,7 @@ impl TimeScales {
                 velocity_km_s: vel,
             },
             &self.inner,
-            skyfield_compat.unwrap_or(true),
+            skyfield_compat.unwrap_or(SKYFIELD_COMPAT),
         )
         .map_err(frame_error)?;
         Ok(FrameStates {
@@ -1555,7 +1559,7 @@ fn scales_from_epochs_with_tables(
 ///
 /// `positionKm` and `velocityKmS` are flat row-major `(n, 3)` `Float64Array`s;
 /// `epochsUnixUs` is a `BigInt64Array` of unix-microsecond UTC stamps.
-/// `skyfieldCompat` (default true) selects the AU-scaled Skyfield-parity path.
+/// `skyfieldCompat` (default false) selects the AU-scaled Skyfield-parity path.
 #[wasm_bindgen(js_name = temeToGcrs)]
 pub fn teme_to_gcrs(
     position_km: &[f64],
@@ -1563,7 +1567,7 @@ pub fn teme_to_gcrs(
     epochs_unix_us: &[i64],
     skyfield_compat: Option<bool>,
 ) -> Result<FrameStates, JsValue> {
-    let compat = skyfield_compat.unwrap_or(true);
+    let compat = skyfield_compat.unwrap_or(SKYFIELD_COMPAT);
     let positions = rows3("positionKm", position_km, false)?;
     let velocities = rows3("velocityKmS", velocity_km_s, false)?;
     let scales = scales_from_epochs(epochs_unix_us)?;
@@ -1599,7 +1603,7 @@ pub fn gcrs_to_itrs(
     epochs_unix_us: &[i64],
     skyfield_compat: Option<bool>,
 ) -> Result<Vec<f64>, JsValue> {
-    let compat = skyfield_compat.unwrap_or(true);
+    let compat = skyfield_compat.unwrap_or(SKYFIELD_COMPAT);
     let positions = rows3("positionKm", position_km, false)?;
     let scales = scales_from_epochs(epochs_unix_us)?;
     same_len("positionKm rows", positions.len(), "epochs", scales.len())?;
@@ -1644,7 +1648,7 @@ pub fn gcrs_to_itrs_with_validity(
     skyfield_compat: Option<bool>,
     ut1: Option<String>,
 ) -> Result<JsValue, JsValue> {
-    let compat = skyfield_compat.unwrap_or(true);
+    let compat = skyfield_compat.unwrap_or(SKYFIELD_COMPAT);
     let mode = ut1_validity(ut1)?;
     let positions = rows3("positionKm", position_km, false)?;
     let scales = scales_from_epochs(epochs_unix_us)?;
@@ -1706,7 +1710,7 @@ pub fn teme_to_gcrs_with_tables(
     skyfield_compat: Option<bool>,
     #[wasm_bindgen(unchecked_optional_param_type = "Ut1Validity | null")] ut1: Option<String>,
 ) -> Result<JsValue, JsValue> {
-    let compat = skyfield_compat.unwrap_or(true);
+    let compat = skyfield_compat.unwrap_or(SKYFIELD_COMPAT);
     let mode = ut1_validity(ut1)?;
     let positions = rows3("positionKm", position_km, false)?;
     let velocities = rows3("velocityKmS", velocity_km_s, false)?;
@@ -1748,7 +1752,7 @@ pub fn gcrs_to_itrs_with_tables(
     skyfield_compat: Option<bool>,
     #[wasm_bindgen(unchecked_optional_param_type = "Ut1Validity | null")] ut1: Option<String>,
 ) -> Result<JsValue, JsValue> {
-    let compat = skyfield_compat.unwrap_or(true);
+    let compat = skyfield_compat.unwrap_or(SKYFIELD_COMPAT);
     let mode = ut1_validity(ut1)?;
     let positions = rows3("positionKm", position_km, false)?;
     let scales = scales_from_epochs_with_tables(epochs_unix_us, tables, mode)?;

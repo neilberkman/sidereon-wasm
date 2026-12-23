@@ -17,14 +17,15 @@ use sidereon_core::astro::covariance::{
 use sidereon_core::astro::forces::{DragForce, DragParameters, SpaceWeather};
 use sidereon_core::astro::propagator::{
     transport_covariance, CovarianceFrame as CoreCovarianceFrame, CovariancePropagationOptions,
-    CovarianceSegment, ForceModelKind, IntegratorKind, IntegratorOptions, LabeledCovariance6,
-    ProcessNoise, StatePropagator, StateTransitionMatrix,
+    CovarianceSegment, ForceModelKind, IntegratorOptions, LabeledCovariance6, ProcessNoise,
+    StatePropagator, StateTransitionMatrix,
 };
 use sidereon_core::astro::state::CartesianState;
 
 use crate::error::{engine_error, range_error, reject_unknown_keys, type_error};
 use crate::force_model_input::{
-    reject_drag_property, reject_object_property_keys, IntegratorOptionsInput,
+    force_model_kind, integrator_kind, reject_drag_property, reject_object_property_keys,
+    ForceModelInput, IntegratorOptionsInput,
 };
 use crate::marshal::{covariance6_error, covariance6_flat, covariance6_from_flat, vec3_finite};
 
@@ -41,6 +42,13 @@ export interface CovariancePropagationRequest extends IntegratorOptions {
     outputFrame?: "inertial" | "rtn";
     processNoise?: { qRadialKm2S3?: number; qTransverseKm2S3?: number; qNormalKm2S3?: number };
     forceModel?: "two_body" | "two_body_j2";
+    /**
+     * "dp54" is Dormand-Prince 5(4) and "rk4" the fixed-step Runge-Kutta method.
+     * Without it the method is IntegrationSelector.Automatic, Dormand-Prince
+     * 8(5,3), which can also be stated as integrationSelector. That method takes
+     * its first step and relative tolerance from the state and absTol; relTol and
+     * initialStepS apply to "dp54".
+     */
     integrator?: "dp54" | "rk4";
     muKm3S2?: number;
     drag?: NumericalDragOptions;
@@ -310,26 +318,12 @@ fn force_model(label: Option<&str>, mu_km3_s2: Option<f64>) -> Result<ForceModel
             Some(mu_km3_s2) => ForceModelKind::TwoBody { mu_km3_s2 },
             None => ForceModelKind::two_body(),
         }),
-        "two_body_j2" => {
-            if mu_km3_s2.is_some() {
-                return Err(type_error(
-                    "muKm3S2 override is only supported with forceModel \"two_body\"",
-                ));
-            }
-            Ok(ForceModelKind::two_body_j2())
-        }
+        "two_body_j2" => force_model_kind(
+            Some(&ForceModelInput::Label("two_body_j2".into())),
+            mu_km3_s2,
+        ),
         other => Err(type_error(&format!(
             "invalid forceModel {other:?}: expected \"two_body\" or \"two_body_j2\""
-        ))),
-    }
-}
-
-fn integrator(label: Option<&str>) -> Result<IntegratorKind, JsValue> {
-    match label.unwrap_or("dp54") {
-        "dp54" => Ok(IntegratorKind::Dp54),
-        "rk4" => Ok(IntegratorKind::Rk4),
-        other => Err(type_error(&format!(
-            "invalid integrator {other:?}: expected \"dp54\" or \"rk4\""
         ))),
     }
 }
@@ -351,16 +345,7 @@ fn parse_method_field(request: &JsValue) -> Result<Option<Option<f64>>, JsValue>
 fn integrator_options(
     req: &CovariancePropagationRequest,
     method: Option<Option<f64>>,
-    kind: IntegratorKind,
 ) -> Result<IntegratorOptions, JsValue> {
-    let mut base = IntegratorOptions::default();
-    if kind == IntegratorKind::Dp54 {
-        // Explicit or default `integrator: "dp54"` selects Dormand-Prince 5(4)
-        // so caller-supplied `relTol` and `initialStepS` take effect; callers who
-        // want DP8(5,3) can pass `method: IntegrationMethod.DormandPrince853` or
-        // `integrationSelector: IntegrationSelector.Automatic`.
-        base = IntegratorOptions::for_kind(kind);
-    }
     let input = IntegratorOptionsInput {
         abs_tol: req.abs_tol,
         rel_tol: req.rel_tol,
@@ -371,7 +356,9 @@ fn integrator_options(
         method,
         integration_selector: req.integration_selector,
     };
-    let options = input.apply_to(base)?.with_dense_output(false);
+    let options = input
+        .to_core(req.integrator.as_deref())?
+        .with_dense_output(false);
     if !(options.initial_step.is_finite() && options.initial_step > 0.0) {
         return Err(range_error("initialStepS must be finite and positive"));
     }
@@ -453,7 +440,7 @@ pub fn propagate_covariance(
     let position = vec3_finite("positionKm", &req.position_km)?;
     let velocity = vec3_finite("velocityKmS", &req.velocity_km_s)?;
     let covariance = covariance6_from_flat("covariance", &req.covariance)?;
-    let kind = integrator(req.integrator.as_deref())?;
+    let kind = integrator_kind(req.integrator.as_deref())?;
 
     let mut propagator = StatePropagator::new(
         req.epoch_s,
@@ -462,7 +449,7 @@ pub fn propagate_covariance(
         force_model(req.force_model.as_deref(), req.mu_km3_s2)?,
         kind,
     )
-    .with_options(integrator_options(&req, method, kind)?);
+    .with_options(integrator_options(&req, method)?);
 
     if let Some(drag) = &req.drag {
         let drag_params = drag.to_core()?;

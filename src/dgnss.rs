@@ -377,7 +377,7 @@ pub fn solve(eph: &CoreSp3, request: JsValue) -> Result<DgnssSolution, JsValue> 
         robust,
         pseudorange_code: req.pseudorange_code.into(),
         qzss_clock: req.qzss_clock.into(),
-        troposphere_model: sidereon_core::positioning::TroposphereModel::Rtklib,
+        troposphere_model: Default::default(),
     };
 
     let base = obs_vec(&req.base_observations);

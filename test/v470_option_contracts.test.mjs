@@ -598,6 +598,18 @@ test("propagateCovariance honors DP54 relTol/initialStepS and explicit method/in
   assertBits(dp853.covariance[72], g.dp853Cov00Hex, "cov dp853 cov00");
   assertBitsVec(autoSel.positionKm.slice(6, 9), g.dp853PosHex, "cov auto pos");
 
+  const unstated = { ...baseReq };
+  delete unstated.integrator;
+  for (const request of [
+    unstated,
+    { ...unstated, integrator: null },
+    { ...unstated, integrationSelector: s.IntegrationSelector.Automatic },
+  ]) {
+    const byDefault = s.propagateCovariance(request);
+    assertBitsVec(byDefault.positionKm.slice(6, 9), g.dp853PosHex, "cov default pos");
+    assertBits(byDefault.covariance[72], g.dp853Cov00Hex, "cov default cov00");
+  }
+
   assert.throws(() => s.propagateCovariance({ ...baseReq, bogus: 1 }), TypeError);
   assert.throws(
     () =>

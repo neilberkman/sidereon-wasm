@@ -565,16 +565,15 @@ test("sp3OrbitEvents gapFit.fit exposes every OrbitFitOptions field and validate
     );
   }
 
-  // integratorOptions.denseOutput is accepted and ignored, as in the orbit fits.
-  for (const denseOutput of [1, true]) {
-    using withDense = s.sp3OrbitEvents([day4, day5, day6], {
-      satellites: ["G03"],
-      productDisagreementBoundM: null,
-      holdOutToleranceM: null,
-      gapFit: { fit: { integratorOptions: { denseOutput } } },
-    });
-    assertBits(arcFitRms(withDense), fx.gapFit.defaultRmsHex, "gapFit denseOutput");
-  }
+  // integratorOptions.denseOutput is refused, as in the orbit fits.
+  assert.throws(
+    () =>
+      s.sp3OrbitEvents([day4, day5, day6], {
+        satellites: ["G03"],
+        gapFit: { fit: { integratorOptions: { denseOutput: true } } },
+      }),
+    TypeError,
+  );
 
   // Geometry thresholds change geometryQuality.tier on direct orbit fitting.
   const samples = s

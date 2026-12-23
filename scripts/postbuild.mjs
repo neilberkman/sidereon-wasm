@@ -2585,7 +2585,7 @@ const classMemberReplacements = [
     "Sp3",
     [
       [
-        "checkContinuity(orbit_class: any, residual_tolerance_m?: number | null, gap_threshold_factor?: number | null): any;",
+        "checkContinuity(orbit_class: any, residual_tolerance_m: any, gap_threshold_factor: any): any;",
         "checkContinuity(orbitClass?: Sp3SpeedBoundInput | null, residualToleranceM?: number | null, gapThresholdFactor?: number | null): ContinuityReport;",
       ],
       [

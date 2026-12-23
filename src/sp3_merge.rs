@@ -16,8 +16,8 @@ use sidereon_core::ephemeris::{
     merge, AgreementMetric, CellProvenance, ClockOmission, ClockOmissionReason, ContinuityOptions,
     ContributorCoverage, DroppedEpochReason, DroppedInputEpoch, EpochAgreement, EpochWindow,
     MergeCombine, MergeContinuityReport, MergeFlag, MergeOptions, MergePrecedenceScope,
-    MergeProvenance, MergeReport, OrbitClass, OutlierRejectOptions, PrecedenceTransition,
-    ProvenanceMode, Sp3ArtifactIdentity, Sp3FrameLabelSet, Sp3FrameReconciliation,
+    MergeProvenance, MergeReport, OutlierRejectOptions, PrecedenceTransition, ProvenanceMode,
+    Sp3ArtifactIdentity, Sp3FrameLabelSet, Sp3FrameReconciliation,
     Sp3MergeInputIdentity as CoreSp3MergeInputIdentity, Sp3MergeInputIdentityError, SpeedBound,
     TransitionReason,
 };
@@ -84,19 +84,16 @@ fn parse_verify_continuity_js(value: JsValue) -> Result<Option<ContinuityOptions
     };
 
     let speed_bound = if orbit_val.is_undefined() {
-        match explicit_speed {
-            Some(speed) => Some(SpeedBound::ExplicitMaxSpeed(speed)),
-            None => Some(SpeedBound::OrbitClass(OrbitClass::MeoGnss)),
-        }
+        explicit_speed.map(|speed| Some(SpeedBound::ExplicitMaxSpeed(speed)))
     } else if orbit_val.is_null() {
-        explicit_speed.map(SpeedBound::ExplicitMaxSpeed)
+        Some(explicit_speed.map(SpeedBound::ExplicitMaxSpeed))
     } else if let Some(label) = orbit_val.as_string() {
         if explicit_speed.is_some() {
             return Err(type_error(
                 "verifyContinuity: specify either orbitClass or explicitMaxSpeedMS, not both",
             ));
         }
-        Some(SpeedBound::OrbitClass(parse_orbit_class(&label)?))
+        Some(Some(SpeedBound::OrbitClass(parse_orbit_class(&label)?)))
     } else {
         return Err(type_error(
             "verifyContinuity.orbitClass must be a string or null",
@@ -105,13 +102,13 @@ fn parse_verify_continuity_js(value: JsValue) -> Result<Option<ContinuityOptions
 
     let tol_val = js_sys::Reflect::get(&value, &JsValue::from_str("residualToleranceM"))?;
     let residual_tolerance_m = if tol_val.is_undefined() {
-        Some(1.0)
-    } else if tol_val.is_null() {
         None
+    } else if tol_val.is_null() {
+        Some(None)
     } else {
-        Some(tol_val.as_f64().ok_or_else(|| {
+        Some(Some(tol_val.as_f64().ok_or_else(|| {
             type_error("verifyContinuity.residualToleranceM must be a number or null")
-        })?)
+        })?))
     };
 
     let gap_val = js_sys::Reflect::get(&value, &JsValue::from_str("gapThresholdFactor"))?;

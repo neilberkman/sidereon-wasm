@@ -299,12 +299,13 @@ fn parse_mode_parts(
     mode: Option<&str>,
     reference_sensor: Option<usize>,
 ) -> Result<CoreSourceSolveMode, JsValue> {
-    match mode.unwrap_or("toa") {
-        "toa" | "ToA" | "TOA" => Ok(CoreSourceSolveMode::Toa),
-        "tdoa" | "TDOA" => Ok(CoreSourceSolveMode::Tdoa {
+    match mode {
+        None => Ok(CoreSourceSolveMode::default()),
+        Some("toa" | "ToA" | "TOA") => Ok(CoreSourceSolveMode::Toa),
+        Some("tdoa" | "TDOA") => Ok(CoreSourceSolveMode::Tdoa {
             reference_sensor: reference_sensor.unwrap_or(0),
         }),
-        other => Err(type_error(&format!(
+        Some(other) => Err(type_error(&format!(
             "unknown source solve mode {other:?}; expected toa or tdoa"
         ))),
     }
@@ -312,7 +313,7 @@ fn parse_mode_parts(
 
 fn parse_mode_value(value: JsValue) -> Result<CoreSourceSolveMode, JsValue> {
     if value.is_undefined() || value.is_null() {
-        return Ok(CoreSourceSolveMode::Toa);
+        return Ok(CoreSourceSolveMode::default());
     }
     if let Some(label) = value.as_string() {
         return parse_mode_parts(Some(&label), None);
@@ -340,7 +341,10 @@ fn parse_options(value: JsValue) -> Result<(CoreSourceLocateOptions, bool), JsVa
     if let Some(f_scale_s) = input.f_scale_s {
         options.f_scale_s = f_scale_s;
     }
-    Ok((options, input.include_influence.unwrap_or(true)))
+    let include_influence = input
+        .include_influence
+        .unwrap_or_else(|| CoreSourceLocateConfig::default().include_influence);
+    Ok((options, include_influence))
 }
 
 /// Return the plain mode value for absolute time-of-arrival solves.

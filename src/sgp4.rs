@@ -961,14 +961,15 @@ fn fit_epoch(input: &FitConfigInput) -> Result<FitEpoch, JsValue> {
     if let Some(index) = input.epoch_sample_index {
         return Ok(FitEpoch::Sample(index));
     }
-    match input.epoch.as_deref().unwrap_or("midpoint") {
-        "midpoint" => Ok(FitEpoch::Midpoint),
-        "first" => Ok(FitEpoch::First),
-        "last" => Ok(FitEpoch::Last),
-        "sample" => Err(type_error(
+    match input.epoch.as_deref() {
+        None => Ok(FitEpoch::default()),
+        Some("midpoint") => Ok(FitEpoch::Midpoint),
+        Some("first") => Ok(FitEpoch::First),
+        Some("last") => Ok(FitEpoch::Last),
+        Some("sample") => Err(type_error(
             "epoch \"sample\" requires epochSampleIndex to be set",
         )),
-        other => Err(type_error(&format!(
+        Some(other) => Err(type_error(&format!(
             "invalid fit epoch {other:?}: expected \"midpoint\", \"first\", or \"last\""
         ))),
     }

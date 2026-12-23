@@ -498,8 +498,8 @@ built-in forces and drag.
 `propagateState` ignores extra keys on the request, `drag` and
 `drag.spaceWeather`. Its `forceModel` configuration rejects unknown keys.
 `propagateStateWithSpaceWeather` checks keys throughout the request.
-`OrbitFitOptions.integratorOptions` accepts `denseOutput` for compatibility
-and ignores it, in the orbit fits and in `gapFit.fit` of `sp3OrbitEvents`.
+`OrbitFitOptions.integratorOptions` refuses `denseOutput`, in the orbit fits and
+in `gapFit.fit` of `sp3OrbitEvents`.
 `gapFit.fit` refuses every other unknown name. The `condCutoff` and
 `gdopCutoff` of `OrbitFitOptions.geometryThresholds` must be finite and
 positive (`RangeError`), and unknown names in it are refused (`TypeError`).
@@ -508,7 +508,7 @@ positive (`RangeError`), and unknown names in it are refused (`TypeError`).
 `propagateStateWithSpaceWeather` and in
 `OrbitFitOptions`, applies to `"two_body"`, `"two_body_j2"` and the two-body
 gravity of a composite. The Earth Phase A and Earth Phase B force models have
-their own gravitational parameter; a value given here is ignored with them.
+their own gravitational parameter and refuse a value given here.
 
 `sp3OrbitEvents` throws `SatelliteEventError` with `detail.kind`
 `"GAP_FIT_OPTIONS"` when no samples can be fitted with `gapFit.fit`, with or
@@ -610,14 +610,13 @@ normalized-QR Gauss–Newton estimator with Dormand–Prince 8(5,3) reproduces
 Orekit 13.1.10's batch estimator. `OrbitParameterFit.iterations` counts
 Gauss–Newton steps and `maxIterations` defaults to 40.
 
-In state and variational propagation, automatic integration selects
-Dormand–Prince 8(5,3) for `"dp54"` and RK4 for `"rk4"`. Set
-`integratorOptions.integrationSelector` to `IntegrationSelector.Automatic` to
-request automatic selection explicitly. An explicit
-`integratorOptions.method` selects Dormand–Prince 8(5,3), Dormand–Prince 5(4)
-or RK4. For fits, `Automatic` and the default unset method select RK4 for
-`"rk4"`. For `"dp54"` they select DP853 for normalized QR or DP54 for
-column-scaled. Use
+The integration method is chosen automatically by default: Dormand–Prince
+8(5,3) in state, variational and covariance propagation and with normalized QR,
+Dormand–Prince 5(4) with column-scaled. `integrator: "dp54"` selects
+Dormand–Prince 5(4) everywhere and `"rk4"` RK4.
+`integratorOptions.method` names a method and takes precedence, and
+`integratorOptions.integrationSelector: IntegrationSelector.Automatic` states the
+automatic choice. Use
 `NormalizedQrOptions` to customize normalized QR. To restore the 4.2.0
 estimator and integrator settings, select `OrbitParameterEstimator.columnScaled()`
 with `integrator: "dp54"`, use the standard

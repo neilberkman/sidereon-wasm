@@ -21,6 +21,20 @@
 - `terrain` lookups accept the interpolation `"nearest_posting"` beside `"nearest"` in every function. `dynamicsModel: null` in RTK update options and `warmStart: null` in moving-baseline options count as not given.
 - `solveBroadcast` (every overload) and `solveSppSbas` check each solution against the engine's default limits, as `solveSpp` does: a receiver radius, a residual RMS or a geometry outside them throws a `PositioningError` with the kind `SOLUTION_REJECTED`. 4.7.0 returned such solutions. State wider limits to accept them. Accepted solutions are the same, and the text of an error starts with `SPP solve failed:`, as from `solveSpp`.
 - `GnssExactProductSet`: An expected identity without a format version now accepts the one available identity that is equal in every other field. Such a set was refused before.
+- Defaults follow the engine, so that every function and language package uses the same value. State the old value to keep a former result.
+
+  | Option | 4.7.0 | Now |
+  |---|---|---|
+  | method of `propagateCovariance` without `integrator` | Dormand–Prince 5(4) | automatic, Dormand–Prince 8(5,3); `relTol` and `initialStepS` do not apply to it |
+  | method of a stated `integrator: "dp54"` in state and variational propagation and in orbit fits | Dormand–Prince 8(5,3) | Dormand–Prince 5(4); leave `integrator` out for 8(5,3) |
+  | `skyfieldCompat` of `temeToGcrs`, `gcrsToItrs` and their variants | `true` | `false`, up to 4e-8 m apart |
+  | `applyTroposphere` of an ionosphere-free RTK arc | `false` | `true` |
+  | `Sp3.checkContinuity` without arguments | no check | the speed bound of MEO satellites and the residual check; `null` turns a check off |
+
+- `muKm3S2` is accepted by `propagateCovariance` with `forceModel: "two_body_j2"`. Every propagation and orbit fit refuses it with a `TypeError` for an Earth Phase A or B force model, which has its own gravitational parameter; it was ignored there.
+- `orbitFitOptionsTrustRegion()` also returns `integratorOptions` with the automatic selection, so that its `integrator: "dp54"` still fits with Dormand–Prince 8(5,3).
+- `integratorOptions.denseOutput` throws a `TypeError` in orbit fits and in `gapFit.fit` of `sp3OrbitEvents`; it was ignored.
+- The `integrator` argument of `propagateVariational` may be `null`, which selects the method automatically.
 
 ### Fixed
 

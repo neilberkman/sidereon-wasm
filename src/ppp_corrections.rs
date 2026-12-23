@@ -747,14 +747,15 @@ impl OptionsInput {
 fn station_tide_constants_from_input(
     value: Option<u32>,
 ) -> Result<sidereon_core::tides::StationTideConstants, JsValue> {
-    match value.unwrap_or(StationTideConstants::Conventions as u32) {
-        value if value == StationTideConstants::Conventions as u32 => {
+    match value {
+        None => Ok(sidereon_core::tides::StationTideConstants::default()),
+        Some(value) if value == StationTideConstants::Conventions as u32 => {
             Ok(sidereon_core::tides::StationTideConstants::Conventions)
         }
-        value if value == StationTideConstants::IersRoutine as u32 => {
+        Some(value) if value == StationTideConstants::IersRoutine as u32 => {
             Ok(sidereon_core::tides::StationTideConstants::IersRoutine)
         }
-        other => Err(type_error(&format!(
+        Some(other) => Err(type_error(&format!(
             "stationTideConstants has unknown tag {other}"
         ))),
     }

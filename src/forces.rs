@@ -15,14 +15,15 @@ use sidereon_core::astro::forces::{
     DragForce as CoreDragForce, DragParameters, ForceModel, J2Gravity,
     SpaceWeather as CoreSpaceWeather, TwoBodyGravity,
 };
-use sidereon_core::astro::propagator::api::{IntegratorOptions, PropagationContext};
+use sidereon_core::astro::propagator::api::PropagationContext;
 use sidereon_core::astro::propagator::decay::{estimate_decay as core_estimate_decay, DecayConfig};
 use sidereon_core::astro::propagator::driver::PropagationForceModel;
-use sidereon_core::astro::propagator::numerical::IntegratorKind;
 use sidereon_core::astro::state::CartesianState;
 
 use crate::error::{engine_error, range_error, type_error};
-use crate::force_model_input::{reject_integrator_options_property, IntegratorOptionsInput};
+use crate::force_model_input::{
+    integrator_kind, reject_integrator_options_property, IntegratorOptionsInput,
+};
 use crate::marshal::vec3_finite;
 
 /// Evaluate `force` at the given state and return the acceleration as `[ax, ay, az]`.
@@ -276,22 +277,12 @@ struct DecayEstimateJs {
     reentry_altitude_km: f64,
 }
 
-fn force_model(label: Option<&str>) -> Result<PropagationForceModel, JsValue> {
-    match label.unwrap_or("two_body") {
+fn force_model(label: &str) -> Result<PropagationForceModel, JsValue> {
+    match label {
         "two_body" => Ok(PropagationForceModel::TwoBody),
         "two_body_j2" => Ok(PropagationForceModel::TwoBodyJ2),
         other => Err(type_error(&format!(
             "invalid forceModel {other:?}: expected \"two_body\" or \"two_body_j2\""
-        ))),
-    }
-}
-
-fn integrator(label: Option<&str>) -> Result<IntegratorKind, JsValue> {
-    match label.unwrap_or("dp54") {
-        "dp54" => Ok(IntegratorKind::Dp54),
-        "rk4" => Ok(IntegratorKind::Rk4),
-        other => Err(type_error(&format!(
-            "invalid integrator {other:?}: expected \"dp54\" or \"rk4\""
         ))),
     }
 }
@@ -314,17 +305,10 @@ pub(crate) fn build_decay_config(
             return Err(range_error("muKm3S2 must be finite and positive"));
         }
     }
-    let kind = integrator(integrator_label)?;
-    let mut base_options = IntegratorOptions::default();
-    if integrator_label == Some("dp54") {
-        // Explicit `integrator: "dp54"` selects Dormand-Prince 5(4) so
-        // `relTol` and `initialStepS` apply; omitting `integrator` retains
-        // `DecayConfig::new`'s Automatic selection (DP853 + min-step recovery).
-        base_options = IntegratorOptions::for_kind(kind);
-    }
+    let kind = integrator_kind(integrator_label)?;
     let options = integrator_options
         .unwrap_or_default()
-        .apply_to(base_options)?;
+        .to_core(integrator_label)?;
     if !(options.initial_step.is_finite() && options.initial_step > 0.0) {
         return Err(range_error(
             "integratorOptions.initialStepS must be finite and positive",
@@ -332,10 +316,12 @@ pub(crate) fn build_decay_config(
     }
 
     let mut config = DecayConfig::new(drag.drag_parameters()?)
-        .with_force_model(force_model(force_model_label)?)
         .with_mu_km3_s2(mu_km3_s2)
         .with_integrator(kind)
         .with_options(options);
+    if let Some(label) = force_model_label {
+        config = config.with_force_model(force_model(label)?);
+    }
     if let Some(value) = reentry_altitude_km {
         config = config.with_reentry_altitude_km(value);
     }
@@ -434,6 +420,7 @@ export interface NumericalDecayRequest {
     velocityKmS: Vec3;
     forceModel?: "two_body" | "two_body_j2";
     muKm3S2?: number;
+    /** `"dp54"` is Dormand–Prince 5(4). Without it the method is chosen automatically, Dormand–Prince 8(5,3). */
     integrator?: "rk4" | "dp54";
     integratorOptions?: IntegratorOptions;
     reentryAltitudeKm?: number;

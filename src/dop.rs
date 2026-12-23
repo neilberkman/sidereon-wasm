@@ -610,14 +610,17 @@ fn dop_options_from(
         None => None,
     };
 
-    let weighting = parse_weighting(opts.weighting.as_deref().unwrap_or("unit"))?;
     let mut visibility = VisibilityOptions::default();
     visibility.elevation_mask_deg = elevation_mask_deg;
     visibility.systems = systems;
     let mut dop_options = DopOptions::default();
     dop_options.visibility = visibility;
-    dop_options.weighting = weighting;
-    dop_options.light_time = opts.light_time.unwrap_or(false);
+    if let Some(weighting) = opts.weighting.as_deref() {
+        dop_options.weighting = parse_weighting(weighting)?;
+    }
+    if let Some(light_time) = opts.light_time {
+        dop_options.light_time = light_time;
+    }
     Ok((explicit_satellites, dop_options))
 }
 

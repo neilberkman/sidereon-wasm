@@ -41,10 +41,11 @@ fn version_label(version: CoreNtripVersion) -> &'static str {
 }
 
 fn parse_version(label: Option<&str>) -> Result<CoreNtripVersion, JsValue> {
-    match label.unwrap_or("rev2") {
-        "rev1" => Ok(CoreNtripVersion::Rev1),
-        "rev2" => Ok(CoreNtripVersion::Rev2),
-        other => Err(type_error(&format!(
+    match label {
+        None => Ok(NtripConfig::default().version),
+        Some("rev1") => Ok(CoreNtripVersion::Rev1),
+        Some("rev2") => Ok(CoreNtripVersion::Rev2),
+        Some(other) => Err(type_error(&format!(
             "invalid NTRIP version {other:?}: expected \"rev1\" or \"rev2\""
         ))),
     }
