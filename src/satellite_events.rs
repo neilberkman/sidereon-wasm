@@ -1400,7 +1400,7 @@ export interface GapFitOptions {
     boundM?: number;
     /**
      * Options of the fit across each gap. Unknown names are refused, in nested
-     * options too, except `integratorOptions.denseOutput`, which is ignored.
+     * options too.
      * Options that no samples can be fitted with throw `SatelliteEventError`
      * (`GAP_FIT_OPTIONS`), with or without a gap in the series.
      */

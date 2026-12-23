@@ -614,13 +614,26 @@ pub(crate) fn parse_orbit_class(label: &str) -> Result<OrbitClass, JsValue> {
     }
 }
 
+/// Continuity options from what the caller states; the outer `None` of the first
+/// two takes the engine's default for the orbit class, MEO GNSS if none is
+/// stated, and `Some(None)` turns the check off.
 pub(crate) fn continuity_options_from_bound(
-    speed_bound: Option<SpeedBound>,
-    residual_tolerance_m: Option<f64>,
+    speed_bound: Option<Option<SpeedBound>>,
+    residual_tolerance_m: Option<Option<f64>>,
     gap_threshold_factor: Option<f64>,
 ) -> Result<ContinuityOptions, JsValue> {
-    let mut options = ContinuityOptions::new(speed_bound, residual_tolerance_m)
-        .map_err(continuity_options_error_js)?;
+    let class = match speed_bound {
+        Some(Some(SpeedBound::OrbitClass(class))) => class,
+        _ => OrbitClass::MeoGnss,
+    };
+    let mut options = ContinuityOptions::for_orbit_class(class);
+    if let Some(speed_bound) = speed_bound {
+        options.speed_bound = speed_bound;
+    }
+    if let Some(residual_tolerance_m) = residual_tolerance_m {
+        options.residual_tolerance_m = residual_tolerance_m;
+    }
+    options.validate().map_err(continuity_options_error_js)?;
     if let Some(factor) = gap_threshold_factor {
         let interpolation = Sp3InterpolationOptions::new(factor).map_err(engine_error)?;
         options = options.with_interpolation_options(interpolation);
@@ -628,18 +641,17 @@ pub(crate) fn continuity_options_from_bound(
     Ok(options)
 }
 
-fn parse_speed_bound_js(
-    value: JsValue,
-    default_if_undefined: Option<SpeedBound>,
-) -> Result<Option<SpeedBound>, JsValue> {
+fn parse_speed_bound_js(value: JsValue) -> Result<Option<Option<SpeedBound>>, JsValue> {
     if value.is_undefined() {
-        return Ok(default_if_undefined);
-    }
-    if value.is_null() {
         return Ok(None);
     }
+    if value.is_null() {
+        return Ok(Some(None));
+    }
     if let Some(label) = value.as_string() {
-        return Ok(Some(SpeedBound::OrbitClass(parse_orbit_class(&label)?)));
+        return Ok(Some(Some(SpeedBound::OrbitClass(parse_orbit_class(
+            &label,
+        )?))));
     }
     if value.is_object() && !js_sys::Array::is_array(&value) {
         crate::error::reject_unknown_keys(&value, "speedBound", &["explicitMaxSpeedMS"])?;
@@ -647,32 +659,27 @@ fn parse_speed_bound_js(
         let speed = speed_val
             .as_f64()
             .ok_or_else(|| type_error("speedBound.explicitMaxSpeedMS must be a number"))?;
-        return Ok(Some(SpeedBound::ExplicitMaxSpeed(speed)));
+        return Ok(Some(Some(SpeedBound::ExplicitMaxSpeed(speed))));
     }
     Err(type_error(
         "orbitClass must be a string, { explicitMaxSpeedMS }, or null",
     ))
 }
 
-fn continuity_verdict_options(
+fn continuity_options(
     orbit_class: JsValue,
     residual_tolerance_m: JsValue,
     gap_threshold_factor: JsValue,
 ) -> Result<ContinuityOptions, JsValue> {
-    let speed_bound = parse_speed_bound_js(
-        orbit_class,
-        Some(SpeedBound::OrbitClass(OrbitClass::MeoGnss)),
-    )?;
+    let speed_bound = parse_speed_bound_js(orbit_class)?;
     let residual_tolerance_m = if residual_tolerance_m.is_undefined() {
-        Some(1.0)
-    } else if residual_tolerance_m.is_null() {
         None
+    } else if residual_tolerance_m.is_null() {
+        Some(None)
     } else {
-        Some(
-            residual_tolerance_m
-                .as_f64()
-                .ok_or_else(|| type_error("residualToleranceM must be a number or null"))?,
-        )
+        Some(Some(residual_tolerance_m.as_f64().ok_or_else(|| {
+            type_error("residualToleranceM must be a number or null")
+        })?))
     };
     let gap_threshold_factor =
         if gap_threshold_factor.is_undefined() || gap_threshold_factor.is_null() {
@@ -1356,8 +1363,9 @@ impl Sp3 {
     /// implied speed by a fraction of a percent.
     ///
     /// `orbitClass` is `"meo_gnss"` (default), `"geosynchronous"`, `"leo"`, or
-    /// `null` to disable the speed gate. `residualToleranceM` enables the
-    /// residual check; `null` disables it. `gapThresholdFactor` configures the
+    /// `null` to disable the speed gate. `residualToleranceM` bounds the
+    /// residual check, by default with the engine's tolerance for the orbit
+    /// class; `null` disables it. `gapThresholdFactor` configures the
     /// hold-out interpolation policy; `null` leaves the core default (1.5).
     ///
     /// Returns `{ attested, defects, pairsChecked, residualsChecked,
@@ -1371,17 +1379,12 @@ impl Sp3 {
     pub fn check_continuity(
         &self,
         orbit_class: JsValue,
-        residual_tolerance_m: Option<f64>,
-        gap_threshold_factor: Option<f64>,
+        residual_tolerance_m: JsValue,
+        gap_threshold_factor: JsValue,
     ) -> Result<JsValue, JsValue> {
-        let speed_bound = parse_speed_bound_js(orbit_class, None)?;
         let report = check_continuity(
             &self.inner.precise_ephemeris_samples(),
-            &continuity_options_from_bound(
-                speed_bound,
-                residual_tolerance_m,
-                gap_threshold_factor,
-            )?,
+            &continuity_options(orbit_class, residual_tolerance_m, gap_threshold_factor)?,
         )
         .map_err(continuity_options_error_js)?;
 
@@ -1405,7 +1408,7 @@ impl Sp3 {
     /// inclusive evaluation window through this product's interpolation
     /// stencil.
     ///
-    /// Omitted options use the existing defaults (`"meo_gnss"` and 1 metre).
+    /// Omitted options have the defaults of `checkContinuity`.
     /// Passing `null` disables the corresponding check. The returned object
     /// retains both the influencing findings and the complete report.
     #[wasm_bindgen(js_name = continuityVerdict)]
@@ -1421,7 +1424,7 @@ impl Sp3 {
         let stencil = StencilExtent::for_sp3(&self.inner).map_err(engine_error)?;
         let report = check_continuity(
             &self.inner.precise_ephemeris_samples(),
-            &continuity_verdict_options(orbit_class, residual_tolerance_m, gap_threshold_factor)?,
+            &continuity_options(orbit_class, residual_tolerance_m, gap_threshold_factor)?,
         )
         .map_err(continuity_options_error_js)?;
         continuity_verdict_to_js(report.verdict_for_window(window, stencil))

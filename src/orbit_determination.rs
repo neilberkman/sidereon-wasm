@@ -32,9 +32,9 @@ use crate::error::{
     validated_object,
 };
 use crate::force_model_input::{
-    force_model_kind, get_js_prop, integrator_kind, is_plain_js_object, opt_f64_prop,
-    opt_string_prop, opt_usize_prop, parse_drag_js, parse_force_model_js,
-    parse_integrator_options_js, INTEGRATOR_OPTION_KEYS,
+    force_model_kind, get_js_prop, integrator_base, integrator_kind, is_plain_js_object,
+    opt_f64_prop, opt_string_prop, opt_usize_prop, parse_drag_js, parse_force_model_js,
+    parse_integrator_options_js, IntegrationSelector, INTEGRATOR_OPTION_KEYS,
 };
 use crate::geometry_quality::GeometryQualityJs;
 use crate::marshal::instant_to_j2000_seconds;
@@ -101,18 +101,19 @@ export interface OrbitFitOptions {
   /**
    * Gravitational parameter in km^3/s^2 for `"two_body"`, `"two_body_j2"` and
    * the two-body gravity of a composite. The Earth Phase A and Earth Phase B
-   * force models have their own gravitational parameter; a value given here is
-   * ignored with them. In a composite the other components keep their own
-   * values, and a value in the `forceModel` object wins over this one.
+   * force models have their own gravitational parameter and refuse one given
+   * here. In a composite the other components keep their own values, and a
+   * value in the `forceModel` object wins over this one.
    */
   muKm3S2?: number;
+  /** `"dp54"` (Dormand–Prince 5(4)) or `"rk4"`. Without it the method is that of the estimator: Dormand–Prince 8(5,3) for normalized QR, 5(4) for column-scaled. */
   integrator?: string;
   /** Numerical integration overrides. */
   integratorOptions?:
     | IntegratorOptions
     | (Record<string, number> & {
-        /** Accepted for compatibility and ignored. */
-        denseOutput?: number;
+        /** Refused: a fit returns no dense output. */
+        denseOutput?: never;
       });
   solverOptions?: { gtol?: number; ftol?: number; xtol?: number; maxNfev?: number };
   linearSolve?: OrbitFitLinearSolve;
@@ -369,12 +370,19 @@ fn orbit_options_impl(
     let mu_km3_s2 = opt_f64_prop(&input, "muKm3S2", "muKm3S2")?;
     let force_model_input = parse_force_model_js(&get_js_prop(&input, "forceModel", ctx_name)?)?;
     let integrator_label = opt_string_prop(&input, "integrator", "integrator")?;
-    // `OrbitFitOptions` declares `denseOutput` as accepted and ignored.
-    let integrator_keys = [INTEGRATOR_OPTION_KEYS, &["denseOutput"]].concat();
+    let integrator_input = get_js_prop(&input, "integratorOptions", ctx_name)?;
+    if integrator_input.is_object()
+        && !js_sys::Reflect::get(&integrator_input, &JsValue::from_str("denseOutput"))?
+            .is_undefined()
+    {
+        return Err(type_error(
+            "integratorOptions.denseOutput is unsupported: an orbit fit returns no dense output",
+        ));
+    }
     let integrator_options: IntegratorOptions = parse_integrator_options_js(
-        &get_js_prop(&input, "integratorOptions", ctx_name)?,
-        defaults.integrator_options,
-        strict_keys.then_some(integrator_keys.as_slice()),
+        &integrator_input,
+        integrator_base(integrator_label.as_deref(), defaults.integrator_options),
+        strict_keys.then_some(INTEGRATOR_OPTION_KEYS),
     )?;
     if !(integrator_options.initial_step.is_finite() && integrator_options.initial_step > 0.0) {
         return Err(range_error(
@@ -440,6 +448,9 @@ pub fn orbit_fit_options_trust_region(
         "estimator": estimator as u32,
         "forceModel": "earthPhaseA",
         "integrator": integrator,
+        "integratorOptions": {
+            "integrationSelector": IntegrationSelector::Automatic as u32,
+        },
         "solverOptions": {
             "gtol": core.solver_options.gtol,
             "ftol": core.solver_options.ftol,

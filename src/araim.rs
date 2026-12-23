@@ -222,7 +222,7 @@ fn parse_system(label: &str) -> Result<GnssSystem, JsValue> {
 }
 
 fn default_p_emt() -> f64 {
-    1.0e-5
+    CoreIntegrityAllocation::lpv_200().p_emt
 }
 
 fn system_label(system: GnssSystem) -> String {

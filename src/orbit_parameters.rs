@@ -12,9 +12,9 @@ use crate::error::{
     validated_object,
 };
 use crate::force_model_input::{
-    force_model_kind, get_js_prop, integrator_kind, is_plain_js_object, opt_f64_prop,
-    opt_string_prop, opt_u32_prop, opt_usize_prop, parse_drag_js, parse_force_model_js,
-    parse_integrator_options_js, IntegrationMethod, INTEGRATOR_OPTION_KEYS,
+    force_model_kind, get_js_prop, integrator_base, integrator_kind, is_plain_js_object,
+    opt_f64_prop, opt_string_prop, opt_u32_prop, opt_usize_prop, parse_drag_js,
+    parse_force_model_js, parse_integrator_options_js, IntegrationMethod, INTEGRATOR_OPTION_KEYS,
 };
 use crate::force_models::ForceModel;
 use crate::forces::DragForce;
@@ -669,8 +669,8 @@ fn parse_estimated_parameters_js(value: &JsValue) -> Result<Vec<String>, JsValue
 /// `evaluations` includes the seed evaluation.
 ///
 /// For either estimator, an explicit `integratorOptions.method` takes
-/// precedence, followed by `integrator: "rk4"`. Otherwise normalized QR uses
-/// DP853 and column-scaled uses DP54.
+/// precedence, followed by `integrator`, `"dp54"` or `"rk4"`. Otherwise
+/// normalized QR uses DP853 and column-scaled uses DP54.
 /// Both estimators support DP853, DP54 and RK4. The default options leave
 /// `integratorOptions.method` unset.
 ///
@@ -738,9 +738,13 @@ impl OrbitParameterFitOptions {
             &get_js_prop(&input, "drag", "orbit parameter fit options")?,
             true,
         )?;
+        let integrator_label = opt_string_prop(&input, "integrator", "integrator")?;
         let integrator_options = parse_integrator_options_js(
             &get_js_prop(&input, "integratorOptions", "orbit parameter fit options")?,
-            options.inner.integrator_options,
+            integrator_base(
+                integrator_label.as_deref(),
+                options.inner.integrator_options,
+            ),
             Some(INTEGRATOR_OPTION_KEYS),
         )?;
         let sw_val = get_js_prop(&input, "spaceWeather", "orbit parameter fit options")?;
@@ -759,7 +763,6 @@ impl OrbitParameterFitOptions {
             "estimatedParameters",
             "orbit parameter fit options",
         )?)?;
-        let integrator_label = opt_string_prop(&input, "integrator", "integrator")?;
         let observation_sigma_m = opt_f64_prop(&input, "observationSigmaM", "observationSigmaM")?;
         let max_iterations = opt_u32_prop(&input, "maxIterations", "maxIterations")?;
         let convergence_threshold =
@@ -875,6 +878,7 @@ impl OrbitParameterFitOptions {
     }
 
     /// Integrator fallback for the trajectory and derivatives when `integratorOptions.method` is unset.
+    /// With `"dp54"` and no method the estimator chooses its own.
     #[wasm_bindgen(getter, unchecked_return_type = "'rk4' | 'dp54'")]
     pub fn integrator(&self) -> String {
         match self.inner.integrator {
@@ -1152,6 +1156,7 @@ export interface OrbitParameterFitInput {
     drag?: NumericalDragOptions;
     spaceWeather?: SpaceWeatherSourceInput | null;
     estimatedParameters?: string[];
+    /** `"dp54"` is Dormand–Prince 5(4). Without it the method is that of the estimator: Dormand–Prince 8(5,3) for normalized QR, 5(4) for column-scaled. */
     integrator?: "rk4" | "dp54";
     integratorOptions?: IntegratorOptions;
     observationSigmaM?: number;

@@ -56,6 +56,10 @@ use crate::sp3::Sp3;
 
 // --- input objects ----------------------------------------------------------
 
+/// The ionosphere-free arc models the troposphere unless the caller says
+/// otherwise: differencing does not remove it on long baselines.
+const APPLY_TROPOSPHERE: bool = true;
+
 fn default_measurement_model() -> MeasModel {
     MeasModel {
         code_sigma_m: defaults::CODE_SIGMA_M,
@@ -425,7 +429,7 @@ impl RinexWideLaneFixedBaselineConfigInput {
             self.base_m,
             self.initial_baseline_m,
             self.reference.to_core()?,
-            self.apply_troposphere.unwrap_or(true),
+            self.apply_troposphere.unwrap_or(APPLY_TROPOSPHERE),
         );
         let solve =
             sidereon_core::rtk_filter::RtkWideLaneFixedArcSolveConfig::Static(self.static_core()?);
@@ -1077,7 +1081,7 @@ struct IonosphereFreeArcConfigInput {
     #[serde(default)]
     reference: ReferenceSelectionInput,
     #[serde(default)]
-    apply_troposphere: bool,
+    apply_troposphere: Option<bool>,
 }
 
 impl IonosphereFreeArcConfigInput {
@@ -1086,7 +1090,7 @@ impl IonosphereFreeArcConfigInput {
             self.base_m,
             self.initial_baseline_m,
             self.reference.to_core()?,
-            self.apply_troposphere,
+            self.apply_troposphere.unwrap_or(APPLY_TROPOSPHERE),
         ))
     }
 }

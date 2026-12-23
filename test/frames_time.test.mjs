@@ -149,6 +149,7 @@ test("temeToGcrs matches reference bits (both compat paths)", () => {
   const vel = tile(SAMPLE_VEL, n);
 
   for (const [compat, key] of [
+    [undefined, "teme_to_gcrs_direct"],
     [true, "teme_to_gcrs_skyfield"],
     [false, "teme_to_gcrs_direct"],
   ]) {
@@ -187,6 +188,7 @@ test("gcrsToItrs matches reference bits (both compat paths)", () => {
   const n = FX.epochs.length;
   const pos = tile(SAMPLE_POS, n);
   for (const [compat, key] of [
+    [undefined, "gcrs_to_itrs_direct_hex"],
     [true, "gcrs_to_itrs_skyfield_hex"],
     [false, "gcrs_to_itrs_direct_hex"],
   ]) {

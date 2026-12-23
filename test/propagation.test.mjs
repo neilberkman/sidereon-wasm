@@ -8,13 +8,13 @@ test("numerical propagation matches core bit for bit", () => {
   const fx = fixtureJson("numerical_propagation.json");
   const opts = fx.options;
 
+  // The reference leaves the method to the engine.
   const eph = propagateState({
     epochS: hexToF64(fx.epoch_s_hex),
     positionKm: fx.position_km_hex.map(hexToF64),
     velocityKmS: fx.velocity_km_s_hex.map(hexToF64),
     timesS: fx.samples.map((s) => hexToF64(s.time_s_hex)),
     forceModel: fx.force_model,
-    integrator: fx.integrator,
     absTol: opts.abs_tol,
     relTol: opts.rel_tol,
     initialStepS: opts.initial_step_s,

@@ -1065,16 +1065,29 @@ impl IntegratorOptionsInput {
         Ok(options)
     }
 
-    pub(crate) fn to_core(self) -> Result<IntegratorOptions, JsValue> {
-        self.apply_to(IntegratorOptions::default())
+    pub(crate) fn to_core(self, integrator: Option<&str>) -> Result<IntegratorOptions, JsValue> {
+        self.apply_to(integrator_base(integrator, IntegratorOptions::default()))
+    }
+}
+
+/// The options a stated integrator label starts from. `"dp54"` is
+/// Dormand-Prince 5(4); without it `defaults` keeps its own method.
+pub(crate) fn integrator_base(
+    label: Option<&str>,
+    defaults: IntegratorOptions,
+) -> IntegratorOptions {
+    if label == Some("dp54") {
+        defaults.with_method(IntegratorOptions::for_kind(IntegratorKind::Dp54).method)
+    } else {
+        defaults
     }
 }
 
 pub(crate) fn integrator_kind(label: Option<&str>) -> Result<IntegratorKind, JsValue> {
-    match label.unwrap_or("dp54") {
-        "dp54" => Ok(IntegratorKind::Dp54),
-        "rk4" => Ok(IntegratorKind::Rk4),
-        other => Err(type_error(&format!(
+    match label {
+        None | Some("dp54") => Ok(IntegratorKind::Dp54),
+        Some("rk4") => Ok(IntegratorKind::Rk4),
+        Some(other) => Err(type_error(&format!(
             "invalid integrator {other:?}: expected \"dp54\" or \"rk4\""
         ))),
     }
@@ -1104,10 +1117,23 @@ pub(crate) fn force_model_requires_body_fixed_frame(kind: &ForceModelKind) -> bo
     }
 }
 
+/// Refuse a gravitational parameter for a force model that has its own.
+fn refuse_mu(model: &str, mu_km3_s2: Option<f64>) -> Result<(), JsValue> {
+    match mu_km3_s2 {
+        None => Ok(()),
+        Some(_) => Err(type_error(&format!(
+            "muKm3S2 is unsupported with forceModel {model:?}, which has its own gravitational parameter"
+        ))),
+    }
+}
+
 fn force_model_label(
     label: &str,
     mu_override_km3_s2: Option<f64>,
 ) -> Result<ForceModelKind, JsValue> {
+    if label.starts_with("earth") {
+        refuse_mu(label, mu_override_km3_s2)?;
+    }
     let mu = mu_override_km3_s2.unwrap_or(MU_EARTH);
     match label {
         "two_body" => Ok(ForceModelKind::TwoBody { mu_km3_s2: mu }),
@@ -1137,11 +1163,14 @@ fn force_model_object(
     mu_override_km3_s2: Option<f64>,
 ) -> Result<ForceModelKind, JsValue> {
     let kind = object.kind.as_deref().unwrap_or("composite");
-    let mu = object
+    let stated_mu = object
         .two_body_mu_km3_s2
         .or(object.mu_km3_s2)
-        .or(mu_override_km3_s2)
-        .unwrap_or(MU_EARTH);
+        .or(mu_override_km3_s2);
+    if kind.starts_with("earth") {
+        refuse_mu(kind, stated_mu)?;
+    }
+    let mu = stated_mu.unwrap_or(MU_EARTH);
     if object.earth_radiation_pressure.is_some() && kind != "composite" {
         return Err(type_error(
             "earthRadiationPressure requires a composite force model",
@@ -1454,8 +1483,8 @@ fn component_third_body(
         ComponentInput::Object(input) => {
             let defaults = ThirdBodyGravity::default();
             let bodies = ThirdBodyBodies {
-                sun: input.sun.unwrap_or(true),
-                moon: input.moon.unwrap_or(true),
+                sun: input.sun.unwrap_or(defaults.bodies.sun),
+                moon: input.moon.unwrap_or(defaults.bodies.moon),
             };
             if !bodies.sun && !bodies.moon {
                 return Ok(None);
@@ -1550,7 +1579,9 @@ pub(crate) fn srp_from_object(
         _ => SolarRadiationPressure::with_pressure(
             cr,
             area_to_mass,
-            input.pressure_n_m2.unwrap_or(4.56e-6),
+            input
+                .pressure_n_m2
+                .unwrap_or(sidereon_core::astro::constants::astro::SOLAR_RADIATION_PRESSURE_N_M2),
             input
                 .au_km
                 .unwrap_or(sidereon_core::astro::constants::astro::AU_KM),

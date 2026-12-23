@@ -587,7 +587,7 @@ test("empirical RTN parameters, composite forces and variational propagation", (
     initial,
     [epoch],
     equations,
-    "dp54",
+    null,
     undefined,
     context,
   );
@@ -596,7 +596,7 @@ test("empirical RTN parameters, composite forces and variational propagation", (
     initial,
     [orbit.VariationalEpoch.fromTdbSeconds(0, 0), orbit.VariationalEpoch.fromTdbSeconds(0, 60)],
     equations,
-    "dp54",
+    null,
     undefined,
     context,
   );

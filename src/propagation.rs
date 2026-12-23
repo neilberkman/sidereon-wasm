@@ -128,7 +128,9 @@ impl PropagateRequest {
     }
 
     fn options(&self) -> Result<sidereon_core::astro::propagator::IntegratorOptions, JsValue> {
-        let options = self.integrator_options.to_core()?;
+        let options = self
+            .integrator_options
+            .to_core(self.integrator.as_deref())?;
         if options.initial_step <= 0.0 {
             return Err(range_error("initialStepS must be positive"));
         }
@@ -367,7 +369,12 @@ impl StatePropagator {
             force_model_kind(options.force_model.as_ref(), None)?,
             integrator_kind(options.integrator.as_deref())?,
         )
-        .with_options(options.integrator_options.unwrap_or_default().to_core()?);
+        .with_options(
+            options
+                .integrator_options
+                .unwrap_or_default()
+                .to_core(options.integrator.as_deref())?,
+        );
         if let Some(drag) = options.drag {
             propagator = propagator.with_drag(drag.to_core()?);
         }
@@ -610,15 +617,16 @@ interface SampledPropagationRequest extends IntegratorOptions {
     positionKm: Vec3;
     velocityKmS: Vec3;
     timesS: number[] | Float64Array;
+    /** `"dp54"` is Dormand–Prince 5(4). Without it the method is chosen automatically, Dormand–Prince 8(5,3). */
     integrator?: "rk4" | "dp54";
     drag?: NumericalDragOptions;
     forceModel?: NumericalForceModel;
     /**
      * Gravitational parameter in km^3/s^2 for `"two_body"`, `"two_body_j2"` and
      * the two-body gravity of a composite. The Earth Phase A and Earth Phase B
-     * force models have their own gravitational parameter; a value given here is
-     * ignored with them. In a composite the other components keep their own
-     * values, and a value in the `forceModel` object wins over this one.
+     * force models have their own gravitational parameter and refuse one given
+     * here. In a composite the other components keep their own values, and a
+     * value in the `forceModel` object wins over this one.
      */
     muKm3S2?: number;
     /** Forces summed after the configured gravity and drag, in array order. */
@@ -660,6 +668,7 @@ export interface StatePropagationOptions {
 /** Force and integration configuration for a numerical propagator. */
 export interface StatePropagatorOptions {
     forceModel?: NumericalForceModel;
+    /** `"dp54"` is Dormand–Prince 5(4). Without it the method is chosen automatically, Dormand–Prince 8(5,3). */
     integrator?: "rk4" | "dp54";
     integratorOptions?: IntegratorOptions;
     drag?: NumericalDragOptions;

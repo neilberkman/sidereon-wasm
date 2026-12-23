@@ -278,7 +278,11 @@ test("Earth Phase A and B keep their own gravitational parameter", () => {
     return Array.from(arc.positionKm);
   };
   for (const model of ["earthPhaseA", { kind: "earthPhaseB", maxDegree: 4 }]) {
-    assert.deepEqual(finalState(model, 400_000), finalState(model, undefined));
+    assert.equal(finalState(model, undefined).length, 6);
+    assert.throws(
+      () => finalState(model, 400_000),
+      (error) => error instanceof TypeError && /own gravitational parameter/.test(error.message),
+    );
   }
   const composite = { kind: "composite", zonal: "j2_j6", relativity: true };
   for (const model of ["two_body", "two_body_j2", composite]) {

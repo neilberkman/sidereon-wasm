@@ -1044,17 +1044,41 @@ test("Orbit parameter integrator selection, normalized QR options and formal cov
   using finalState = propRes.finalState;
   assertBitsArrayEqual(finalState.positionKm, fx.dp853State[0], "dp853.pos");
   assertBitsArrayEqual(finalState.velocityKmS, fx.dp853State[1], "dp853.vel");
-  for (const integratorOptions of [{}, { integrationSelector: s.IntegrationSelector.Automatic }]) {
-    using automatic = new s.StatePropagator(initial, {
-      forceModel: "two_body",
-      integrator: "dp54",
-      integratorOptions,
-    });
+  const selector = { integrationSelector: s.IntegrationSelector.Automatic };
+  for (const options of [
+    {},
+    { integratorOptions: {} },
+    { integratorOptions: selector },
+    { integrator: "dp54", integratorOptions: selector },
+  ]) {
+    using automatic = new s.StatePropagator(initial, { forceModel: "two_body", ...options });
     using result = automatic.propagateTo(300);
     using state = result.finalState;
     assertBitsArrayEqual(state.positionKm, fx.dp853State[0], "automatic position");
     assertBitsArrayEqual(state.velocityKmS, fx.dp853State[1], "automatic velocity");
   }
+
+  // "dp54" is Dormand-Prince 5(4) in every function that takes the label.
+  const dp54 = { integratorOptions: { method: s.IntegrationMethod.DormandPrince54 } };
+  const states = [{ integrator: "dp54" }, dp54].map((options) => {
+    using named = new s.StatePropagator(initial, { forceModel: "two_body", ...options });
+    using result = named.propagateTo(300);
+    using state = result.finalState;
+    return [...state.positionKm, ...state.velocityKmS];
+  });
+  assert.deepEqual(states[0], states[1]);
+  assert.notDeepEqual(states[0].slice(0, 3), Array.from(finalState.positionKm));
+  const sampled = { epochS: 0, positionKm: [7000, 0, 0], velocityKmS: [0, 7.5, 0.5] };
+  const ephemerides = [{ integrator: "dp54" }, dp54.integratorOptions, {}, selector].map(
+    (options) => {
+      using arc = s.propagateState({ ...sampled, timesS: [300], ...options });
+      return Array.from(arc.positionKm);
+    },
+  );
+  assert.deepEqual(ephemerides[0], states[0].slice(0, 3));
+  assert.deepEqual(ephemerides[1], ephemerides[0]);
+  assertBitsArrayEqual(ephemerides[2], fx.dp853State[0], "propagateState default");
+  assertBitsArrayEqual(ephemerides[3], fx.dp853State[0], "propagateState automatic");
 
   // NormalizedQrOptions & OrbitParameterEstimator equality, getters, handle reuse
   using qrDef = s.NormalizedQrOptions.default();

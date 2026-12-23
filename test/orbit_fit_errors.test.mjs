@@ -63,7 +63,7 @@ test("precise-orbit fit refusals preserve typed core variants and fields", () =>
   }
 });
 
-test("released orbit fitting ignores extra options and denseOutput", () => {
+test("released orbit fitting ignores extra options and refuses denseOutput", () => {
   using sp3 = loadSp3(fixture("sp3/g02_ecef_two_epoch.sp3"));
   const options = {
     forceModel: "two_body",
@@ -73,13 +73,21 @@ test("released orbit fitting ignores extra options and denseOutput", () => {
     minLedgerSamples: 3,
   };
   const expected = fitSp3EcefPreciseOrbit(sp3, "G02", options);
+  const report = fitSp3EcefPreciseOrbit(sp3, "G02", {
+    ...options,
+    minledgersamples: 0,
+    integratorOptions: { ...options.integratorOptions, extraNumericOption: 1 },
+    solverOptions: { ...options.solverOptions, maxnfev: 0 },
+  });
+  assert.deepEqual(report, expected);
   for (const denseOutput of [1, true]) {
-    const report = fitSp3EcefPreciseOrbit(sp3, "G02", {
-      ...options,
-      minledgersamples: 0,
-      integratorOptions: { ...options.integratorOptions, denseOutput, extraNumericOption: 1 },
-      solverOptions: { ...options.solverOptions, maxnfev: 0 },
-    });
-    assert.deepEqual(report, expected);
+    assert.throws(
+      () =>
+        fitSp3EcefPreciseOrbit(sp3, "G02", {
+          ...options,
+          integratorOptions: { ...options.integratorOptions, denseOutput },
+        }),
+      (error) => error instanceof TypeError && /denseOutput is unsupported/.test(error.message),
+    );
   }
 });

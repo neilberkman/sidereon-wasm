@@ -2602,7 +2602,7 @@ impl TecGrid {
     ) -> Result<JsValue, JsValue> {
         let policy = match policy.as_deref() {
             Some(policy) => parse_missing_node_policy(policy)?,
-            None => IonexMissingNodePolicy::Strict,
+            None => IonexMissingNodePolicy::default(),
         };
         let evaluation = self
             .inner
@@ -3014,7 +3014,7 @@ pub fn iono_delay_xyz_with_policy(
     let receiver = parse_vec3(receiver_xyz, "receiverXyz")?;
     let policy = match policy.as_deref() {
         Some(policy) => parse_missing_node_policy(policy)?,
-        None => IonexMissingNodePolicy::Strict,
+        None => IonexMissingNodePolicy::default(),
     };
     let (callback, failure) = make_ecef_callback(ecef_to_lla.as_ref());
     let result = core_iono_delay_xyz_with_policy(
@@ -3076,7 +3076,7 @@ pub fn tec_xyz_with_policy(
     let receiver = parse_vec3(receiver_xyz, "receiverXyz")?;
     let policy = match policy.as_deref() {
         Some(policy) => parse_missing_node_policy(policy)?,
-        None => IonexMissingNodePolicy::Strict,
+        None => IonexMissingNodePolicy::default(),
     };
     let (callback, failure) = make_ecef_callback(ecef_to_lla.as_ref());
     let result = core_tec_xyz_with_policy(

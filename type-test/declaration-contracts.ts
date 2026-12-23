@@ -3738,8 +3738,10 @@ function astrodynamicsContracts(
   // @ts-expect-error Fit integration options do not include dense output.
   new NodeBindings.OrbitParameterFitOptions({ integratorOptions: { denseOutput: true } });
   const releasedFitOptions: NodeBindings.OrbitFitOptions = {
-    integratorOptions: { initialStepS: 60, extraNumericOption: 1, denseOutput: 1 },
+    integratorOptions: { initialStepS: 60, extraNumericOption: 1 },
   };
+  // @ts-expect-error An orbit fit returns no dense output.
+  releasedFitOptions.integratorOptions = { initialStepS: 60, denseOutput: 1 };
   void releasedFitOptions;
   // @ts-expect-error The force list takes shared force handles.
   NodeBindings.propagateState({ ...request, additionalForces: [ecom] });
@@ -6310,7 +6312,6 @@ function v470GapFitAndAtmosphereDeclarations(
         integrator: "dp54",
         integratorOptions: {
           method: NodeBindings.IntegrationMethod.DormandPrince54,
-          denseOutput: 1,
         },
         solverOptions: { maxNfev: 100 },
         linearSolve: "nalgebraLu",

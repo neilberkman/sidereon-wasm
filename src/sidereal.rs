@@ -201,8 +201,10 @@ pub fn periodicity_strength(
         .iter()
         .map(|&period_s| duration_from_seconds(period_s, "candidatePeriodsS"))
         .collect::<Result<Vec<_>, _>>()?;
-    let sample_interval =
-        duration_from_seconds(sample_interval_s.unwrap_or(1.0), "sampleIntervalS")?;
+    let sample_interval = match sample_interval_s {
+        Some(seconds) => duration_from_seconds(seconds, "sampleIntervalS")?,
+        None => CoreSiderealFilterOptions::default().sample_interval,
+    };
     let scores =
         periodicity_strength_with_sample_interval(&series, &candidate_periods, sample_interval)
             .map_err(engine_error)?;

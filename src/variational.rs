@@ -143,13 +143,16 @@ impl VariationalState {
 }
 
 /// Integrate the state, state transition matrices and sensitivity matrices at the requested epochs.
-/// The epoch handles are consumed.
+/// The epoch handles are consumed. `integrator` is `"dp54"`, Dormand-Prince 5(4),
+/// or `"rk4"`; with null the engine selects the method, Dormand-Prince 8(5,3).
 #[wasm_bindgen(js_name = propagateVariational)]
 pub fn propagate_variational(
     initial: &CartesianState,
     epochs: Vec<VariationalEpoch>,
     equations: &VariationalEquations,
-    #[wasm_bindgen(unchecked_param_type = "'rk4' | 'dp54'")] integrator: &str,
+    #[wasm_bindgen(unchecked_param_type = "'rk4' | 'dp54' | null | undefined")] integrator: Option<
+        String,
+    >,
     #[wasm_bindgen(unchecked_param_type = "IntegratorOptions | null | undefined")] options: JsValue,
     context: &PropagationContext,
 ) -> Result<Vec<VariationalState>, JsValue> {
@@ -159,12 +162,12 @@ pub fn propagate_variational(
         parameters: &equations.parameters,
         sensitivity_parameters: &equations.sensitivity_parameters,
     };
-    let options = decode_options(options)?;
+    let options = decode_options(options, integrator.as_deref())?;
     integrate_variational(
         initial.0,
         &epochs,
         &equations,
-        integrator_kind(Some(integrator))?,
+        integrator_kind(integrator.as_deref())?,
         &options,
         &context.inner,
     )
@@ -174,11 +177,12 @@ pub fn propagate_variational(
 
 fn decode_options(
     options: JsValue,
+    integrator: Option<&str>,
 ) -> Result<sidereon_core::astro::propagator::IntegratorOptions, JsValue> {
     reject_integrator_option_keys(&options)?;
     let options: Option<IntegratorOptionsInput> = serde_wasm_bindgen::from_value(options)
         .map_err(|error| type_error(&format!("invalid integrator options: {error}")))?;
-    options.unwrap_or_default().to_core()
+    options.unwrap_or_default().to_core(integrator)
 }
 
 #[wasm_bindgen(typescript_custom_section)]

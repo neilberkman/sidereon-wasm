@@ -326,6 +326,13 @@ test("Sp3.checkContinuity interpolation policy", () => {
   assert.ok(dDef.nodeEpochsJ2000S.every((epoch, i, all) => i === 0 || all[i - 1] < epoch));
   assert.equal(dDef.intervalS, undefined);
 
+  // Without arguments both checks run, as in continuityVerdict.
+  const defaults = sp3.checkContinuity();
+  assert.ok(defaults.pairsChecked > 0 && defaults.residualsChecked > 0);
+  assert.deepEqual(sp3.checkContinuity("meo_gnss"), defaults);
+  const off = sp3.checkContinuity(null, null);
+  assert.deepEqual([off.pairsChecked, off.residualsChecked, off.defects.length], [0, 0, 0]);
+
   // Wide policy bridges the gap, altering the hold-out replay.
   const resWide = sp3.checkContinuity(null, 1.0, 13.0);
   const dWide = resWide.defects.find(

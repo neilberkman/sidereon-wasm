@@ -130,11 +130,10 @@ fn parse_options(options: JsValue) -> Result<CoreBroadcastFitOptions, JsValue> {
     }
     let input: BroadcastFitOptionsInput = serde_wasm_bindgen::from_value(options)
         .map_err(|e| type_error(&format!("invalid BroadcastFitOptions: {e}")))?;
-    let message = match input.message {
-        Some(m) => parse_fit_message(m)?,
-        None => CoreBroadcastFitMessage::GpsLnav,
+    let mut out = match input.message {
+        Some(message) => CoreBroadcastFitOptions::for_message(parse_fit_message(message)?),
+        None => CoreBroadcastFitOptions::default(),
     };
-    let mut out = CoreBroadcastFitOptions::for_message(message);
     if let Some(v) = input.fit_interval_s {
         out = out.with_fit_interval_s(v);
     }

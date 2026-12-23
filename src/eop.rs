@@ -500,6 +500,10 @@ enum MissingFieldPolicyInput {
     Label(String),
 }
 
+fn bulletin_b_or_default(stated: Option<bool>) -> bool {
+    stated.unwrap_or(CoreFinalsConversionOptions::default().prefer_bulletin_b)
+}
+
 fn parse_missing_field_policy(
     value: MissingFieldPolicyInput,
     field: &str,
@@ -1154,7 +1158,7 @@ impl FinalsTable {
                 self.inner.rows.len()
             ))
         })?;
-        match row.resolved_ut1_utc_s(prefer_bulletin_b.unwrap_or(true)) {
+        match row.resolved_ut1_utc_s(bulletin_b_or_default(prefer_bulletin_b)) {
             Some((value, src)) => to_plain_js(
                 &ResolvedScalarJs {
                     value,
@@ -1184,7 +1188,7 @@ impl FinalsTable {
                 self.inner.rows.len()
             ))
         })?;
-        match row.resolved_polar_motion_arcsec(prefer_bulletin_b.unwrap_or(true)) {
+        match row.resolved_polar_motion_arcsec(bulletin_b_or_default(prefer_bulletin_b)) {
             Some((values, src)) => to_plain_js(
                 &ResolvedPairJs {
                     values,
@@ -1214,7 +1218,7 @@ impl FinalsTable {
                 self.inner.rows.len()
             ))
         })?;
-        match row.resolved_celestial_pole_iau2000a_mas(prefer_bulletin_b.unwrap_or(true)) {
+        match row.resolved_celestial_pole_iau2000a_mas(bulletin_b_or_default(prefer_bulletin_b)) {
             Some((values, src)) => to_plain_js(
                 &ResolvedPairJs {
                     values,
@@ -1244,7 +1248,7 @@ impl FinalsTable {
                 self.inner.rows.len()
             ))
         })?;
-        match row.resolved_celestial_pole_iau1980_mas(prefer_bulletin_b.unwrap_or(true)) {
+        match row.resolved_celestial_pole_iau1980_mas(bulletin_b_or_default(prefer_bulletin_b)) {
             Some((values, src)) => to_plain_js(
                 &ResolvedPairJs {
                     values,
