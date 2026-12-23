@@ -654,14 +654,11 @@ impl PseudorangeVarianceOptionsInput {
         if model == CoreVarModel::Elevation {
             crate::error::reject_unused(
                 "the variance model \"elevation\"",
-                &[
-                    stated("cn0Dbhz", self.cn0_dbhz, &[]),
-                    stated(
-                        "cn0ScaleM2",
-                        self.cn0_scale_m2.filter(|_| !entry_cn0),
-                        &[core_default.cn0_scale_m2],
-                    ),
-                ],
+                &[stated(
+                    "cn0ScaleM2",
+                    self.cn0_scale_m2.filter(|_| !entry_cn0),
+                    &[core_default.cn0_scale_m2],
+                )],
             )?;
         }
         let mut options = CoreVarOptions::default();

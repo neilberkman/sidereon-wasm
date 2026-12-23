@@ -210,21 +210,27 @@ test("each epoch of a batch keeps its own arithmetic", () => {
   }
 });
 
-test("static options replace the arithmetic of the epochs", () => {
+test("a static solve has the arithmetic of its options or of its epochs", () => {
   const fast = { ...request, nequickGArithmetic: "fast" };
   for (const [epoch, option, name] of [
     [request, "fast", "fast"],
-    [fast, "exact", "exact"],
+    [fast, undefined, "fast"],
+    [fast, "fast", "fast"],
   ]) {
     assert.deepEqual(
       solvedStatic(sp3.solveStatic([epoch], { nequickGArithmetic: option })),
       golden.solves[name].static,
     );
   }
-  assert.throws(() => sp3.solveStatic([request, fast]), {
-    name: "TypeError",
-    message: /different nequickGArithmetic values/,
-  });
+  const exact = { ...request, nequickGArithmetic: "exact" };
+  for (const [epochs, option] of [
+    [[exact, fast], undefined],
+    [[fast], "exact"],
+  ])
+    assert.throws(() => sp3.solveStatic(epochs, { nequickGArithmetic: option }), {
+      name: "TypeError",
+      message: /different nequickGArithmetic values|options\.nequickGArithmetic differs/,
+    });
   assert.throws(() => sp3.solveStatic([request], { nequickGArithmetic: "double" }), TypeError);
 });
 

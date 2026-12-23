@@ -742,7 +742,7 @@ pub fn solve_with_fallback_js(
     policy: JsValue,
 ) -> Result<SourcedSolution, JsValue> {
     let policy = parse_policy(policy)?;
-    let (inputs, with_geodetic, arithmetic, _) = spp::build_inputs(request)?;
+    let (inputs, with_geodetic, arithmetic) = spp::build_inputs(request)?;
     let core: Vec<_> = precise.into_iter().map(|p| p.inner).collect();
     let sourced = core_solve_with_fallback(
         &core,

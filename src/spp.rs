@@ -456,11 +456,7 @@ struct SppRequest {
     galileo_nequick: Option<GalileoNequickCoeffs>,
     /// `"exact"` (default) or `"fast"`: how the solve evaluates NeQuick-G where
     /// `galileoNequick` selects it. Without NeQuick-G it has no effect.
-    #[serde(
-        default,
-        deserialize_with = "crate::ionosphere::nequick_g_arithmetic_or_exact"
-    )]
-    nequick_g_arithmetic: NequickGArithmeticInput,
+    nequick_g_arithmetic: Option<NequickGArithmeticInput>,
     #[serde(default)]
     met: SurfaceMetInput,
     /// GLONASS FDMA channel numbers as `[slot, channel]` pairs, e.g.
@@ -474,8 +470,7 @@ struct SppRequest {
     /// of the epoch.
     #[serde(default)]
     glonass_channels: Vec<(u8, i8)>,
-    #[serde(default = "default_true")]
-    with_geodetic: bool,
+    with_geodetic: Option<bool>,
     /// Opt-in Huber/IRLS robust reweighting. Absent runs the static
     /// elevation-weighted reference solve byte-identically; present routes through
     /// the core `SolveInputs.robust` outer reweighting loop. Shared by the SP3,
@@ -511,10 +506,8 @@ struct SppRequest {
     /// SP3, is unaffected.
     #[serde(default)]
     pseudorange_code: PseudorangeCodeInput,
-    #[serde(default)]
-    qzss_clock: QzssClockInput,
-    #[serde(default)]
-    troposphere_model: TroposphereModelInput,
+    qzss_clock: Option<QzssClockInput>,
+    troposphere_model: Option<TroposphereModelInput>,
 }
 
 /// The JS spelling of the core [`PseudorangeCode`], shared by every request
@@ -704,7 +697,11 @@ struct SppMetadataJs {
 impl SppRequest {
     /// `eph` with the NeQuick-G arithmetic of this request.
     fn source<'a, S: ?Sized>(&self, eph: &'a S) -> NequickGArithmeticSource<'a, S> {
-        NequickGArithmeticSource::new(eph, self.nequick_g_arithmetic.into())
+        NequickGArithmeticSource::new(eph, self.arithmetic())
+    }
+
+    fn arithmetic(&self) -> NequickGArithmetic {
+        self.nequick_g_arithmetic.unwrap_or_default().into()
     }
 }
 
@@ -716,10 +713,6 @@ pub(crate) fn degrade_reason_label(
         sidereon_core::astro::time::DegradeReason::BeforeCoverage => "beforeCoverage",
         sidereon_core::astro::time::DegradeReason::AfterCoverage => "afterCoverage",
     }
-}
-
-fn default_true() -> bool {
-    true
 }
 
 /// Build the core [`SolveInputs`] and the caller's `withGeodetic` flag from an
@@ -774,13 +767,12 @@ fn build_solve_inputs(
         },
         robust,
         pseudorange_code: req.pseudorange_code.into(),
-        qzss_clock: req.qzss_clock.into(),
-        troposphere_model: req.troposphere_model.into(),
+        qzss_clock: req.qzss_clock.unwrap_or_default().into(),
+        troposphere_model: req.troposphere_model.unwrap_or_default().into(),
     };
-    req.corrections
-        .check_inputs(&inputs, req.nequick_g_arithmetic.into())?;
+    req.corrections.check_inputs(&inputs, req.arithmetic())?;
 
-    Ok((inputs, req.with_geodetic))
+    Ok((inputs, req.with_geodetic.unwrap_or(true)))
 }
 
 #[derive(Deserialize, Default)]
@@ -1107,20 +1099,50 @@ pub(crate) fn reject_stated_policy(request: &JsValue, path: &str) -> Result<(), 
 }
 
 /// The solve inputs, the caller's `withGeodetic` flag and the NeQuick-G
-/// arithmetic, which the inputs do not carry, and the stated correction switches,
-/// for a path without solution validation.
+/// arithmetic, which the inputs do not carry, for a path without solution
+/// validation.
 pub(crate) fn build_inputs(
     request: JsValue,
-) -> Result<(SolveInputs, bool, NequickGArithmetic, CorrectionsInput), JsValue> {
+) -> Result<(SolveInputs, bool, NequickGArithmetic), JsValue> {
     reject_request_policy_fields(&request, EXTRA_UNSUPPORTED_POLICY_FIELDS)?;
     let (req, sbas_iono) = broadcast_request(request)?;
     let (inputs, with_geodetic) = build_solve_inputs(&req, sbas_iono)?;
-    Ok((
-        inputs,
-        with_geodetic,
-        req.nequick_g_arithmetic.into(),
-        req.corrections,
-    ))
+    Ok((inputs, with_geodetic, req.arithmetic()))
+}
+
+/// What one epoch of a static solve states about the whole solve. A model of a
+/// correction that the epoch does not apply is left out.
+pub(crate) struct EpochSettings {
+    pub(crate) corrections: CorrectionsInput,
+    pub(crate) with_geodetic: Option<bool>,
+    pub(crate) robust: Option<RobustConfig>,
+    pub(crate) qzss_clock: Option<QzssClock>,
+    pub(crate) troposphere_model: Option<TroposphereModel>,
+    pub(crate) nequick_g_arithmetic: Option<NequickGArithmetic>,
+}
+
+/// The inputs and the settings of one epoch of a static solve.
+pub(crate) fn build_static_epoch(
+    request: JsValue,
+) -> Result<(SolveInputs, EpochSettings), JsValue> {
+    reject_stated_policy(&request, "solveStatic")?;
+    let (req, sbas_iono) = broadcast_request(request)?;
+    let (inputs, _) = build_solve_inputs(&req, sbas_iono)?;
+    let settings = EpochSettings {
+        with_geodetic: req.with_geodetic,
+        robust: inputs.robust,
+        qzss_clock: req.qzss_clock.map(Into::into),
+        troposphere_model: req
+            .troposphere_model
+            .filter(|_| inputs.corrections.troposphere)
+            .map(Into::into),
+        nequick_g_arithmetic: req
+            .nequick_g_arithmetic
+            .filter(|_| inputs.corrections.ionosphere)
+            .map(Into::into),
+        corrections: req.corrections,
+    };
+    Ok((inputs, settings))
 }
 
 /// The inputs of a broadcast solve with its flags and the [`SolvePolicy`] of the
@@ -1131,12 +1153,7 @@ pub(crate) fn build_inputs_and_policy(
     let (req, sbas_iono) = broadcast_request(request)?;
     let (inputs, with_geodetic) = build_solve_inputs(&req, sbas_iono)?;
     let policy = build_policy(&req)?;
-    Ok((
-        inputs,
-        with_geodetic,
-        req.nequick_g_arithmetic.into(),
-        policy,
-    ))
+    Ok((inputs, with_geodetic, req.arithmetic(), policy))
 }
 
 pub(crate) fn solve_broadcast(
@@ -2380,7 +2397,8 @@ pub fn solve_batch(
     for (req, (input, with_geodetic, policy)) in reqs.iter().zip(&inputs) {
         let arithmetic = opts
             .nequick_g_arithmetic
-            .unwrap_or(req.nequick_g_arithmetic);
+            .or(req.nequick_g_arithmetic)
+            .unwrap_or_default();
         let source = NequickGArithmeticSource::new(eph, arithmetic.into());
         let results = solve_spp_batch_serial(
             &source,

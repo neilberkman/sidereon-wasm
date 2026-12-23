@@ -20,7 +20,7 @@ use sidereon_core::positioning::{
 };
 use sidereon_core::{GnssSystem, Wgs84Geodetic};
 
-use crate::error::{engine_error, range_error, stated, type_error};
+use crate::error::{agrees, engine_error, range_error, stated, type_error};
 use crate::geometry_quality::GeometryQuality;
 use crate::marshal::mat3_flat;
 use crate::positioning_error::{positioning_error, static_detail};
@@ -98,30 +98,31 @@ fn decode_epoch_array(epochs: JsValue) -> Result<Vec<JsValue>, JsValue> {
     Ok((0..array.length()).map(|idx| array.get(idx)).collect())
 }
 
-/// The settings of the first epoch, which the static options override.
-struct FirstEpoch {
-    initial_guess: [f64; 4],
-    robust: Option<CoreRobustConfig>,
-    qzss_clock: QzssClock,
-    troposphere_model: TroposphereModel,
-    nequick_g_arithmetic: NequickGArithmetic,
-    with_geodetic: bool,
-}
-
-/// Whether every epoch has the setting of the first one.
-struct EpochsAgree {
-    robust: bool,
-    qzss_clock: bool,
-    troposphere_model: bool,
-    nequick_g_arithmetic: bool,
-    with_geodetic: bool,
+/// A setting of the whole solve: that of the options, else that of the epochs.
+/// Everything that is stated has to be the same value.
+fn shared_setting<T: PartialEq + Copy>(
+    name: &str,
+    option: Option<T>,
+    epochs: &[spp::EpochSettings],
+    setting: impl Fn(&spp::EpochSettings) -> Option<T>,
+) -> Result<Option<T>, JsValue> {
+    let value = option.or_else(|| epochs.iter().find_map(&setting));
+    let Some(value) = value else {
+        return Ok(None);
+    };
+    if epochs.iter().all(|epoch| agrees(&setting(epoch), &[value])) {
+        return Ok(Some(value));
+    }
+    Err(type_error(&match option {
+        Some(_) => format!("static options.{name} differs from the {name} that an epoch states"),
+        None => format!("static epochs select different {name} values, a static solve has one"),
+    }))
 }
 
 fn static_options(
     options: JsValue,
-    first: Option<&FirstEpoch>,
-    agree: &EpochsAgree,
-    corrections: &spp::CorrectionsInput,
+    initial_guess: Option<[f64; 4]>,
+    epochs: &[spp::EpochSettings],
 ) -> Result<(CoreStaticSolveOptions, NequickGArithmetic), JsValue> {
     let input: StaticSolveOptionsInput = if options.is_undefined() || options.is_null() {
         StaticSolveOptionsInput::default()
@@ -129,24 +130,15 @@ fn static_options(
         crate::decode::from_value(options)
             .map_err(|e| type_error(&format!("invalid static solve options: {e}")))?
     };
-    let initial_position_m = input
-        .initial_position_m
-        .or_else(|| first.map(|epoch| std::array::from_fn(|axis| epoch.initial_guess[axis])))
-        .unwrap_or([0.0; 3]);
-    let robust = match &input.robust {
-        Some(robust) => Some(robust_config(robust)?),
-        None => first.and_then(|epoch| epoch.robust),
-    };
-    if !agree.robust && input.robust.is_none() {
-        return Err(type_error(
-            "static epochs select different robust values; set static options.robust",
-        ));
-    }
+    let troposphere_model = input.troposphere_model.map(TroposphereModel::from);
+    let arithmetic = input.nequick_g_arithmetic.map(NequickGArithmetic::from);
+    let corrections =
+        spp::CorrectionsInput::of_epochs(epochs.iter().map(|epoch| &epoch.corrections));
     corrections.check_troposphere(
         corrections.troposphere == Some(true),
         &[stated(
             "troposphereModel",
-            input.troposphere_model.map(TroposphereModel::from),
+            troposphere_model,
             &[TroposphereModel::default()],
         )],
     )?;
@@ -154,53 +146,35 @@ fn static_options(
         corrections.ionosphere == Some(true),
         &[stated(
             "nequickGArithmetic",
-            input.nequick_g_arithmetic.map(NequickGArithmetic::from),
+            arithmetic,
             &[NequickGArithmetic::default()],
         )],
     )?;
-    if !agree.qzss_clock && input.qzss_clock.is_none() {
-        return Err(type_error(
-            "static epochs select different qzssClock values; set static options.qzssClock",
-        ));
-    }
-    if !agree.troposphere_model && input.troposphere_model.is_none() {
-        return Err(type_error(
-            "static epochs select different troposphereModel values; set static options.troposphereModel",
-        ));
-    }
-    if !agree.nequick_g_arithmetic && input.nequick_g_arithmetic.is_none() {
-        return Err(type_error(
-            "static epochs select different nequickGArithmetic values; set static options.nequickGArithmetic",
-        ));
-    }
-    if !agree.with_geodetic && input.with_geodetic.is_none() {
-        return Err(type_error(
-            "static epochs select different withGeodetic values; set static options.withGeodetic",
-        ));
-    }
-    let nequick_g_arithmetic = input
-        .nequick_g_arithmetic
-        .map(Into::into)
-        .or(first.map(|epoch| epoch.nequick_g_arithmetic))
-        .unwrap_or_default();
+
     let mut options = CoreStaticSolveOptions::default();
-    options.initial_position_m = initial_position_m;
-    options.with_geodetic = input
-        .with_geodetic
-        .or(first.map(|epoch| epoch.with_geodetic))
-        .unwrap_or(true);
-    options.robust = robust;
-    options.qzss_clock = input
-        .qzss_clock
-        .map(Into::into)
-        .or(first.map(|epoch| epoch.qzss_clock))
+    options.initial_position_m = input
+        .initial_position_m
+        .or(initial_guess.map(|[x, y, z, _]| [x, y, z]))
+        .unwrap_or([0.0; 3]);
+    options.with_geodetic = shared_setting("withGeodetic", input.with_geodetic, epochs, |epoch| {
+        epoch.with_geodetic
+    })?
+    .unwrap_or(true);
+    let robust = input.robust.as_ref().map(robust_config).transpose()?;
+    options.robust = shared_setting("robust", robust, epochs, |epoch| epoch.robust)?;
+    let qzss_clock = input.qzss_clock.map(QzssClock::from);
+    options.qzss_clock = shared_setting("qzssClock", qzss_clock, epochs, |epoch| epoch.qzss_clock)?
         .unwrap_or_default();
-    options.troposphere_model = input
-        .troposphere_model
-        .map(Into::into)
-        .or(first.map(|epoch| epoch.troposphere_model))
+    options.troposphere_model =
+        shared_setting("troposphereModel", troposphere_model, epochs, |epoch| {
+            epoch.troposphere_model
+        })?
         .unwrap_or_default();
-    Ok((options, nequick_g_arithmetic))
+    let arithmetic = shared_setting("nequickGArithmetic", arithmetic, epochs, |epoch| {
+        epoch.nequick_g_arithmetic
+    })?
+    .unwrap_or_default();
+    Ok((options, arithmetic))
 }
 
 fn solve_over<E>(eph: &E, epochs: JsValue, options: JsValue) -> Result<StaticSolution, JsValue>
@@ -209,45 +183,16 @@ where
 {
     let epoch_values = decode_epoch_array(epochs)?;
     let mut core_epochs = Vec::with_capacity(epoch_values.len());
-    let mut first: Option<FirstEpoch> = None;
-    let mut corrections = Vec::with_capacity(epoch_values.len());
-    let mut agree = EpochsAgree {
-        robust: true,
-        qzss_clock: true,
-        troposphere_model: true,
-        nequick_g_arithmetic: true,
-        with_geodetic: true,
-    };
-
+    let mut settings = Vec::with_capacity(epoch_values.len());
+    let mut initial_guess = None;
     for value in epoch_values {
-        spp::reject_stated_policy(&value, "solveStatic")?;
-        let (inputs, with_geodetic, nequick_g_arithmetic, switches) = spp::build_inputs(value)?;
-        match &first {
-            None => {
-                first = Some(FirstEpoch {
-                    initial_guess: inputs.initial_guess,
-                    robust: inputs.robust,
-                    qzss_clock: inputs.qzss_clock,
-                    troposphere_model: inputs.troposphere_model,
-                    nequick_g_arithmetic,
-                    with_geodetic,
-                });
-            }
-            Some(first) => {
-                agree.robust &= first.robust == inputs.robust;
-                agree.qzss_clock &= first.qzss_clock == inputs.qzss_clock;
-                agree.troposphere_model &= first.troposphere_model == inputs.troposphere_model;
-                agree.nequick_g_arithmetic &= first.nequick_g_arithmetic == nequick_g_arithmetic;
-                agree.with_geodetic &= first.with_geodetic == with_geodetic;
-            }
-        }
-        corrections.push(switches);
+        let (inputs, epoch) = spp::build_static_epoch(value)?;
+        initial_guess = initial_guess.or(Some(inputs.initial_guess));
+        settings.push(epoch);
         core_epochs.push(CoreStaticEpoch::from_solve_inputs(inputs));
     }
 
-    let corrections = spp::CorrectionsInput::of_epochs(corrections.iter());
-    let (options, nequick_g_arithmetic) =
-        static_options(options, first.as_ref(), &agree, &corrections)?;
+    let (options, nequick_g_arithmetic) = static_options(options, initial_guess, &settings)?;
     let source = NequickGArithmeticSource::new(eph, nequick_g_arithmetic);
     let inner = core_solve_static(&source, &core_epochs, options)
         .map_err(|e| positioning_error(&static_detail(&e)))?;
