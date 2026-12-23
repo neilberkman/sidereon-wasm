@@ -5,6 +5,9 @@
 ### Added
 
 - `solveBroadcast` and `solveSppSbas` accept the limits of `solveSpp`: `maxGdop`, `minPlausibleRadiusM`, `maxPlausibleRadiusM`, `maxConvergedResidualRmsM` and `validation`. They were refused with a `TypeError`.
+- Decisions for fetching products, without any network access: `productRequestTarget`, `resolveProductRedirect` and `maxProductRedirects` check addresses and redirects and state which credentials a request may carry; `catalogSourceAction` and `summarizeCatalogSources` decide the order of sources and describe a fetch without a product; `centerAbsenceIsFailure` separates failed centers from missing products; `CommonIssuePlan` finds the newest ultra-rapid issue that all, or a given number, of several centers have.
+- `GnssProductIdentity`: `withFormatVersion`, `withoutFormatVersion`, `isSatisfiedBy`, `isServedByCached`, `cacheLookupAlternatives` and `cacheProductRelpath`; `productCacheLayoutRoot`.
+- `BrowserExactProductCache.prune({ maxAgeMs, maxTotalBytes, dryRun })` removes entries by age and total size and reports each one. Commits now record their time. Entries of 4.7.0 and earlier have none: they are never removed by age and are the first to go for the size limit.
 
 ### Changed
 
@@ -17,6 +20,7 @@
   - `galileoNequickDelay` refuses calendar fields out of range, such as hour 25, instead of carrying them.
 - `terrain` lookups accept the interpolation `"nearest_posting"` beside `"nearest"` in every function. `dynamicsModel: null` in RTK update options and `warmStart: null` in moving-baseline options count as not given.
 - `solveBroadcast` (every overload) and `solveSppSbas` check each solution against the engine's default limits, as `solveSpp` does: a receiver radius, a residual RMS or a geometry outside them throws a `PositioningError` with the kind `SOLUTION_REJECTED`. 4.7.0 returned such solutions. State wider limits to accept them. Accepted solutions are the same, and the text of an error starts with `SPP solve failed:`, as from `solveSpp`.
+- `GnssExactProductSet`: An expected identity without a format version now accepts the one available identity that is equal in every other field. Such a set was refused before.
 
 ### Fixed
 
