@@ -382,7 +382,14 @@ test("weather that is not stated is the standard atmosphere at the receiver", ()
     const plain = ppp(estimateZtd, {});
     const left = { pressureHpa: null, temperatureK: undefined, relativeHumidity: null };
     assert.deepEqual(ppp(estimateZtd, left), plain);
-    assert.throws(() => ppp(estimateZtd, NO_WEATHER), /pressure/i);
+    assert.throws(() => ppp(estimateZtd, NO_WEATHER), {
+      name: "RangeError",
+      message: /tropo\.pressureHpa must be finite and positive/,
+    });
+    assert.throws(() => ppp(estimateZtd, { ...SEA_LEVEL, temperatureK: -1 }), {
+      name: "RangeError",
+      message: /tropo\.temperatureK/,
+    });
     assert.ok(distance(ppp(estimateZtd, SEA_LEVEL), position) < 1e-6);
     assert.ok(distance(plain, position) > 1e-3);
   }
@@ -511,11 +518,11 @@ test("a fixed PPP solve refuses residual ionosphere states", () => {
   const estimating = { tropo, ambiguity, estimateResidualIonosphere: true };
   const float = (estimateResidualIonosphere) =>
     s.solvePppAutoInitFloat(sp3, epochs, null, { tropo, estimateResidualIonosphere });
-  const name = /estimate_residual_ionosphere/;
+  const name = /estimateResidualIonosphere/;
   assert.throws(() => s.solvePppFixed(sp3, epochs, float(false), estimating), name);
   assert.throws(() => s.solvePppAutoInitFixed(sp3, epochs, null, { tropo }, estimating), name);
   assert.throws(
     () => s.solvePppFixed(sp3, epochs, float(true), { tropo, ambiguity }),
-    /ppp float_solution residual_ionosphere_m/,
+    /floatSolution\.residualIonosphereM/,
   );
 });

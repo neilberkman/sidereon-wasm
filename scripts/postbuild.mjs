@@ -319,9 +319,11 @@ export interface NominalCoverage {
 }
 
 /**
- * Weather at the receiver. Where a request leaves it out, no weather is stated and
+ * Weather at the receiver. Where a solve leaves it out, no weather is stated and
  * "saastamoinenNiell" takes the standard atmosphere at the height of the receiver.
- * Stated values take effect as they are; three zeros are refused.
+ * Sp3.emissionMediaBatch and Sp3.emissionMediaBatchIonex take the values at sea
+ * level instead: 1013.25 hPa, 288.15 K, relative humidity 0.5. Stated values take
+ * effect as they are; three zeros are refused.
  */
 export interface SurfaceMetInput {
     pressureHpa: number;
