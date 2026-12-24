@@ -14,9 +14,8 @@ use wasm_bindgen::prelude::*;
 
 use sidereon_core::positioning::{
     Corrections, EphemerisSource, GalileoNequickCoeffs, NequickGArithmeticSource, Observation,
-    ReceiverSolution, RobustConfig, SolveInputs, SurfaceMet, DEFAULT_HUBER_K,
-    DEFAULT_ROBUST_MAX_OUTER, DEFAULT_ROBUST_OUTER_TOL_M, DEFAULT_ROBUST_SCALE_FLOOR_M,
-    DEFAULT_WITH_GEODETIC,
+    ReceiverSolution, RobustConfig, SolveInputs, DEFAULT_HUBER_K, DEFAULT_ROBUST_MAX_OUTER,
+    DEFAULT_ROBUST_OUTER_TOL_M, DEFAULT_ROBUST_SCALE_FLOOR_M, DEFAULT_WITH_GEODETIC,
 };
 use sidereon_core::quality::{
     self, FdeError, FdeOptions, FdeSppError, FdeSppOptions, SolutionValidationOptions,
@@ -79,8 +78,7 @@ struct FdeRequest {
         deserialize_with = "crate::ionosphere::nequick_g_arithmetic_or_exact"
     )]
     nequick_g_arithmetic: crate::ionosphere::NequickGArithmeticInput,
-    #[serde(default)]
-    met: SurfaceMetInput,
+    met: Option<SurfaceMetInput>,
     #[serde(default)]
     glonass_channels: Vec<(u8, i8)>,
     with_geodetic: Option<bool>,
@@ -308,11 +306,11 @@ pub fn fde(eph: &dyn EphemerisSource, request: JsValue) -> Result<FdeSolution, J
         galileo_nequick: req.galileo_nequick,
         sbas_iono,
         glonass_channels: req.glonass_channels.iter().copied().collect(),
-        met: SurfaceMet {
-            pressure_hpa: req.met.pressure_hpa,
-            temperature_k: req.met.temperature_k,
-            relative_humidity: req.met.relative_humidity,
-        },
+        met: crate::spp::surface_met(
+            "met",
+            req.met.as_ref().map(Into::into),
+            req.corrections.troposphere,
+        )?,
         robust: None,
         pseudorange_code: req.pseudorange_code.into(),
         qzss_clock: req.qzss_clock.into(),

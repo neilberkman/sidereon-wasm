@@ -160,6 +160,7 @@ export interface Sp3MergeIdentityOptions {
     minAgree?: number;
     clockMinCommon?: number;
     combine?: "mean" | "median" | "precedence";
+    /** mergeSp3 refuses "satellite_arc" unless combine is "precedence". */
     precedenceScope?: "cell" | "satellite_arc";
     outlierReject?: { positionToleranceM: number; clockToleranceS: number };
     targetEpochIntervalS?: number;
@@ -320,7 +321,7 @@ export interface NominalCoverage {
 /**
  * Weather at the receiver. Where a request leaves it out, no weather is stated and
  * "saastamoinenNiell" takes the standard atmosphere at the height of the receiver.
- * Three zeros mean the same. Every other value takes effect as stated.
+ * Stated values take effect as they are; three zeros are refused.
  */
 export interface SurfaceMetInput {
     pressureHpa: number;
@@ -649,7 +650,8 @@ export interface RinexSppEpochInputs {
 export interface AssembledSppEpochInputs extends RinexSppEpochInputs {
     galileoNequick: [number, number, number] | null;
     klobuchar: { alpha: Vec4; beta: Vec4 };
-    met: SurfaceMetInput;
+    /** Left out where the options state no weather. */
+    met?: SurfaceMetInput;
     robust?: Required<RobustOptions>;
 }
 
@@ -1376,9 +1378,9 @@ export interface PppTroposphere {
     estimateZtd?: boolean;
     estimateTropoGradients?: boolean;
     /**
-     * State all three weather values or none; a part of them is refused. Without
-     * them, or with three zeros, the solve takes the standard atmosphere at the
-     * height of the receiver. Every other value takes effect as stated.
+     * State all three weather values or none; a part of them and three zeros are
+     * refused. Without them the solve takes the standard atmosphere at the height
+     * of the receiver.
      */
     pressureHpa?: number;
     temperatureK?: number;
@@ -1400,6 +1402,11 @@ export interface PppFloatConfig {
     options?: PppSolveOptions;
     elevationCutoffDeg?: number;
     residualScreen?: boolean;
+    /**
+     * Estimate one residual ionosphere delay per arc. The states sum to zero over
+     * the arcs that common epochs connect, and the clocks hold their mean. An arc
+     * whose satellite motion does not determine the position is refused.
+     */
     estimateResidualIonosphere?: boolean;
     rangeCorrections?: PppRangeCorrections | null;
 }
@@ -1416,6 +1423,10 @@ export interface PppFixedConfig {
     tropo?: PppTroposphere;
     options?: PppSolveOptions;
     elevationCutoffDeg?: number;
+    /**
+     * Only false: a fixed solve refuses true, and a float solution that estimated
+     * these states, because the ambiguities are then not integers.
+     */
     estimateResidualIonosphere?: boolean;
     rangeCorrections?: PppRangeCorrections | null;
 }

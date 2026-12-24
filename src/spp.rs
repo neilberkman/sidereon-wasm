@@ -204,16 +204,30 @@ pub(crate) struct SurfaceMetInput {
     _nequick_g_arithmetic: crate::ionosphere::MisplacedNequickGArithmetic,
 }
 
-impl Default for SurfaceMetInput {
-    fn default() -> Self {
-        let met = SurfaceMet::default();
+impl From<&SurfaceMetInput> for SurfaceMet {
+    fn from(met: &SurfaceMetInput) -> Self {
         Self {
             pressure_hpa: met.pressure_hpa,
             temperature_k: met.temperature_k,
             relative_humidity: met.relative_humidity,
-            _nequick_g_arithmetic: Default::default(),
         }
     }
+}
+
+/// The weather that a request states under `name`, or the mark of the engine for
+/// none. Three zeros are that mark and no weather, so a caller who states them is
+/// refused unless the `troposphere` correction is stated as off.
+pub(crate) fn surface_met(
+    name: &str,
+    stated: Option<SurfaceMet>,
+    troposphere: Option<bool>,
+) -> Result<SurfaceMet, JsValue> {
+    if stated == Some(SurfaceMet::UNSTATED) && troposphere != Some(false) {
+        return Err(range_error(&format!(
+            "{name}.pressureHpa must be finite and positive: leave {name} out to state no weather"
+        )));
+    }
+    Ok(stated.unwrap_or(SurfaceMet::UNSTATED))
 }
 
 /// Opt-in Huber/IRLS robust-reweighting tuning. The presence of the `robust` key
@@ -458,8 +472,7 @@ struct SppRequest {
     /// `"exact"` (default) or `"fast"`: how the solve evaluates NeQuick-G where
     /// `galileoNequick` selects it. `"fast"` without NeQuick-G is refused.
     nequick_g_arithmetic: Option<NequickGArithmeticInput>,
-    #[serde(default)]
-    met: SurfaceMetInput,
+    met: Option<SurfaceMetInput>,
     /// GLONASS FDMA channel numbers as `[slot, channel]` pairs, e.g.
     /// `[[1, 1], [2, -4]]`: each `slot` is the GLONASS satellite slot/PRN and
     /// each `channel` the FDMA frequency channel `k` (the allocation is
@@ -825,11 +838,11 @@ fn build_epoch_inputs(
         galileo_nequick: req.galileo_nequick,
         sbas_iono,
         glonass_channels: req.glonass_channels.iter().copied().collect(),
-        met: SurfaceMet {
-            pressure_hpa: req.met.pressure_hpa,
-            temperature_k: req.met.temperature_k,
-            relative_humidity: req.met.relative_humidity,
-        },
+        met: surface_met(
+            "met",
+            req.met.as_ref().map(Into::into),
+            req.corrections.troposphere,
+        )?,
         robust,
         pseudorange_code: req.pseudorange_code.into(),
         qzss_clock: req.qzss_clock.unwrap_or_default().into(),
@@ -1658,7 +1671,7 @@ struct RinexSppOptionsInput {
     #[serde(default, deserialize_with = "crate::exact::option_vec4")]
     initial_guess: Option<[f64; 4]>,
     satellites: Option<Vec<String>>,
-    met: SurfaceMetInput,
+    met: Option<SurfaceMetInput>,
     robust: Option<RobustInput>,
     qzss_clock: Option<QzssClockInput>,
     troposphere_model: Option<TroposphereModelInput>,
@@ -1738,6 +1751,11 @@ impl RinexSppOptionsInput {
         }
         let not_stated = CorrectionsInput::default();
         let corrections = self.corrections.as_ref().unwrap_or(&not_stated);
+        let met = surface_met(
+            "met",
+            self.met.as_ref().map(Into::into),
+            corrections.troposphere,
+        )?;
         corrections.check_troposphere(
             options.corrections.troposphere,
             &[
@@ -1746,15 +1764,7 @@ impl RinexSppOptionsInput {
                     self.troposphere_model.map(TroposphereModel::from),
                     &[TroposphereModel::default()],
                 ),
-                stated(
-                    "met",
-                    Some(SurfaceMet {
-                        pressure_hpa: self.met.pressure_hpa,
-                        temperature_k: self.met.temperature_k,
-                        relative_humidity: self.met.relative_humidity,
-                    }),
-                    &no_weather(),
-                ),
+                stated("met", Some(met), &no_weather()),
             ],
         )?;
         corrections.check_ionosphere(
@@ -1773,11 +1783,6 @@ impl RinexSppOptionsInput {
             ],
         )?;
         let model = self.troposphere_model.unwrap_or_default().into();
-        let met = SurfaceMet {
-            pressure_hpa: self.met.pressure_hpa,
-            temperature_k: self.met.temperature_k,
-            relative_humidity: self.met.relative_humidity,
-        };
         if options.corrections.troposphere && model == TroposphereModel::Rtklib {
             reject_unread_weather(met)?;
         }
@@ -1794,8 +1799,8 @@ impl RinexSppOptionsInput {
             && !no_weather().contains(&met)
         {
             for (field, value) in [
-                ("pressureHpa", self.met.pressure_hpa),
-                ("temperatureK", self.met.temperature_k),
+                ("pressureHpa", met.pressure_hpa),
+                ("temperatureK", met.temperature_k),
             ] {
                 if !value.is_finite() || value <= 0.0 {
                     return Err(range_error(&format!(
@@ -1803,7 +1808,7 @@ impl RinexSppOptionsInput {
                     )));
                 }
             }
-            if !(0.0..=1.0).contains(&self.met.relative_humidity) {
+            if !(0.0..=1.0).contains(&met.relative_humidity) {
                 return Err(range_error("met.relativeHumidity must be in [0, 1]"));
             }
         }
@@ -1914,7 +1919,8 @@ struct RinexSppEpochInputsObject {
     #[serde(skip_serializing_if = "Option::is_none")]
     beidou_klobuchar: Option<KlobucharInput>,
     galileo_nequick: Option<[f64; 3]>,
-    met: SurfaceMetInput,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    met: Option<SurfaceMetInput>,
     #[serde(skip_serializing_if = "Option::is_none")]
     robust: Option<RobustInput>,
     qzss_clock: QzssClockInput,
@@ -1948,12 +1954,12 @@ impl RinexSppEpochInputsObject {
                 .galileo_nequick
                 .as_ref()
                 .map(|c| [c.ai0, c.ai1, c.ai2]),
-            met: SurfaceMetInput {
+            met: (inputs.met != SurfaceMet::UNSTATED).then(|| SurfaceMetInput {
                 pressure_hpa: inputs.met.pressure_hpa,
                 temperature_k: inputs.met.temperature_k,
                 relative_humidity: inputs.met.relative_humidity,
                 _nequick_g_arithmetic: Default::default(),
-            },
+            }),
             robust: inputs.robust.map(|r| RobustInput {
                 huber_k: Some(r.huber_k),
                 scale_floor_m: Some(r.scale_floor_m),

@@ -342,11 +342,9 @@ impl TroposphereInput {
     pub(crate) fn to_core(&self) -> Result<TroposphereOptions, JsValue> {
         if self.enabled == Some(true) {
             let met = match self.weather()? {
-                Some(met) if met != SurfaceMet::UNSTATED => {
-                    Met::new(met.pressure_hpa, met.temperature_k, met.relative_humidity)
-                        .map_err(engine_error)?
-                }
-                _ => Met::UNSTATED,
+                Some(met) => Met::new(met.pressure_hpa, met.temperature_k, met.relative_humidity)
+                    .map_err(engine_error)?,
+                None => Met::UNSTATED,
             };
             let mapping = if self.vmf1.is_empty() {
                 TropoMapping::Niell
@@ -363,7 +361,6 @@ impl TroposphereInput {
             Ok(opts)
         } else {
             let defaults = Self::default();
-            let no_weather = SurfaceMet::UNSTATED;
             crate::error::reject_unused(
                 "tropo.enabled false",
                 &[
@@ -384,21 +381,9 @@ impl TroposphereInput {
                 self.enabled,
                 false,
                 &[
-                    stated(
-                        "tropo.pressureHpa",
-                        self.pressure_hpa,
-                        &[no_weather.pressure_hpa],
-                    ),
-                    stated(
-                        "tropo.temperatureK",
-                        self.temperature_k,
-                        &[no_weather.temperature_k],
-                    ),
-                    stated(
-                        "tropo.relativeHumidity",
-                        self.relative_humidity,
-                        &[no_weather.relative_humidity],
-                    ),
+                    stated("tropo.pressureHpa", self.pressure_hpa, &[]),
+                    stated("tropo.temperatureK", self.temperature_k, &[]),
+                    stated("tropo.relativeHumidity", self.relative_humidity, &[]),
                     stated("tropo.vmf1", Some(self.vmf1.is_empty()), &[true]),
                 ],
             )?;
@@ -579,18 +564,6 @@ struct SppMetInput {
     _nequick_g_arithmetic: crate::ionosphere::MisplacedNequickGArithmetic,
 }
 
-impl Default for SppMetInput {
-    fn default() -> Self {
-        let met = SurfaceMet::default();
-        Self {
-            pressure_hpa: met.pressure_hpa,
-            temperature_k: met.temperature_k,
-            relative_humidity: met.relative_humidity,
-            _nequick_g_arithmetic: Default::default(),
-        }
-    }
-}
-
 impl SppMetInput {
     fn to_core(&self) -> SurfaceMet {
         SurfaceMet {
@@ -640,15 +613,16 @@ impl AutoInitOptionsInput {
                 ],
             )?;
         }
+        let spp_met = self
+            .spp_met
+            .as_ref()
+            .map(|met| crate::spp::surface_met("sppMet", Some(met.to_core()), self.spp_troposphere))
+            .transpose()?;
         crate::error::reject_correction_data(
             "sppTroposphere",
             self.spp_troposphere,
             self.spp_troposphere.unwrap_or(defaults.spp_troposphere),
-            &[stated(
-                "sppMet",
-                self.spp_met.as_ref().map(SppMetInput::to_core),
-                &[defaults.spp_met],
-            )],
+            &[stated("sppMet", spp_met, &[defaults.spp_met])],
         )?;
         let mut options = defaults
             .with_initial_guess(self.initial_guess.as_ref().map(InitialGuessInput::to_core))
@@ -661,8 +635,8 @@ impl AutoInitOptionsInput {
                 .with_spp_troposphere(troposphere)
                 .with_follow_ppp_troposphere(false);
         }
-        if let Some(met) = &self.spp_met {
-            options = options.with_spp_met(met.to_core());
+        if let Some(met) = spp_met {
+            options = options.with_spp_met(met);
         }
         Ok(options)
     }
@@ -1410,7 +1384,9 @@ impl PppFloatSolution {
         map_f64_object(&self.inner.ambiguities_m)
     }
 
-    /// Residual ionosphere states, metres, as an id-keyed object.
+    /// Residual ionosphere states, metres, as an id-keyed object, empty unless the
+    /// solve estimated them. They sum to zero over the arcs that common epochs
+    /// connect; `epochClocksM` holds the mean of their residual delays.
     #[wasm_bindgen(getter, js_name = residualIonosphereM)]
     pub fn residual_ionosphere_m(&self) -> JsValue {
         map_f64_object(&self.inner.residual_ionosphere_m)
@@ -1630,7 +1606,7 @@ impl PppFixedSolution {
         map_f64_object(&self.inner.fixed_ambiguities_m)
     }
 
-    /// Residual ionosphere states, metres, as an id-keyed object.
+    /// Always empty: the fixed solves do not estimate residual ionosphere states.
     #[wasm_bindgen(getter, js_name = residualIonosphereM)]
     pub fn residual_ionosphere_m(&self) -> JsValue {
         map_f64_object(&self.inner.residual_ionosphere_m)
