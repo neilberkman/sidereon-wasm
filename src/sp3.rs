@@ -3190,6 +3190,9 @@ mod continuity_defect_tests {
         assert_eq!(output.sample_index, Some(7));
         assert_eq!(output.epoch_j2000_s, None);
         assert_eq!(output.reason.as_deref(), Some("epochNotPlaced"));
+        let declared = crate::sp3_merge::declared_literals;
+        assert!(declared("ContinuityDefect", "kind").contains(&output.kind));
+        assert!(declared("ContinuityDefect", "reason").contains("epochNotPlaced"));
     }
 }
 

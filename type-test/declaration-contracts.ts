@@ -3015,6 +3015,54 @@ type _WebVelocityErrorKinds = Assert<
   >
 >;
 
+// A near-real-time product of Wuhan University is an exact identity like any other.
+const _nearRealTimeIdentity: WebBindings.ExactProductIdentityInput = {
+  family: "sp3",
+  analysisCenter: "wum_nrt",
+  publisher: "WUM",
+  solutionClass: "near_real_time",
+  campaign: "MGX",
+  filenameVersion: 0,
+  year: 2026,
+  month: 6,
+  day: 25,
+  issue: "1200",
+  span: "02D",
+  sample: "05M",
+  officialFilename: "WUM0MGXNRT_20261761200_02D_05M_ORB.SP3",
+  format: "SP3",
+};
+const _unknownPublisher: WebBindings.ExactProductIdentityInput = {
+  ..._nearRealTimeIdentity,
+  // @ts-expect-error The publisher is one of the tokens of the catalog.
+  publisher: "WHU",
+};
+type _NodePublishers = Assert<
+  Equal<NodeBindings.ExactProductIdentityInput["publisher"], "IGS" | "COD" | "ESA" | "GFZ" | "WUM">
+>;
+type _NodeSolutionClasses = Assert<
+  Equal<
+    NodeBindings.ExactProductIdentityInput["solutionClass"],
+    "final" | "rapid" | "ultra_rapid" | "predicted" | "near_real_time" | "broadcast"
+  >
+>;
+type _ContinuityDefectKinds = Assert<
+  Equal<
+    WebBindings.ContinuityDefect["kind"],
+    | "duplicate_epoch"
+    | "single_sample_series"
+    | "unusable_sample"
+    | "speed_bound"
+    | "hold_out_residual"
+  >
+>;
+type _DeErrorKinds = Assert<
+  Equal<
+    WebBindings.DeErrorDetail["kind"],
+    "invalidFile" | "nonFiniteEpoch" | "outsideCoverage" | "nonFiniteState" | "unknown"
+  >
+>;
+
 // RTCM: the decoded message IR, stream diagnostics and departures are typed.
 type _WebDecodeRtcm = Assert<
   Equal<ReturnType<typeof WebBindings.decodeRtcm>, WebBindings.RtcmMessage[]>

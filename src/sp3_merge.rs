@@ -288,7 +288,7 @@ impl ProductIdentityInput {
             "WUM" => ProductPublisher::Whu,
             _ => {
                 return Err(type_error(
-                    "identity.publisher must be IGS, COD, ESA, or GFZ",
+                    "identity.publisher must be IGS, COD, ESA, GFZ, or WUM",
                 ));
             }
         };
@@ -1779,6 +1779,75 @@ impl From<MergeReport> for Sp3MergeReport {
                 .into_iter()
                 .map(Into::into)
                 .collect(),
+        }
+    }
+}
+
+/// The literals the TypeScript declarations list for `property` of `interface`.
+#[cfg(test)]
+pub(crate) fn declared_literals(interface: &str, property: &str) -> BTreeSet<String> {
+    let source = include_str!("../scripts/postbuild.mjs");
+    let start = source
+        .find(&format!("export interface {interface} {{"))
+        .expect("declared interface");
+    let body = &source[start..];
+    let body = &body[..body.find("\n}").expect("end of interface")];
+    let value = body
+        .split_once(&format!("\n    {property}:"))
+        .expect("declared property")
+        .1;
+    let value = &value[..value.find(';').expect("end of property")];
+    value
+        .split('"')
+        .skip(1)
+        .step_by(2)
+        .map(str::to_owned)
+        .collect()
+}
+
+#[cfg(test)]
+mod declared_identity_tests {
+    use super::*;
+    use sidereon_core::data;
+
+    /// Every product line of the engine's catalog is declared and accepted, and
+    /// nothing is declared that the catalog does not have. A publisher, class,
+    /// campaign, family or format that the engine adds fails here.
+    #[test]
+    fn declared_identity_values_are_those_of_the_catalog() {
+        let properties = ["family", "publisher", "solutionClass", "campaign", "format"];
+        let mut found = vec![BTreeSet::new(); properties.len()];
+        for entry in data::catalog() {
+            for product in entry.products {
+                for year in [2018, 2026] {
+                    let date = ProductDate::new(year, 6, 25).expect("date");
+                    let Ok(identity) = data::product_identity(
+                        entry.center,
+                        product.product_type,
+                        date,
+                        None,
+                        entry.issues.first().copied(),
+                    ) else {
+                        assert_ne!(year, 2026, "{} has no current product", entry.code);
+                        continue;
+                    };
+                    let output = serde_json::to_value(product_identity_output(&identity))
+                        .expect("identity object");
+                    for (property, values) in properties.iter().zip(&mut found) {
+                        values.insert(output[*property].as_str().expect("text").to_owned());
+                    }
+                    let input: ProductIdentityInput =
+                        serde_json::from_value(output).expect("identity input");
+                    assert_eq!(input.to_core().expect("accepted identity"), identity);
+                }
+            }
+        }
+        for (property, values) in properties.iter().zip(found) {
+            assert_eq!(
+                declared_literals("ExactProductIdentityInput", property),
+                values,
+                "{property}"
+            );
         }
     }
 }

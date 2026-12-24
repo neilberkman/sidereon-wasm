@@ -5,6 +5,9 @@
 ### Fixed
 
 - The documentation of `CommonIssuePlan`, `UltraIssue` and `sp3ContentStartConvention` named only ultra-rapid centers. Every center whose catalog entry lists issues takes part and needs an issue, the near-real-time center `wum_nrt` with its hourly issues included. Which centers are asked is unchanged.
+- The TypeScript type `ExactProductIdentityInput` lacked the publisher `"WUM"` and the class `"near_real_time"`, so TypeScript refused the identity of a `wum_nrt` product that `sp3MergeInputIdentity` accepts and returns. The error for an unknown publisher now names `WUM` too.
+- The TypeScript type `RtcmDeparture` names the kinds `"orderExceedsDegree"` and `"recordsShort"`, and `ContinuityDefect` the kind `"unusable_sample"` with `sampleIndex` and `reason`.
+- `RtcmDeparture` of the kinds `"orderExceedsDegree"` and `"recordsShort"` had only a text. It now has `messageNumber` with `layerIndex`, `degree` and `order`, or with `declared` and `read`.
 
 ## [4.8.0] - 2026-12-24
 
