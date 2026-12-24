@@ -1214,6 +1214,14 @@ fn mat4_flat(matrix: &[[f64; 4]; 4]) -> Vec<f64> {
 
 #[wasm_bindgen]
 impl VelocitySolution {
+    /// Satellites whose state the solve extrapolated: the receive and the
+    /// transmission epoch both lie outside the records of the satellite in the
+    /// precise product, by up to 900 s. Their orbit error can reach decimetres.
+    #[wasm_bindgen(getter, js_name = extrapolatedSats)]
+    pub fn extrapolated_sats(&self) -> Vec<String> {
+        crate::spp::sat_tokens(&self.inner.extrapolated_sats)
+    }
+
     /// Receiver ECEF velocity `[vx, vy, vz]`, metres per second.
     #[wasm_bindgen(getter, js_name = velocityMS)]
     pub fn velocity_m_s(&self) -> Vec<f64> {
@@ -1453,6 +1461,7 @@ struct PredictOptionsInput {
     carrier_hz: Option<f64>,
     light_time: Option<bool>,
     sagnac: Option<bool>,
+    extrapolate: Option<bool>,
 }
 
 pub(crate) fn predict_options(options: JsValue) -> Result<CorePredictOptions, JsValue> {
@@ -1466,7 +1475,8 @@ pub(crate) fn predict_options(options: JsValue) -> Result<CorePredictOptions, Js
     let options = CorePredictOptions::default()
         .with_carrier_hz(input.carrier_hz.unwrap_or(core_default.carrier_hz))
         .with_light_time(input.light_time.unwrap_or(core_default.light_time))
-        .with_sagnac(input.sagnac.unwrap_or(core_default.sagnac));
+        .with_sagnac(input.sagnac.unwrap_or(core_default.sagnac))
+        .with_extrapolate(input.extrapolate.unwrap_or(core_default.extrapolate));
     Ok(options)
 }
 
@@ -1722,6 +1732,11 @@ export interface PredictOptions {
     carrierHz?: number;
     lightTime?: boolean;
     sagnac?: boolean;
+    /**
+     * Take a precise product up to 900 s past the records of the satellite, where
+     * its orbit error can reach decimetres. Without it such an epoch throws.
+     */
+    extrapolate?: boolean;
 }
 
 /** Media delays applied to a predicted observable. */
@@ -1751,12 +1766,13 @@ export interface MediaPredictOptionsInput {
     carrierHz?: number;
     lightTime?: boolean;
     sagnac?: boolean;
+    extrapolate?: boolean;
     troposphere?: boolean | EmissionMediaTroposphereOptions | null;
     ionosphere?: boolean | MediaPredictIonosphereOptions | null;
 }
 "#;
 
-const PREDICT_OPTIONS_KEYS: &[&str] = &["carrierHz", "lightTime", "sagnac"];
+const PREDICT_OPTIONS_KEYS: &[&str] = &["carrierHz", "lightTime", "sagnac", "extrapolate"];
 const OBSERVABLE_MEDIA_KEYS: &[&str] = &["troposphere", "ionosphere"];
 const MEDIA_PREDICT_OPTIONS_KEYS: &[&str] = &[
     "prediction",
@@ -1764,6 +1780,7 @@ const MEDIA_PREDICT_OPTIONS_KEYS: &[&str] = &[
     "carrierHz",
     "lightTime",
     "sagnac",
+    "extrapolate",
     "troposphere",
     "ionosphere",
 ];
@@ -1794,12 +1811,14 @@ fn parse_media_predict_options<'a>(
     let carrier_val = js_sys::Reflect::get(&options, &JsValue::from_str("carrierHz"))?;
     let light_time_val = js_sys::Reflect::get(&options, &JsValue::from_str("lightTime"))?;
     let sagnac_val = js_sys::Reflect::get(&options, &JsValue::from_str("sagnac"))?;
-    let has_flat_pred =
-        !carrier_val.is_undefined() || !light_time_val.is_undefined() || !sagnac_val.is_undefined();
+    let extrapolate_val = js_sys::Reflect::get(&options, &JsValue::from_str("extrapolate"))?;
+    let has_flat_pred = [&carrier_val, &light_time_val, &sagnac_val, &extrapolate_val]
+        .iter()
+        .any(|value| !value.is_undefined());
     let has_nested_pred = !pred_val.is_undefined() && !pred_val.is_null();
     if has_nested_pred && has_flat_pred {
         return Err(type_error(
-            "MediaPredictOptions cannot specify both prediction and top-level carrierHz/lightTime/sagnac",
+            "MediaPredictOptions cannot specify both prediction and top-level carrierHz/lightTime/sagnac/extrapolate",
         ));
     }
     core =
@@ -1823,6 +1842,11 @@ fn parse_media_predict_options<'a>(
                     pred.with_sagnac(sagnac_val.as_bool().ok_or_else(|| {
                         type_error("MediaPredictOptions.sagnac must be a boolean")
                     })?);
+            }
+            if !extrapolate_val.is_undefined() && !extrapolate_val.is_null() {
+                pred = pred.with_extrapolate(extrapolate_val.as_bool().ok_or_else(|| {
+                    type_error("MediaPredictOptions.extrapolate must be a boolean")
+                })?);
             }
             pred
         } else {
