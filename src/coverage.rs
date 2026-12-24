@@ -8,10 +8,9 @@
 
 use wasm_bindgen::prelude::*;
 
-#[allow(deprecated)]
 use sidereon_core::astro::coverage::{
-    access_counts, look_angles_batch_with_validity, max_elevation, try_access_counts,
-    try_visible_mask, visible_mask, LookAngleGrid,
+    look_angles_batch_with_validity, max_elevation, try_access_counts, try_visible_mask,
+    LookAngleGrid,
 };
 use sidereon_core::astro::sgp4::Satellite;
 use sidereon_core::astro::time::DegradeReason;
@@ -101,25 +100,19 @@ impl CoverageGrid {
 
     /// Row-major `[satellite][station]` visibility mask at `minElevationDeg`, as a
     /// flat `Uint8Array` of `1` (visible) / `0`. Error cells are not visible.
-    /// Delegates to `sidereon_core::astro::coverage::visible_mask`.
-    /// @deprecated Use `tryVisibleMask` to reject invalid thresholds.
-    #[allow(deprecated)]
+    /// An invalid threshold throws.
+    /// @deprecated The same as `tryVisibleMask`.
     #[wasm_bindgen(js_name = visibleMask)]
-    pub fn visible_mask(&self, min_elevation_deg: f64) -> Vec<u8> {
-        visible_mask(&self.grid, min_elevation_deg)
-            .into_iter()
-            .flat_map(|row| row.into_iter().map(u8::from))
-            .collect()
+    pub fn visible_mask(&self, min_elevation_deg: f64) -> Result<Vec<u8>, JsValue> {
+        self.try_visible_mask(min_elevation_deg)
     }
 
     /// Number of visible satellites per station at `minElevationDeg`, as a flat
-    /// array of length `stationCount`. Delegates to
-    /// `sidereon_core::astro::coverage::access_counts`.
-    /// @deprecated Use `tryAccessCounts` to reject invalid thresholds.
-    #[allow(deprecated)]
+    /// array of length `stationCount`. An invalid threshold throws.
+    /// @deprecated The same as `tryAccessCounts`.
     #[wasm_bindgen(js_name = accessCounts)]
-    pub fn access_counts(&self, min_elevation_deg: f64) -> Vec<usize> {
-        access_counts(&self.grid, min_elevation_deg)
+    pub fn access_counts(&self, min_elevation_deg: f64) -> Result<Vec<usize>, JsValue> {
+        self.try_access_counts(min_elevation_deg)
     }
 
     /// Checked visibility mask; invalid thresholds return a typed look-angle error.
