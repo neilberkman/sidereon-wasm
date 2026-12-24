@@ -10,9 +10,12 @@ use sidereon_core::acquisition::{
     self as core_acquisition, CenterAbsenceReason, CenterIssueOutcome,
     CommonIssuePlan as CoreCommonIssuePlan, CommonIssueRequirement, CommonIssueStep,
     ProductRequestRefusal, ProductRequestTarget, ProductSourceAction, ProductSourceOutcome,
-    ProductSourceSummary, MAX_PRODUCT_REDIRECTS,
+    ProductSourceSummary, DEFAULT_EXACT_CACHE_LOCK_TIMEOUT, DEFAULT_PRODUCT_REQUEST_ATTEMPTS,
+    DEFAULT_PRODUCT_RETRY_WAIT, DEFAULT_PRODUCT_STALL_TIMEOUT, MAX_PRODUCT_REDIRECTS,
+    MAX_PRODUCT_REQUEST_ATTEMPTS,
 };
 use sidereon_core::data::{ProductDate, UltraIssue};
+use sidereon_core::exact_cache::ExactCacheSingleFlightOptions;
 use wasm_bindgen::prelude::*;
 
 use crate::data_distribution::{analysis_center, distribution_source, product_datetime_before};
@@ -21,6 +24,28 @@ use crate::label::upper_snake_variant;
 
 #[wasm_bindgen(typescript_custom_section)]
 const TYPES: &'static str = r#"
+/** Attempts, waits and time limits for product requests, in milliseconds where the name says so. */
+export interface ProductRequestDefaults {
+  /** Requests to one address, the first included. */
+  attempts: number;
+  /** Largest number of attempts a caller should allow. */
+  maxAttempts: number;
+  /** Wait before the second attempt. It doubles before each later one. */
+  retryWaitMs: number;
+  /** Time without data after which a request is given up. */
+  stallTimeoutMs: number;
+}
+
+/** Times of the exact product cache, in milliseconds. */
+export interface ExactCacheDefaults {
+  /** Wait for the lock of an entry, whose holder may be downloading the product. */
+  lockTimeoutMs: number;
+  pollIntervalMs: number;
+  heartbeatIntervalMs: number;
+  livenessTimeoutMs: number;
+  waitTimeoutMs: number;
+}
+
 /** Code of a product source: the archive of the center, NASA CDDIS, or a source without an address. */
 export type ProductDistributionSource = "direct" | "nasa_cddis" | "local_file" | "in_memory";
 
@@ -114,6 +139,63 @@ export interface CommonIssueErrorDetail {
     kind: "NO_ISSUE_CENTERS" | "INVALID_REQUIREMENT" | "UNEXPECTED_OUTCOME" | "CATALOG";
 }
 "#;
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct ProductRequestDefaultsJs {
+    attempts: u8,
+    max_attempts: u8,
+    retry_wait_ms: f64,
+    stall_timeout_ms: f64,
+}
+
+/// Attempts, waits and the time limit to use for product requests.
+#[wasm_bindgen(js_name = productRequestDefaults, unchecked_return_type = "ProductRequestDefaults")]
+pub fn product_request_defaults() -> Result<JsValue, JsValue> {
+    let defaults = ProductRequestDefaultsJs {
+        attempts: DEFAULT_PRODUCT_REQUEST_ATTEMPTS,
+        max_attempts: MAX_PRODUCT_REQUEST_ATTEMPTS,
+        retry_wait_ms: milliseconds(DEFAULT_PRODUCT_RETRY_WAIT),
+        stall_timeout_ms: milliseconds(DEFAULT_PRODUCT_STALL_TIMEOUT),
+    };
+    to_plain_js(&defaults, "product request defaults")
+}
+
+/// Whether another request to the same address may succeed after the HTTP
+/// status `status`: 408, 429 and 500 to 599.
+#[wasm_bindgen(js_name = isRetryableProductStatus)]
+pub fn is_retryable_product_status(status: f64) -> Result<bool, JsValue> {
+    let status = index_arg(status, "status")?;
+    Ok(u16::try_from(status).is_ok_and(core_acquisition::is_retryable_product_status))
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct ExactCacheDefaultsJs {
+    lock_timeout_ms: f64,
+    poll_interval_ms: f64,
+    heartbeat_interval_ms: f64,
+    liveness_timeout_ms: f64,
+    wait_timeout_ms: f64,
+}
+
+/// Times that the exact product cache uses where none is stated.
+#[wasm_bindgen(js_name = exactCacheDefaults, unchecked_return_type = "ExactCacheDefaults")]
+pub fn exact_cache_defaults() -> Result<JsValue, JsValue> {
+    let options = ExactCacheSingleFlightOptions::default();
+    let defaults = ExactCacheDefaultsJs {
+        lock_timeout_ms: milliseconds(DEFAULT_EXACT_CACHE_LOCK_TIMEOUT),
+        poll_interval_ms: milliseconds(options.poll_interval),
+        heartbeat_interval_ms: milliseconds(options.heartbeat_interval),
+        liveness_timeout_ms: milliseconds(options.liveness_timeout),
+        wait_timeout_ms: milliseconds(options.wait_timeout),
+    };
+    to_plain_js(&defaults, "exact cache defaults")
+}
+
+fn milliseconds(duration: core::time::Duration) -> f64 {
+    duration.as_secs_f64() * 1.0e3
+}
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]

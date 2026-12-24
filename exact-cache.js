@@ -1,5 +1,6 @@
 import {
   buildExactCacheCommit,
+  exactCacheDefaults,
   ExactCacheSingleFlightWait as CoreExactCacheSingleFlightWait,
   verifyExactCacheCommit,
 } from "./pkg/sidereon.js";
@@ -12,12 +13,12 @@ const REVISION_ENCODER = new globalThis.TextEncoder();
 const ENTRY_ID = /^[0-9a-f]{32}$/;
 const MAX_TIMER_DELAY_MS = 2_147_483_647;
 
-const SINGLE_FLIGHT_DEFAULTS = Object.freeze({
-  pollIntervalMs: 50,
-  heartbeatIntervalMs: 5_000,
-  livenessTimeoutMs: 30_000,
-  waitTimeoutMs: 30 * 60 * 1_000,
-});
+const SINGLE_FLIGHT_OPTIONS = [
+  "pollIntervalMs",
+  "heartbeatIntervalMs",
+  "livenessTimeoutMs",
+  "waitTimeoutMs",
+];
 
 export class ExactCacheSingleFlightOptionsError extends TypeError {
   constructor(message = "invalid exact-cache single-flight options", options) {
@@ -130,16 +131,13 @@ function statedOptions(options, known, OptionsError) {
 }
 
 function singleFlightWait(stated, startedMs) {
-  const options = statedOptions(
-    stated,
-    Object.keys(SINGLE_FLIGHT_DEFAULTS),
-    ExactCacheSingleFlightOptionsError,
-  );
+  const options = statedOptions(stated, SINGLE_FLIGHT_OPTIONS, ExactCacheSingleFlightOptionsError);
+  const defaults = exactCacheDefaults();
   const normalized = {
-    pollIntervalMs: options.pollIntervalMs ?? SINGLE_FLIGHT_DEFAULTS.pollIntervalMs,
-    heartbeatIntervalMs: options.heartbeatIntervalMs ?? SINGLE_FLIGHT_DEFAULTS.heartbeatIntervalMs,
-    livenessTimeoutMs: options.livenessTimeoutMs ?? SINGLE_FLIGHT_DEFAULTS.livenessTimeoutMs,
-    waitTimeoutMs: options.waitTimeoutMs ?? SINGLE_FLIGHT_DEFAULTS.waitTimeoutMs,
+    pollIntervalMs: options.pollIntervalMs ?? defaults.pollIntervalMs,
+    heartbeatIntervalMs: options.heartbeatIntervalMs ?? defaults.heartbeatIntervalMs,
+    livenessTimeoutMs: options.livenessTimeoutMs ?? defaults.livenessTimeoutMs,
+    waitTimeoutMs: options.waitTimeoutMs ?? defaults.waitTimeoutMs,
   };
   try {
     return {
@@ -496,7 +494,7 @@ export class BrowserExactProductCache {
   }
 
   async withLock(identity, source, operation, options) {
-    const timeoutMs = statedOptions(options, ["timeoutMs"], TypeError).timeoutMs ?? 30_000;
+    const timeoutMs = statedOptions(options, ["timeoutMs"], TypeError).timeoutMs ?? exactCacheDefaults().lockTimeoutMs;
     if (!Number.isFinite(timeoutMs) || timeoutMs < 0) {
       throw new TypeError("timeoutMs must be finite and non-negative");
     }
