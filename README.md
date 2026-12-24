@@ -53,7 +53,10 @@ console.log(look.azimuthDeg[0], look.elevationDeg[0], look.rangeKm[0]);
 `BigInt64Array` of unix-microsecond epochs) and `findPasses(station, start, end,
 minElevationDeg)` for visibility windows. The default search samples by orbital
 period, with a 4320 s cap. A positive `timeToleranceS` selects bisection.
-Omitting it or passing zero selects the default search.
+Omitting it or passing zero selects the default search. That one can miss dips
+below the mask and passes of at most 0.5 s. A search with a positive tolerance
+can miss those that lie between two of its samples; a smaller `stepSeconds`
+finds them.
 
 CelesTrak GP and NAVCEN source entries, URL builders, and the GP response parser are available without network access. Callers fetch the URL themselves and pass the response bytes to `parseCelestrakGpResponse`. Accepted and rejected records retain their source bytes and typed details. The `records` and `rejected` getters each clone their full collection; retain the returned array when iterating. GP records convert to OMM or SGP4 element sets. Response, record, TLE payload, rejection, rejection reason, checksum warning, OMM, and OMM epoch handles provide `equals` for value comparison; source entries, spans, and element data are plain objects whose fields can be compared structurally. Fitted OMMs can receive their creation date and originator through `fitTle`'s `ommHeader` option.
 

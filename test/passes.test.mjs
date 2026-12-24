@@ -6,7 +6,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
-import { Tle, GroundStation } from "../pkg-node/sidereon.js";
+import { Constellation, GroundStation, Tle } from "../pkg-node/sidereon.js";
 import { fixtureJson, hexToF64, bigints } from "./helpers.mjs";
 
 const FX = fixtureJson("pass_finder.json");
@@ -148,4 +148,26 @@ test("visibility series rejects non-increasing grid", () => {
   assert.throws(() =>
     t.visibilitySeries(s, bigints([FX.window.start_unix_us, FX.window.start_unix_us])),
   );
+});
+
+test("the default search finds a pass that ends before one still open at the window end", () => {
+  // COSMOS 2476, seen from the equator, dips below the mask between two maxima.
+  const cosmos = new Tle(
+    "1 37867U 11064A   26356.28522569 -.00000020  00000+0  00000+0 0  9995",
+    "2 37867  65.3846  66.5322 0025384 235.2461 232.4172  2.13103686117778",
+  );
+  const equator = new GroundStation(0, 0, 0);
+  const start = BigInt(Date.UTC(2026, 11, 23)) * 1000n;
+  const end = start + 21_600_000_000n;
+  const seconds = (time) => Number(time - start) / 1e6;
+  const searches = [
+    cosmos.findPasses(equator, start, end, 10),
+    cosmos.findPasses(equator, start, end, 10, 120, 1e-3),
+    new Constellation([cosmos]).passes(equator, start, end, 10),
+  ];
+  for (const passes of searches) {
+    assert.equal(passes.length, 1);
+    assert.ok(Math.abs(seconds(passes[0].aosUnixUs) - 1935.8) < 1);
+    assert.ok(Math.abs(seconds(passes[0].losUnixUs) - 14_312) < 1);
+  }
 });
