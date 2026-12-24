@@ -69,6 +69,7 @@
 - `glonassAmbiguityMode: "off"` of `RtklibRelpos` uses GLONASS observations and leaves their ambiguities float. It resolved them as `"on"` does, which still gives those results.
 - `coarseSearchSeeds` above 10,000 is refused. A coarse search that finds no solution reports the limit that refused a fix instead of the error of the last start.
 - `CoverageGrid.visibleMask` and `accessCounts` throw for a threshold that is not finite, as `tryVisibleMask` and `tryAccessCounts` do. They counted no satellite as visible.
+- `tropo` of the PPP configurations needs `pressureHpa`, `temperatureK` and `relativeHumidity` together or none of them, and names the missing one. A single one was completed with the values at sea level.
 - `denseOutput: true` with an explicit Dormand–Prince 8(5,3) returns the accepted steps in `points`. It was refused.
 - NeQuick-G in exact arithmetic takes about 0.4 of the time of 4.7.0, with the same results.
 - `muKm3S2` is accepted by `propagateCovariance` with `forceModel: "two_body_j2"`. Every propagation and orbit fit refuses it with a `TypeError` for an Earth Phase A or B force model, which has its own gravitational parameter, unless it states that value; it was ignored there. The same holds for an orbit fit without a `forceModel`, whose default has its own value too.

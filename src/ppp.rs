@@ -299,45 +299,51 @@ impl VmfSampleInput {
 /// When `vmf1` carries one or more samples the zenith delays are mapped with the
 /// Vienna Mapping Function 1 (the site-wise `a`-coefficient series), otherwise
 /// the climatological Niell (1996) mapping is used (no external data).
-#[derive(Deserialize)]
+#[derive(Deserialize, Default)]
 #[serde(rename_all = "camelCase", default)]
 pub(crate) struct TroposphereInput {
     enabled: Option<bool>,
     estimate_ztd: bool,
     estimate_tropo_gradients: bool,
-    pressure_hpa: f64,
-    temperature_k: f64,
-    relative_humidity: f64,
+    pressure_hpa: Option<f64>,
+    temperature_k: Option<f64>,
+    relative_humidity: Option<f64>,
     vmf1: Vec<VmfSampleInput>,
     #[serde(default, rename = "nequickGArithmetic")]
     _nequick_g_arithmetic: crate::ionosphere::MisplacedNequickGArithmetic,
 }
 
-impl Default for TroposphereInput {
-    fn default() -> Self {
-        let met = SurfaceMet::default();
-        Self {
-            enabled: None,
-            estimate_ztd: false,
-            estimate_tropo_gradients: false,
-            pressure_hpa: met.pressure_hpa,
-            temperature_k: met.temperature_k,
-            relative_humidity: met.relative_humidity,
-            vmf1: Vec::new(),
-            _nequick_g_arithmetic: Default::default(),
+impl TroposphereInput {
+    /// The stated weather. A part of it without the rest is refused.
+    fn weather(&self) -> Result<Option<SurfaceMet>, JsValue> {
+        let fields = [
+            ("pressureHpa", self.pressure_hpa),
+            ("temperatureK", self.temperature_k),
+            ("relativeHumidity", self.relative_humidity),
+        ];
+        if let [(_, Some(pressure_hpa)), (_, Some(temperature_k)), (_, Some(relative_humidity))] =
+            fields
+        {
+            return Ok(Some(SurfaceMet {
+                pressure_hpa,
+                temperature_k,
+                relative_humidity,
+            }));
+        }
+        let missing = fields.iter().find(|(_, value)| value.is_none());
+        match (missing, fields.iter().find(|(_, value)| value.is_some())) {
+            (Some((missing, _)), Some((given, _))) => Err(type_error(&format!(
+                "tropo.{given} without tropo.{missing}: state all three weather values or none"
+            ))),
+            _ => Ok(None),
         }
     }
-}
 
-impl TroposphereInput {
     pub(crate) fn to_core(&self) -> Result<TroposphereOptions, JsValue> {
         if self.enabled == Some(true) {
-            let met = Met::new(
-                self.pressure_hpa,
-                self.temperature_k,
-                self.relative_humidity,
-            )
-            .map_err(engine_error)?;
+            let met = self.weather()?.unwrap_or_default();
+            let met = Met::new(met.pressure_hpa, met.temperature_k, met.relative_humidity)
+                .map_err(engine_error)?;
             let mapping = if self.vmf1.is_empty() {
                 TropoMapping::Niell
             } else {
@@ -353,6 +359,7 @@ impl TroposphereInput {
             Ok(opts)
         } else {
             let defaults = Self::default();
+            let no_weather = SurfaceMet::default();
             crate::error::reject_unused(
                 "tropo.enabled false",
                 &[
@@ -375,22 +382,23 @@ impl TroposphereInput {
                 &[
                     stated(
                         "tropo.pressureHpa",
-                        Some(self.pressure_hpa),
-                        &[defaults.pressure_hpa],
+                        self.pressure_hpa,
+                        &[no_weather.pressure_hpa],
                     ),
                     stated(
                         "tropo.temperatureK",
-                        Some(self.temperature_k),
-                        &[defaults.temperature_k],
+                        self.temperature_k,
+                        &[no_weather.temperature_k],
                     ),
                     stated(
                         "tropo.relativeHumidity",
-                        Some(self.relative_humidity),
-                        &[defaults.relative_humidity],
+                        self.relative_humidity,
+                        &[no_weather.relative_humidity],
                     ),
                     stated("tropo.vmf1", Some(self.vmf1.is_empty()), &[true]),
                 ],
             )?;
+            self.weather()?;
             Ok(TroposphereOptions::disabled())
         }
     }
