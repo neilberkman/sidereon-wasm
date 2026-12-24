@@ -220,6 +220,22 @@ export interface ContinuityReport {
     pairsChecked: number;
     residualsChecked: number;
     residualsSkipped: number;
+    /** Every sample counted in residualsSkipped. */
+    untested: UntestedContinuitySample[];
+}
+
+/** A sample that the hold-out residual check did not judge. */
+export interface UntestedContinuitySample {
+    satellite: string;
+    epochJ2000S: number;
+    reason:
+        | "no_prediction"
+        | "outside_nodes"
+        | "tolerance_above_maximum"
+        | "no_orbit_limits"
+        | "unknown";
+    /** The tolerance of the sample, with "tolerance_above_maximum". */
+    toleranceM: number | undefined;
 }
 
 export type CellSelection =
@@ -283,6 +299,8 @@ export interface WindowContinuityVerdict {
     accepted: boolean;
     influencingDefects: ContinuityDefect[];
     influencingSplices: MergeContinuityViolation[];
+    /** Samples that were not judged and that the window rests on. The window is refused then too. */
+    influencingUntested: UntestedContinuitySample[];
     allDefects: ContinuityDefect[];
     allSplices: MergeContinuityViolation[];
 }
