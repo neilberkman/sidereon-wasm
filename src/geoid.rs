@@ -1085,7 +1085,8 @@ fn parse_grid_spec(value: JsValue) -> Result<CoreGeoidGridSpec, JsValue> {
 // --- Zero-setup free functions ----------------------------------------------
 
 /// Geoid undulation `N` (metres above the WGS84 ellipsoid) at a geodetic
-/// position in radians, from the COARSE built-in global grid.
+/// position in radians, from the embedded EGM96 1-degree global grid.
+/// `coarseGeoidUndulation` has the 30-degree grid without that data.
 #[wasm_bindgen(js_name = geoidUndulation)]
 pub fn geoid_undulation(lat_rad: f64, lon_rad: f64) -> f64 {
     core_geoid_undulation(lat_rad, lon_rad)
@@ -1105,6 +1106,40 @@ pub fn orthometric_height_m(ellipsoidal_height_m: f64, lat_rad: f64, lon_rad: f6
 #[wasm_bindgen(js_name = ellipsoidalHeightM)]
 pub fn ellipsoidal_height_m(orthometric_height_m: f64, lat_rad: f64, lon_rad: f64) -> f64 {
     core_ellipsoidal_height_m(orthometric_height_m, lat_rad, lon_rad)
+}
+
+/// Geoid undulation `N` in metres at a geodetic position in radians, from the
+/// built-in 30-degree grid. Its error against EGM96 is 20.3 m RMS and up to
+/// 78.1 m; `geoidUndulation` takes the 1-degree grid.
+#[wasm_bindgen(js_name = coarseGeoidUndulation)]
+pub fn coarse_geoid_undulation(lat_rad: f64, lon_rad: f64) -> f64 {
+    sidereon_core::geoid::coarse_geoid_undulation(lat_rad, lon_rad)
+}
+
+/// `coarseGeoidUndulation` for flat `[latRad, lonRad, ...]` pairs.
+#[wasm_bindgen(js_name = coarseGeoidUndulationsRad)]
+pub fn coarse_geoid_undulations_rad(points_rad: &[f64]) -> Result<Vec<f64>, JsValue> {
+    let points = points_from_flat("pointsRad", points_rad)?;
+    Ok(sidereon_core::geoid::coarse_geoid_undulations_rad(&points))
+}
+
+/// `coarseGeoidUndulation` for flat `[latDeg, lonDeg, ...]` pairs.
+#[wasm_bindgen(js_name = coarseGeoidUndulationsDeg)]
+pub fn coarse_geoid_undulations_deg(points_deg: &[f64]) -> Result<Vec<f64>, JsValue> {
+    let points = points_from_flat("pointsDeg", points_deg)?;
+    Ok(sidereon_core::geoid::coarse_geoid_undulations_deg(&points))
+}
+
+/// Orthometric height `H = h - N` in metres with the 30-degree grid.
+#[wasm_bindgen(js_name = coarseOrthometricHeightM)]
+pub fn coarse_orthometric_height_m(ellipsoidal_height_m: f64, lat_rad: f64, lon_rad: f64) -> f64 {
+    sidereon_core::geoid::coarse_orthometric_height_m(ellipsoidal_height_m, lat_rad, lon_rad)
+}
+
+/// Ellipsoidal height `h = H + N` in metres with the 30-degree grid.
+#[wasm_bindgen(js_name = coarseEllipsoidalHeightM)]
+pub fn coarse_ellipsoidal_height_m(orthometric_height_m: f64, lat_rad: f64, lon_rad: f64) -> f64 {
+    sidereon_core::geoid::coarse_ellipsoidal_height_m(orthometric_height_m, lat_rad, lon_rad)
 }
 
 /// Geoid undulation `N` (metres above the WGS84 ellipsoid) at a geodetic
@@ -1132,7 +1167,7 @@ pub fn egm96_undulations_deg(points_deg: &[f64]) -> Result<Vec<f64>, JsValue> {
     )?))
 }
 
-/// Batch coarse built-in undulation lookup for flat `[latRad, lonRad, ...]`
+/// Batch EGM96 undulation lookup for flat `[latRad, lonRad, ...]`
 /// pairs.
 #[wasm_bindgen(js_name = geoidUndulationsRad)]
 pub fn geoid_undulations_rad(points_rad: &[f64]) -> Result<Vec<f64>, JsValue> {
@@ -1142,7 +1177,7 @@ pub fn geoid_undulations_rad(points_rad: &[f64]) -> Result<Vec<f64>, JsValue> {
     )?))
 }
 
-/// Batch coarse built-in undulation lookup for flat `[latDeg, lonDeg, ...]`
+/// Batch EGM96 undulation lookup for flat `[latDeg, lonDeg, ...]`
 /// pairs.
 #[wasm_bindgen(js_name = geoidUndulationsDeg)]
 pub fn geoid_undulations_deg(points_deg: &[f64]) -> Result<Vec<f64>, JsValue> {
