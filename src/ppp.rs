@@ -294,6 +294,39 @@ impl VmfSampleInput {
     }
 }
 
+/// An engine error about the weather, with the fields as this package names them.
+fn weather_error(error: impl core::fmt::Display) -> JsValue {
+    crate::error::range_error(&in_js_names(
+        error,
+        &[
+            ("pressure_hpa", "tropo.pressureHpa"),
+            ("temperature_k", "tropo.temperatureK"),
+            ("relative_humidity", "tropo.relativeHumidity"),
+        ],
+    ))
+}
+
+/// An error of a fixed solve, with the residual ionosphere as this package names it.
+fn fixed_solve_error(error: impl core::fmt::Display) -> JsValue {
+    engine_error(in_js_names(
+        error,
+        &[
+            ("estimate_residual_ionosphere", "estimateResidualIonosphere"),
+            (
+                "ppp float_solution residual_ionosphere_m",
+                "floatSolution.residualIonosphereM",
+            ),
+        ],
+    ))
+}
+
+/// The text of `error` with each engine name replaced by the one of this package.
+fn in_js_names(error: impl core::fmt::Display, names: &[(&str, &str)]) -> String {
+    names.iter().fold(error.to_string(), |text, (engine, js)| {
+        text.replace(engine, js)
+    })
+}
+
 /// PPP troposphere controls.
 ///
 /// When `vmf1` carries one or more samples the zenith delays are mapped with the
@@ -342,8 +375,11 @@ impl TroposphereInput {
     pub(crate) fn to_core(&self) -> Result<TroposphereOptions, JsValue> {
         if self.enabled == Some(true) {
             let met = match self.weather()? {
-                Some(met) => Met::new(met.pressure_hpa, met.temperature_k, met.relative_humidity)
-                    .map_err(engine_error)?,
+                Some(met) => {
+                    let met = crate::spp::surface_met("tropo", Some(met), self.enabled)?;
+                    Met::new(met.pressure_hpa, met.temperature_k, met.relative_humidity)
+                        .map_err(weather_error)?
+                }
                 None => Met::UNSTATED,
             };
             let mapping = if self.vmf1.is_empty() {
@@ -839,7 +875,7 @@ pub fn solve_ppp_auto_init_fixed_js(
     let inner = with_dual_ephemeris_source!(source, |s| {
         solve_ppp_auto_init_fixed(s, &epochs, opts, float_core, fixed_core)
     })
-    .map_err(engine_error)?;
+    .map_err(fixed_solve_error)?;
 
     Ok(PppFixedSolution { inner })
 }
@@ -882,7 +918,7 @@ pub fn solve_ppp_auto_init_fixed_with_strategy_js(
     let inner = with_dual_ephemeris_source!(source, |s| {
         solve_ppp_auto_init_fixed_with_strategy(s, &epochs, opts, float_core, fixed_core, strategy)
     })
-    .map_err(engine_error)?;
+    .map_err(fixed_solve_error)?;
     Ok(PppFixedSolution { inner })
 }
 
@@ -1049,7 +1085,7 @@ pub fn solve_ppp_fixed(
         float_solution.inner.clone(),
         cfg.to_core()?,
     )
-    .map_err(engine_error)?;
+    .map_err(fixed_solve_error)?;
 
     Ok(PppFixedSolution { inner })
 }
@@ -1072,7 +1108,7 @@ pub fn solve_ppp_fixed_with_corrections(
         float_solution.inner.clone(),
         config.to_core_with_corrections(corrections.inner.clone())?,
     )
-    .map_err(engine_error)?;
+    .map_err(fixed_solve_error)?;
     Ok(PppFixedSolution { inner })
 }
 
@@ -1126,7 +1162,7 @@ pub fn solve_ppp_fixed_with_ssr(
             reason,
             format!("the ephemeris source refused a PPP satellite state: {reason}"),
         ),
-        other => engine_error(other),
+        other => fixed_solve_error(other),
     })?;
     Ok(PppFixedSolution { inner })
 }

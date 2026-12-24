@@ -28,6 +28,7 @@ use crate::tropo::{met_from_js, parse_mapping_model};
 const TS_EMISSION_MEDIA: &str = r#"
 /** Troposphere settings for `Sp3.emissionMediaBatch` and `Sp3.emissionMediaBatchIonex`. */
 export interface EmissionMediaTroposphereOptions {
+    /** Left out, the values at sea level: 1013.25 hPa, 288.15 K, relative humidity 0.5. */
     met?: SurfaceMetInput | null;
     mapping?: MappingModelInput | null;
 }

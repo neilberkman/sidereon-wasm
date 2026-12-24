@@ -224,7 +224,7 @@ pub(crate) fn surface_met(
 ) -> Result<SurfaceMet, JsValue> {
     if stated == Some(SurfaceMet::UNSTATED) && troposphere != Some(false) {
         return Err(range_error(&format!(
-            "{name}.pressureHpa must be finite and positive: leave {name} out to state no weather"
+            "{name}.pressureHpa must be finite and positive: leave the weather out to state none"
         )));
     }
     Ok(stated.unwrap_or(SurfaceMet::UNSTATED))
