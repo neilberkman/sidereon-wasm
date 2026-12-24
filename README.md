@@ -186,7 +186,7 @@ const cddis = distributionLocation(
   7,
   12,
   undefined, // catalog default cadence
-  undefined, // no ultra-rapid issue
+  undefined, // no issue time
   "nasa_cddis",
 );
 console.log(cddis.originalUrl);
@@ -217,12 +217,11 @@ const sp3 = validated.product;
 
 `supportedSamples` reports the complete officially evidenced cadence set for
 the selected product date and issue; `productIdentity` rejects any cadence not
-in that set. The content-start query is strict catalog metadata: an ultra-rapid
-issue is required and validated, while product lines without issue times reject
-one.
-Its offset is a JavaScript `bigint`, matching this interface's other exact
-`i64` values. `ExactSp3Request.fromIdentity` applies the same convention
-internally and does not expose an override.
+in that set. The content-start query is strict catalog metadata: an issue is
+required and validated for centers with issue times (the ultra-rapid ones and
+`wum_nrt`), while product lines without issue times reject one. Its offset is a
+JavaScript `bigint`, matching this interface's other exact `i64` values.
+`ExactSp3Request.fromIdentity` applies the same convention internally and does not expose an override.
 
 `artifactRecord` contains the requested and parsed/resolved product identities,
 explicit distributor, official filename, decompressed and archive SHA-256/length
@@ -304,9 +303,10 @@ Node and other servers.
 `catalogSourceAction(outcome)` says whether the next source of a catalog list is
 asked, `summarizeCatalogSources(outcomes)` which attempt describes a list without
 a product, and `centerAbsenceIsFailure(reason)` whether a center failed or only
-does not have the product. `CommonIssuePlan` finds the newest ultra-rapid issue
-that all, or a given number, of several centers have: fetch what `step()` names
-and give the outcome to `record`.
+does not have the product. `CommonIssuePlan` finds the newest issue that all,
+or a given number, of several centers have. Every center whose catalog entry
+lists issues takes part: the ultra-rapid ones and `wum_nrt` with its hourly issues.
+Fetch what `step()` names and give the outcome to `record`.
 
 The browser cache validates commit records through WASM:
 

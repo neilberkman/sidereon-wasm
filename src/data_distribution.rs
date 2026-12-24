@@ -781,9 +781,10 @@ pub fn supported_samples(
 /// Return the cataloged relationship between an SP3 filename epoch and its
 /// first content epoch.
 ///
-/// `issue` is required for ultra-rapid centers, must name a published issue,
-/// and must be omitted for product lines without issue times. Exact requests
-/// built with `ExactSp3Request.fromIdentity` apply this same catalog fact.
+/// `issue` is required for centers with issue times (the ultra-rapid ones and
+/// `wum_nrt`), must name a published issue, and must be omitted for product lines
+/// without issue times. Exact requests built with
+/// `ExactSp3Request.fromIdentity` apply this same catalog fact.
 #[wasm_bindgen(js_name = sp3ContentStartConvention)]
 pub fn sp3_content_start_convention(
     center: &str,

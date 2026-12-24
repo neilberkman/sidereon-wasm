@@ -1,6 +1,6 @@
 //! Decisions for fetching GNSS products: addresses and redirects, the order of
-//! sources, why a center contributes nothing, and the newest ultra-rapid issue
-//! that several centers have.
+//! sources, why a center contributes nothing, and the newest issue that
+//! several centers have.
 //!
 //! Nothing here sends a request. The caller fetches and asks these functions at
 //! each step; the rules are those of `sidereon_core::acquisition`.
@@ -110,7 +110,10 @@ export type CenterAbsenceReason =
     | "http_status"
     | "unclassified";
 
-/** An ultra-rapid issue: its UTC date and `HHMM` time. */
+/**
+ * An issue of a center whose catalog entry lists issues, the ultra-rapid centers
+ * and `wum_nrt`: its UTC date and `HHMM` time.
+ */
 export interface UltraIssue {
     year: number;
     month: number;
@@ -432,7 +435,11 @@ fn common_issue_error(error: core_acquisition::CommonIssueError) -> JsValue {
     )
 }
 
-/// Search for the newest issue that enough ultra-rapid centers have.
+/// Search for the newest issue that enough centers have.
+///
+/// Every center whose catalog entry lists issues takes part: the ultra-rapid
+/// centers `igs_ult`, `cod_ult`, `esa_ult` and `gfz_ult`, and the near-real-time
+/// center `wum_nrt` with its hourly issues.
 ///
 /// `step()` names the next center and issue. Fetch that product, through a cache
 /// if there is one, and report the outcome with `record`, until the step is
@@ -446,8 +453,8 @@ fn common_issue_error(error: core_acquisition::CommonIssueError) -> JsValue {
 /// issues, such as final product lines, are not part of the plan.
 ///
 /// `cod_ult` catalogs only issue `0000`, so with it `"all"` can only select a
-/// `0000` issue. The same issue does not mean the same sampling: the default is
-/// 15 minutes for IGS and 5 minutes for ESA and GFZ.
+/// `0000` issue. The same issue does not mean the same sampling: today the
+/// default is 15 minutes for IGS and 5 minutes for the other centers.
 #[wasm_bindgen]
 pub struct CommonIssuePlan {
     inner: CoreCommonIssuePlan,

@@ -178,6 +178,12 @@ test("a common issue plan finds the newest issue the centers share", () => {
   const none = select(["igs_ult", "esa_ult"], "all", { igs_ult: [], esa_ult: [] }).step;
   assert.deepEqual(none, { kind: "exhausted" });
 
+  // `wum_nrt` takes part with its hourly issues: 1300 is its alone.
+  const hourly = { wum_nrt: ["30/1300", "30/1200"], igs_ult: all };
+  const near = select(["wum_nrt", "igs_ult"], "all", hourly).step;
+  assert.deepEqual([near.issue, near.available], ["1200", ["wum_nrt", "igs_ult"]]);
+  assert.equal(select(["wum_nrt"], "all", hourly).step.issue, "1300");
+
   // A target within the last second before an issue does not reach it.
   const before = new Date("2026-10-30T11:59:59.999Z");
   assert.equal(select(["igs_ult"], "all", { igs_ult: all }, before).step.issue, "0600");
