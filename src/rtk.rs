@@ -90,7 +90,7 @@ impl EpochInput {
 pub(crate) struct MeasModelInput {
     code_sigma_m: f64,
     phase_sigma_m: f64,
-    #[serde(default = "default_true")]
+    #[serde(default = "default_sagnac")]
     sagnac: bool,
     #[serde(default = "default_stochastic")]
     stochastic: String,
@@ -98,8 +98,8 @@ pub(crate) struct MeasModelInput {
     elevation_weighting: bool,
 }
 
-fn default_true() -> bool {
-    true
+fn default_sagnac() -> bool {
+    sidereon_core::rtk_filter::defaults::SAGNAC
 }
 fn default_stochastic() -> String {
     "simple".to_string()

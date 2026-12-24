@@ -1905,7 +1905,7 @@ impl Sp3 {
             .map(|value| crate::error::index_arg(value, "minCommon"))
             .transpose()?;
 
-        let min_common = min_common.unwrap_or(5);
+        let min_common = min_common.unwrap_or(sidereon_core::ephemeris::DEFAULT_CLOCK_MIN_COMMON);
         if min_common == 0 {
             return Err(range_error("minCommon must be at least 1"));
         }
@@ -1930,7 +1930,7 @@ impl Sp3 {
             .map(|value| crate::error::index_arg(value, "minCommon"))
             .transpose()?;
 
-        let min_common = min_common.unwrap_or(5);
+        let min_common = min_common.unwrap_or(sidereon_core::ephemeris::DEFAULT_CLOCK_MIN_COMMON);
         if min_common == 0 {
             return Err(range_error("minCommon must be at least 1"));
         }

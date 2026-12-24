@@ -56,15 +56,11 @@ use crate::sp3::Sp3;
 
 // --- input objects ----------------------------------------------------------
 
-/// The ionosphere-free arc models the troposphere unless the caller says
-/// otherwise: differencing does not remove it on long baselines.
-const APPLY_TROPOSPHERE: bool = true;
-
 fn default_measurement_model() -> MeasModel {
     MeasModel {
         code_sigma_m: defaults::CODE_SIGMA_M,
         phase_sigma_m: defaults::PHASE_SIGMA_M,
-        sagnac: true,
+        sagnac: defaults::SAGNAC,
         stochastic: StochasticModel::Simple {
             elevation_weighting: false,
         },
@@ -238,6 +234,7 @@ struct RinexStaticBaselineConfigInput {
     update_opts: UpdateOptsInput,
     #[serde(default)]
     preprocessing: ArcPreprocessingInput,
+    min_ambiguity_epochs: Option<usize>,
     #[serde(default)]
     opts: ValidatedFixedOptionsInput,
 }
@@ -269,6 +266,7 @@ impl RinexStaticBaselineConfigInput {
             self.update_opts.to_static_core()?,
             self.preprocessing.to_core(),
         );
+        let arc = with_min_ambiguity_epochs(arc, self.min_ambiguity_epochs)?;
         Ok(RtkStaticArcConfig::new(arc, self.opts.to_core()?))
     }
 }
@@ -316,6 +314,7 @@ struct StaticReferenceCarrierConfigInput {
     ambiguity_prior_sigma_m: f64,
     update_opts: UpdateOptsInput,
     preprocessing: ArcPreprocessingInput,
+    min_ambiguity_epochs: Option<usize>,
     opts: ValidatedFixedOptionsInput,
 }
 
@@ -330,6 +329,7 @@ impl Default for StaticReferenceCarrierConfigInput {
             ambiguity_prior_sigma_m: default_rinex_prior_sigma_m(),
             update_opts: UpdateOptsInput::default(),
             preprocessing: ArcPreprocessingInput::default(),
+            min_ambiguity_epochs: None,
             opts: ValidatedFixedOptionsInput::default(),
         }
     }
@@ -357,6 +357,7 @@ impl StaticReferenceCarrierConfigInput {
             self.update_opts.to_static_core()?,
             self.preprocessing.to_core(),
         );
+        let arc = with_min_ambiguity_epochs(arc, self.min_ambiguity_epochs)?;
         let static_config = RtkStaticArcConfig::new(arc, self.opts.to_core()?);
         Ok(StaticReferenceCarrierRinexOptions::new(
             self.arc_options.to_core()?,
@@ -387,9 +388,16 @@ struct RinexWideLaneFixedBaselineConfigInput {
     #[serde(default = "default_rinex_prior_sigma_m")]
     ambiguity_prior_sigma_m: f64,
     #[serde(default)]
+    wide_lane_options: WideLaneOptionsInput,
+    #[serde(default)]
+    cycle_slip: DualCycleSlipConfigInput,
+    #[serde(default)]
     apply_troposphere: Option<bool>,
     #[serde(default)]
     update_opts: UpdateOptsInput,
+    #[serde(default)]
+    preprocessing: ArcPreprocessingInput,
+    min_ambiguity_epochs: Option<usize>,
     #[serde(default)]
     opts: ValidatedFixedOptionsInput,
 }
@@ -415,24 +423,25 @@ impl RinexWideLaneFixedBaselineConfigInput {
             BTreeMap::new(),
             BTreeMap::new(),
             self.update_opts.to_static_core()?,
-            RtkArcPreprocessing::default(),
+            self.preprocessing.to_core(),
         );
+        let arc = with_min_ambiguity_epochs(arc, self.min_ambiguity_epochs)?;
         Ok(RtkStaticArcConfig::new(arc, self.opts.to_core()?))
     }
 
     fn combined_core(&self) -> Result<RtkWideLaneFixedArcConfig, JsValue> {
-        let options = WideLaneOptions::new(2, 0.5);
-        let cycle_slip = Some(RtkDualCycleSlipConfig::new(
-            CycleSlipPolicy::DropSatellite,
-            CycleSlipOptions::default(),
-        ));
-        let wide_lane =
-            RtkWideLaneArcConfig::new(self.base_m, self.reference.to_core()?, options, cycle_slip);
+        let wide_lane = RtkWideLaneArcConfig::new(
+            self.base_m,
+            self.reference.to_core()?,
+            self.wide_lane_options.to_core(),
+            self.cycle_slip.to_core()?,
+        );
         let ionosphere_free = RtkIonosphereFreeArcConfig::new(
             self.base_m,
             self.initial_baseline_m,
             self.reference.to_core()?,
-            self.apply_troposphere.unwrap_or(APPLY_TROPOSPHERE),
+            self.apply_troposphere
+                .unwrap_or(defaults::APPLY_TROPOSPHERE),
         );
         let solve =
             sidereon_core::rtk_filter::RtkWideLaneFixedArcSolveConfig::Static(self.static_core()?);
@@ -482,19 +491,46 @@ impl ArcObservationInput {
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 enum CycleSlipPolicyInput {
+    /// Do not look for slips.
+    None,
     Error,
     DropSatellite,
     SplitArc,
 }
 
 impl CycleSlipPolicyInput {
-    fn to_core(&self) -> CycleSlipPolicy {
-        match self {
-            Self::Error => CycleSlipPolicy::Error,
-            Self::DropSatellite => CycleSlipPolicy::DropSatellite,
-            Self::SplitArc => CycleSlipPolicy::SplitArc,
+    /// The policy of a call, the default of the engine where none is stated.
+    fn of(stated: Option<&Self>) -> Option<CycleSlipPolicy> {
+        match stated {
+            None => Some(CycleSlipPolicy::default()),
+            Some(Self::None) => None,
+            Some(Self::Error) => Some(CycleSlipPolicy::Error),
+            Some(Self::DropSatellite) => Some(CycleSlipPolicy::DropSatellite),
+            Some(Self::SplitArc) => Some(CycleSlipPolicy::SplitArc),
         }
     }
+}
+
+/// `arc` with the stated least number of epochs of a split part, which applies to
+/// arcs that are split at cycle slips.
+fn with_min_ambiguity_epochs(
+    arc: RtkArcConfig,
+    stated_epochs: Option<usize>,
+) -> Result<RtkArcConfig, JsValue> {
+    let Some(epochs) = stated_epochs else {
+        return Ok(arc);
+    };
+    if arc.preprocessing.cycle_slip != Some(CycleSlipPolicy::SplitArc) {
+        crate::error::reject_unused(
+            "preprocessing.cycleSlip other than \"splitArc\"",
+            &[stated(
+                "minAmbiguityEpochs",
+                Some(epochs),
+                &[arc.min_ambiguity_epochs],
+            )],
+        )?;
+    }
+    Ok(arc.with_min_ambiguity_epochs(epochs))
 }
 
 /// Optional preprocessing chained ahead of the core arc solve.
@@ -509,7 +545,7 @@ struct ArcPreprocessingInput {
 impl ArcPreprocessingInput {
     fn to_core(&self) -> RtkArcPreprocessing {
         RtkArcPreprocessing {
-            cycle_slip: self.cycle_slip.as_ref().map(CycleSlipPolicyInput::to_core),
+            cycle_slip: CycleSlipPolicyInput::of(self.cycle_slip.as_ref()),
             hatch_window_cap: self.hatch_window_cap,
             elevation_mask_deg: self.elevation_mask_deg,
         }
@@ -894,6 +930,7 @@ struct ArcConfigInput {
     update_opts: UpdateOptsInput,
     #[serde(default)]
     preprocessing: ArcPreprocessingInput,
+    min_ambiguity_epochs: Option<usize>,
 }
 
 impl ArcConfigInput {
@@ -902,7 +939,7 @@ impl ArcConfigInput {
     }
 
     fn with_update_opts(&self, update_opts: UpdateOpts) -> Result<RtkArcConfig, JsValue> {
-        Ok(RtkArcConfig::new(
+        let arc = RtkArcConfig::new(
             self.base_m,
             self.reference.to_core()?,
             self.model.to_core()?,
@@ -913,7 +950,8 @@ impl ArcConfigInput {
             self.offsets_m.clone(),
             update_opts,
             self.preprocessing.to_core(),
-        ))
+        );
+        with_min_ambiguity_epochs(arc, self.min_ambiguity_epochs)
     }
 }
 
@@ -1134,33 +1172,48 @@ impl DualCycleSlipOptionsInput {
 }
 
 /// Optional dual-frequency cycle-slip preprocessing for wide-lane fixing.
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
+#[derive(Deserialize, Default)]
+#[serde(rename_all = "camelCase", default)]
 struct DualCycleSlipConfigInput {
-    policy: CycleSlipPolicyInput,
-    #[serde(default)]
+    policy: Option<CycleSlipPolicyInput>,
     options: DualCycleSlipOptionsInput,
 }
 
 impl DualCycleSlipConfigInput {
-    fn to_core(&self) -> RtkDualCycleSlipConfig {
-        RtkDualCycleSlipConfig::new(self.policy.to_core(), self.options.to_core())
+    fn to_core(&self) -> Result<Option<RtkDualCycleSlipConfig>, JsValue> {
+        let options = self.options.to_core();
+        let Some(policy) = CycleSlipPolicyInput::of(self.policy.as_ref()) else {
+            crate::error::reject_unused(
+                "cycleSlip.policy \"none\"",
+                &[stated(
+                    "cycleSlip.options",
+                    Some(options),
+                    &[CycleSlipOptions::default()],
+                )],
+            )?;
+            return Ok(None);
+        };
+        Ok(Some(RtkDualCycleSlipConfig::new(policy, options)))
     }
 }
 
 /// Wide-lane integer estimation controls.
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
+#[derive(Deserialize, Default)]
+#[serde(rename_all = "camelCase", default)]
 struct WideLaneOptionsInput {
-    min_epochs: usize,
-    tolerance_cycles: f64,
-    skip_short_fragments: bool,
+    min_epochs: Option<usize>,
+    tolerance_cycles: Option<f64>,
+    skip_short_fragments: Option<bool>,
 }
 
 impl WideLaneOptionsInput {
     fn to_core(&self) -> WideLaneOptions {
-        let mut options = WideLaneOptions::new(self.min_epochs, self.tolerance_cycles);
-        options.skip_short_fragments = self.skip_short_fragments;
+        let mut options = WideLaneOptions::default();
+        options.min_epochs = self.min_epochs.unwrap_or(options.min_epochs);
+        options.tolerance_cycles = self.tolerance_cycles.unwrap_or(options.tolerance_cycles);
+        options.skip_short_fragments = self
+            .skip_short_fragments
+            .unwrap_or(options.skip_short_fragments);
         options
     }
 }
@@ -1173,9 +1226,10 @@ struct WideLaneArcConfigInput {
     base_m: [f64; 3],
     #[serde(default)]
     reference: ReferenceSelectionInput,
+    #[serde(default)]
     options: WideLaneOptionsInput,
     #[serde(default)]
-    cycle_slip: Option<DualCycleSlipConfigInput>,
+    cycle_slip: DualCycleSlipConfigInput,
 }
 
 impl WideLaneArcConfigInput {
@@ -1184,9 +1238,7 @@ impl WideLaneArcConfigInput {
             self.base_m,
             self.reference.to_core()?,
             self.options.to_core(),
-            self.cycle_slip
-                .as_ref()
-                .map(DualCycleSlipConfigInput::to_core),
+            self.cycle_slip.to_core()?,
         ))
     }
 }
@@ -1211,7 +1263,8 @@ impl IonosphereFreeArcConfigInput {
             self.base_m,
             self.initial_baseline_m,
             self.reference.to_core()?,
-            self.apply_troposphere.unwrap_or(APPLY_TROPOSPHERE),
+            self.apply_troposphere
+                .unwrap_or(defaults::APPLY_TROPOSPHERE),
         ))
     }
 }
