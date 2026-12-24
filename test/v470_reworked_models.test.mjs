@@ -512,7 +512,7 @@ test("sp3OrbitEvents gapFit.fit exposes every OrbitFitOptions field and validate
         estimator: "trustRegion",
         forceModel: "two_body",
         integrator: "rk4",
-        integratorOptions: { initialStepS: 60.0, maxStepS: 60.0 },
+        integratorOptions: { initialStepS: 60.0 },
         solverOptions: { maxNfev: 200 },
         linearSolve: "nalgebraLu",
         geometryThresholds: { condCutoff: 1e6, gdopCutoff: 5.0 },
@@ -583,7 +583,7 @@ test("sp3OrbitEvents gapFit.fit exposes every OrbitFitOptions field and validate
   const fitOpts = {
     forceModel: "two_body",
     integrator: "rk4",
-    integratorOptions: { initialStepS: 60, maxStepS: 60 },
+    integratorOptions: { initialStepS: 60 },
   };
   const looseTier = s.fitPreciseEphemerisSampleOrbit(samples, "G03", {
     ...fitOpts,
@@ -947,7 +947,17 @@ test("orbit-fit and gap-fit option parsing rejects invalid numerics cleanly with
       "normalizedQr minStepS=500 > downgraded maxStepS=300",
       { estimator: "normalizedQr", integratorOptions: { minStepS: 500 } },
     ],
-    ["minStepS=0 on trustRegion", { estimator: "trustRegion", integratorOptions: { minStepS: 0 } }],
+    [
+      "minStepS=0 on DP54",
+      {
+        estimator: "trustRegion",
+        integratorOptions: { method: s.IntegrationMethod.DormandPrince54, minStepS: 0 },
+      },
+    ],
+    [
+      "adaptive tolerances under rk4",
+      { integrator: "rk4", integratorOptions: { absTol: 0, relTol: Number.NaN } },
+    ],
     ["minStepS=0 on rk4", { integrator: "rk4", integratorOptions: { minStepS: 0 } }],
     ["maxStepS=0", { integratorOptions: { maxStepS: 0 } }],
     ["maxStepS=Inf", { integratorOptions: { maxStepS: Number.POSITIVE_INFINITY } }],
@@ -1052,10 +1062,7 @@ test("orbit-fit and gap-fit option parsing rejects invalid numerics cleanly with
       "Newtonian-limit relativity cKmS=Infinity",
       { forceModel: { kind: "composite", relativity: { cKmS: Number.POSITIVE_INFINITY } } },
     ],
-    [
-      "inactive adaptive tolerances under rk4",
-      { integrator: "rk4", integratorOptions: { absTol: 0, relTol: Number.NaN } },
-    ],
+    ["minStepS=0 on trustRegion", { estimator: "trustRegion", integratorOptions: { minStepS: 0 } }],
     [
       "zonal-only spherical harmonics without body-fixed frame provider",
       { forceModel: { kind: "earth_phase_b", maxDegree: 8, maxOrder: 0 } },

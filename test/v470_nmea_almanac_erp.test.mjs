@@ -291,13 +291,24 @@ test("igs_erp: parsing, zonal tides, RTKLIB eval, and provider conversions match
   assert.equal(f64Hex(codeExtrap.ut1MinusUtcS), fx.codeExtrapUt1Hex);
 
   // Conversions into Iers2010EopSample, Iers2010EarthOrientationProvider, and PolarMotionSample.
-  const samples = cod.toIers2010EopSamples();
+  // This product states no celestial pole offsets: they stay missing, and a
+  // frame transformation refuses them.
+  for (const pole of [undefined, null, "keep"]) {
+    const kept = cod.toIers2010EopSamples(undefined, pole);
+    assert.equal(kept.length, fx.codIersSampleCount);
+    assert.equal(kept[0].dxArcsec, undefined);
+    assert.equal(kept[0].dyArcsec, undefined);
+    for (const sample of kept) sample.free();
+    using missing = cod.toIers2010Provider(undefined, pole);
+    assert.throws(() => missing.orientationAtUtcMjd(60344, 0.0), /dx_arcsec, dy_arcsec: missing/);
+  }
+  const samples = cod.toIers2010EopSamples(undefined, "zero");
   assert.equal(samples.length, fx.codIersSampleCount);
   assert.equal(samples[0].mjdUtc, fx.codIersFirstMjd);
   assert.equal(f64Hex(samples[0].ut1MinusUtcS), fx.codIersFirstUt1Hex);
   for (const sample of samples) sample.free();
 
-  using provider = cod.toIers2010Provider();
+  using provider = cod.toIers2010Provider(undefined, "zero");
   using orient = provider.orientationAtUtcMjd(60344, 0.0);
   assert.equal(orient.gcrfToItrfMatrix().length, 9);
 
@@ -318,9 +329,12 @@ test("igs_erp: parsing, zonal tides, RTKLIB eval, and provider conversions match
     );
   const day = cod.recordAt(cod.length - 1).mjdUtc - cod.recordAt(cod.length - 2).mjdUtc;
   using month = spaced(37 - day);
-  for (const sample of month.toIers2010EopSamples()) sample.free();
+  for (const sample of month.toIers2010EopSamples(undefined, "zero")) sample.free();
   using gap = spaced(38 - day);
-  for (const convert of [() => gap.toIers2010EopSamples(), () => gap.toIers2010Provider()]) {
+  for (const convert of [
+    () => gap.toIers2010EopSamples(undefined, "zero"),
+    () => gap.toIers2010Provider(undefined, "zero"),
+  ]) {
     assert.throws(convert, (e) => e.name === "ErpError" && e.detail.kind === "INVALID_INPUT");
   }
 

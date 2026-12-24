@@ -45,14 +45,22 @@ function hex(value) {
 const hexes = (values) => Array.from(values, hex);
 
 const nav = s.loadRinexNav(fixture("nav/ESBC00DNK_R_20201770000_01D_MN.rnx"));
+nav.setSelectionPolicy(s.BroadcastSelectionPolicy.RtklibNearestReference);
 const sp3Bytes = fixture("sp3/COD0MGXFIN_20201770000_01D_05M_ORB.SP3");
 const sp3 = s.loadSp3(sp3Bytes);
 const obs = s.parseRinexObs(fixture("obs/ESBC00DNK_R_20201770000_01D_30S_MO_trim.rnx"));
 
+// The reference solves have the troposphere model and the choice of broadcast
+// records of RTKLIB.
+const troposphereModel = "rtklib";
+
 // The second epoch with the satellites of the golden solves. `label` is the
 // civil label, with which solveBroadcast takes the exact epoch.
 const { label, request } = (() => {
-  const row = s.sppInputsFromRinexObs(nav, obs, { galileoIonosphere: "nequickG" })[1];
+  const row = s.sppInputsFromRinexObs(nav, obs, {
+    galileoIonosphere: "nequickG",
+    troposphereModel,
+  })[1];
   const { epoch, epochIndex, ...rest } = row;
   assert.equal(epochIndex, 1);
   const observations = rest.observations.filter((o) => golden.satellites.includes(o.satelliteId));
@@ -259,6 +267,7 @@ test("the solve options of the RINEX solve replace the arithmetic of its RINEX o
       obs,
       {
         galileoIonosphere: "nequickG",
+        troposphereModel,
         satellites: golden.satellites,
         nequickGArithmetic: inRinex,
       },
@@ -295,7 +304,11 @@ test("objects that have no use for the arithmetic refuse it", () => {
 });
 
 test("the RINEX solve takes the arithmetic with its NeQuick-G model", () => {
-  const options = { galileoIonosphere: "nequickG", satellites: golden.satellites };
+  const options = {
+    galileoIonosphere: "nequickG",
+    troposphereModel,
+    satellites: golden.satellites,
+  };
   const run = (choice) => {
     using batch = s.solveSppFromRinexObs(nav, obs, { ...options, ...choice });
     return solved(batch.solution(1));
@@ -305,10 +318,13 @@ test("the RINEX solve takes the arithmetic with its NeQuick-G model", () => {
     assert.deepEqual(run(choice), golden.solves[name].rinex, JSON.stringify(choice));
   }
   // GPS Klobuchar does not evaluate NeQuick-G.
-  assert.deepEqual(
-    run({ galileoIonosphere: "gpsKlobuchar", nequickGArithmetic: "fast" }),
-    run({ galileoIonosphere: "gpsKlobuchar" }),
-  );
+  for (const galileoIonosphere of ["gpsKlobuchar", undefined]) {
+    assert.throws(() => run({ galileoIonosphere, nequickGArithmetic: "fast" }), {
+      name: "TypeError",
+      message: /nequickGArithmetic has no effect/,
+    });
+    run({ galileoIonosphere, nequickGArithmetic: "exact" });
+  }
   for (const nequickGArithmetic of UNKNOWN) {
     assert.throws(() => run({ nequickGArithmetic }), TypeError);
   }

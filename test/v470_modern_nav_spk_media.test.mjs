@@ -48,6 +48,7 @@ test("batchMedia: predictBatch, predictWithMedia*, predictBatchWithMedia*, and M
   const fx = fixtureJson("v470_goldens.json").batchMedia;
   const sp3 = s.loadSp3(readFixtureBytes("GRG0MGXFIN_20201760000_01D_15M_ORB.SP3"));
   const nav = s.loadRinexNav(readFixtureBytes("nav/ESBC00DNK_R_20201770000_01D_MN.rnx"));
+  nav.setSelectionPolicy(s.BroadcastSelectionPolicy.RtklibNearestReference);
   const ionex = s.loadIonex(readFixtureBytes("synthetic_2map_7x7.20i"));
 
   const rx = Float64Array.from(fx.rxM);
@@ -569,6 +570,7 @@ test("modernNav: BeiDou-3 CNAV and NavIC L1 parsing, construction, writing, pref
     tRxSecondOfDayS: 0.0,
     dayOfYear: 4.0,
     corrections: { ionosphere: false, troposphere: true },
+    troposphereModel: "rtklib",
     withGeodetic: true,
   });
   assertBitsArray(stationSol.positionM, fx.stationSpp.posHex, "stationSol.pos");

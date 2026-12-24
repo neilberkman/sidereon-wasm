@@ -437,8 +437,14 @@ test("parameter fits report invalid input, frame, propagation and residual geome
       reason: "not positive",
     }),
   );
+  using unread = new orbit.OrbitParameterFitOptions({ integratorOptions: { initialStepS: 1 } });
+  assert.throws(
+    () => orbit.fitInertialOrbitParameters(samples(), satellite, seed(), unread),
+    (error) =>
+      error.detail.cause.kind === "INVALID_OPTION" && error.detail.cause.field === "initial_step",
+  );
   using short = new orbit.OrbitParameterFitOptions({
-    integratorOptions: { maxSteps: 1, initialStepS: 1 },
+    integratorOptions: { maxSteps: 1 },
   });
   assert.throws(
     () => orbit.fitInertialOrbitParameters(samples(), satellite, seed(), short),

@@ -2146,11 +2146,11 @@
         }
       ],
       "robustPosHex": [
-        "c14e3237e53ffa27",
-        "41498deee37e30d7",
-        "414c3b479f041f0e"
+        "c14e3237e53bebe3",
+        "41498deee378ddea",
+        "414c3b479f019d00"
       ],
-      "robustClockHex": "bec929d7af899670",
+      "robustClockHex": "bec929d7ff000850",
       "qzssGpsPosHex": [
         "c14e320f695b0f0c",
         "41498dd2924fece0",
@@ -5826,7 +5826,7 @@
     },
     "gapFit": {
       "defaultRmsHex": "40a6044a48b73665",
-      "customTwoBodyRmsHex": "40b65f5ccf9d5261"
+      "customTwoBodyRmsHex": "40b65f5ccf9f38ab"
     },
     "ellipticAnomalies": {
       "mean": [
@@ -6602,18 +6602,18 @@
         },
         "sp3RobustFde": {
           "positionHex": [
-            "414b544ca217b8ac",
-            "412040dbff674ac0",
-            "4153f61dc76a929f"
+            "414b544ca217b71e",
+            "412040dbff674712",
+            "4153f61dc76a9212"
           ],
-          "clockHex": "3f3f8495f8546a6f",
+          "clockHex": "3f3f8495f8544386",
           "variancesHex": [
-            "4004f85e0a83130f",
-            "40076f5a3acb4108",
-            "4021b60422999b7a",
-            "400988663f378b58",
-            "401486129f5698ed",
-            "401167377f514753"
+            "4004f85e0a8312ff",
+            "40076f5a3acb4112",
+            "4021b60422999bff",
+            "400988663f378aab",
+            "401486129f56977f",
+            "401167377f5145c5"
           ]
         },
         "fallbackPrecise": {

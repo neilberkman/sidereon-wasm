@@ -74,8 +74,11 @@ const fixedConfig = {
   options: mapOptions(fx.fixed_config.opts),
 };
 
+// The reference starts from code solutions without a troposphere.
+const plainStart = { sppTroposphere: false };
+
 test("solvePppAutoInitFloat (SPP seed) matches the engine float reference", () => {
-  const sol = solvePppAutoInitFloat(sp3, epochs, undefined, floatConfig);
+  const sol = solvePppAutoInitFloat(sp3, epochs, plainStart, floatConfig);
   assert.ok(sol.converged);
   assert.ok(sol.usedSats.length > 0);
   assert.deepEqual(Array.from(sol.positionM), fx.expected.auto_position_m);
@@ -149,14 +152,14 @@ test("PPP auto-init honors enabled SPP meteorology validation", () => {
 });
 
 test("solvePppAutoInitFixed (SPP seed) matches the engine fixed reference", () => {
-  const sol = solvePppAutoInitFixed(sp3, epochs, undefined, floatConfig, fixedConfig);
+  const sol = solvePppAutoInitFixed(sp3, epochs, plainStart, floatConfig, fixedConfig);
   assert.deepEqual(Array.from(sol.positionM), fx.expected.auto_fixed_position_m);
   assert.equal(sol.integerStatus, fx.expected.fixed_integer_status);
   assert.ok(sol.usedSats.length > 0);
   const explicit = solvePppAutoInitFixedWithStrategy(
     sp3,
     epochs,
-    undefined,
+    plainStart,
     floatConfig,
     fixedConfig,
     "reference",

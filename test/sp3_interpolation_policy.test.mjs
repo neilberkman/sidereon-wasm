@@ -309,38 +309,58 @@ test("Sp3.checkContinuity interpolation policy", () => {
   const bytes = gappedSp3Bytes();
   const sp3 = loadSp3(bytes);
 
-  // Default policy checks residuals without bridging the gap.
+  // The last sample before the gap and the first one after it lie outside the
+  // nodes that predict them. They are named and not judged.
   const resDef = sp3.checkContinuity(null, 1.0);
-  const dDef = resDef.defects.find((d) => d.satellite === "G01" && d.fromJ2000S === 646_254_900.0);
-  assert.ok(dDef);
-  assert.ok(dDef.magnitude > 20.0);
-  // Every field of the hold-out residual under the engine's name, beside the
-  // summary fields it fills.
-  assert.equal(dDef.kind, "hold_out_residual");
-  assert.equal(dDef.precedingJ2000S, dDef.fromJ2000S);
-  assert.equal(dDef.epochJ2000S, dDef.toJ2000S);
-  assert.equal(dDef.residualM, dDef.magnitude);
-  assert.equal(dDef.toleranceM, 1.0);
-  assert.equal(dDef.bound, dDef.toleranceM);
-  assert.ok(dDef.nodeEpochsJ2000S.length > 0);
-  assert.ok(dDef.nodeEpochsJ2000S.every((epoch, i, all) => i === 0 || all[i - 1] < epoch));
-  assert.equal(dDef.intervalS, undefined);
+  assert.deepEqual(
+    resDef.untested.map((u) => [u.satellite, u.epochJ2000S, u.reason, u.toleranceM]),
+    [
+      ["G01", 646_254_900, "outside_nodes", undefined],
+      ["G01", 646_265_700, "outside_nodes", undefined],
+    ],
+  );
+  assert.equal(resDef.residualsSkipped, 2);
+  assert.equal(resDef.attested, false);
+  const at = (report) =>
+    report.defects.find((d) => d.satellite === "G01" && d.epochJ2000S === 646_254_900.0);
+  assert.equal(at(resDef), undefined);
 
   // Without arguments both checks run, as in continuityVerdict.
   const defaults = sp3.checkContinuity();
   assert.ok(defaults.pairsChecked > 0 && defaults.residualsChecked > 0);
   assert.deepEqual(sp3.checkContinuity("meo_gnss"), defaults);
+  // The tolerance follows the orbit. A sample that needs more than 1 m is not
+  // judged, and a flat tolerance judges it.
+  assert.equal(defaults.defects.length, 0);
+  assert.equal(defaults.attested, false);
+  assert.equal(defaults.untested.length, defaults.residualsSkipped);
+  assert.ok(
+    defaults.untested.every((u) => u.reason !== "tolerance_above_maximum" || u.toleranceM > 1),
+  );
+  assert.ok(resDef.defects.length > 0);
+  const verdict = sp3.continuityVerdict(646_254_000, 646_254_900, null, 1.0);
+  assert.equal(verdict.decision, "refuse");
+  assert.ok(verdict.influencingUntested.some((u) => u.epochJ2000S === 646_254_900));
   const off = sp3.checkContinuity(null, null);
+  assert.equal(off.attested, true);
   assert.deepEqual([off.pairsChecked, off.residualsChecked, off.defects.length], [0, 0, 0]);
 
-  // Wide policy bridges the gap, altering the hold-out replay.
+  // Wide policy bridges the gap, so that both samples are judged.
   const resWide = sp3.checkContinuity(null, 1.0, 13.0);
-  const dWide = resWide.defects.find(
-    (d) => d.satellite === "G01" && d.fromJ2000S === 646_254_900.0,
-  );
-  assert.ok(dWide);
-  assert.ok(dWide.magnitude < 15.0);
-  assert.notEqual(dWide.magnitude, dDef.magnitude);
+  assert.deepEqual(resWide.untested, []);
+  const dWide = at(resWide);
+  assert.ok(dWide.magnitude > 1.0 && dWide.magnitude < 15.0);
+  // Every field of the hold-out residual under the engine's name, beside the
+  // summary fields it fills.
+  assert.equal(dWide.kind, "hold_out_residual");
+  assert.equal(dWide.precedingJ2000S, dWide.fromJ2000S);
+  assert.equal(dWide.epochJ2000S, dWide.toJ2000S);
+  assert.equal(dWide.residualM, dWide.magnitude);
+  assert.equal(dWide.toleranceM, 1.0);
+  assert.equal(dWide.bound, dWide.toleranceM);
+  assert.ok(dWide.nodeEpochsJ2000S.length > 0);
+  assert.ok(dWide.nodeEpochsJ2000S.every((epoch, i, all) => i === 0 || all[i - 1] < epoch));
+  assert.equal(dWide.intervalS, undefined);
 
   assert.throws(() => sp3.checkContinuity(null, 1.0, 1.0), /greater than 1\.0/);
   const invalidTolerance = captureThrow(() => sp3.checkContinuity(null, Number.NaN));

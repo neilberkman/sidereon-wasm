@@ -3625,8 +3625,8 @@ type _WideLaneDoesNotInheritUpdateOpts = Assert<
 type _IonoFreeDoesNotInheritUpdateOpts = Assert<
   Equal<"updateOpts" extends keyof NodeBindings.RtkIonosphereFreeArcConfig ? true : false, false>
 >;
-type _FdeDoesNotInheritCoarseSearch = Assert<
-  Equal<"coarseSearchSeeds" extends keyof NodeBindings.FdeRequest ? true : false, false>
+type _FdeHasCoarseSearch = Assert<
+  Equal<NodeBindings.FdeRequest["coarseSearchSeeds"], number | undefined>
 >;
 
 type ExpectedRtkUpdateOptions<Antenna> = {

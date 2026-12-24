@@ -107,10 +107,10 @@ test("parseNavcenAt applies forecast only during its UTC interval", () => {
   assert.equal(merged.find((record) => record.prn === 19).usable, false);
 });
 
-test("legacy NAVCEN parser retains its preexisting UNUSUFN behavior", () => {
+test("parseNavcen counts present outages and no forecasts", () => {
   const statuses = parseNavcen(NAVCEN_FORECAST);
-  assert.equal(statuses.find((status) => status.prn === 7).usable, false);
-  assert.equal(statuses.find((status) => status.prn === 20).usable, true);
+  assert.equal(statuses.find((status) => status.prn === 7).usable, true);
+  assert.equal(statuses.find((status) => status.prn === 20).usable, false);
 });
 
 test("mergeNavcenAt propagates forecast time for an existing record", () => {

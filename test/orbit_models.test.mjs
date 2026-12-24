@@ -17,6 +17,7 @@ const typed = (name, detail) => (error) => {
 
 test("closed-form zonal propagation and Cartesian element conversions", () => {
   const golden = expected.analytic;
+  const orekit = orbit.EcksteinHechlerTerms.Orekit;
   using gravity = orbit.ZonalHarmonics.earth();
   using explicit = new orbit.ZonalHarmonics(...golden.gravity);
   using defaults = orbit.ZonalHarmonics.default();
@@ -84,7 +85,12 @@ test("closed-form zonal propagation and Cartesian element conversions", () => {
   using keplerianCartesian = keplerian.toCartesian(gravity.muKm3S2);
   assert.deepEqual(coordinates(circularCartesian), golden.circularCartesian);
   assert.deepEqual(coordinates(keplerianCartesian), golden.keplerianCartesian);
-  using eh = orbit.EcksteinHechlerPropagator.fromMeanElements(0, circular, gravity);
+  using eh = orbit.EcksteinHechlerPropagator.fromMeanElementsWithTerms(
+    0,
+    circular,
+    gravity,
+    orekit,
+  );
   using bl = orbit.BrouwerLyddanePropagator.fromMeanElements(0, keplerian, gravity, 0);
   for (const [model, mean, expectedState] of [
     [eh, circular, golden.eh],
@@ -112,7 +118,7 @@ test("closed-form zonal propagation and Cartesian element conversions", () => {
   assert.ok(!ehDefaults.equals(blDefaults));
 
   using ehOsc = eh.osculatingElements(0);
-  using ehConverted = orbit.ecksteinHechlerOsculatingElements(circular, gravity);
+  using ehConverted = orbit.ecksteinHechlerOsculatingElementsWithTerms(circular, gravity, orekit);
   using blOsc = bl.osculatingElements(0);
   using blConverted = orbit.brouwerLyddaneOsculatingElements(keplerian, gravity);
   const circularFields = (elements) => [
@@ -138,9 +144,9 @@ test("closed-form zonal propagation and Cartesian element conversions", () => {
 
   using ehAt60 = new orbit.CartesianState(60, vector(...golden.eh[0]), vector(...golden.eh[1]));
   using blAt60 = new orbit.CartesianState(60, vector(...golden.bl[0]), vector(...golden.bl[1]));
-  using ehMean = orbit.ecksteinHechlerMeanElements(ehAt60, gravity, ehDefaults);
+  using ehMean = orbit.ecksteinHechlerMeanElementsWithTerms(ehAt60, gravity, ehDefaults, orekit);
   using blMean = orbit.brouwerLyddaneMeanElements(blAt60, gravity, blDefaults);
-  using ehOther = orbit.ecksteinHechlerMeanElements(ehAt60, gravity, ehDefaults);
+  using ehOther = orbit.ecksteinHechlerMeanElementsWithTerms(ehAt60, gravity, ehDefaults, orekit);
   using ehElements = ehMean.elements;
   using blElements = blMean.elements;
   assert.ok(ehMean.equals(ehOther));
@@ -149,7 +155,12 @@ test("closed-form zonal propagation and Cartesian element conversions", () => {
   assert.equal(blMean.iterations, golden.blMean.iterations);
   assert.deepEqual(circularFields(ehElements), golden.ehMean.elements);
   assert.deepEqual(keplerianFields(blElements), golden.blMean.elements);
-  using fromOsculatingEh = new orbit.EcksteinHechlerPropagator(ehAt60, gravity, ehDefaults);
+  using fromOsculatingEh = orbit.EcksteinHechlerPropagator.newWithTerms(
+    ehAt60,
+    gravity,
+    ehDefaults,
+    orekit,
+  );
   using fromOsculatingBl = new orbit.BrouwerLyddanePropagator(blAt60, gravity, 0, blDefaults);
   using ehInitial = fromOsculatingEh.meanElements();
   using blInitial = fromOsculatingBl.meanElements();

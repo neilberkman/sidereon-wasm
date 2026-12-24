@@ -68,7 +68,7 @@ test("released orbit fitting refuses unknown options and denseOutput", () => {
   const options = {
     forceModel: "two_body",
     integrator: "rk4",
-    integratorOptions: { initialStepS: 60, maxStepS: 60 },
+    integratorOptions: { initialStepS: 60 },
     solverOptions: { maxNfev: 200 },
     minLedgerSamples: 3,
   };

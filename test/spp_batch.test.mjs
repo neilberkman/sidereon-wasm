@@ -206,17 +206,35 @@ test("each batch epoch is solved with the options it states", async () => {
   assert.throws(() => sp3.solveSppBatch([{ ...first, validation: { bogus: 1 } }]), TypeError);
 });
 
-test("solveStatic refuses solution limits and a coarse search, which it cannot apply", async () => {
+test("solveStatic applies the solution limits and the coarse search", async () => {
   const sp3 = await loadFixtureSp3();
-  const reqs = requests(sp3, [40, 48]);
-  for (const stated of [{ maxPdop: 5 }, { coarseSearchSeeds: 8 }]) {
-    assert.throws(() => sp3.solveStatic([reqs[0], { ...reqs[1], ...stated }]), {
-      name: "TypeError",
-      message: `${Object.keys(stated)[0]} is unsupported by solveStatic`,
-    });
+  const [first, second] = requests(sp3, [40, 48]);
+  const limited = { maxPdop: 0.1 };
+  for (const [epochs, options] of [
+    [[first, { ...second, ...limited }]],
+    [[first, second], limited],
+    [[first, second], { validation: limited }],
+  ]) {
+    assert.throws(() => sp3.solveStatic(epochs, options), /PDOP/i);
   }
-  const unstated = { maxPdop: undefined, coarseSearchSeeds: null };
-  assert.equal(sp3.solveStatic([reqs[0], { ...reqs[1], ...unstated }]).usedSats.length, 2);
+  assert.throws(
+    () =>
+      sp3.solveStatic([
+        { ...first, ...limited },
+        { ...second, maxPdop: 5 },
+      ]),
+    /different maxPdop values/,
+  );
+  const plain = sp3.solveStatic([first, second]);
+  for (const stated of [{ maxPdop: undefined, coarseSearchSeeds: null }, { maxPdop: 50 }]) {
+    const solution = sp3.solveStatic([first, { ...second, ...stated }]);
+    assert.deepEqual(solution.positionM, plain.positionM);
+  }
+  const searched = sp3.solveStatic([first, second], {
+    initialPositionM: [0, 0, 0],
+    coarseSearchSeeds: 8,
+  });
+  searched.positionM.forEach((x, i) => assert.ok(Math.abs(x - plain.positionM[i]) < 1e-3));
 });
 
 test("an out-of-range epoch index throws a RangeError", async () => {

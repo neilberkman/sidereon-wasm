@@ -86,6 +86,7 @@ test("estimateDecayWithSpaceWeather uses the table and refuses unknown request k
     maxScanSamples: 300,
     reentryAltitudeKm: 100,
     crossingToleranceS: 1,
+    forceModel: "two_body",
   };
   const decay = estimateDecayWithSpaceWeather(drag, table, request);
   assert.throws(

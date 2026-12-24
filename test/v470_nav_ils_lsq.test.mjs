@@ -62,7 +62,7 @@ test("rinex_nav: selection policy, BeiDou SPP signals, SBAS records, and unknown
   assert.equal(s.beidouSppSignalFrequencyHz(s.BeidouSppSignal.B1i), 1561.098e6);
 
   using store = s.parseRinexNav(esbcBytes);
-  assert.equal(store.selectionPolicy, s.BroadcastSelectionPolicy.RtklibNearestReference);
+  assert.equal(store.selectionPolicy, s.BroadcastSelectionPolicy.LatestUsable);
   assert.deepEqual(store.beidouSppSignals, [s.BeidouSppSignal.B1i, s.BeidouSppSignal.B3i]);
   assert.equal(store.sbasRecordCount, fx.esbcSbasCount);
 
@@ -77,8 +77,11 @@ test("rinex_nav: selection policy, BeiDou SPP signals, SBAS records, and unknown
     Error,
   );
 
-  store.setSelectionPolicy(s.BroadcastSelectionPolicy.LatestUsable);
-  assert.equal(store.selectionPolicy, s.BroadcastSelectionPolicy.LatestUsable);
+  const { RtklibNearestReference, LatestUsable } = s.BroadcastSelectionPolicy;
+  for (const policy of [RtklibNearestReference, LatestUsable]) {
+    store.setSelectionPolicy(policy);
+    assert.equal(store.selectionPolicy, policy);
+  }
 
   const records = store.records;
   try {
@@ -253,7 +256,9 @@ test("spp and sbas: placement pseudoranges, DopplerEarthRotation, SbasIonoGrid v
       });
     }
   }
-  using gridRtk = new s.SbasIonoGrid(igps, 2);
+  using plainGrid = new s.SbasIonoGrid(igps, 2);
+  assert.equal(plainGrid.varianceModel, s.SbasIonoVarianceModel.Do229);
+  using gridRtk = plainGrid.withVarianceModel(s.SbasIonoVarianceModel.RtklibAgeScaled);
   using gridDo229 = gridRtk.withVarianceModel(s.SbasIonoVarianceModel.Do229);
   assert.equal(gridRtk.varianceModel, s.SbasIonoVarianceModel.RtklibAgeScaled);
   assert.equal(gridDo229.varianceModel, s.SbasIonoVarianceModel.Do229);

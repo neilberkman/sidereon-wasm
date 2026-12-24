@@ -66,8 +66,14 @@ test("RtklibEpoch construction, arithmetic, equality and refusals", () => {
 
 test("SP3 RTKLIB interpolation and transmit state match core bits", () => {
   const fx = goldens.rtklib.sp3;
-  using sp3 = s.loadSp3(fixture("sp3/GBM0MGXRAP_20201770000_01D_05M_ORB_120epoch.sp3"));
+  // The last record of the product is at 01:55.
+  using product = s.loadSp3(fixture("sp3/GBM0MGXRAP_20201770000_01D_05M_ORB_120epoch.sp3"));
+  using sp3 = product.withExtrapolate(true);
   using epoch = s.RtklibEpoch.fromCivil(2020, 6, 25, 2, 0, 0.25);
+  assert.throws(
+    () => product.positionRtklib("G01", epoch),
+    (error) => error.cause?.kind === "EPOCH_OUT_OF_RANGE",
+  );
 
   using state = sp3.positionRtklib("G01", epoch);
   assertBitsArrayEqual(state.positionM, fx.positionM, "sp3.positionRtklib.positionM");
@@ -512,7 +518,12 @@ test("GNSS turn timing, Galileo IOV yaw rate, Orekit provider caching and refusa
 
   using gravity = s.ZonalHarmonics.earth();
   using mean = new s.CircularElements(26560.0, 0.0, 0.0, 0.409, 0.0, 4.9);
-  using turnOrbit = s.EcksteinHechlerPropagator.fromMeanElements(0.0, mean, gravity);
+  using turnOrbit = s.EcksteinHechlerPropagator.fromMeanElementsWithTerms(
+    0.0,
+    mean,
+    gravity,
+    s.EcksteinHechlerTerms.Orekit,
+  );
   using traj = s.OrbitAttitudeTrajectory.fromEcksteinHechler(turnOrbit);
   using gpsIirBlock = s.GnssBlock.GPS_IIR();
   using gpsIir = s.GnssAttitudeLaw.forBlock(gpsIirBlock);
@@ -1342,20 +1353,18 @@ test("an undefined integration method keeps automatic selection", () => {
   );
 });
 
-test("explicit Dormand–Prince 8(5,3) rejects a dense interpolant request", () => {
+test("Dormand-Prince 8(5,3) has no dense interpolant to return", () => {
   using initial = new s.CartesianState(0, Float64Array.of(7000, 0, 0), Float64Array.of(0, 7.5, 0));
   using propagator = new s.StatePropagator(initial, {
     integratorOptions: { method: s.IntegrationMethod.DormandPrince853 },
   });
-  assert.throws(
-    () => propagator.propagateTo(300, { denseOutput: true }),
-    (error) =>
-      error.detail.family === "propagation" &&
-      error.detail.cause.kind === "invalidInput" &&
-      /does not provide a PropagationResult dense interpolant/.test(error.detail.cause.message),
-  );
-  using result = propagator.propagateTo(300);
-  assert.equal(result.dense, undefined);
+  using plain = propagator.propagateTo(300);
+  assert.equal(plain.dense, undefined);
+  using steps = propagator.propagateTo(300, { denseOutput: true });
+  assert.equal(steps.dense, undefined);
+  using final = steps.finalState;
+  using plainFinal = plain.finalState;
+  assert.deepEqual(final.positionKm, plainFinal.positionKm);
 });
 
 const truthInput = {
@@ -1736,13 +1745,14 @@ test("PPP validates both output types before changing either view", () => {
 test("Galileo SPP selects GPS Klobuchar or the epoch's NeQuick-G coefficients", () => {
   const navData = fixture("nav/ESBC00DNK_R_20201770000_01D_MN.rnx");
   using nav = s.parseRinexNav(navData);
+  nav.setSelectionPolicy(s.BroadcastSelectionPolicy.RtklibNearestReference);
   using obs = s.parseRinexObs(fixture("obs/ESBC00DNK_R_20201770000_01D_30S_MO_trim.rnx"));
   for (const [model, index] of [
     [undefined, 0],
     ["gpsKlobuchar", 0],
     ["nequickG", 1],
   ]) {
-    const options = { galileoIonosphere: model };
+    const options = { galileoIonosphere: model, troposphereModel: "rtklib" };
     const expected = goldens.rtklib.galileo[index];
     const [epoch] = s.sppInputsFromRinexObs(nav, obs, options);
     assert.ok(epoch.observations.some((o) => o.satelliteId.startsWith("E")));
@@ -1799,7 +1809,7 @@ function checkSppWeather(assemble) {
     const options = { ...active, met: { ...met, ...bad } };
     assert.throws(() => assemble(options), RangeError);
     assert.doesNotThrow(() => assemble({ ...options, corrections: { troposphere: false } }));
-    assert.doesNotThrow(() => assemble({ ...options, troposphereModel: "rtklib" }));
+    assert.throws(() => assemble({ ...options, troposphereModel: "rtklib" }), /met has no effect/);
   }
   for (const relativeHumidity of [0, 1]) {
     const [row] = assemble({ ...active, met: { ...met, relativeHumidity } });

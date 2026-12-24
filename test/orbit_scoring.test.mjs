@@ -456,6 +456,8 @@ test("orbit scoring refuses incompatible time labels, missing epochs and non-fin
 
 test("broadcast orbit reports its frame and time conventions", () => {
   using nav = orbit.loadRinexNav(fixture("nav/ESBC00DNK_R_20201770000_01D_MN.rnx"));
+  // The reference has the record nearest in time.
+  nav.setSelectionPolicy(orbit.BroadcastSelectionPolicy.RtklibNearestReference);
   using cutoff = exact(9, 45);
   using broadcast = new orbit.BroadcastOrbit(nav, cutoff);
   using frame = broadcast.frame();

@@ -36,7 +36,6 @@ test("propagateCovariance matches the core two-body covariance golden", () => {
     processNoise,
     integrator: "rk4",
     initialStepS: 2,
-    maxStepS: 2,
   });
 
   assert.equal(ephem.epochCount, 3);

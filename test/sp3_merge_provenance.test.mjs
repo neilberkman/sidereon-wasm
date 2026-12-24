@@ -221,7 +221,7 @@ test("shared literal golden fixture matches every canonical identity", () => {
   assert.match(specificationLimitError.detail.reason, /below 100000/);
   assert.throws(
     () => sp3MergeInputIdentity([esa, cod], { ...goldenPolicy("mean"), systems: [] }),
-    /must not be empty/,
+    /systems filter/,
   );
 });
 

@@ -11,6 +11,7 @@ import {
   egm96UndulationsRad,
   egm96OrthometricHeightM,
   egm96EllipsoidalHeightM,
+  coarseGeoidUndulation,
   geoidUndulation,
 } from "../pkg-node/sidereon.js";
 
@@ -34,7 +35,8 @@ test("egm96 orthometric/ellipsoidal conversions are exact inverses", () => {
 
 test("egm96 grid is the genuine model, distinct from the coarse built-in", () => {
   // The 1-degree EGM96 lookup differs from the coarse 30-degree fallback.
-  assert.notEqual(egm96Undulation(lat, lon), geoidUndulation(lat, lon));
+  assert.notEqual(egm96Undulation(lat, lon), coarseGeoidUndulation(lat, lon));
+  assert.equal(geoidUndulation(lat, lon), egm96Undulation(lat, lon));
 });
 
 test("egm96 batch additions match core fixture values", () => {

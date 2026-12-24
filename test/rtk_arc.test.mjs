@@ -346,7 +346,12 @@ test("wide-lane arc preserves BigInt epochs beyond Number precision", () => {
     predictionEpoch: index === 0 ? prediction_epoch : new ExactEpoch(BigInt(index + 10), 7n),
   }));
 
-  const solution = fixWideLaneRtkArc(exact_epochs, wideLaneConfig);
+  // One pair of epochs is fewer than the default asks for.
+  assert.throws(() => fixWideLaneRtkArc(exact_epochs, wideLaneConfig), /TooFewWideLaneEpochs/);
+  const solution = fixWideLaneRtkArc(exact_epochs, {
+    ...wideLaneConfig,
+    options: { ...wideLaneConfig.options, minEpochs: 1 },
+  });
   const returned_gap_epoch = solution.epochs[0].gapEpoch;
   const returned_prediction_epoch = solution.epochs[0].predictionEpoch;
 
@@ -461,6 +466,24 @@ test("buildRinexRtkArc and solveStaticRinexRtkBaseline solve the real WTZR/WTZZ 
       fixed: realArcSolveOptions,
     },
   });
+
+  const again = (preprocessing, minAmbiguityEpochs) => {
+    const other = solveStaticRinexRtkBaseline(sp3, baseObs, roverObs, {
+      baseM: baseArpM,
+      model: realArcModel,
+      arcOptions,
+      preprocessing,
+      minAmbiguityEpochs,
+      opts: { float: realArcSolveOptions, fixed: realArcSolveOptions },
+    });
+    return [other.floatSolution.baselineM, Object.keys(other.floatSolution.ambiguitiesM).sort()];
+  };
+  const plain = again();
+  assert.deepEqual(plain[0], sol.floatSolution.baselineM);
+  assert.deepEqual(again({ cycleSlip: "splitArc" }, 2), plain);
+  assert.notDeepEqual(again({ cycleSlip: "none" }), plain);
+  assert.notDeepEqual(again({ cycleSlip: "splitArc" }, 119), plain);
+  assert.throws(() => again({ cycleSlip: "none" }, 5), /minAmbiguityEpochs/);
 
   assert.deepEqual(sol.references, { G: "G30" });
   assert.equal(sol.splitCycleSlipArcs.length, 4);
@@ -684,12 +707,15 @@ test("combined wide-lane and ionosphere-free driver accepts per-system reference
       ),
     },
   }));
-  const result = solveWideLaneFixedRtkArc(multi, { baseM: dualBaseM, applyTroposphere: false });
-  const unstated = solveWideLaneFixedRtkArc(multi, { baseM: dualBaseM });
-  assert.deepEqual(
-    unstated,
-    solveWideLaneFixedRtkArc(multi, { baseM: dualBaseM, applyTroposphere: true }),
+  // The arc has three epochs; the default of the wide lane asks for ten.
+  assert.throws(
+    () => solveWideLaneFixedRtkArc(multi, { baseM: dualBaseM }),
+    /TooFewWideLaneEpochs .*minimum: 10/,
   );
+  const short = { baseM: dualBaseM, wideLaneOptions: { minEpochs: 2 } };
+  const result = solveWideLaneFixedRtkArc(multi, { ...short, applyTroposphere: false });
+  const unstated = solveWideLaneFixedRtkArc(multi, short);
+  assert.deepEqual(unstated, solveWideLaneFixedRtkArc(multi, { ...short, applyTroposphere: true }));
   assert.notDeepEqual(unstated.ionosphereFree, result.ionosphereFree);
   assert.deepEqual(Object.keys(result.wideLane.references).sort(), ["E", "G"]);
   assert.deepEqual(Object.keys(result.ionosphereFree.references).sort(), ["E", "G"]);
