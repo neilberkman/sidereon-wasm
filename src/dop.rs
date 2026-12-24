@@ -579,35 +579,25 @@ fn dop_options_from(
     }
 
     let explicit_satellites = match &opts.satellites {
-        Some(values) => {
-            if values.is_empty() {
-                return Err(type_error("satellites must not be empty"));
-            }
-            Some(
-                values
-                    .iter()
-                    .map(|v| {
-                        v.parse::<GnssSatelliteId>()
-                            .map_err(|e| type_error(&format!("invalid satellite token {v:?}: {e}")))
-                    })
-                    .collect::<Result<Vec<_>, JsValue>>()?,
-            )
-        }
+        Some(values) => Some(
+            values
+                .iter()
+                .map(|v| {
+                    v.parse::<GnssSatelliteId>()
+                        .map_err(|e| type_error(&format!("invalid satellite token {v:?}: {e}")))
+                })
+                .collect::<Result<Vec<_>, JsValue>>()?,
+        ),
         None => None,
     };
 
     let systems = match &opts.systems {
-        Some(values) => {
-            if values.is_empty() {
-                return Err(type_error("systems must not be empty"));
-            }
-            Some(
-                values
-                    .iter()
-                    .map(|v| parse_system(v))
-                    .collect::<Result<BTreeSet<_>, JsValue>>()?,
-            )
-        }
+        Some(values) => Some(
+            values
+                .iter()
+                .map(|v| parse_system(v))
+                .collect::<Result<BTreeSet<_>, JsValue>>()?,
+        ),
         None => None,
     };
 
@@ -642,6 +632,8 @@ fn dop_options_from(
 /// `Float64Array` grid in the SP3 product time scale. Samples with too few
 /// satellites or singular geometry are omitted. `options` is
 /// `{ satellites?, elevationMaskDeg?=5, systems?, weighting?="unit", lightTime?=false }`.
+/// Without `satellites` and `systems` every satellite of the product counts; an
+/// empty list of either selects none, and no sample is returned.
 #[wasm_bindgen(js_name = gnssDopSeries)]
 pub fn gnss_dop_series(
     sp3: &Sp3,
@@ -938,17 +930,12 @@ impl VisibilityOptionsInput {
             return Err(range_error("elevationMaskDeg must be finite"));
         }
         let systems = match &self.systems {
-            Some(values) => {
-                if values.is_empty() {
-                    return Err(type_error("systems must not be empty"));
-                }
-                Some(
-                    values
-                        .iter()
-                        .map(|v| parse_system(v))
-                        .collect::<Result<BTreeSet<_>, JsValue>>()?,
-                )
-            }
+            Some(values) => Some(
+                values
+                    .iter()
+                    .map(|v| parse_system(v))
+                    .collect::<Result<BTreeSet<_>, JsValue>>()?,
+            ),
             None => None,
         };
         let mut options = VisibilityOptions::default();
