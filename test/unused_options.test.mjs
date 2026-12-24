@@ -481,7 +481,7 @@ test("static epochs that state different settings of the whole solve", () => {
   }
 
   const unused = /troposphereModel has no effect/;
-  const troposphereModel = "saastamoinenNiell";
+  const troposphereModel = "rtklib";
   assert.match(message([epoch], { troposphereModel }), unused);
   const corrected = { ...epoch, corrections: { troposphere: true } };
   assert.doesNotMatch(message([corrected], { troposphereModel }), unused);
@@ -490,9 +490,10 @@ test("static epochs that state different settings of the whole solve", () => {
   assert.doesNotMatch(message([off, off], { troposphereModel }), unused);
   assert.match(message([off, epoch], { troposphereModel }), unused);
 
-  // A limit that solveStatic does not have, stated as nothing.
-  assert.doesNotMatch(message([{ ...epoch, maxGdop: null }]), /unsupported/);
-  assert.match(message([{ ...epoch, maxGdop: 5 }]), /maxGdop is unsupported/);
+  const limited = (maxGdop) => ({ ...epoch, maxGdop });
+  assert.match(message([limited(5), limited(6)]), differ("maxGdop"));
+  for (const epochs of [[limited(5), limited(5)], [limited(5), limited(null)], [limited(null)]])
+    assert.doesNotMatch(message(epochs), /maxGdop/);
 });
 
 test("the data of a correction that is off", () => {
@@ -514,7 +515,7 @@ test("the data of a correction that is off", () => {
     ["galileoNequick", "ionosphere", [120, 0.5, 0.01]],
     ["nequickGArithmetic", "ionosphere", "fast"],
     ["met", "troposphere", { pressureHpa: 900, temperatureK: 260, relativeHumidity: 0.1 }],
-    ["troposphereModel", "troposphere", "saastamoinenNiell"],
+    ["troposphereModel", "troposphere", "rtklib"],
   ];
   const solves = [
     (options) => nav.solveBroadcast({ ...request, ...options }),
@@ -572,10 +573,12 @@ test("the output of a function is accepted where it is an input", () => {
       for (const ionosphere of switches)
         for (const troposphere of switches) {
           const corrections = { ionosphere, troposphere };
-          const options = { galileoIonosphere, troposphereModel, corrections, met };
+          const options = { galileoIonosphere, troposphereModel, corrections };
+          // The RTKLIB model does not read the weather.
+          if (troposphereModel !== "rtklib" || troposphere === false) options.met = met;
           const rows = s.sppInputsFromRinexObs(nav, obs, options);
           assert.ok(rows.length > 0);
-          nav.solveBroadcast({ ...rows[0], nequickGArithmetic: "fast" }).free();
+          nav.solveBroadcast(rows[0]).free();
           solved += 1;
           check(
             (call) => call(),

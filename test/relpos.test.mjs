@@ -81,10 +81,12 @@ test("malformed relative epochs leave the first fix and covariance untouched", (
 test("WTZR/WTZZ static L1 states and covariance match RTKLIB across epochs", () => {
   const { options, epochs } = fixtureJson("relpos.json");
   const defaults = s.RtklibRelpos.defaultOptions();
-  assert.equal(defaults.dynamics, true);
-  assert.equal(defaults.glonassAmbiguityMode, "fixAndHold");
+  assert.equal(defaults.dynamics, false);
+  assert.equal(defaults.glonassAmbiguityMode, "off");
+  using accepted = new s.RtklibRelpos({ mode: "static", baseEcefM: options.baseEcefM });
+  assert.equal(accepted.relativeEpochs, 0n);
   assert.throws(
-    () => new s.RtklibRelpos(defaults),
+    () => new s.RtklibRelpos({ ...defaults, dynamics: true }),
     (e) => e.name === "RelposError" && e.detail.kind === "INVALID_OPTIONS",
   );
   using filter = new s.RtklibRelpos({ ...defaults, ...options });

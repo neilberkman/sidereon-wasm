@@ -2,6 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 
 import {
+  BroadcastSelectionPolicy,
   ClockDatum,
   ComparedSource,
   DEFAULT_GRID_LATITUDE_BANDS,
@@ -113,6 +114,7 @@ test("assessPrediction and predictionContinuity match engine bit-for-bit on publ
   using ult1800 = loadSp3(fixture("sp3/IGS0OPSULT_20261311800_02D_15M_ORB_2245_0415.SP3"));
   using ult0000 = loadSp3(fixture("sp3/IGS0OPSULT_20261320000_02D_15M_ORB_2145_0415.SP3"));
   using brdc = loadRinexNav(fixture("nav/BRDC00IGS_R_20261330000_ZIM2_GPS.rnx"));
+  brdc.setSelectionPolicy(BroadcastSelectionPolicy.RtklibNearestReference);
 
   const startS = 831_902_400.0;
   const stepS = 900.0;
@@ -194,6 +196,7 @@ test("assessPrediction and predictionContinuity accept SisreWeights and fixed Si
   using ult1800 = loadSp3(fixture("sp3/IGS0OPSULT_20261311800_02D_15M_ORB_2245_0415.SP3"));
   using ult0000 = loadSp3(fixture("sp3/IGS0OPSULT_20261320000_02D_15M_ORB_2145_0415.SP3"));
   using brdc = loadRinexNav(fixture("nav/BRDC00IGS_R_20261330000_ZIM2_GPS.rnx"));
+  brdc.setSelectionPolicy(BroadcastSelectionPolicy.RtklibNearestReference);
 
   const startS = 831_902_400.0;
   const stepS = 900.0;
@@ -268,6 +271,7 @@ test("assessPrediction and predictionContinuity run adapter on 6-argument calls"
   using ult1800 = loadSp3(fixture("sp3/IGS0OPSULT_20261311800_02D_15M_ORB_2245_0415.SP3"));
   using ult0000 = loadSp3(fixture("sp3/IGS0OPSULT_20261320000_02D_15M_ORB_2145_0415.SP3"));
   using brdc = loadRinexNav(fixture("nav/BRDC00IGS_R_20261330000_ZIM2_GPS.rnx"));
+  brdc.setSelectionPolicy(BroadcastSelectionPolicy.RtklibNearestReference);
 
   const startS = 831_902_400.0;
   const stepS = 900.0;

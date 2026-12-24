@@ -156,7 +156,7 @@ test("015 orbit determination: two-epoch sample fit reports unbounded covariance
   const report = fitPreciseEphemerisSampleOrbit(samples, "G01", {
     forceModel: "two_body",
     integrator: "rk4",
-    integratorOptions: { initialStepS: 60, maxStepS: 60 },
+    integratorOptions: { initialStepS: 60 },
     solverOptions: { maxNfev: 100 },
     minLedgerSamples: 3,
   });

@@ -202,20 +202,25 @@ test("a full DGNSS solve cancels the common error and recovers the rover", async
   const dgClean = sp3.dgnssSolve(solveReq(baseClean, roverClean));
   const dgErr = sp3.dgnssSolve(solveReq(baseErr, roverErr));
 
-  // The differential solve has no solution limits, so it refuses stated ones.
-  for (const stated of [
-    { maxPdop: 0.5 },
-    { maxGdop: 0.5 },
-    { minPlausibleRadiusM: 7e6 },
-    { maxConvergedResidualRmsM: 1e-9 },
-    { validation: { maxPdop: 0.5 } },
-    { coarseSearchSeeds: 16 },
+  // The differential solve applies the solution limits and the coarse search.
+  for (const [stated, kind] of [
+    [{ maxPdop: 0.5 }, "DEGENERATE_GEOMETRY_PDOP"],
+    [{ maxGdop: 0.5 }, "DEGENERATE_GEOMETRY_GDOP"],
+    [{ minPlausibleRadiusM: 7e6 }, "IMPLAUSIBLE_POSITION"],
+    [{ maxConvergedResidualRmsM: 1e-9 }, "NO_CONVERGENCE"],
+    [{ validation: { maxPdop: 0.5 } }, "DEGENERATE_GEOMETRY_PDOP"],
   ]) {
-    assert.throws(() => sp3.dgnssSolve({ ...solveReq(baseClean, roverClean), ...stated }), {
-      name: "TypeError",
-      message: new RegExp(Object.keys(stated)[0]),
-    });
+    assert.throws(
+      () => sp3.dgnssSolve({ ...solveReq(baseErr, roverErr), ...stated }),
+      (error) => error.detail?.validation?.kind === kind,
+    );
   }
+  const searched = sp3.dgnssSolve({
+    ...solveReq(baseClean, roverClean),
+    initialGuess: [0, 0, 0, 0],
+    coarseSearchSeeds: 16,
+  });
+  searched.positionM.forEach((x, i) => assert.ok(Math.abs(x - dgClean.positionM[i]) < 1e-3));
 
   // The injected common error is identical on base and rover, so the
   // correction removes it. What remains is the change e makes to the modeled
@@ -312,7 +317,7 @@ test("a public DGNSS solve retains the nested SPP refusal", async () => {
       assert.equal(error.name, "PositioningError");
       assert.equal(
         error.message,
-        "only 1 usable satellites; need at least 4 (3 position + 1 clock per GNSS)",
+        "rover solve: SPP solve failed: only 1 usable satellites; need at least 4 (3 position + 1 clock per GNSS)",
       );
       assert.deepEqual(error.detail, {
         kind: "TOO_FEW_SATELLITES",

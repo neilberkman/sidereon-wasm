@@ -68,6 +68,7 @@ test("fitTle reproduces the engine fit of propagated samples as a TLE and an OMM
     fScale: 1,
     xScale: "jac",
     maxNfev: 80,
+    subproblem: "scipy",
     ommHeader: { creationDate: "2026-06-17T05:00:00", originator: "TEST" },
     metadata: {
       catalogNumber: 25544,

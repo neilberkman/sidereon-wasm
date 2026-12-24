@@ -189,6 +189,10 @@ test("solveSpp reproduces the engine reference solution", async () => {
   const sol = sp3.solveSpp(request);
   const requestWithOmittedCorrections = { ...request };
   delete requestWithOmittedCorrections.corrections;
+  // The data of a correction are refused where the correction is not stated.
+  assert.throws(() => sp3.solveSpp(requestWithOmittedCorrections), /klobuchar has no effect/);
+  delete requestWithOmittedCorrections.klobuchar;
+  delete requestWithOmittedCorrections.met;
   const omittedCorrections = sp3.solveSpp(requestWithOmittedCorrections);
   assert.deepEqual(omittedCorrections.positionM, sol.positionM);
   assert.equal(omittedCorrections.clockBiasM, sol.clockBiasM);

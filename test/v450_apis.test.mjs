@@ -2,6 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 
 import {
+  BroadcastSelectionPolicy,
   AttitudeMode,
   ExactEpochQuery,
   GnssAttitudeLaw,
@@ -228,7 +229,7 @@ test("OrbitFitEstimator and orbitFitOptionsTrustRegion match the engine bit for 
   const twoBodyBase = {
     forceModel: "two_body",
     integrator: "rk4",
-    integratorOptions: { initialStepS: 60, maxStepS: 60 },
+    integratorOptions: { initialStepS: 60 },
   };
 
   assertFitMatches(
@@ -305,6 +306,7 @@ test("split-epoch velocity queries match the engine bit for bit across sources",
   );
 
   using nav = loadRinexNav(fixture("nav/ESBC00DNK_R_20201770000_01D_MN.rnx"));
+  nav.setSelectionPolicy(BroadcastSelectionPolicy.RtklibNearestReference);
   using ssrStore = new SsrCorrectionStore();
   using ssrSource = new SsrCorrectedEphemeris(nav, ssrStore, { fallback: "broadcast" });
   using sbasStore = new SbasCorrectionStore();

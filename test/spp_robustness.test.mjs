@@ -183,10 +183,19 @@ test("GDOP validation, shared-clock DOP and invalid pseudorange reasons are expo
   );
 });
 
-test("paths without a GDOP policy reject maxGdop", async () => {
+test("every solve applies maxGdop", async () => {
   const sp3 = await loadFixtureSp3();
   const { request } = scenario(sp3);
-  const rejected = { ...request, maxGdop: 30 };
-  assert.throws(() => sp3.solveStatic([rejected]), /maxGdop is unsupported/);
-  assert.throws(() => sp3.solveSppWithDopplerVelocity(rejected, []), /maxGdop is unsupported/);
+  const placement = {
+    pseudorangesM: request.observations.map((o) => [o.satelliteId, o.pseudorangeM]),
+  };
+  for (const solve of [
+    (input) => sp3.solveStatic([input]),
+    (input) => sp3.solveSppWithDopplerVelocity(input, []),
+    (input) => sp3.solveSppWithDopplerVelocityWithOptions(input, []),
+    (input) => sp3.solveSppWithPlacementPseudoranges(input, placement),
+  ]) {
+    solve({ ...request, maxGdop: 30 }).free();
+    assert.throws(() => solve({ ...request, maxGdop: 0.1 }), /GDOP/i);
+  }
 });

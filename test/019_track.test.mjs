@@ -109,7 +109,6 @@ test("019 force model accepts solid Earth tide components", () => {
     timesS: [0, 60],
     integrator: "rk4",
     initialStepS: 30,
-    maxStepS: 30,
     forceModel: {
       kind: "composite",
       twoBody: true,

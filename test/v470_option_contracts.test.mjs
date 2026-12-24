@@ -460,23 +460,29 @@ test("SPP SolvePolicy exposes minPlausibleRadiusM, maxPlausibleRadiusM, maxConve
   });
   assertBitsVec(solDisjoint.positionM, g.posHex, "spaceborne solveSpp disjoint validation");
 
-  // Policy-less entry points refuse the new policy fields by name.
+  // The placed, Doppler and static solves have the same limits.
   const placement = {
     pseudorangesM: observations.map((o) => [o.satelliteId, o.pseudorangeM]),
   };
-  for (const field of [
-    "minPlausibleRadiusM",
-    "maxPlausibleRadiusM",
-    "maxConvergedResidualRmsM",
-    "validation",
+  for (const solve of [
+    (input) => sp3.solveSppWithPlacementPseudoranges(input, placement),
+    (input) => sp3.solveSppWithDopplerVelocityWithOptions(input, []),
+    (input) => sp3.solveSppWithDopplerVelocity(input, []),
+    (input) => sp3.solveStatic([input, input]),
   ]) {
-    const val = field === "validation" ? { maxPlausibleRadiusM: 10_000_000 } : 10_000_000;
-    const withField = { ...spaceReq, [field]: val };
-    const re = new RegExp(`${field} is unsupported`);
-    assert.throws(() => sp3.solveSppWithPlacementPseudoranges(withField, placement), re);
-    assert.throws(() => sp3.solveSppWithDopplerVelocityWithOptions(withField, []), re);
-    assert.throws(() => sp3.solveSppWithDopplerVelocity(withField, []), re);
-    assert.throws(() => sp3.solveStatic([withField, withField]), re);
+    for (const limits of [
+      {},
+      { maxPlausibleRadiusM: 8_499_000 },
+      { minPlausibleRadiusM: 8_501_000, maxPlausibleRadiusM: 10_000_000 },
+    ]) {
+      assert.throws(() => solve({ ...spaceReq, ...limits }), /plausible|radius/i);
+    }
+    for (const limits of [
+      { maxPlausibleRadiusM: 10_000_000 },
+      { validation: { maxPlausibleRadiusM: 10_000_000 } },
+    ]) {
+      solve({ ...spaceReq, ...limits }).free();
+    }
   }
 });
 
@@ -643,6 +649,7 @@ test("DecayConfig exposes muKm3S2, integratorOptions, and explicit DP54 dispatch
     maxScanSamples: 300,
     reentryAltitudeKm: 100,
     crossingToleranceS: 1,
+    forceModel: "two_body",
   };
 
   const withMu = s.estimateDecay(drag, { ...baseReq, muKm3S2: 398600.0 });
@@ -750,7 +757,7 @@ test("OrbitFitOptions honors spaceWeather and propagationContext bit-for-bit wit
   const dragBase = {
     forceModel: "two_body",
     integrator: "rk4",
-    integratorOptions: { initialStepS: 10.0, maxStepS: 10.0 },
+    integratorOptions: { initialStepS: 10.0 },
     drag: {
       bcFactorM2Kg: 0.02,
       cutoffAltitudeKm: 100.0,
@@ -812,7 +819,7 @@ test("OrbitFitOptions honors spaceWeather and propagationContext bit-for-bit wit
   const ctxBase = {
     forceModel: { kind: "earth_phase_b", maxDegree: 4, maxOrder: 4 },
     integrator: "rk4",
-    integratorOptions: { initialStepS: 10.0, maxStepS: 10.0 },
+    integratorOptions: { initialStepS: 10.0 },
   };
   assert.throws(
     () => s.fitPreciseEphemerisSampleOrbit(samples, "G01", ctxBase),
@@ -1289,7 +1296,6 @@ test("SpaceWeatherSource TableWithPolicy and Fixed match engine bits on a policy
     forceModel: "two_body",
     integrator: "rk4",
     initialStepS: 10.0,
-    maxStepS: 10.0,
     drag,
   };
 
@@ -1340,7 +1346,7 @@ test("SpaceWeatherSource TableWithPolicy and Fixed match engine bits on a policy
   const propBaseOpts = {
     forceModel: "two_body",
     integrator: "rk4",
-    integratorOptions: { initialStepS: 10.0, maxStepS: 10.0 },
+    integratorOptions: { initialStepS: 10.0 },
     drag,
   };
   const spDefault = new s.StatePropagator(initialState, propBaseOpts);
@@ -1391,7 +1397,7 @@ test("SpaceWeatherSource TableWithPolicy and Fixed match engine bits on a policy
   const orbitFitBase = {
     forceModel: "two_body",
     integrator: "rk4",
-    integratorOptions: { initialStepS: 10.0, maxStepS: 10.0 },
+    integratorOptions: { initialStepS: 10.0 },
     drag,
     propagationContext: context,
   };
@@ -1449,7 +1455,7 @@ test("SpaceWeatherSource TableWithPolicy and Fixed match engine bits on a policy
   const pfBase = {
     forceModel: "two_body",
     integrator: "rk4",
-    integratorOptions: { initialStepS: 10.0, maxStepS: 10.0 },
+    integratorOptions: { initialStepS: 10.0 },
     drag,
   };
 

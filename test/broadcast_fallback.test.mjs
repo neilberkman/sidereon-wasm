@@ -387,7 +387,7 @@ test("SPP requests expose the core QZSS-clock and troposphere choices", () => {
   assert.throws(() => nav.solveBroadcast({ ...request, troposphereModel: "niell" }), TypeError);
 });
 
-test("broadcast FDE applies GDOP limits and policy-free paths reject them", () => {
+test("broadcast FDE applies GDOP limits, and so does the fallback solve", () => {
   const { request } = scenario();
   assert.throws(
     () => nav.fde({ ...request, maxGdop: 0.1 }),
@@ -406,8 +406,7 @@ test("broadcast FDE applies GDOP limits and policy-free paths reject them", () =
     );
     assert.throws(() => solve({ validation: { maxGDOP: 30 } }), TypeError);
   }
-  assert.throws(
-    () => solveWithFallback([sp3Day177()], nav, { ...request, maxGdop: 30 }, {}),
-    /maxGdop is unsupported/,
-  );
+  const fallback = (extra) => solveWithFallback([sp3Day177()], nav, { ...request, ...extra }, {});
+  assert.ok(fallback({ maxGdop: 30 }).solution.usedSats.length >= 5);
+  assert.throws(() => fallback({ maxGdop: 0.1 }), /gdop/i);
 });

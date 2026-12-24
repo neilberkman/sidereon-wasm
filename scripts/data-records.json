@@ -62,6 +62,7 @@
   "fitPreciseEphemerisSampleOrbits": ["0 []"],
   "fitPreciseEphemerisSampleOrbitsWithValidity": ["0 []"],
   "fitTle": ["0 []"],
+  "fitTrajectory": ["0 samples.[]"],
   "fixWideLaneRtkArc": ["0 [].observations.[]"],
   "geofenceContainmentProbability": ["4"],
   "hadamardDeviation": ["0"],

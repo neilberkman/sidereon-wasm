@@ -140,7 +140,7 @@ test("016 ECEF SP3 fit: two-epoch mini product reports unbounded covariance", ()
   const report = fitSp3EcefPreciseOrbit(sp3, "G02", {
     forceModel: "two_body",
     integrator: "rk4",
-    integratorOptions: { initialStepS: 60, maxStepS: 60 },
+    integratorOptions: { initialStepS: 60 },
     solverOptions: { maxNfev: 200 },
     minLedgerSamples: 3,
   });
@@ -172,7 +172,6 @@ test("016 force model: spherical-harmonic geopotential option propagates with pi
     timesS: [0, 60, 120],
     integrator: "rk4",
     initialStepS: 30,
-    maxStepS: 30,
     forceModel: {
       kind: "composite",
       twoBody: true,

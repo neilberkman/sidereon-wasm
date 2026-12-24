@@ -144,7 +144,6 @@ test("force model tide systems are explicit and reject misspelled fields", () =>
     timesS: [0],
     integrator: "rk4",
     initialStepS: 1,
-    maxStepS: 1,
   };
   assert.throws(
     () =>

@@ -13,6 +13,7 @@ import {
   parseRinexObs,
   PppCorrectionLookup,
   PppRangeCorrections,
+  BroadcastSelectionPolicy,
   PreciseEphemerisInterpolant,
   RinexSppSource,
   solvePppAutoInitFixed,
@@ -155,9 +156,11 @@ test("geometry_quality_labels: classifyGeometryQuality rejects non-finite, fract
 test("broadcast_fde: BroadcastEphemeris.fde supports sbasIono and full SolutionValidationOptions", () => {
   const obs = parseRinexObs(fixture("obs/ESBC00DNK_R_20201770000_01D_30S_MO_trim.rnx"));
   const nav = parseRinexNav(fixture("nav/ESBC00DNK_R_20201770000_01D_MN.rnx"));
+  nav.setSelectionPolicy(BroadcastSelectionPolicy.RtklibNearestReference);
   const assembled = sppInputsFromRinexObs(nav, obs, {
     signalPolicy: { G: ["C1C"] },
     corrections: { ionosphere: true, troposphere: true },
+    troposphereModel: "rtklib",
   });
   const baseReq = {
     ...assembled[0],
@@ -183,9 +186,16 @@ test("broadcast_fde: BroadcastEphemeris.fde supports sbasIono and full SolutionV
       });
     }
   }
+  // The grid gives the delay of every satellite.
+  assert.throws(() => nav.fde({ ...baseReq, sbasIono: { iodi: 1, igps } }), {
+    name: "TypeError",
+    message: /klobuchar has no effect .*sbasIono/,
+  });
   const fdeSbas = nav.fde({
     ...baseReq,
-    sbasIono: { iodi: 1, igps },
+    klobuchar: undefined,
+    beidouKlobuchar: undefined,
+    sbasIono: { iodi: 1, igps, varianceModel: "rtklibAgeScaled" },
   });
   assertHex3(fdeSbas.positionM, goldens.broadcastFde.sbasPositionM, "fdeSbas.positionM");
   assertHex(fdeSbas.rxClockS, goldens.broadcastFde.sbasRxClockS, "fdeSbas.rxClockS");
@@ -229,9 +239,13 @@ test("broadcast_fde: BroadcastEphemeris.fde supports sbasIono and full SolutionV
 test("rinex_obs_spp_convenience: Sp3, RinexSppSource with broadcast context, and arbitrary EphemerisSource match core bit-for-bit", () => {
   const obs = parseRinexObs(fixture("obs/ESBC00DNK_R_20201770000_01D_30S_MO_trim.rnx"));
   const nav = parseRinexNav(fixture("nav/ESBC00DNK_R_20201770000_01D_MN.rnx"));
+  nav.setSelectionPolicy(BroadcastSelectionPolicy.RtklibNearestReference);
   const sp3 = loadSp3(fixture("sp3/COD0MGXFIN_20201770000_01D_05M_ORB.SP3"));
   const interp = PreciseEphemerisInterpolant.fromSp3(sp3);
-  const opts = { corrections: { ionosphere: true, troposphere: true } };
+  const opts = {
+    corrections: { ionosphere: true, troposphere: true },
+    troposphereModel: "rtklib",
+  };
 
   // 1. Direct Sp3
   const sp3Inputs = sppInputsFromRinexObs(sp3, obs, opts);
@@ -331,7 +345,9 @@ test("ppp_auto_init_float & ppp_auto_init_fixed: non-SP3 sources and PppRangeCor
     rangeCorrections: rc,
   };
 
-  const floatInterp = solvePppAutoInitFloat(interp, epochs, undefined, floatCfg);
+  // The reference starts from code solutions without a troposphere.
+  const plainStart = { sppTroposphere: false };
+  const floatInterp = solvePppAutoInitFloat(interp, epochs, plainStart, floatCfg);
   assertHex3(
     floatInterp.positionM,
     goldens.pppAutoInit.floatInterpPositionM,
@@ -346,13 +362,13 @@ test("ppp_auto_init_float & ppp_auto_init_fixed: non-SP3 sources and PppRangeCor
   // Also test explicit trailing rangeCorrections arg (and confirm rc was not consumed).
   const floatCfgPlain = { ...floatCfg };
   delete floatCfgPlain.rangeCorrections;
-  const floatExplicit = solvePppAutoInitFloat(interp, epochs, undefined, floatCfgPlain, rc);
+  const floatExplicit = solvePppAutoInitFloat(interp, epochs, plainStart, floatCfgPlain, rc);
   assert.ok(floatExplicit.equals(floatInterp));
 
   const floatCanonical = solvePppAutoInitFloatWithStrategy(
     artifact,
     epochs,
-    undefined,
+    plainStart,
     floatCfg,
     "canonical",
   );
@@ -367,7 +383,7 @@ test("ppp_auto_init_float & ppp_auto_init_fixed: non-SP3 sources and PppRangeCor
     "floatCanonical.clock0",
   );
 
-  const fixedInterp = solvePppAutoInitFixed(interp, epochs, undefined, floatCfg, fixedCfg);
+  const fixedInterp = solvePppAutoInitFixed(interp, epochs, plainStart, floatCfg, fixedCfg);
   assertHex3(
     fixedInterp.positionM,
     goldens.pppAutoInit.fixedInterpPositionM,
@@ -378,7 +394,7 @@ test("ppp_auto_init_float & ppp_auto_init_fixed: non-SP3 sources and PppRangeCor
   const fixedCanonical = solvePppAutoInitFixedWithStrategy(
     artifact,
     epochs,
-    undefined,
+    plainStart,
     floatCfg,
     fixedCfg,
     "canonical",

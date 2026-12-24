@@ -41,6 +41,7 @@ function checkAttitude(name, trajectory) {
 test("GNSS attitude on parsed SP3 and broadcast orbits with IERS and default orientation", () => {
   const product = orbit.loadSp3(fixture("sp3/GBM0MGXRAP_20201770000_01D_05M_ORB_120epoch.sp3"));
   const nav = orbit.loadRinexNav(fixture("nav/ESBC00DNK_R_20201770000_01D_MN.rnx"));
+  nav.setSelectionPolicy(orbit.BroadcastSelectionPolicy.RtklibNearestReference);
   using orientation = new orbit.Iers2010EarthOrientationProvider(
     [59025, 59026].map((day) => new orbit.Iers2010EopSample(day, 0.1, 0.2, -0.2, 0.001, 0, 0)),
   );
@@ -98,7 +99,12 @@ test("GNSS attitude on a sampled Earth-fixed orbit with a one-sided velocity dif
 function ecksteinHechlerTrajectory() {
   using circular = new orbit.CircularElements(26560, 0, 0, 0.4, 0, 4.9);
   using gravity = orbit.ZonalHarmonics.earth();
-  using propagator = orbit.EcksteinHechlerPropagator.fromMeanElements(0, circular, gravity);
+  using propagator = orbit.EcksteinHechlerPropagator.fromMeanElementsWithTerms(
+    0,
+    circular,
+    gravity,
+    orbit.EcksteinHechlerTerms.Orekit,
+  );
   return Trajectory.fromEcksteinHechler(propagator);
 }
 

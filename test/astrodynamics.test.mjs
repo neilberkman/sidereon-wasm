@@ -484,14 +484,13 @@ test("explicit orientation governs nonzero state, transition and covariance prop
     forceModel: "earth_phase_b",
     integrator: "rk4",
     initialStepS: 2,
-    maxStepS: 2,
   };
   using context = propagationContext();
   using initial = new orbit.CartesianState(expected.epoch, request.positionKm, request.velocityKmS);
   using model = new orbit.StatePropagator(initial, {
     forceModel: request.forceModel,
     integrator: "rk4",
-    integratorOptions: { initialStepS: 2, maxStepS: 2 },
+    integratorOptions: { initialStepS: 2 },
   });
   const checkEphemeris = (ephemeris, reference) => {
     assert.deepEqual(values(ephemeris.timesS), values(times));
@@ -565,7 +564,6 @@ test("propagation composes additional forces and refuses unknown keys", () => {
     forceModel: "earth_phase_b",
     integrator: "rk4",
     initialStepS: 2,
-    maxStepS: 2,
     additionalForces,
   };
   using table = orbit.parseSpaceWeather(fixture("space_weather/SW-All-20260702-trim.csv"));
@@ -604,7 +602,7 @@ test("propagation composes additional forces and refuses unknown keys", () => {
   const modelOptions = {
     forceModel: request.forceModel,
     integrator: "rk4",
-    integratorOptions: { initialStepS: 2, maxStepS: 2 },
+    integratorOptions: { initialStepS: 2 },
   };
   using model = new orbit.StatePropagator(initial, { ...modelOptions, drag });
   model.setSpaceWeather(table);
@@ -852,6 +850,7 @@ test("decay uses explicit IERS orientation and preserves released request keys",
     maxScanSamples: 300,
     reentryAltitudeKm: 100,
     crossingToleranceS: 1,
+    forceModel: "two_body",
   };
   assert.notDeepEqual(numerical.contextDecay.fixed, numerical.contextDecay.baselineFixed);
   assert.notDeepEqual(numerical.contextDecay.table, numerical.contextDecay.baselineTable);

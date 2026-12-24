@@ -593,29 +593,44 @@ test("object inputs: every new/changed entry point refuses unknown keys and wron
 
     // SPP placement & Doppler with options: policy fields + top-level + nested objects
     [
-      "solveSppWithPlacementPseudoranges rejects coarseSearchSeeds",
+      "solveSppWithPlacementPseudoranges rejects a text as coarseSearchSeeds",
       () =>
         s.solveSppWithPlacementPseudoranges(
           ephSource,
-          { ...sppReq, coarseSearchSeeds: 4 },
+          { ...sppReq, coarseSearchSeeds: "4" },
           placement,
         ),
     ],
     [
-      "solveSppWithPlacementPseudoranges rejects maxPdop",
-      () => s.solveSppWithPlacementPseudoranges(ephSource, { ...sppReq, maxPdop: 10 }, placement),
+      "solveSppWithPlacementPseudoranges validation unknown maxPdop",
+      () =>
+        s.solveSppWithPlacementPseudoranges(
+          ephSource,
+          { ...sppReq, validation: { maxPDOP: 10 } },
+          placement,
+        ),
     ],
     [
-      "solveSppWithPlacementPseudoranges rejects maxGdop",
-      () => s.solveSppWithPlacementPseudoranges(ephSource, { ...sppReq, maxGdop: 30 }, placement),
+      "solveSppWithPlacementPseudoranges validation unknown maxGdop",
+      () =>
+        s.solveSppWithPlacementPseudoranges(
+          ephSource,
+          { ...sppReq, validation: { maxGDOP: 30 } },
+          placement,
+        ),
     ],
     [
-      "Sp3.solveSppWithPlacementPseudoranges rejects maxPdop",
-      () => sp3.solveSppWithPlacementPseudoranges({ ...sppReq, maxPdop: 10 }, placement),
+      "Sp3.solveSppWithPlacementPseudoranges validation unknown maxPdop",
+      () =>
+        sp3.solveSppWithPlacementPseudoranges(
+          { ...sppReq, validation: { maxPDOP: 10 } },
+          placement,
+        ),
     ],
     [
-      "BroadcastEphemeris.solveSppWithPlacementPseudoranges rejects coarseSearchSeeds",
-      () => bcast.solveSppWithPlacementPseudoranges({ ...sppReq, coarseSearchSeeds: 2 }, placement),
+      "BroadcastEphemeris.solveSppWithPlacementPseudoranges rejects a text as coarseSearchSeeds",
+      () =>
+        bcast.solveSppWithPlacementPseudoranges({ ...sppReq, coarseSearchSeeds: "2" }, placement),
     ],
     [
       "solveSppWithPlacementPseudoranges request unknown",
@@ -674,32 +689,47 @@ test("object inputs: every new/changed entry point refuses unknown keys and wron
       () => s.solveSppWithPlacementPseudoranges(ephSource, sppReq, { ...placement, bogus: 1 }),
     ],
     [
-      "solveSppWithDopplerVelocityWithOptions rejects coarseSearchSeeds",
+      "solveSppWithDopplerVelocityWithOptions rejects a text as coarseSearchSeeds",
       () =>
         s.solveSppWithDopplerVelocityWithOptions(
           ephSource,
-          { ...sppReq, coarseSearchSeeds: 4 },
+          { ...sppReq, coarseSearchSeeds: "4" },
           doppler,
         ),
     ],
     [
-      "solveSppWithDopplerVelocityWithOptions rejects maxPdop",
+      "solveSppWithDopplerVelocityWithOptions validation unknown maxPdop",
       () =>
-        s.solveSppWithDopplerVelocityWithOptions(ephSource, { ...sppReq, maxPdop: 10 }, doppler),
+        s.solveSppWithDopplerVelocityWithOptions(
+          ephSource,
+          { ...sppReq, validation: { maxPDOP: 10 } },
+          doppler,
+        ),
     ],
     [
-      "solveSppWithDopplerVelocityWithOptions rejects maxGdop",
+      "solveSppWithDopplerVelocityWithOptions validation unknown maxGdop",
       () =>
-        s.solveSppWithDopplerVelocityWithOptions(ephSource, { ...sppReq, maxGdop: 30 }, doppler),
+        s.solveSppWithDopplerVelocityWithOptions(
+          ephSource,
+          { ...sppReq, validation: { maxGDOP: 30 } },
+          doppler,
+        ),
     ],
     [
-      "Sp3.solveSppWithDopplerVelocityWithOptions rejects maxPdop",
-      () => sp3.solveSppWithDopplerVelocityWithOptions({ ...sppReq, maxPdop: 10 }, doppler),
+      "Sp3.solveSppWithDopplerVelocityWithOptions validation unknown maxPdop",
+      () =>
+        sp3.solveSppWithDopplerVelocityWithOptions(
+          { ...sppReq, validation: { maxPDOP: 10 } },
+          doppler,
+        ),
     ],
     [
-      "BroadcastEphemeris.solveSppWithDopplerVelocityWithOptions rejects coarseSearchSeeds",
+      "BroadcastEphemeris.solveSppWithDopplerVelocityWithOptions rejects a text as coarseSearchSeeds",
       () =>
-        bcast.solveSppWithDopplerVelocityWithOptions({ ...sppReq, coarseSearchSeeds: 2 }, doppler),
+        bcast.solveSppWithDopplerVelocityWithOptions(
+          { ...sppReq, coarseSearchSeeds: "2" },
+          doppler,
+        ),
     ],
     [
       "solveSppWithDopplerVelocityWithOptions request unknown",
@@ -1761,12 +1791,17 @@ test("leastSquares and leastSquaresDropOne: refuse a cost beyond the double rang
 
   // The message names the number that is beyond the range.
   const one = { kind: "linear", a: [1], m: 1, n: 1 };
+  const scipy = { subproblem: "scipy" };
+  const far = {
+    kind: "polynomial",
+    degree: 1,
+    t: [0, 3e67, 0],
+    y: [3e-77, 2e64, 0],
+    x0: [1e115, 0],
+  };
   for (const [request, message] of [
     [{ ...one, b: [1e160], x0: [0] }, /^the cost at the initial parameters is beyond/],
-    [
-      { kind: "polynomial", degree: 1, t: [0, 3e67, 0], y: [3e-77, 2e64, 0], x0: [1e115, 0] },
-      /^the cost at a step is beyond/,
-    ],
+    [{ ...far, ...scipy }, /^the cost at a step is beyond/],
     [{ ...one, a: [3e297], b: [1e44], x0: [0] }, /^the gradient is beyond/],
     [
       {
@@ -1777,11 +1812,15 @@ test("leastSquares and leastSquaresDropOne: refuse a cost beyond the double rang
         n: 2,
         x0: [1, 1],
         xScaleValues: [1e-160, 1e-160],
+        ...scipy,
       },
       /^the sum of the squares of the parameters or of a step, as they are or divided by x_scale, is/,
     ],
-    [{ ...one, a: [1e70], b: [1e70], x0: [1e-100] }, /^a number inside a step is beyond/],
-    [{ ...one, b: [3], x0: [1], xScaleValues: [1e155] }, /^a number inside a step is beyond/],
+    [{ ...one, a: [1e70], b: [1e70], x0: [1e-100], ...scipy }, /^a number inside a step is beyond/],
+    [
+      { ...one, b: [3], x0: [1], xScaleValues: [1e155], ...scipy },
+      /^a number inside a step is beyond/,
+    ],
   ]) {
     for (const solve of [s.leastSquares, s.leastSquaresDropOne]) {
       assert.throws(
@@ -1790,6 +1829,13 @@ test("leastSquares and leastSquaresDropOne: refuse a cost beyond the double rang
         JSON.stringify(request),
       );
     }
+  }
+
+  // The default step stays in the range where the step of SciPy leaves it.
+  for (const stated of [{}, { subproblem: null }, { subproblem: "minpackLmpar" }]) {
+    using fit = s.leastSquares({ ...far, ...stated });
+    assert.equal(fit.x[0], 0);
+    assert.ok(Math.abs(fit.x[1] - 2e64 / 3e67) < 1e-15);
   }
 
   // Only the squares of the first residuals are beyond the double range.
@@ -1831,8 +1877,23 @@ test("SbasIonoGrid handle: preserves band_entries and unavailableIgps in SPP and
       fL1,
       req.tRxJ2000S,
     ),
-    fx.storeVarRtkHex,
+    fx.storeVarDo229Hex,
     "store.ionoSlantVarianceM2",
+  );
+  assertBits(
+    store.ionoSlantVarianceWithModelM2(
+      "S20",
+      40 * degToRad,
+      0,
+      50,
+      40 * degToRad,
+      150 * degToRad,
+      fL1,
+      req.tRxJ2000S,
+      s.SbasIonoVarianceModel.RtklibAgeScaled,
+    ),
+    fx.storeVarRtkHex,
+    "store.ionoSlantVarianceWithModelM2 of RTKLIB",
   );
   assertBits(
     store.ionoSlantVarianceWithModelM2(
@@ -1864,7 +1925,6 @@ test("SbasIonoGrid handle: preserves band_entries and unavailableIgps in SPP and
     "notMonitored",
   ]);
 
-  gridHandle.setVarianceModel(s.SbasIonoVarianceModel.Do229);
   assert.equal(gridHandle.varianceModel, s.SbasIonoVarianceModel.Do229);
 
   // Pass the live SbasIonoGrid handle directly into SppRequest.sbasIono and FdeRequest.sbasIono!
@@ -2177,6 +2237,8 @@ test("extended surface: Sgp4Satellite getters, BroadcastEphemeris LatestUsable &
   // BroadcastEphemeris.setSelectionPolicy(LatestUsable) differs from RtklibNearestReference!
   using luStore = s.parseRinexNav(new TextEncoder().encode(fx.latestUsableDiff.navText));
   const tLu = hexToF64(fx.latestUsableDiff.queryJ2000SHex);
+  assert.equal(luStore.selectionPolicy, s.BroadcastSelectionPolicy.LatestUsable);
+  luStore.setSelectionPolicy(s.BroadcastSelectionPolicy.RtklibNearestReference);
   const rtkSel = luStore.positionOptionalClockSelectedAtJ2000S("G03", tLu, tLu);
   assert.equal(rtkSel === null || rtkSel === undefined, fx.latestUsableDiff.rtkIsNone);
   luStore.setSelectionPolicy(s.BroadcastSelectionPolicy.LatestUsable);
@@ -2187,6 +2249,7 @@ test("extended surface: Sgp4Satellite getters, BroadcastEphemeris LatestUsable &
 
   // BroadcastEphemeris.solveSppWithPlacementPseudoranges, solveSppWithDopplerVelocityWithOptions, sbasRecords
   using esbc = s.parseRinexNav(readFixtureBytes("nav/ESBC00DNK_R_20201770000_01D_MN.rnx"));
+  esbc.setSelectionPolicy(s.BroadcastSelectionPolicy.RtklibNearestReference);
   const bObs = fx.broadcastSpp.observations.map((o) => ({
     satelliteId: o.satelliteId,
     pseudorangeM: hexToF64(o.pseudorangeMHex),

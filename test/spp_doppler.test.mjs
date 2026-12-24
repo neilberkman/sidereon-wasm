@@ -35,11 +35,16 @@ const dopplerRows = () =>
     carrierHz: hexToF64(d.carrierHz),
   }));
 
+const bytes = (values) => Buffer.from(Float64Array.from(values).buffer);
 const bits = (hexes) => hexes.map((h) => BigInt(h));
 
 test("solveSppWithDopplerVelocity populates receiver drift and covariance surfaces", () => {
   const sp3 = loadSp3(fixture("GRG0MGXFIN_20201760000_01D_15M_ORB.SP3"));
-  const fused = sp3.solveSppWithDopplerVelocity(request(goldenObservations()), dopplerRows());
+  const fused = sp3.solveSppWithDopplerVelocityWithOptions(
+    request(goldenObservations()),
+    dopplerRows(),
+    { earthRotation: "rtklibResdop" },
+  );
   const receiver = fused.receiver;
   const velocity = fused.velocity;
 
@@ -63,6 +68,24 @@ test("solveSppWithDopplerVelocity populates receiver drift and covariance surfac
   FUSED.receiverEcefM.map(hexToF64).forEach((c, i) => {
     assert.ok(Math.abs(receiver.positionM[i] - c) < 1e-2);
   });
+});
+
+test("the Earth rotation term of a Doppler solve is the derivative of the range by default", () => {
+  const sp3 = loadSp3(fixture("GRG0MGXFIN_20201760000_01D_15M_ORB.SP3"));
+  const args = [request(goldenObservations()), dopplerRows()];
+  const plain = sp3.solveSppWithDopplerVelocity(...args).velocity.velocityMS;
+  for (const [options, same] of [
+    [undefined, true],
+    [{}, true],
+    [{ earthRotation: null }, true],
+    [{ earthRotation: "rangeDerivative" }, true],
+    [{ earthRotation: "rtklibResdop" }, false],
+  ]) {
+    const { velocity } = sp3.solveSppWithDopplerVelocityWithOptions(...args, options);
+    assert.equal(Buffer.compare(bytes(velocity.velocityMS), bytes(plain)) === 0, same);
+    const change = Math.hypot(...velocity.velocityMS.map((v, i) => v - plain[i]));
+    assert.ok(change < 0.02, `${change} m/s`);
+  }
 });
 
 test("pseudorange-only SPP exposes covariance and leaves clock drift absent", () => {

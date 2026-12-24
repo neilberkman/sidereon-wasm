@@ -219,8 +219,8 @@ test("FDE applies maxGdop on every candidate, including the robust driver", asyn
         error.detail.validation.kind === "DEGENERATE_GEOMETRY_GDOP",
     );
   }
-  assert.throws(
-    () => sp3.fde({ ...request, coarseSearchSeeds: 2 }),
-    /coarseSearchSeeds is unsupported/,
-  );
+  const cold = { ...request, initialGuess: [0, 0, 0, 0] };
+  const searched = sp3.fde({ ...cold, coarseSearchSeeds: 8 });
+  const warm = sp3.fde(request);
+  searched.positionM.forEach((x, i) => assert.ok(Math.abs(x - warm.positionM[i]) < 1e-3));
 });

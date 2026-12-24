@@ -6,6 +6,7 @@ import {
   CircularElements,
   EarthShadowModel,
   EcksteinHechlerPropagator,
+  EcksteinHechlerTerms,
   GnssAttitudeLaw,
   GnssBlock,
   OrbitAttitudeTrajectory,
@@ -70,6 +71,16 @@ function degToRad(deg) {
   return (deg * Math.PI) / 180;
 }
 
+// The reference has the spherical Earth and the mean elements of Orekit.
+const sphere = EarthShadowModel.Spherical;
+const orekitTerms = (epoch, elements, gravity) =>
+  EcksteinHechlerPropagator.fromMeanElementsWithTerms(
+    epoch,
+    elements,
+    gravity,
+    EcksteinHechlerTerms.Orekit,
+  );
+
 test("eclipse_season geometry, limits, seasons, shadow passes, turns, and constellation match engine bit-for-bit", () => {
   const ref = goldens.eclipseSeason;
   const start = hexToF64(ref.startS);
@@ -92,15 +103,15 @@ test("eclipse_season geometry, limits, seasons, shadow passes, turns, and conste
   using earth = ZonalHarmonics.earth();
   using elems0 = new CircularElements(26_560.0, 0.0, 0.0, degToRad(55.0), 0.0, 0.0);
   using elems1 = new CircularElements(26_560.0, 0.0, 0.0, degToRad(55.0), degToRad(60.0), 0.0);
-  using prop0 = EcksteinHechlerPropagator.fromMeanElements(start, elems0, earth);
-  using prop1 = EcksteinHechlerPropagator.fromMeanElements(start, elems1, earth);
+  using prop0 = orekitTerms(start, elems0, earth);
+  using prop1 = orekitTerms(start, elems1, earth);
   using traj0 = OrbitAttitudeTrajectory.fromEcksteinHechler(prop0);
   using traj1 = OrbitAttitudeTrajectory.fromEcksteinHechler(prop1);
 
   using sample0 = traj0.sample(start);
   assert.notEqual(sample0, undefined);
 
-  const geom = seasonGeometry(sample0, { shadowPasses: false });
+  const geom = seasonGeometry(sample0, { earth: sphere, shadowPasses: false });
   eqBits(geom.betaRad, ref.geometry.betaRad, "geom.betaRad");
   eqBits(geom.penumbraFunctionRad, ref.geometry.penumbraFunctionRad, "geom.penumbraFunctionRad");
   eqBits(geom.umbraFunctionRad, ref.geometry.umbraFunctionRad, "geom.umbraFunctionRad");
@@ -121,18 +132,27 @@ test("eclipse_season geometry, limits, seasons, shadow passes, turns, and conste
     "geomOblate.penumbraClearanceRad",
   );
 
-  const seasons200d = eclipseSeasons(traj0, start, end200d, { shadowPasses: false });
+  const seasons200d = eclipseSeasons(traj0, start, end200d, { earth: sphere, shadowPasses: false });
   assert.equal(seasons200d.length, ref.seasons200dCount);
   assertSeasonMatches(seasons200d[0], ref.seasons200dFirst, "seasons200d[0]");
 
+  // The oblate Earth is the default.
+  const bare = eclipseSeasons(traj0, start, end200d);
+  for (const options of [{}, { earth: null }, { earth: EarthShadowModel.Wgs84Oblate }]) {
+    assert.deepEqual(eclipseSeasons(traj0, start, end200d, options), bare);
+  }
+  assert.notDeepEqual(eclipseSeasons(traj0, start, end200d, { earth: sphere }), bare);
+
   const umbra200d = eclipseSeasons(traj0, start, end200d, {
     limit: "umbra",
+    earth: sphere,
     shadowPasses: false,
   });
   assertSeasonMatches(umbra200d[0], ref.umbra200dFirst, "umbra200d[0]");
 
   const beta200d = eclipseSeasons(traj0, start, end200d, {
     limit: { kind: "beta", limitRad: degToRad(10.0) },
+    earth: sphere,
     shadowPasses: false,
   });
   assertSeasonMatches(beta200d[0], ref.beta200dFirst, "beta200d[0]");
@@ -141,6 +161,7 @@ test("eclipse_season geometry, limits, seasons, shadow passes, turns, and conste
     traj0,
     hexToF64(ref.passesWindow.startS),
     hexToF64(ref.passesWindow.endS),
+    { earth: sphere },
   );
   assert.equal(seasonsPasses.length, 1);
   assertSeasonMatches(seasonsPasses[0], ref.passesWindow.season, "seasonsPasses[0]");
@@ -166,13 +187,19 @@ test("eclipse_season geometry, limits, seasons, shadow passes, turns, and conste
   eqBits(limitsBds2.lowBeta.limit.enterRad, ref.limitsBds2LowBeta.enterRad, "bds2.enterRad");
   eqBits(limitsBds2.lowBeta.limit.exitRad, ref.limitsBds2LowBeta.exitRad, "bds2.exitRad");
 
-  const turnsIif = gnssTurnSeasons(lawIif, traj0, start, end200d, { shadowPasses: false });
+  const turnsIif = gnssTurnSeasons(lawIif, traj0, start, end200d, {
+    earth: sphere,
+    shadowPasses: false,
+  });
   assert.equal(turnsIif.noon.length, ref.turnsIif.noonCount);
   assert.equal(turnsIif.midnight.length, ref.turnsIif.midnightCount);
   assertSpanMatches(turnsIif.noon[0].span, ref.turnsIif.noonFirst, "turnsIif.noon[0]");
   assertSpanMatches(turnsIif.midnight[0].span, ref.turnsIif.midnightFirst, "turnsIif.midnight[0]");
 
-  const turnsBds2 = gnssTurnSeasons(lawBds2, traj0, start, end200d, { shadowPasses: false });
+  const turnsBds2 = gnssTurnSeasons(lawBds2, traj0, start, end200d, {
+    earth: sphere,
+    shadowPasses: false,
+  });
   assert.equal(turnsBds2.lowBeta.length, ref.turnsBds2.lowBetaCount);
   assertSpanMatches(turnsBds2.lowBeta[0].span, ref.turnsBds2.lowBetaFirst, "turnsBds2.lowBeta[0]");
 
@@ -180,8 +207,12 @@ test("eclipse_season geometry, limits, seasons, shadow passes, turns, and conste
   // handles must remain live across both calls.
   const laws = [lawIif, lawIii, null];
   const trajs = [traj0, traj1, traj0];
-  const byArray = constellationSeasonsSerial(laws, trajs, start, end200d, { shadowPasses: false });
+  const byArray = constellationSeasonsSerial(laws, trajs, start, end200d, {
+    earth: sphere,
+    shadowPasses: false,
+  });
   const byFactory = constellationSeasonsSerial(laws, (i) => trajs[i], start, end200d, {
+    earth: sphere,
     shadowPasses: false,
   });
   assert.deepEqual(byArray, byFactory);
