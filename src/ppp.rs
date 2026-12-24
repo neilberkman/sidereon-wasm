@@ -249,10 +249,11 @@ pub(crate) struct WeightsInput {
 
 impl Default for WeightsInput {
     fn default() -> Self {
+        let engine = sidereon_core::precise_positioning::KinematicConfig::default().weights;
         Self {
-            code: 1.0,
-            phase: 100.0,
-            elevation_weighting: false,
+            code: engine.code,
+            phase: engine.phase,
+            elevation_weighting: engine.elevation_weighting,
             _nequick_g_arithmetic: Default::default(),
         }
     }
@@ -589,8 +590,9 @@ impl SppMetInput {
 }
 
 /// Auto-initialization policy for the raw-epochs PPP driver. Every field is
-/// optional: omit `initialGuess` to run the per-epoch SPP seed, and the SPP
-/// cold-start guess defaults to all-zero with the troposphere off.
+/// optional: omit `initialGuess` to run the per-epoch SPP seed, whose
+/// cold-start guess is all-zero by default. The seed corrects the troposphere
+/// as the PPP solve does unless `sppTroposphere` is stated.
 #[derive(Deserialize, Default)]
 #[serde(rename_all = "camelCase", default)]
 struct AutoInitOptionsInput {
@@ -598,6 +600,7 @@ struct AutoInitOptionsInput {
     spp_initial_guess: [f64; 4],
     spp_troposphere: Option<bool>,
     spp_met: Option<SppMetInput>,
+    spp_policy: Option<crate::spp::SolvePolicyInput>,
     #[serde(default, rename = "nequickGArithmetic")]
     _nequick_g_arithmetic: crate::ionosphere::MisplacedNequickGArithmetic,
 }
@@ -605,7 +608,12 @@ struct AutoInitOptionsInput {
 impl AutoInitOptionsInput {
     fn to_core(&self) -> Result<PppAutoInitOptions, JsValue> {
         let defaults = PppAutoInitOptions::default();
-        let spp_troposphere = self.spp_troposphere.unwrap_or(defaults.spp_troposphere);
+        let spp_policy = self
+            .spp_policy
+            .as_ref()
+            .map(crate::spp::SolvePolicyInput::to_core)
+            .transpose()?
+            .unwrap_or(defaults.spp_policy);
         if self.initial_guess.is_some() {
             crate::error::reject_unused(
                 "initialGuess, which replaces the SPP start",
@@ -615,30 +623,34 @@ impl AutoInitOptionsInput {
                         Some(self.spp_initial_guess),
                         &[defaults.spp_initial_guess],
                     ),
-                    stated(
-                        "sppTroposphere",
-                        Some(spp_troposphere),
-                        &[defaults.spp_troposphere],
-                    ),
+                    stated("sppTroposphere", self.spp_troposphere, &[false]),
+                    stated("sppPolicy", Some(spp_policy), &[defaults.spp_policy]),
                 ],
             )?;
         }
         crate::error::reject_correction_data(
             "sppTroposphere",
             self.spp_troposphere,
-            spp_troposphere,
+            self.spp_troposphere.unwrap_or(defaults.spp_troposphere),
             &[stated(
                 "sppMet",
                 self.spp_met.as_ref().map(SppMetInput::to_core),
                 &[defaults.spp_met],
             )],
         )?;
-        let mut options = PppAutoInitOptions::default();
-        options.initial_guess = self.initial_guess.as_ref().map(InitialGuessInput::to_core);
-        options.spp_initial_guess = self.spp_initial_guess;
-        options.spp_troposphere = spp_troposphere;
+        let mut options = defaults
+            .with_initial_guess(self.initial_guess.as_ref().map(InitialGuessInput::to_core))
+            .with_spp_initial_guess(self.spp_initial_guess)
+            .with_spp_policy(spp_policy);
+        if let Some(troposphere) = self.spp_troposphere {
+            // True without weather of its own keeps the weather of the PPP solve.
+            let follow = troposphere && self.spp_met.is_none();
+            options = options
+                .with_spp_troposphere(troposphere)
+                .with_follow_ppp_troposphere(follow);
+        }
         if let Some(met) = &self.spp_met {
-            options.spp_met = met.to_core();
+            options = options.with_spp_met(met.to_core());
         }
         Ok(options)
     }
@@ -712,6 +724,28 @@ macro_rules! with_dual_ephemeris_source {
             }
         }
     };
+}
+
+/// The satellites of each epoch whose state `source` extrapolates in a PPP solve
+/// of `epochs`: the receive and the transmission epoch both lie outside the
+/// records of the satellite in the precise product, by up to 900 s. Their orbit
+/// error can reach decimetres. Returns one array of satellite tokens per epoch.
+#[wasm_bindgen(js_name = pppExtrapolatedSats, unchecked_return_type = "string[][]")]
+pub fn ppp_extrapolated_sats(
+    source: &JsEphemerisSource,
+    epochs: JsValue,
+) -> Result<JsValue, JsValue> {
+    let epochs: Vec<EpochInput> = crate::decode::from_value(epochs)
+        .map_err(|e| type_error(&format!("invalid PPP epochs: {e}")))?;
+    let epochs = epochs_to_core(&epochs)?;
+    let sats = with_dual_ephemeris_source!(source, |s| {
+        sidereon_core::precise_positioning::extrapolated_sats(s, &epochs)
+    });
+    let tokens: Vec<Vec<String>> = sats
+        .iter()
+        .map(|epoch| crate::spp::sat_tokens(epoch))
+        .collect();
+    serde_wasm_bindgen::to_value(&tokens).map_err(|error| engine_error(error.to_string()))
 }
 
 /// Solve a static multi-epoch float PPP arc from raw epochs: SPP auto-init

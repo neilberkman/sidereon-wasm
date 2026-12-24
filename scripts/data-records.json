@@ -98,6 +98,7 @@
   "pppCorrectionsWithCodeBias": ["1 [].observations.[]"],
   "pppDetectCycleSlips": ["0 []"],
   "pppEstimateTec": ["0 [].observations.[]"],
+  "pppExtrapolatedSats": ["1 [].civil", "1 [].observations.[]"],
   "pppFdeFloatEpoch": ["1 civil", "1 observations.[]", "2"],
   "pppGeometryFreeM": ["0"],
   "pppLevelSlantTecArc": ["0 []"],
