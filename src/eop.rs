@@ -42,18 +42,22 @@ use crate::label::upper_snake_variant;
 
 #[wasm_bindgen(typescript_custom_section)]
 const TS_EOP: &str = r#"
-export type MissingFieldPolicyLike = MissingFieldPolicy | "skipRow" | "zero";
+export type MissingFieldPolicyLike = MissingFieldPolicy | "keep" | "skipRow" | "zero";
 
 export interface FinalsConversionOptions {
   preferBulletinB?: boolean | null;
   includePredictions?: boolean | null;
+  /** Rows without LOD; "keep" by default. */
   missingLod?: MissingFieldPolicyLike | null;
+  /** Rows without dX/dY; "keep" by default. */
   missingCelestialPole?: MissingFieldPolicyLike | null;
 }
 
 export interface C04ConversionOptions {
   usePoleRates?: boolean | null;
+  /** Rows without LOD; "keep" by default. */
   missingLod?: MissingFieldPolicyLike | null;
+  /** Rows without dX/dY; "keep" by default. */
   missingCelestialPole?: MissingFieldPolicyLike | null;
 }
 
@@ -339,6 +343,10 @@ pub enum MissingFieldPolicy {
     SkipRow,
     /// Substitute `0.0` for the blank optional field.
     Zero,
+    /// Keep the row and leave the value missing (the default). The Earth
+    /// orientation provider takes a missing LOD from the daily UT1 - UTC values
+    /// and refuses epochs next to a row without `dX`/`dY`.
+    Keep,
 }
 
 impl From<MissingFieldPolicy> for CoreMissingFieldPolicy {
@@ -346,6 +354,7 @@ impl From<MissingFieldPolicy> for CoreMissingFieldPolicy {
         match policy {
             MissingFieldPolicy::SkipRow => Self::SkipRow,
             MissingFieldPolicy::Zero => Self::Zero,
+            MissingFieldPolicy::Keep => Self::Keep,
         }
     }
 }
@@ -359,11 +368,16 @@ pub fn missing_field_policy_label(
         policy,
         "policy",
         "MissingFieldPolicy",
-        &[MissingFieldPolicy::SkipRow, MissingFieldPolicy::Zero],
+        &[
+            MissingFieldPolicy::SkipRow,
+            MissingFieldPolicy::Zero,
+            MissingFieldPolicy::Keep,
+        ],
     )?;
     Ok(match policy {
         MissingFieldPolicy::SkipRow => "skipRow",
         MissingFieldPolicy::Zero => "zero",
+        MissingFieldPolicy::Keep => "keep",
     }
     .to_owned())
 }
@@ -495,7 +509,7 @@ fn eop_file_error(error: CoreEopFileError) -> JsValue {
 
 #[derive(Deserialize)]
 #[serde(untagged)]
-enum MissingFieldPolicyInput {
+pub(crate) enum MissingFieldPolicyInput {
     Enum(f64),
     Label(String),
 }
@@ -504,7 +518,7 @@ fn bulletin_b_or_default(stated: Option<bool>) -> bool {
     stated.unwrap_or(CoreFinalsConversionOptions::default().prefer_bulletin_b)
 }
 
-fn parse_missing_field_policy(
+pub(crate) fn parse_missing_field_policy(
     value: MissingFieldPolicyInput,
     field: &str,
 ) -> Result<CoreMissingFieldPolicy, JsValue> {
@@ -512,6 +526,7 @@ fn parse_missing_field_policy(
         MissingFieldPolicyInput::Enum(num) => match index_arg(num, field)? {
             0 => Ok(CoreMissingFieldPolicy::SkipRow),
             1 => Ok(CoreMissingFieldPolicy::Zero),
+            2 => Ok(CoreMissingFieldPolicy::Keep),
             _ => Err(range_error(&format!(
                 "{field} must be a MissingFieldPolicy value"
             ))),
@@ -519,8 +534,9 @@ fn parse_missing_field_policy(
         MissingFieldPolicyInput::Label(label) => match label.as_str() {
             "skipRow" | "skip_row" => Ok(CoreMissingFieldPolicy::SkipRow),
             "zero" => Ok(CoreMissingFieldPolicy::Zero),
+            "keep" => Ok(CoreMissingFieldPolicy::Keep),
             other => Err(type_error(&format!(
-                "invalid {field} {other:?}: expected \"skipRow\" or \"zero\""
+                "invalid {field} {other:?}: expected \"keep\", \"skipRow\" or \"zero\""
             ))),
         },
     }
