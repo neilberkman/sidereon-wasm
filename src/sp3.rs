@@ -30,7 +30,7 @@ pub enum Sp3AccuracyRoundingPolicy {
     Conservative,
 }
 use sidereon_core::ephemeris::{
-    check_continuity, CellSelection, ContinuityDefect, ContinuityOptionRejection,
+    assess_continuity, CellSelection, ContinuityDefect, ContinuityOptionRejection,
     ContinuityOptions, ContinuityOptionsError, EpochWindow, InterpolationNodes, MergeCombine,
     MergeContinuityCell, MergeContinuityCellRole, MergeContinuityReport, MergeContinuityViolation,
     MergeToleranceError, MergeToleranceField, OrbitClass,
@@ -39,8 +39,8 @@ use sidereon_core::ephemeris::{
     Sp3InterpolationOptions, Sp3PositionClockAccuracy as CorePositionClockAccuracy,
     Sp3RawRecordAccuracy as CoreRawRecordAccuracy, Sp3RecordAccuracy as CoreRecordAccuracy,
     Sp3State as CoreState, Sp3VelocityAccuracy as CoreVelocityAccuracy,
-    Sp3Version as CoreSp3Version, SpeedBound, StencilExtent, UnusableSampleReason,
-    WindowContinuityDecision, WindowContinuityVerdict,
+    Sp3Version as CoreSp3Version, SpeedBound, StencilExtent, UntestedContinuitySample,
+    UntestedSampleReason, UnusableSampleReason, WindowContinuityDecision, WindowContinuityVerdict,
 };
 use sidereon_core::observables::ObservableEphemerisSource;
 use sidereon_core::positioning::{
@@ -632,6 +632,7 @@ pub(crate) fn continuity_options_from_bound(
     }
     if let Some(residual_tolerance_m) = residual_tolerance_m {
         options.residual_tolerance_m = residual_tolerance_m;
+        options.orbit_residual_tolerance = None;
     }
     options.validate().map_err(continuity_options_error_js)?;
     if let Some(factor) = gap_threshold_factor {
@@ -1398,7 +1399,9 @@ impl Sp3 {
     /// hold-out interpolation policy; `null` leaves the core default (1.5).
     ///
     /// Returns `{ attested, defects, pairsChecked, residualsChecked,
-    /// residualsSkipped }`. Reports rather than refuses: whether a product with
+    /// residualsSkipped, untested }`. `untested` names every sample the residual
+    /// check did not judge, with the reason; `attested` is false when there is
+    /// one. Reports rather than refuses: whether a product with
     /// defects is acceptable is the caller's decision.
     /// An unusable sample is retained as an `unusable_sample` defect with its
     /// original `sampleIndex`, optional `epochJ2000S`, and reason. Invalid
@@ -1411,11 +1414,12 @@ impl Sp3 {
         residual_tolerance_m: JsValue,
         gap_threshold_factor: JsValue,
     ) -> Result<JsValue, JsValue> {
-        let report = check_continuity(
+        let assessment = assess_continuity(
             &self.inner.precise_ephemeris_samples(),
             &continuity_options(orbit_class, residual_tolerance_m, gap_threshold_factor)?,
         )
         .map_err(continuity_options_error_js)?;
+        let report = &assessment.report;
 
         let defects: Vec<ContinuityDefectJs> = report
             .defects
@@ -1429,6 +1433,7 @@ impl Sp3 {
             pairs_checked: report.pairs_checked,
             residuals_checked: report.residuals_checked,
             residuals_skipped: report.residuals_skipped,
+            untested: untested_js(&assessment.untested),
         };
         serde_wasm_bindgen::to_value(&out).map_err(|error| JsValue::from_str(&error.to_string()))
     }
@@ -1451,12 +1456,15 @@ impl Sp3 {
     ) -> Result<JsValue, JsValue> {
         let window = EpochWindow::new(from_j2000_s, through_j2000_s).map_err(engine_error)?;
         let stencil = StencilExtent::for_sp3(&self.inner).map_err(engine_error)?;
-        let report = check_continuity(
+        let assessment = assess_continuity(
             &self.inner.precise_ephemeris_samples(),
             &continuity_options(orbit_class, residual_tolerance_m, gap_threshold_factor)?,
         )
         .map_err(continuity_options_error_js)?;
-        continuity_verdict_to_js(report.verdict_for_window(window, stencil))
+        continuity_verdict_to_js(
+            assessment.verdict_for_window(window, stencil),
+            &assessment.untested_influencing(window, stencil),
+        )
     }
 
     /// Interpolate `satellite`'s position and clock at each query epoch.
@@ -3381,6 +3389,7 @@ struct MergeContinuityReportJs {
     pairs_checked: usize,
     residuals_checked: usize,
     residuals_skipped: usize,
+    untested: Vec<UntestedContinuitySampleJs>,
     violations: Vec<MergeContinuityViolationJs>,
     splices: Vec<MergeContinuityViolationJs>,
 }
@@ -3399,6 +3408,7 @@ pub(crate) fn merge_continuity_report_to_js(
         pairs_checked: report.report.pairs_checked,
         residuals_checked: report.report.residuals_checked,
         residuals_skipped: report.report.residuals_skipped,
+        untested: untested_js(report.untested()),
         violations: report
             .violations
             .iter()
@@ -3419,12 +3429,14 @@ struct WindowContinuityVerdictJs {
     accepted: bool,
     influencing_defects: Vec<ContinuityDefectJs>,
     influencing_splices: Vec<MergeContinuityViolationJs>,
+    influencing_untested: Vec<UntestedContinuitySampleJs>,
     all_defects: Vec<ContinuityDefectJs>,
     all_splices: Vec<MergeContinuityViolationJs>,
 }
 
 pub(crate) fn continuity_verdict_to_js(
     verdict: WindowContinuityVerdict<'_>,
+    untested: &[&UntestedContinuitySample],
 ) -> Result<JsValue, JsValue> {
     let out = WindowContinuityVerdictJs {
         decision: match verdict.decision {
@@ -3442,6 +3454,7 @@ pub(crate) fn continuity_verdict_to_js(
             .into_iter()
             .map(MergeContinuityViolationJs::from)
             .collect(),
+        influencing_untested: untested_js(untested.iter().copied()),
         all_defects: verdict
             .all_defects
             .iter()
@@ -3472,6 +3485,42 @@ struct ContinuityReportJs {
     pairs_checked: usize,
     residuals_checked: usize,
     residuals_skipped: usize,
+    untested: Vec<UntestedContinuitySampleJs>,
+}
+
+/// A sample that the hold-out residual check did not judge.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct UntestedContinuitySampleJs {
+    satellite: String,
+    epoch_j2000_s: f64,
+    reason: &'static str,
+    tolerance_m: Option<f64>,
+}
+
+fn untested_js<'a>(
+    samples: impl IntoIterator<Item = &'a UntestedContinuitySample>,
+) -> Vec<UntestedContinuitySampleJs> {
+    samples
+        .into_iter()
+        .map(|sample| {
+            let (reason, tolerance_m) = match sample.reason {
+                UntestedSampleReason::NoPrediction => ("no_prediction", None),
+                UntestedSampleReason::OutsideNodes => ("outside_nodes", None),
+                UntestedSampleReason::ToleranceAboveMaximum { tolerance_m } => {
+                    ("tolerance_above_maximum", Some(tolerance_m))
+                }
+                UntestedSampleReason::NoOrbitLimits => ("no_orbit_limits", None),
+                _ => ("unknown", None),
+            };
+            UntestedContinuitySampleJs {
+                satellite: sample.sat.to_string(),
+                epoch_j2000_s: sample.epoch_j2000_s,
+                reason,
+                tolerance_m,
+            }
+        })
+        .collect()
 }
 
 // Typed error details. `wasm-pack` writes these into both `sidereon.d.ts`

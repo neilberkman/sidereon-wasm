@@ -1449,7 +1449,7 @@ impl Sp3MergeReport {
 
     /// Continuity verification of the merged product, `null` when
     /// `verifyContinuity` was not requested: `{ attested, defects,
-    /// pairsChecked, residualsChecked, residualsSkipped, violations, splices }`,
+    /// pairsChecked, residualsChecked, residualsSkipped, untested, violations, splices }`,
     /// where each violation names the contributors whose records it rests on
     /// and `splices` holds the violations that cross a contributor change.
     #[wasm_bindgen(getter)]
@@ -1538,7 +1538,10 @@ impl Sp3MergeReport {
     ) -> Result<JsValue, JsValue> {
         let window = EpochWindow::new(from_j2000_s, through_j2000_s).map_err(engine_error)?;
         match self.continuity.as_ref() {
-            Some(report) => continuity_verdict_to_js(report.verdict_for_window(window)),
+            Some(report) => continuity_verdict_to_js(
+                report.verdict_for_window(window),
+                &report.untested_influencing(window),
+            ),
             None => Ok(JsValue::NULL),
         }
     }
