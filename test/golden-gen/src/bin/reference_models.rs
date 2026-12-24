@@ -26,8 +26,8 @@ use sidereon_core::astro::math::least_squares::{NetlibNumerics, SolveOptions};
 use sidereon_core::astro::propagator::analytic::{
     brouwer_lyddane_mean_elements_with_orekit_terms,
     brouwer_lyddane_osculating_elements_with_orekit_terms, BrouwerLyddanePropagator,
-    CircularElements, EcksteinHechlerPropagator, KeplerianElements, MeanConversionOptions,
-    ZonalHarmonics,
+    CircularElements, EcksteinHechlerPropagator, EcksteinHechlerTerms, KeplerianElements,
+    MeanConversionOptions, ZonalHarmonics,
 };
 use sidereon_core::astro::propagator::{
     ForceModelKind, IntegrationMethod, IntegratorKind, IntegratorOptions, StatePropagator,
@@ -92,6 +92,9 @@ fn rtklib_section(fixtures: &Path) -> Value {
             .unwrap(),
     )
     .unwrap();
+    // The last record of the product is at 01:55.
+    let interpolation = sp3.interpolation_options().with_extrapolate(true);
+    let sp3 = sp3.with_interpolation_options(interpolation);
     let sat_g01: GnssSatelliteId = "G01".parse().unwrap();
     let sp3_epoch = RtklibEpoch::from_civil(2020, 6, 25, 2, 0, 0.25).unwrap();
     let pos_state = sp3.position_rtklib(sat_g01, sp3_epoch).unwrap();
@@ -99,10 +102,13 @@ fn rtklib_section(fixtures: &Path) -> Value {
         .transmit_state_rtklib(sat_g01, sp3_epoch, 21_500_000.0)
         .unwrap();
 
-    let nav = BroadcastEphemeris::from_nav(
+    let mut nav = BroadcastEphemeris::from_nav(
         &std::fs::read_to_string(fixtures.join("nav/ESBC00DNK_R_20201770000_01D_MN.rnx")).unwrap(),
     )
     .unwrap();
+    nav.set_selection_policy(
+        sidereon_core::ephemeris::BroadcastSelectionPolicy::RtklibNearestReference,
+    );
     let obs_doc = RinexObs::parse(
         &std::fs::read_to_string(fixtures.join("obs/ESBC00DNK_R_20201770000_01D_30S_MO_trim.rnx"))
             .unwrap(),
@@ -110,7 +116,7 @@ fn rtklib_section(fixtures: &Path) -> Value {
     .unwrap();
     use sidereon_core::positioning::{
         solve_spp_from_rinex_obs_exact_with_policy, spp_inputs_from_rinex_obs,
-        GalileoIonosphereModel, RinexSppOptions, SolvePolicy,
+        GalileoIonosphereModel, RinexSppOptions, SolvePolicy, TroposphereModel,
     };
     use sidereon_core::rtcm::{Message, MsmHeader, MsmKind, MsmMessage, MsmSatellite, MsmSignal};
     let msm = MsmMessage {
@@ -154,9 +160,10 @@ fn rtklib_section(fixtures: &Path) -> Value {
         GalileoIonosphereModel::NequickG,
     ]
     .map(|model| {
-        let opts = RinexSppOptions::default_for(&obs_doc)
+        let mut opts = RinexSppOptions::default_for(&obs_doc)
             .unwrap()
             .with_galileo_ionosphere(model);
+        opts.troposphere_model = TroposphereModel::Rtklib;
         let epochs = spp_inputs_from_rinex_obs(&obs_doc, &nav, &opts).unwrap();
         let coefficients = epochs[0]
             .inputs
@@ -230,7 +237,7 @@ fn rtklib_section(fixtures: &Path) -> Value {
         sbas_iono: None,
         glonass_channels: BTreeMap::new(),
         met: Default::default(),
-        troposphere_model: Default::default(),
+        troposphere_model: TroposphereModel::Rtklib,
         robust: None,
         pseudorange_code: PseudorangeCode::SingleFrequency,
         qzss_clock: Default::default(),
@@ -522,7 +529,7 @@ fn chi2_section() -> Value {
 
 fn attitude_section() -> Value {
     let gravity = ZonalHarmonics::earth();
-    let turn_orbit = EcksteinHechlerPropagator::from_mean_elements(
+    let turn_orbit = EcksteinHechlerPropagator::from_mean_elements_with_terms(
         0.0,
         CircularElements {
             a_km: 26560.0,
@@ -533,6 +540,7 @@ fn attitude_section() -> Value {
             mean_latitude_argument_rad: 4.9,
         },
         &gravity,
+        EcksteinHechlerTerms::Orekit,
     )
     .unwrap();
     let traj = OrbitAttitudeTrajectory::from_eckstein_hechler(&turn_orbit);

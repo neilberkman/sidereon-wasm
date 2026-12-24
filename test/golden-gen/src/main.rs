@@ -25,9 +25,10 @@ use sidereon_core::observables::{
     ObservableTroposphereCorrection, PredictOptions,
 };
 use sidereon_core::positioning::{
-    solve_static, solve_with_doppler_velocity, Corrections, DopplerObservation, EphemerisSource,
-    KlobucharCoeffs, Observation, PseudorangeCode, QzssClock, SolveInputs, SolvePolicy,
-    StaticEpoch, StaticSolveOptions, SurfaceMet, TroposphereModel,
+    solve_static, solve_with_doppler_velocity_with_options, Corrections, DopplerEarthRotation,
+    DopplerObservation, DopplerVelocityOptions, EphemerisSource, KlobucharCoeffs, Observation,
+    PseudorangeCode, QzssClock, SolveInputs, SolvePolicy, StaticEpoch, StaticSolveOptions,
+    SurfaceMet, TroposphereModel,
 };
 use sidereon_core::ppp_corrections::CivilDateTime;
 use sidereon_core::precise_positioning::{
@@ -354,7 +355,14 @@ fn spp_doppler_section(range_rates: &[(GnssSatelliteId, f64)]) -> Value {
             sat_clock_drift_s_s: 0.0,
         })
         .collect();
-    let fused = solve_with_doppler_velocity(&sp3, &inputs, &doppler, true).expect("fused solve");
+    let fused = solve_with_doppler_velocity_with_options(
+        &sp3,
+        &inputs,
+        &doppler,
+        true,
+        DopplerVelocityOptions::default().with_earth_rotation(DopplerEarthRotation::RtklibResdop),
+    )
+    .expect("fused solve");
     let velocity = fused.velocity.expect("velocity solved");
     json!({
         "tRxJ2000S": hex(t_rx),
@@ -1292,6 +1300,7 @@ fn tle_fit_section() -> Value {
     config.loss = Loss::SoftL1;
     config.f_scale = 1.0;
     config.x_scale = Some(XScale::Jac);
+    config.subproblem = trust_region_least_squares::trf::TrustRegionSubproblem::SciPy;
     config.max_nfev = Some(80);
     config.metadata = TleMetadata {
         catalog_number: 25544,
@@ -1514,7 +1523,7 @@ fn v450_apis_section() -> Value {
     };
     use sidereon_core::astro::frames::TdbEarthOrientationProvider;
     use sidereon_core::astro::math::least_squares::TrustRegionSolve;
-    use sidereon_core::astro::propagator::{ForceModelKind, IntegratorKind};
+    use sidereon_core::astro::propagator::{ForceModelKind, IntegrationMethod, IntegratorKind};
     use sidereon_core::astro::time::ExactEpoch;
     use sidereon_core::ephemeris::{
         fit_sp3_ecef_precise_orbit, OrbitFitCovariance, OrbitFitOptions,
@@ -1559,8 +1568,12 @@ fn v450_apis_section() -> Value {
         .expect("precise samples");
     let interpolant = PreciseEphemerisInterpolant::from_precise_ephemeris_samples(&samples);
 
-    let nav = BroadcastEphemeris::from_nav(&fixture_text("nav/ESBC00DNK_R_20201770000_01D_MN.rnx"))
-        .expect("parse nav");
+    let mut nav =
+        BroadcastEphemeris::from_nav(&fixture_text("nav/ESBC00DNK_R_20201770000_01D_MN.rnx"))
+            .expect("parse nav");
+    nav.set_selection_policy(
+        sidereon_core::ephemeris::BroadcastSelectionPolicy::RtklibNearestReference,
+    );
     let ssr_store = SsrCorrectionStore::new();
     let ssr_source =
         SsrCorrectedEphemeris::new(&nav, &ssr_store).with_fallback(SsrFallbackPolicy {
@@ -1715,7 +1728,6 @@ fn v450_apis_section() -> Value {
     };
     qr_opts.integrator = IntegratorKind::Rk4;
     qr_opts.integrator_options.initial_step = 60.0;
-    qr_opts.integrator_options.max_step = 60.0;
     let qr_fit = fit_sp3_ecef_precise_orbit(&sp3_g02, g02, &eop, &qr_opts).expect("qr fit");
 
     let mut auto_opts = qr_opts.clone();
@@ -1727,10 +1739,13 @@ fn v450_apis_section() -> Value {
     let tr_two_body_fit =
         fit_sp3_ecef_precise_orbit(&sp3_g02, g02, &eop, &tr_two_body_opts).expect("tr fit");
 
-    let tr_default_opts = OrbitFitOptions::trust_region(TrustRegionSolve::OwnedGaussianFirstTie);
+    let mut tr_default_opts =
+        OrbitFitOptions::trust_region(TrustRegionSolve::OwnedGaussianFirstTie);
+    tr_default_opts.integrator_options.method = Some(IntegrationMethod::DormandPrince54);
     let tr_default_fit =
         fit_sp3_ecef_precise_orbit(&sp3_g02, g02, &eop, &tr_default_opts).expect("tr default fit");
-    let tr_lu_opts = OrbitFitOptions::trust_region(TrustRegionSolve::NalgebraLu);
+    let mut tr_lu_opts = OrbitFitOptions::trust_region(TrustRegionSolve::NalgebraLu);
+    tr_lu_opts.integrator_options.method = Some(IntegrationMethod::DormandPrince54);
     let tr_lu_fit =
         fit_sp3_ecef_precise_orbit(&sp3_g02, g02, &eop, &tr_lu_opts).expect("tr lu fit");
 
@@ -1813,7 +1828,7 @@ fn v450_apis_section() -> Value {
     })
 }
 
-const CORE_REV: &str = "81a7ab3b7d206936c94aaa7c724dad2e216d0a2f";
+const CORE_REV: &str = "566a27b199d6e131231da2f29fd5ce2172150548";
 
 fn esbc() -> Value {
     use sidereon_core::precise_positioning::{
@@ -1826,6 +1841,7 @@ fn esbc() -> Value {
     let init = || {
         let mut init = PppAutoInitOptions::default();
         init.spp_troposphere = false;
+        init.follow_ppp_troposphere = false;
         init
     };
     let state = ppp_state(&fx);
@@ -1876,7 +1892,7 @@ fn main() {
     let (velocity, range_rates) = velocity_section();
     let doc = json!({
         "source": format!(
-            "sidereon-core 4.7.0 ({rev})"
+            "sidereon-core 4.8.0 ({rev})"
         ),
         "coreRev": rev,
         "velocity": velocity,

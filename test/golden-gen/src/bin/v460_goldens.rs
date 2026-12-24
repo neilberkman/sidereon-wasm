@@ -65,7 +65,7 @@ use sidereon_core::astro::attitude::gnss::{
 use sidereon_core::astro::events::eclipse::EarthShadowModel;
 use sidereon_core::astro::omm::parse_json_array;
 use sidereon_core::astro::propagator::analytic::{
-    CircularElements, EcksteinHechlerPropagator, ZonalHarmonics,
+    CircularElements, EcksteinHechlerPropagator, EcksteinHechlerTerms, ZonalHarmonics,
 };
 use sidereon_core::ephemeris::{BroadcastRecord, NavMessage};
 use sidereon_core::orbit_scoring::{ClockDatum, ErrorStats, TriadVelocity};
@@ -86,7 +86,7 @@ use sidereon_core::ephemeris::{
 };
 use sidereon_core::positioning::{
     solve_spp_from_rinex_obs_exact, spp_inputs_from_rinex_obs, Corrections, EphemerisSource,
-    RinexSppOptions, RinexSppSource,
+    RinexSppOptions, RinexSppSource, TroposphereModel,
 };
 use sidereon_core::ppp_corrections::CivilDateTime;
 use sidereon_core::precise_positioning::{
@@ -1005,7 +1005,7 @@ fn eclipse_season_section() -> Value {
     let orbits: Vec<EcksteinHechlerPropagator> = [0.0_f64, 60.0]
         .into_iter()
         .map(|raan_deg| {
-            EcksteinHechlerPropagator::from_mean_elements(
+            EcksteinHechlerPropagator::from_mean_elements_with_terms(
                 start,
                 CircularElements {
                     a_km: 26_560.0,
@@ -1016,6 +1016,7 @@ fn eclipse_season_section() -> Value {
                     mean_latitude_argument_rad: 0.0,
                 },
                 &ZonalHarmonics::earth(),
+                EcksteinHechlerTerms::Orekit,
             )
             .expect("eckstein hechler orbit")
         })
@@ -1023,7 +1024,8 @@ fn eclipse_season_section() -> Value {
     let traj0 = OrbitAttitudeTrajectory::from_eckstein_hechler(&orbits[0]);
     let sample0 = traj0.sample(start).expect("sample at start");
 
-    let opts_no_passes = SeasonOptions::default().with_shadow_passes(false);
+    let sphere = SeasonOptions::default().with_earth(EarthShadowModel::Spherical);
+    let opts_no_passes = sphere.with_shadow_passes(false);
     let geom = season_geometry(&sample0, &opts_no_passes).expect("season geometry");
     let geom_oblate = season_geometry(
         &sample0,
@@ -1053,13 +1055,8 @@ fn eclipse_season_section() -> Value {
 
     // 2-day window centered on the first eclipse season minimum |beta| with shadow passes enabled.
     let mid = seasons_200d[0].span.min_abs_beta_epoch_s;
-    let seasons_passes = eclipse_seasons(
-        &traj0,
-        mid - 86_400.0,
-        mid + 86_400.0,
-        &SeasonOptions::default(),
-    )
-    .expect("eclipse seasons with passes");
+    let seasons_passes = eclipse_seasons(&traj0, mid - 86_400.0, mid + 86_400.0, &sphere)
+        .expect("eclipse seasons with passes");
 
     let law_iif = GnssAttitudeLaw::for_block(GnssBlock::GpsIIF, None).expect("GpsIIF law");
     let law_iii = GnssAttitudeLaw::for_block(GnssBlock::GpsIII, None).expect("GpsIII law");
@@ -1180,10 +1177,12 @@ fn prediction_quality_section() -> Value {
         fixture_text("sp3/IGS0OPSULT_20261320000_02D_15M_ORB_2145_0415.SP3").as_bytes(),
     )
     .expect("parse ULT 0000");
-    let brdc = BroadcastEphemeris::from_nav(&fixture_text(
-        "nav/BRDC00IGS_R_20261330000_ZIM2_GPS.rnx",
-    ))
-    .expect("parse BRDC");
+    let mut brdc =
+        BroadcastEphemeris::from_nav(&fixture_text("nav/BRDC00IGS_R_20261330000_ZIM2_GPS.rnx"))
+            .expect("parse BRDC");
+    brdc.set_selection_policy(
+        sidereon_core::ephemeris::BroadcastSelectionPolicy::RtklibNearestReference,
+    );
 
     let start_s = 831_902_400.0;
     let step_s = 900.0;
@@ -1302,13 +1301,17 @@ fn gaps_section() -> Value {
         "obs/ESBC00DNK_R_20201770000_01D_30S_MO_trim.rnx",
     ))
     .expect("parse ESBC obs");
-    let esbc_nav =
+    let mut esbc_nav =
         BroadcastEphemeris::from_nav(&fixture_text("nav/ESBC00DNK_R_20201770000_01D_MN.rnx"))
             .expect("parse ESBC nav");
+    esbc_nav.set_selection_policy(
+        sidereon_core::ephemeris::BroadcastSelectionPolicy::RtklibNearestReference,
+    );
     let gps_only_policy = SignalPolicy {
         codes: BTreeMap::from([(GnssSystem::Gps, vec!["C1C".to_string()])]),
     };
     let mut rinex_opts_gps = RinexSppOptions::new(gps_only_policy);
+    rinex_opts_gps.troposphere_model = TroposphereModel::Rtklib;
     rinex_opts_gps.corrections = Corrections {
         ionosphere: true,
         troposphere: true,
@@ -1337,7 +1340,10 @@ fn gaps_section() -> Value {
         }
     }
     let mut sbas_inputs = base_inputs.clone();
-    sbas_inputs.sbas_iono = Some(SbasIonoGrid::new(igps, 1));
+    sbas_inputs.sbas_iono = Some(
+        SbasIonoGrid::new(igps, 1)
+            .with_variance_model(sidereon_core::sbas::SbasIonoVarianceModel::RtklibAgeScaled),
+    );
     let fde_sbas = fde_spp(&esbc_nav, &sbas_inputs, false, &fde_opts).expect("broadcast FDE sbas");
 
     // 3. RINEX OBS SPP convenience with Sp3, RinexSppSource::with_broadcast_context, and RinexSppSource::new(&interp)
@@ -1347,6 +1353,7 @@ fn gaps_section() -> Value {
     .expect("parse COD SP3");
     let cod_interp = PreciseEphemerisInterpolant::from_sp3(&cod_sp3);
     let mut rinex_opts_sp3 = RinexSppOptions::default_for(&esbc_obs).expect("default rinex opts");
+    rinex_opts_sp3.troposphere_model = TroposphereModel::Rtklib;
     rinex_opts_sp3.corrections = Corrections {
         ionosphere: true,
         troposphere: true,
@@ -1498,17 +1505,20 @@ fn gaps_section() -> Value {
         false,
     );
 
+    let mut plain_start = PppAutoInitOptions::default();
+    plain_start.spp_troposphere = false;
+    plain_start.follow_ppp_troposphere = false;
     let ppp_float_interp = solve_ppp_auto_init_float(
         &ppp_interp,
         &ppp_epochs,
-        PppAutoInitOptions::default(),
+        plain_start.clone(),
         float_cfg_rc.clone(),
     )
     .expect("ppp auto init float interp");
     let ppp_float_canonical = solve_ppp_auto_init_float_with_strategy(
         &ppp_artifact,
         &ppp_epochs,
-        PppAutoInitOptions::default(),
+        plain_start.clone(),
         float_cfg_rc.clone(),
         PppAutoInitStrategy::Canonical,
     )
@@ -1516,7 +1526,7 @@ fn gaps_section() -> Value {
     let ppp_fixed_interp = solve_ppp_auto_init_fixed(
         &ppp_interp,
         &ppp_epochs,
-        PppAutoInitOptions::default(),
+        plain_start.clone(),
         float_cfg_rc.clone(),
         fixed_cfg_rc.clone(),
     )
@@ -1524,7 +1534,7 @@ fn gaps_section() -> Value {
     let ppp_fixed_canonical = solve_ppp_auto_init_fixed_with_strategy(
         &ppp_artifact,
         &ppp_epochs,
-        PppAutoInitOptions::default(),
+        plain_start.clone(),
         float_cfg_rc,
         fixed_cfg_rc,
         PppAutoInitStrategy::Canonical,

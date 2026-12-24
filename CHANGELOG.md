@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [4.8.0] - 2026-12-24
+
 ### Added
 
 - Every receiver solve that takes an SPP request accepts the limits and the coarse search of `solveSpp`: `maxPdop`, `maxGdop`, `minPlausibleRadiusM`, `maxPlausibleRadiusM`, `maxConvergedResidualRmsM`, `validation` and `coarseSearchSeeds`. `solveStatic` has one set of them for all epochs, in its options or in the epochs. `sppPolicy` of the PPP auto-init options holds those of the code solutions that start the solve.
@@ -21,6 +23,9 @@
 
 ### Changed
 
+- Engine update to the published `sidereon` and `sidereon-core` 4.8.0 and `trust-region-least-squares` 0.15.0 releases.
+- Scenario results identify the engine as `4.8.0:scenario-observables-v1`. The engine version is included in the determinism fingerprint.
+- The default NTRIP `User-Agent` product contains the engine version and is now `sidereon/4.8.0`.
 - The WebAssembly module is larger: 21.8 MB, where it was 20.1 MB in 4.7.0.
 - Times are converted by one set of engine functions, exact and rounded once. Results that differ from 4.7.0:
   - An epoch labelled `:60` (a leap second) in an SP3 or RINEX clock file was given one second early in `...J2000Seconds` outputs, merge reports and samples. It is now the second after `:59`: `:60.25` gives the J2000 second of the following midnight plus `0.25`. The label itself is kept, and an epoch taken from a file and passed back still names it.

@@ -137,18 +137,24 @@ fn analytic_orbits() -> Value {
         raan_rad: 0.3,
         mean_anomaly_rad: 0.4,
     };
-    let eh =
-        analytic::EcksteinHechlerPropagator::from_mean_elements(0.0, circular, &gravity).unwrap();
+    let eh = analytic::EcksteinHechlerPropagator::from_mean_elements_with_terms(
+        0.0,
+        circular,
+        &gravity,
+        analytic::EcksteinHechlerTerms::Orekit,
+    )
+    .unwrap();
     let bl = analytic::BrouwerLyddanePropagator::from_mean_elements(0.0, keplerian, &gravity, 0.0)
         .unwrap();
     let eh_state = eh.propagate(60.0).unwrap();
     let bl_state = bl.propagate(60.0).unwrap();
     let (eh_r, eh_v) = circular.to_cartesian(gravity.mu_km3_s2).unwrap();
     let (bl_r, bl_v) = keplerian.to_cartesian(gravity.mu_km3_s2).unwrap();
-    let eh_mean = analytic::eckstein_hechler_mean_elements(
+    let eh_mean = analytic::eckstein_hechler_mean_elements_with_terms(
         &eh_state,
         &gravity,
         analytic::MeanConversionOptions::ECKSTEIN_HECHLER_DEFAULT,
+        analytic::EcksteinHechlerTerms::Orekit,
     )
     .unwrap();
     let bl_mean = analytic::brouwer_lyddane_mean_elements(
@@ -157,10 +163,11 @@ fn analytic_orbits() -> Value {
         analytic::MeanConversionOptions::BROUWER_LYDDANE_DEFAULT,
     )
     .unwrap();
-    let eh_prop_mean = analytic::EcksteinHechlerPropagator::new(
+    let eh_prop_mean = analytic::EcksteinHechlerPropagator::new_with_terms(
         &eh_state,
         &gravity,
         analytic::MeanConversionOptions::ECKSTEIN_HECHLER_DEFAULT,
+        analytic::EcksteinHechlerTerms::Orekit,
     )
     .unwrap()
     .mean_elements();
@@ -479,10 +486,13 @@ fn attitude_trajectories() -> Value {
         "../../../fixtures/sp3/GBM0MGXRAP_20201770000_01D_05M_ORB_120epoch.sp3"
     ))
     .unwrap();
-    let nav = BroadcastEphemeris::from_nav(include_str!(
+    let mut nav = BroadcastEphemeris::from_nav(include_str!(
         "../../../fixtures/nav/ESBC00DNK_R_20201770000_01D_MN.rnx"
     ))
     .unwrap();
+    nav.set_selection_policy(
+        sidereon_core::ephemeris::BroadcastSelectionPolicy::RtklibNearestReference,
+    );
     let satellite = "G03".parse().unwrap();
     let earth_fixed_epoch = tdb_from_tt_j2000_seconds(
         j2000_seconds(2020, 6, 25, 0, 30, 45.0)
@@ -536,7 +546,7 @@ fn attitude_trajectories() -> Value {
     .unwrap();
 
     let gravity = analytic::ZonalHarmonics::earth();
-    let eh = analytic::EcksteinHechlerPropagator::from_mean_elements(
+    let eh = analytic::EcksteinHechlerPropagator::from_mean_elements_with_terms(
         0.0,
         analytic::CircularElements {
             a_km: 26560.0,
@@ -547,6 +557,7 @@ fn attitude_trajectories() -> Value {
             mean_latitude_argument_rad: 4.9,
         },
         &gravity,
+        analytic::EcksteinHechlerTerms::Orekit,
     )
     .unwrap();
     let bl = analytic::BrouwerLyddanePropagator::from_mean_elements(
