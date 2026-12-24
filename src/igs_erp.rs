@@ -32,6 +32,7 @@ use crate::error::{
 };
 use crate::gnss_almanac::parse_scale_instant;
 use crate::label::upper_snake_variant;
+use sidereon_core::astro::time::eop::MissingFieldPolicy;
 
 #[wasm_bindgen(typescript_custom_section)]
 const TS_IGS_ERP: &str = r#"
@@ -831,6 +832,15 @@ pub struct IgsErpFile {
     inner: CoreIgsErpFile,
 }
 
+fn missing_celestial_pole_policy(value: JsValue) -> Result<MissingFieldPolicy, JsValue> {
+    let stated: Option<crate::eop::MissingFieldPolicyInput> = crate::decode::from_value(value)
+        .map_err(|e| type_error(&format!("invalid missingCelestialPole: {e}")))?;
+    stated.map_or_else(
+        || Ok(MissingFieldPolicy::default()),
+        |policy| crate::eop::parse_missing_field_policy(policy, "missingCelestialPole"),
+    )
+}
+
 #[wasm_bindgen]
 impl IgsErpFile {
     /// Parse an IGS ERP version 2 file from UTF-8 text.
@@ -953,16 +963,24 @@ impl IgsErpFile {
     /// Convert this ERP file into daily midnight-UTC [`Iers2010EopSample`]
     /// entries spanning the integer UTC MJDs covered by the file. Throws when
     /// adjacent records are out of order or more than 37 days apart.
+    /// `missingCelestialPole` says what days without `dX`/`dY` become: `"keep"`
+    /// (the default) leaves them missing, `"zero"` states zero, `"skipRow"`
+    /// leaves the day out.
     #[wasm_bindgen(js_name = toIers2010EopSamples)]
     pub fn to_iers2010_eop_samples(
         &self,
         #[wasm_bindgen(unchecked_optional_param_type = "ErpZonalTidePolicyLike | null")]
         tide_policy: JsValue,
+        #[wasm_bindgen(unchecked_optional_param_type = "MissingFieldPolicyLike | null")]
+        missing_celestial_pole: JsValue,
     ) -> Result<Vec<Iers2010EopSample>, JsValue> {
         let policy = parse_zonal_tide_policy_js(tide_policy)?;
         let samples = self
             .inner
-            .to_iers2010_eop_samples(policy)
+            .to_iers2010_eop_samples_with_policy(
+                policy,
+                missing_celestial_pole_policy(missing_celestial_pole)?,
+            )
             .map_err(erp_error)?;
         Ok(samples
             .into_iter()
@@ -973,14 +991,24 @@ impl IgsErpFile {
     /// Convert this ERP file directly into a strict
     /// [`Iers2010EarthOrientationProvider`] over the covered midnight-UTC days.
     /// Throws when adjacent records are out of order or more than 37 days apart.
+    /// `missingCelestialPole` is that of `toIers2010EopSamples`; with `"keep"`
+    /// the provider refuses epochs next to a day without `dX`/`dY`.
     #[wasm_bindgen(js_name = toIers2010Provider)]
     pub fn to_iers2010_provider(
         &self,
         #[wasm_bindgen(unchecked_optional_param_type = "ErpZonalTidePolicyLike | null")]
         tide_policy: JsValue,
+        #[wasm_bindgen(unchecked_optional_param_type = "MissingFieldPolicyLike | null")]
+        missing_celestial_pole: JsValue,
     ) -> Result<Iers2010EarthOrientationProvider, JsValue> {
         let policy = parse_zonal_tide_policy_js(tide_policy)?;
-        let provider = self.inner.to_iers2010_provider(policy).map_err(erp_error)?;
+        let provider = self
+            .inner
+            .to_iers2010_provider_with_policy(
+                policy,
+                missing_celestial_pole_policy(missing_celestial_pole)?,
+            )
+            .map_err(erp_error)?;
         Ok(Iers2010EarthOrientationProvider::from_core(provider))
     }
 

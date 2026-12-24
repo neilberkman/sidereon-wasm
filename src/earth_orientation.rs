@@ -59,6 +59,11 @@ fn parse_mjd(mjd: f64) -> Result<i32, JsValue> {
 #[derive(Clone, PartialEq)]
 pub struct Iers2010EopSample(CoreEopSample);
 
+/// A value of an EOP sample, or `None` where it is missing.
+fn known(value: f64) -> Option<f64> {
+    (!value.is_nan()).then_some(value)
+}
+
 impl Iers2010EopSample {
     pub(crate) fn from_core(sample: CoreEopSample) -> Self {
         Self(sample)
@@ -69,10 +74,23 @@ impl Iers2010EopSample {
 impl Iers2010EopSample {
     /// Compare the stored value.
     pub fn equals(&self, other: &Iers2010EopSample) -> bool {
-        self.0 == other.0
+        // Missing values are NaN in the engine and equal each other here.
+        let present = |sample: &CoreEopSample| CoreEopSample {
+            lod_s: sample.lod().unwrap_or_default(),
+            dx_arcsec: known(sample.dx_arcsec).unwrap_or_default(),
+            dy_arcsec: known(sample.dy_arcsec).unwrap_or_default(),
+            ..*sample
+        };
+        present(&self.0) == present(&other.0)
+            && self.lod_s().is_some() == other.lod_s().is_some()
+            && self.dx_arcsec().is_some() == other.dx_arcsec().is_some()
+            && self.dy_arcsec().is_some() == other.dy_arcsec().is_some()
     }
 
     /// Specify daily Earth orientation parameters and optional pole rates.
+    ///
+    /// `lodS`, `dxArcsec` and `dyArcsec` are `null` or `undefined` where the
+    /// source has no value, as in the predicted rows of IERS files.
     #[allow(clippy::too_many_arguments)]
     #[wasm_bindgen(constructor)]
     pub fn new(
@@ -80,9 +98,9 @@ impl Iers2010EopSample {
         xp_arcsec: f64,
         yp_arcsec: f64,
         ut1_minus_utc_s: f64,
-        lod_s: f64,
-        dx_arcsec: f64,
-        dy_arcsec: f64,
+        lod_s: Option<f64>,
+        dx_arcsec: Option<f64>,
+        dy_arcsec: Option<f64>,
         pole_rates_rad_s: Option<Vec<f64>>,
     ) -> Result<Self, JsValue> {
         let pole_rates_rad_s = pole_rates_rad_s
@@ -97,9 +115,9 @@ impl Iers2010EopSample {
             xp_arcsec,
             yp_arcsec,
             ut1_minus_utc_s,
-            lod_s,
-            dx_arcsec,
-            dy_arcsec,
+            lod_s: lod_s.unwrap_or(CoreEopSample::MISSING),
+            dx_arcsec: dx_arcsec.unwrap_or(CoreEopSample::MISSING),
+            dy_arcsec: dy_arcsec.unwrap_or(CoreEopSample::MISSING),
             pole_rates_rad_s,
         }))
     }
@@ -128,22 +146,22 @@ impl Iers2010EopSample {
         self.0.ut1_minus_utc_s
     }
 
-    /// Excess length of day in seconds.
+    /// Excess length of day in seconds; `undefined` where it is missing.
     #[wasm_bindgen(getter, js_name = lodS)]
-    pub fn lod_s(&self) -> f64 {
-        self.0.lod_s
+    pub fn lod_s(&self) -> Option<f64> {
+        self.0.lod()
     }
 
-    /// Celestial intermediate pole X correction in arcseconds.
+    /// Celestial intermediate pole X correction in arcseconds; `undefined` where it is missing.
     #[wasm_bindgen(getter, js_name = dxArcsec)]
-    pub fn dx_arcsec(&self) -> f64 {
-        self.0.dx_arcsec
+    pub fn dx_arcsec(&self) -> Option<f64> {
+        known(self.0.dx_arcsec)
     }
 
-    /// Celestial intermediate pole Y correction in arcseconds.
+    /// Celestial intermediate pole Y correction in arcseconds; `undefined` where it is missing.
     #[wasm_bindgen(getter, js_name = dyArcsec)]
-    pub fn dy_arcsec(&self) -> f64 {
-        self.0.dy_arcsec
+    pub fn dy_arcsec(&self) -> Option<f64> {
+        known(self.0.dy_arcsec)
     }
 
     /// Optional x and y pole rates in radians per second.
