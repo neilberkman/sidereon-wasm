@@ -332,7 +332,11 @@ The owner heartbeat and every takeover decision use the engine's bounded
 single-flight policy. Publication writes the immutable entry and marker in one
 strict-durability transaction; reads return bytes only after shared schema-v3
 verification. Call `owner.abandon()` when acquisition stops before publication.
-The legacy `withLock` method remains available for Web Locks callers.
+The legacy `withLock` method remains available for Web Locks callers. It waits up
+to 30 minutes for the lock by default, because its holder may be downloading the
+product; `timeoutMs` states another time. `exactCacheDefaults()` and
+`productRequestDefaults()` return the engine's times and number of attempts, and
+`isRetryableProductStatus(status)` tells whether to repeat a request.
 
 `cache.prune({ maxAgeMs, maxTotalBytes, dryRun })` removes entries committed at
 least `maxAgeMs` ago, then the oldest commits until the rest has at most
@@ -500,8 +504,11 @@ Options objects refuse an unknown, misspelled or misplaced name with a
 records such as observations, samples, stations and messages may have further
 properties; a misspelled optional field of a record has no effect.
 A known option that the chosen mode does not use is refused as well: `fScale` with
-the linear loss, `zonal` with `kind: "two_body"`. A value that states what happens
-anyway and the default of the option are accepted. The data and the model of a
+the linear loss, `zonal` with `kind: "two_body"`, `relTol` with Dormand–Prince
+8(5,3), other ionosphere coefficients beside `sbasIono`, `met` with
+`troposphereModel: "rtklib"`, `nequickGArithmetic: "fast"` in a solve without
+NeQuick-G. A value that states what happens anyway and the default of the option
+are accepted. The data and the model of a
 correction (`klobuchar`, `beidouKlobuchar`, `galileoNequick`, `sbasIono`,
 `nequickGArithmetic`, `met`, `troposphereModel`) may stay in a request that states
 `corrections.ionosphere` or `corrections.troposphere` as `false`; they are refused
@@ -586,7 +593,9 @@ Holmes–Featherstone recursion, including SI-unit perturbations via
 
 `EcksteinHechlerPropagator` handles near-circular zonal orbits using
 `CircularElements`. `BrouwerLyddanePropagator` uses `KeplerianElements` for
-elliptic zonal orbits, with optional Orekit-term constructors and element
+elliptic zonal orbits. `EcksteinHechlerPropagator` uses the published terms
+(`EcksteinHechlerTerms.Published`); `EcksteinHechlerTerms.Orekit` selects those of
+Orekit 13.1.10. `BrouwerLyddanePropagator` has optional Orekit-term constructors and element
 conversions (`newWithOrekitTerms`, `fromMeanElementsWithOrekitTerms`,
 `brouwerLyddaneMeanElementsWithOrekitTerms`,
 `brouwerLyddaneOsculatingElementsWithOrekitTerms`). Both expose mean and
@@ -625,7 +634,10 @@ Dormand–Prince 5(4) with column-scaled. `integrator: "dp54"` selects
 Dormand–Prince 5(4) everywhere and `"rk4"` RK4.
 `integratorOptions.method` names a method and takes precedence, and
 `integratorOptions.integrationSelector: IntegrationSelector.Automatic` states the
-automatic choice. Use
+automatic choice. A field that the method does not read is refused unless it has
+its default value: `relTol` and `initialStepS` with Dormand–Prince 8(5,3), whose
+accuracy `absTol` sets, and `absTol`, `relTol`, `minStepS` and `maxStepS` with RK4.
+Dormand–Prince 5(4) reads all of them. Use
 `NormalizedQrOptions` to customize normalized QR. To restore the 4.2.0
 estimator and integrator settings, select `OrbitParameterEstimator.columnScaled()`
 with `integrator: "dp54"`, use the standard
@@ -653,11 +665,15 @@ elements to inertial GCRS samples with caller-supplied diagonal parameter
 scales, and `positionVelocityGcrsAtOffset` evaluates GCRS position and velocity
 at an offset from the reference epoch. Failures from reduced-orbit fitting
 and evaluation expose a typed `ReducedOrbitError` with a `detail` payload.
-Reduced-orbit fitting uses SciPy's unbounded trust-region reflective
+Reduced-orbit fitting uses an unbounded trust-region reflective
 algorithm with Reference BLAS/LAPACK 3.12.1. Default SPP uses RTKLIB demo5
 `estpos` iteration and `solveSppWithDopplerVelocity` uses RTKLIB demo5 `estvel`
-at the SPP fix; multi-epoch static positioning and source localization use
-SciPy's trust-region reflective solver with netlib contraction disabled.
+at the SPP fix, with the Earth-rotation term as the derivative of that of the
+range (`earthRotation: "rtklibResdop"` states RTKLIB's). Multi-epoch static
+positioning and source localization use a trust-region reflective solver with
+netlib contraction disabled. These fits take the step of MINPACK's `lmpar`.
+`subproblem: "scipy"` selects SciPy's step in `solveStatic`, `fitTle`,
+`locateSource`, the broadcast fits and the trajectory fit.
 
 ## RTKLIB reference positioning, ARAIM and chi-square quantiles
 
@@ -689,9 +705,9 @@ meteorology and any robust weighting settings into the solve. The civil
 receive label preserves fractional seconds when it agrees with `tRxJ2000S`.
 
 NeQuick-G is exact by default: the exact value of the published equations for the
-given inputs, rounded once to the nearest double. One ray takes about 1.5 ms in
-Node.js on an Apple M4 Max core. `nequickGArithmetic: "fast"` uses double
-arithmetic and takes about 0.3 ms per ray. Largest errors of `"fast"` found, by
+given inputs, rounded once to the nearest double. One ray takes about 0.5 ms in
+Node.js on an Apple M4. `nequickGArithmetic: "fast"` uses double
+arithmetic and takes about half as long. Largest errors of `"fast"` found, by
 kind of ray:
 
 | Ray | Relative | TECU |
@@ -721,22 +737,22 @@ const batch = solveSppFromRinexObs(nav, obs, {
 
 A static solve has one arithmetic: that of its options or of the epochs that state
 one. Different stated values are refused.
-It has no effect where the solve does not evaluate NeQuick-G: with
-`"gpsKlobuchar"`, without `galileoNequick`, with an ionosphere correction stated as
-`false`, or with an SBAS grid. Assembled epochs do not carry it: set it again in the request, as
+`"fast"` is refused where the solve does not evaluate NeQuick-G: with
+`"gpsKlobuchar"`, without `galileoNequick` or with an SBAS grid. With
+`corrections.ionosphere: false` it may stay. Assembled epochs do not carry it: set it again in the request, as
 `nav.solveBroadcast({ ...epoch, nequickGArithmetic: "fast" })`; otherwise the solve
 is exact.
 
 Every solve is synchronous and blocks its thread, and with it the event loop,
-until it returns. Times on an Apple M4 Max core in Node.js for a multi-GNSS epoch
+until it returns. Times on an Apple M4 in Node.js for a multi-GNSS epoch
 with 39 satellites, 8 of them Galileo on NeQuick-G:
 
-| Solve | `"exact"` | `"fast"` | 4.6.0 |
+| Solve | `"exact"` | `"fast"` | `"exact"` in 4.7.0 |
 |---|---|---|---|
-| `solveBroadcast`, `solveSpp`, `fde`, one epoch | 42 ms | 8 ms | 8 ms |
-| `solveSppFromRinexObs`, two epochs | 84 ms | 15 ms | 15 ms |
-| `solveSpp` with `robust` | 1.7 s | 0.3 s | 0.7 s |
-| `solveStatic`, two epochs | 51 s | 16 s | 39 s |
+| `solveBroadcast`, `solveSpp`, one epoch | 20 ms | 6 ms | 51 ms |
+| `solveSppFromRinexObs`, two epochs | 28 ms | 17 ms | 102 ms |
+| `solveSpp` with `robust` | 0.9 s | 0.6 s | 11 s |
+| `solveStatic`, two epochs | 18 s | 10 s | 38 s |
 
 The time grows with the number of Galileo satellites and of epochs. In a page or a
 server, run long solves in a `Worker` (`node:worker_threads` in Node.js), which
@@ -776,7 +792,7 @@ the three matrices are column-major n × n, n × m and m × m respectively.
 A `PppFilterError` leaves both buffers unchanged.
 
 Keep one `RtklibRelpos` per baseline. For example, start a static filter with
-`new RtklibRelpos({ mode: "static", dynamics: false, glonassAmbiguityMode: "off", baseEcefM })`.
+`new RtklibRelpos({ mode: "static", baseEcefM })`.
 Pass `update({ observations, roverFix })` the rover observations followed by
 the base observations, each ordered by `rtklibSatelliteNumber(system, prn)`.
 Use RINEX system letters, GPST `RtklibEpoch.parts()` times and one
@@ -788,8 +804,6 @@ from one through `rtklibMaxsat()` back to system and PRN.
 ```js
 const relpos = new RtklibRelpos({
   mode: "static",
-  dynamics: false,
-  glonassAmbiguityMode: "off",
   baseEcefM,
 });
 
@@ -988,7 +1002,8 @@ The package provides these APIs:
   EGM2008, EGM96, custom samples, `GeoidInterpolation`, no-data queries, and
   frame-checked conversions on `GeoidGrid`).
 - **Ephemeris and time:** broadcast ephemeris and SP3 (load/interpolate/merge),
-  RTKLIB 11-epoch orbit interpolation with up to 900 s of extrapolation,
+  RTKLIB 11-epoch orbit interpolation, up to 900 s past the records of a
+  satellite with `withExtrapolate(true)`,
   linear clocks for parsed products and reconstructed samples, and configurable
   SP3 gap handling. `preciseEphemerisSamplesFromCubicClockSamples` and its
   `WithAccuracy` form build sample sources with SciPy `CubicSpline` clocks.
@@ -1221,7 +1236,7 @@ PPP snapshot RAIM protection levels are Brown fault-mode levels and require posi
 
 PPP FDE status `untested` means a solve succeeded without positive redundancy. PPP RAIM error details distinguish `UNSUPPORTED_NONCENTRALITY` (the bias root exceeds the supported noncentrality), `UNSUPPORTED_DOF` (with `dof` and `max`), and `NUMERICAL_PROTECTION_LEVEL` (failure of the numerical probability calculation). SPP reports invalid measurements as `nonFinitePseudorange` or `nonPositivePseudorange`; GDOP validation failures use `DEGENERATE_GEOMETRY_GDOP`. A PPP posterior variance factor is an estimate only when `posteriorVarianceFactorEstimated` is true.
 
-FDE applies `maxGdop` and solution validation limits to every candidate solution. `solveSpp`, `solveBroadcast` and `solveSppSbas` accept `maxPdop`, `maxGdop`, `minPlausibleRadiusM`, `maxPlausibleRadiusM`, `maxConvergedResidualRmsM`, nested `validation` (`SolutionValidationOptionsInput`) and `coarseSearchSeeds`. Without them these solves check the receiver radius and the residual RMS against the engine's limits and refuse a rank-deficient geometry; pass wide limits to accept every fix. In `solveSppBatch` each epoch keeps the limits, `coarseSearchSeeds` and `withGeodetic` it states, and an option stated for the whole batch replaces that of the epochs. `solveStatic`, `dgnssSolve` and the placement-only solve have no such limits and refuse them. FDE rejects the unsupported `coarseSearchSeeds` option. `Sp3.checkContinuity`, `Sp3.continuityVerdict`, and `mergeSp3` (`verifyContinuity`) also accept an explicit maximum speed bound (`{ explicitMaxSpeedMS }` / `explicitMaxSpeedMS`).
+FDE applies `maxGdop` and solution validation limits to every candidate solution. Every receiver solve that takes an SPP request (`solveSpp`, `solveBroadcast`, `solveSppSbas`, `solveSppBatch`, `solveStatic`, `dgnssSolve`, the Doppler, placement, exact-epoch and fallback solves, and `fde`) accepts `maxPdop`, `maxGdop`, `minPlausibleRadiusM`, `maxPlausibleRadiusM`, `maxConvergedResidualRmsM`, nested `validation` (`SolutionValidationOptionsInput`) and `coarseSearchSeeds`. Without them a solve refuses a receiver radius outside 6,344,752 m to 8,378,137 m, a residual RMS above 10 km and a rank-deficient geometry; pass wide limits to accept such a fix. In `solveSppBatch` each epoch keeps the limits, `coarseSearchSeeds` and `withGeodetic` it states, and an option stated for the whole batch replaces that of the epochs. `solveStatic` has one set of limits for all epochs. `sppPolicy` of the PPP auto-init options holds those of the code solutions that start the PPP solve. `solveRtklib` returns what RTKLIB returns and has none. `Sp3.checkContinuity`, `Sp3.continuityVerdict`, and `mergeSp3` (`verifyContinuity`) also accept an explicit maximum speed bound (`{ explicitMaxSpeedMS }` / `explicitMaxSpeedMS`).
 
 ## Live demo
 

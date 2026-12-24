@@ -206,8 +206,8 @@ pub fn encounter_plane_covariance(
 }
 
 /// Compute collision probability from two conjunction states and a hard-body
-/// radius. `method` is one of `"foster_equal_area"` (default),
-/// `"foster_numerical"`, `"alfano_2005"`.
+/// radius. `method` is one of `"alfano_2005"` (default),
+/// `"foster_numerical"`, `"foster_equal_area"`.
 #[wasm_bindgen(js_name = collisionProbability)]
 pub fn collision_probability(
     object1: &ConjunctionState,

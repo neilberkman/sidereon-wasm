@@ -382,13 +382,14 @@ pub struct RtklibRelpos(core::RtklibRelpos);
 
 #[wasm_bindgen]
 impl RtklibRelpos {
-    /// RTKLIB defaults include receiver dynamics and GLONASS fix-and-hold.
+    /// The defaults of RTKLIB, except that receiver dynamics are off and GLONASS
+    /// ambiguities stay float.
     #[wasm_bindgen(js_name = defaultOptions, unchecked_return_type = "Required<RelposOptions>")]
     pub fn default_options() -> Result<JsValue, JsValue> {
         to_plain_js(&Options::defaults(), "RelposOptions")
     }
 
-    /// Disable dynamics and select a supported GLONASS ambiguity mode.
+    /// `dynamics: true` and the GLONASS ambiguity modes that the filter lacks throw.
     #[wasm_bindgen(constructor)]
     pub fn new(
         #[wasm_bindgen(unchecked_param_type = "RelposOptions")] options: JsValue,

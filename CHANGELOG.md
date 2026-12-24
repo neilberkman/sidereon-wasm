@@ -4,11 +4,20 @@
 
 ### Added
 
-- `solveBroadcast` and `solveSppSbas` accept the limits of `solveSpp`: `maxGdop`, `minPlausibleRadiusM`, `maxPlausibleRadiusM`, `maxConvergedResidualRmsM` and `validation`. They were refused with a `TypeError`.
+- Every receiver solve that takes an SPP request accepts the limits and the coarse search of `solveSpp`: `maxPdop`, `maxGdop`, `minPlausibleRadiusM`, `maxPlausibleRadiusM`, `maxConvergedResidualRmsM`, `validation` and `coarseSearchSeeds`. `solveStatic` has one set of them for all epochs, in its options or in the epochs. `sppPolicy` of the PPP auto-init options holds those of the code solutions that start the solve.
 - Decisions for fetching products, without any network access: `productRequestTarget`, `resolveProductRedirect` and `maxProductRedirects` check addresses and redirects and state which credentials a request may carry; `catalogSourceAction` and `summarizeCatalogSources` decide the order of sources and describe a fetch without a product; `centerAbsenceIsFailure` separates failed centers from missing products; `CommonIssuePlan` finds the newest ultra-rapid issue that all, or a given number, of several centers have.
 - `GnssProductIdentity`: `withFormatVersion`, `withoutFormatVersion`, `isSatisfiedBy`, `isServedByCached`, `cacheLookupAlternatives` and `cacheProductRelpath`; `productCacheLayoutRoot`.
 - `points` of the result of `StatePropagator.propagateTo` and `propagateToWithContext`: the state at the end of every accepted step with `denseOutput: true`. Dormand–Prince 8(5,3) has no continuous solution, so `dense` stays `undefined` for it.
 - `BrowserExactProductCache.prune({ maxAgeMs, maxTotalBytes, dryRun })` removes entries by age and total size and reports each one. Commits now record their time. Entries of 4.7.0 and earlier have none: they are never removed by age and are the first to go for the size limit.
+- `extrapolatedSats` of `SppSolution`, `StaticSolution` and the Doppler velocity solution, and `pppExtrapolatedSats(source, epochs)`: the satellites whose state a solve took from outside the records of a precise product.
+- `withExtrapolate(true)` and `extrapolate` on `Sp3` and the precise sample sources, interpolants and artifacts, and the option `extrapolate` of the prediction functions, for states up to 900 s outside the records.
+- `untested` of the report of `checkContinuity` and of the continuity report of a merge, and `influencingUntested` of a window verdict, name the samples that were not judged, with the reason.
+- `subproblem` (`"minpackLmpar"`, the default, or `"scipy"`) selects the trust-region step in `solveStatic`, `fitTle`, `locateSource`, the broadcast fits and the trajectory fit.
+- `minAmbiguityEpochs` of the RTK arcs, 2 by default: the least number of epochs of a part that a cycle slip or a gap has cut off. The observations of a shorter part are left out unless an epoch or a constellation needs them. The cycle-slip policy `"none"` does not look for slips.
+- `productRequestDefaults()`, `exactCacheDefaults()` and `isRetryableProductStatus(status)` give the engine's number of attempts, times and repeatable HTTP statuses for product requests and the exact cache.
+- `missingCelestialPole` of `IgsErpFile.toIers2010EopSamples` and `toIers2010Provider`: `"keep"`, `"zero"` or `"skipRow"` for days without `dX`/`dY`. `"keep"` is also a policy for missing fields of the other Earth orientation files.
+- `coarseGeoidUndulation`, `coarseGeoidUndulationsRad`, `coarseGeoidUndulationsDeg`, `coarseOrthometricHeightM` and `coarseEllipsoidalHeightM` read the built-in 30-degree geoid grid.
+- `ObservationFilter.all()`, the filter that keeps every observation.
 
 ### Changed
 
@@ -26,13 +35,42 @@
 
   | Option | 4.7.0 | Now |
   |---|---|---|
-  | method of `propagateCovariance` without `integrator` | Dormand–Prince 5(4) | automatic, Dormand–Prince 8(5,3); `relTol` and `initialStepS` do not apply to it |
+  | method of `propagateCovariance` without `integrator` | Dormand–Prince 5(4) | automatic, Dormand–Prince 8(5,3); it refuses `relTol` and `initialStepS` |
   | method of a stated `integrator: "dp54"` in state and variational propagation and in orbit fits | Dormand–Prince 8(5,3) | Dormand–Prince 5(4), so that a stated `relTol` and `initialStepS` take effect, also in `propagateState`; leave `integrator` out for 8(5,3) |
   | `forceModel` of the precise-orbit fits (`fitSp3PreciseOrbit`, `fitPreciseEphemerisSampleOrbit` and their variants) | `"two_body"` | `"earthPhaseA"`, as `gapFit.fit` of `sp3OrbitEvents` already had |
   | `skyfieldCompat` of `temeToGcrs`, `gcrsToItrs` and their variants | `true` | `false`, up to 4e-8 m apart |
   | `applyTroposphere` of an ionosphere-free RTK arc | `false` | `true` |
-  | the arguments of `Sp3.checkContinuity`, each one that is not given | no check of its kind | the speed bound of MEO satellites, the residual check; `null` turns a check off. `checkContinuity("leo")` now also checks residuals and `checkContinuity(undefined, 1)` also speeds |
+  | the arguments of `Sp3.checkContinuity`, each one that is not given | no check of its kind | the speed bound of MEO satellites, the residual check with a tolerance that follows the orbit; `null` turns a check off. `checkContinuity("leo")` now also checks residuals and `checkContinuity(undefined, 1)` also speeds |
+  | `troposphereModel` of the single-point, static and RINEX solves | `"rtklib"` | `"saastamoinenNiell"`: 24.25 m at 5° of elevation (was 27.84 m), 13.28 m at 10° (13.97 m), 4.77 m at 30° (4.85 m), 2.39 m in the zenith (2.43 m). Fixes move up by 0.2 to 0.5 m. Weather that is not stated is the standard atmosphere at the height of the receiver |
+  | `BroadcastEphemeris.selectionPolicy` | `RtklibNearestReference` | `LatestUsable`, the usable record sent last. Over 25 June 2020 the RMS difference of the GPS orbits at one station from final orbits falls from 1.402 m to 1.382 m |
+  | `earthRotation` of the Doppler velocity | `"rtklibResdop"` | `"rangeDerivative"`, which has the right sign: 2 to 12 mm/s in the range rate of a GPS satellite, about 10 mm/s in the velocity at 224 m/s |
+  | `varianceModel` of the SBAS ionosphere grid | `"rtklibAgeScaled"` | `"do229"`: 0.2994 m² for GIVEI 5 in the zenith at any age, where it was 0 m² at age 0. A satellite whose cell has no finite GIVE variance is left out |
+  | ionosphere correction of `solveSppSbas` that is not stated | off | on where the store holds a usable grid; a stated `true` or `false` holds |
+  | `cycleSlip` of the RTK arcs | no search for slips | `"splitArc"`. In 10,800 simulated static arcs, two thirds of them with slips, the integers are right in 8198 (was 3079) and wrong in 48 (346) |
+  | least number of epochs of a wide-lane arc in `solveWideLaneFixedRtkArc` | 2, and a satellite with a cycle slip was left out | 10, and arcs are split at cycle slips; `wideLaneOptions` and `cycleSlip` state others |
+  | tolerance of the residual check of `checkContinuity`, `continuityVerdict` and `verifyContinuity` | 1.0 m | 0.2 m and the largest interpolation error of the orbit at the sample. A sample that would need more than 1 m is not judged; a stated number judges every satellite |
+  | troposphere of the code solutions that start a PPP solve | off | that of the PPP solve, with its weather; `sppTroposphere: false` states the former start |
+  | method of the trust-region orbit fits without a stated one | Dormand–Prince 5(4) | Dormand–Prince 8(5,3): at most 0.3 mm for one-day GPS arcs |
+  | `subproblem` of the nonlinear fits | SciPy's step | `"minpackLmpar"`. Positions move by up to 8e-9 m, by up to 0.4 mm with robust weights, reduced orbits by 7 mm. TLE fits of a geostationary orbit move by up to 1 m and take 4 evaluations instead of 26 to 35 |
+  | `EcksteinHechlerTerms` | `Orekit` | `Published`: 60.0 m RMS from numerical integration over a day, against 70.7 m. Positions move by about 21 m at eccentricity 0.001 and 107 m at 0.005 |
+  | force model of `estimateDecay` | `"two_body"` | `"two_body_j2"`; the decay time of circular orbits of 200 to 350 km changes by −34 % to +63 % |
+  | Earth figure of the eclipse seasons | sphere | WGS84 ellipsoid. The ends of a season move by up to 1.0 h for GPS, 1.9 h for geostationary orbits and 35 h for a sun-synchronous orbit at 700 km. The shadow functions without a model argument keep the sphere |
+  | `method` of the collision probability | `"foster_equal_area"` | `"alfano_2005"`. For probabilities of 1e-3 or more the median change is 3 %; for long thin covariances it can be 100 % |
+  | geoid of `geoidUndulation`, `geoidUndulationsRad`, `geoidUndulationsDeg`, `orthometricHeightM` and `ellipsoidalHeightM` | 30-degree grid | EGM96 1-degree grid: 20.3 m RMS and up to 78.1 m apart. The `coarse` functions read the former grid |
+  | missing LOD, `dX` and `dY` in Earth orientation files | 0 | missing. The provider takes a missing LOD from UT1 and refuses epochs next to a day without `dX`/`dY`, as in most IGS files; `"zero"` states the former values, up to about 0.45 mas off |
+  | `dynamics` and `glonassAmbiguityMode` of `RtklibRelpos` | `true` and `"fixAndHold"`, which the filter refused | `false` and `"off"` |
+  | wait for the lock of the exact cache in `withLock` | 30 s | 30 minutes, as the holder may be downloading |
 
+- A solve no longer returns a fix outside the default limits: a geocentric radius from 6,344,752 m to 8,378,137 m, a residual RMS up to 10 km and a geometry of full rank. This now also holds for `solveWithExactEpoch`, the placement, Doppler, fallback, static and DGNSS solves. State wider limits to accept such a fix. The text of a `dgnssSolve` error in the rover solution starts with `rover solve: SPP solve failed:`.
+- `predict`, the prediction batches and the state and interpolation functions of precise products throw for an epoch before the first or after the last record of the satellite. They extrapolated by up to 900 s without saying so, with errors that can reach decimetres. State `extrapolate: true` or `withExtrapolate(true)` for the former states. Positioning solves still extrapolate and name the satellites.
+- An empty selection selects nothing: `satellites: []` and `systems: []` in the DOP functions, `systems: []` in merges, an empty `ObservationFilter`, and an empty map of codes. They meant all. `null` and `undefined` mean all, and a system named with an empty list of codes in an `ObservationFilter` means all its codes. An empty preference list in `signalPolicy` leaves the system out.
+- A field of the integrator options that the method does not read is refused by name unless it has its default value: `relTol` and `initialStepS` with Dormand–Prince 8(5,3), and `absTol`, `relTol`, `minStepS` and `maxStepS` with RK4. They had no effect. Remove the field, set `absTol`, or state Dormand–Prince 5(4), which reads all of them.
+- `attested` of a continuity report is `false` when a sample was not judged. The first and the last sample beside a gap are not judged where they lie outside the nodes of their prediction, whatever the tolerance.
+- `glonassAmbiguityMode: "off"` of `RtklibRelpos` uses GLONASS observations and leaves their ambiguities float. It resolved them as `"on"` does, which still gives those results.
+- `coarseSearchSeeds` above 10,000 is refused. A coarse search that finds no solution reports the limit that refused a fix instead of the error of the last start.
+- `CoverageGrid.visibleMask` and `accessCounts` throw for a threshold that is not finite, as `tryVisibleMask` and `tryAccessCounts` do. They counted no satellite as visible.
+- `denseOutput: true` with an explicit Dormand–Prince 8(5,3) returns the accepted steps in `points`. It was refused.
+- NeQuick-G in exact arithmetic takes about 0.4 of the time of 4.7.0, with the same results.
 - `muKm3S2` is accepted by `propagateCovariance` with `forceModel: "two_body_j2"`. Every propagation and orbit fit refuses it with a `TypeError` for an Earth Phase A or B force model, which has its own gravitational parameter, unless it states that value; it was ignored there. The same holds for an orbit fit without a `forceModel`, whose default has its own value too.
 - `orbitFitOptionsTrustRegion()` also returns `integratorOptions` with the automatic selection, so that its `integrator: "dp54"` still fits with Dormand–Prince 8(5,3).
 - `integratorOptions.denseOutput` throws a `TypeError` in orbit fits and in `gapFit.fit` of `sp3OrbitEvents`; it was ignored.
@@ -48,9 +86,10 @@
   - PPP: `estimateZtd` and `estimateTropoGradients` of `tropo` with `enabled` off, and its weather and `vmf1` where `enabled` is not stated; `sppInitialGuess` and `sppTroposphere` beside `initialGuess`; `sppMet` where `sppTroposphere` is not stated; `stationTideConstants` where `solidEarthTide` is not stated.
   - RTK: `satellite` or `references` with another reference `mode`; `elevationWeighting` with the RTKLIB stochastic model; `partialMinAmbiguities` without `partialAmbiguityResolution`; the filter settings of `updateOpts` in static solves, and the two prior sigmas in static solves from RINEX files; `reference`, `wavelengthsM` and `offsetsM` in the final step of a wide-lane solve; `carrier` with `enableCarrierRtk: false`.
   - Positioning: the data and the model of a correction that is off and not stated. For `corrections.ionosphere` these are `klobuchar`, `beidouKlobuchar`, `galileoNequick`, `sbasIono`, `nequickGArithmetic` and, in the RINEX options, `galileoIonosphere`; for `corrections.troposphere` they are `met` and `troposphereModel`. They are accepted where the switch is stated as `false`. `systems` without the system of one of the `satellites` in the DOP functions; `troposphereModel` and `nequickGArithmetic` in the options of `solveStatic`, and `nequickGArithmetic` in those of `solveSppBatch`, when no epoch applies the correction and one does not state it; `varianceOptions` of `raim` without `weightEntries`; `cn0ScaleM2` with the variance model `"elevation"`, except for `sigmas`, `weightVector` and `weightEntries` where an entry has its own C/N0.
+  - Positioning: `klobuchar`, `beidouKlobuchar` and `galileoNequick` beside `sbasIono`; `met` with `troposphereModel: "rtklib"`; `nequickGArithmetic: "fast"` in a solve that does not evaluate NeQuick-G.
   - `directionOfEnergy` `"high"` of `lambertBattin` with `nrev` 0, where there is one transfer.
   - `polarMotion` of `observe` for the Sun and the Moon; `alpha` of a sidereal template other than `"ewma"`; averaging factors with an octave or full tau grid; geofence uncertainty fields of another `kind`; `frame.reference` with `"enu"`; sensor values beside `imuSpec.preset`.
-- `solveStatic` has one `withGeodetic`, `robust`, `qzssClock`, `troposphereModel` and `nequickGArithmetic` for all epochs. One that its options leave out is taken from the epochs that state it. Different stated values are refused with a `TypeError`, among the epochs and between an epoch and the options; the options replaced those of the epochs, and `robust` of the first epoch was used for all. An epoch without the troposphere or the ionosphere correction does not count for the model of that correction.
+- `solveStatic` has one `withGeodetic`, `robust`, `qzssClock`, `troposphereModel`, `nequickGArithmetic`, `coarseSearchSeeds` and set of limits for all epochs. One that its options leave out is taken from the epochs that state it. Different stated values are refused with a `TypeError`, among the epochs and between an epoch and the options; the options replaced those of the epochs, and `robust` of the first epoch was used for all. An epoch without the troposphere or the ionosphere correction does not count for the model of that correction.
 - `null` counts as not stated in every options object. `method: null` selected Dormand–Prince 5(4) in `propagateCovariance`, `StatePropagator` and the other propagations, where a missing `method` selects 8(5,3). `null` still turns off a check of `checkContinuity`, `continuityVerdict` and `verifyContinuity`.
 - An integer argument that is not a whole number or does not fit its type throws a `RangeError` that names it. `Instant.fromUtc(2020.9, 1, 1)`, `isOk(2 ** 32)` and `isOk(NaN)` were cut or wrapped to another value.
 - A `coarseSearchSeeds`, a `numSamples` of `replica`, an `epochs.count` of a scenario, a harmonic order of `Ecom2SolarRadiationPressure.parameterNames`, or a window with a step so small that the result needs more memory than the module can have throws a `RangeError`. It ended the call with a trap, and repeated traps made the module unusable.
@@ -58,10 +97,17 @@
 - `referenceSensor` other than 0 without `mode: "tdoa"` is refused by the source localization functions. It was ignored.
 - `solveBroadcast` and `solveSppSbas` apply `maxPdop` and `coarseSearchSeeds`, which they accepted and ignored. A solution above `maxPdop` is refused, and a coarse search can start the solve from another position. An invalid value throws a `RangeError`, and a `coarseSearchSeeds` that is negative or not a whole number a `TypeError`.
 - `Sp3.solveSppBatch` solves each epoch with the `maxPdop`, `coarseSearchSeeds` and `withGeodetic` it states. They were accepted and ignored there. An epoch may now state `maxGdop`, `minPlausibleRadiusM`, `maxPlausibleRadiusM`, `maxConvergedResidualRmsM` and `validation` too, which were refused. An option stated for the whole batch replaces that of the epochs, as before.
-- `solveStatic` refuses `maxPdop` and `coarseSearchSeeds` in an epoch with a `TypeError`. It has no such limits and ignored them.
+- `solveStatic` applies `maxPdop` and `coarseSearchSeeds`, which it accepted in an epoch and ignored.
 - The type of `preprocessing` in `RtkArcConfig` is `RtkArcPreprocessing`. It did not allow the labels of `cycleSlip`.
 - The robust setting `outerTolM: 0` is refused by the fault-detection functions with a `RangeError`, as in every other solve. It was accepted there.
 - `propagateState` and `propagateStateWithSpaceWeather` accept `method`, which their types declare. They refused it with a `TypeError`.
+- A sample or a query at an `:60` epoch of an SP3 or RINEX clock product has its own place, one second after `:59`, in precise samples, look angles, orbit fits, orbit scoring and merges. A merge of a product with both seconds was refused. Continuity checks measure elapsed time across a leap second.
+- Samples at fractional seconds in `preciseEphemerisSamplesFromCubicClockSamples` keep the time they state. They were moved to the whole second at or before it.
+- `parseNavcen` counts an active `UNUSUFN` notice without a time as an outage, and no longer a forecast (`FCST...`), which `parseNavcenAt` applies in its interval.
+- `"saastamoinenNiell"` and the PPP solves correct receivers from 5000 m below the ellipsoid to 84,852 m above it. Below −100 m and above 10,000 m the delay was zero, about 7 m of height at the Dead Sea.
+- The lighting ratio of a satellite in the overlapping shadows of the Earth and the Moon is 0. It could be negative, down to −10.
+- `solveRtkArc` carries on through an epoch with fewer than three double differences. Whether such an epoch failed depended on rounding.
+- Drag has a density at high latitudes between about 108 and 119 km for a daily `Ap` above about 200, where it fell towards zero or ended the propagation with an error.
 
 ## [4.7.0] - 2026-12-22
 

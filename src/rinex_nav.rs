@@ -208,7 +208,7 @@ pub enum BroadcastSelectionPolicy {
     /// RTKLIB nearest-reference selection (`seleph` / `selgeph` / `selseph`).
     RtklibNearestReference = 0,
     /// Skip unusable records and prefer the latest usable record transmitted by
-    /// the query epoch.
+    /// the query epoch (the default).
     LatestUsable = 1,
 }
 

@@ -24,9 +24,11 @@ pub enum AnalyticTheory {
 #[non_exhaustive]
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum EcksteinHechlerTerms {
-    /// Orekit 13.1.10 coefficient set (the default).
+    /// Coefficient set of Orekit 13.1.10. Two coefficients differ from the
+    /// published theory.
     Orekit = 0,
-    /// Published Eckstein-Hechler (1970) first-order `ly1` and `z` coefficients.
+    /// Published Eckstein-Hechler (1970) first-order `ly1` and `z` coefficients
+    /// (the default).
     Published = 1,
 }
 

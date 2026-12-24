@@ -187,13 +187,18 @@ fn decode_options(
 
 #[wasm_bindgen(typescript_custom_section)]
 const VARIATIONAL_TYPES: &str = r#"
-/** Optional numerical integration overrides. */
+/**
+ * Optional numerical integration overrides. A field that the method does not read
+ * is refused unless it has its default value. Dormand-Prince 8(5,3), the automatic
+ * choice, does not read relTol and initialStepS; RK4 does not read absTol, relTol,
+ * minStepS and maxStepS.
+ */
 export interface IntegratorOptions {
     /** Absolute error tolerance. */
     absTol?: number;
-    /** Relative error tolerance. No effect on a method that is chosen automatically. */
+    /** Relative error tolerance of Dormand-Prince 5(4). */
     relTol?: number;
-    /** First step, in seconds. No effect on a method that is chosen automatically. */
+    /** First step, in seconds, of Dormand-Prince 5(4) and RK4. */
     initialStepS?: number;
     /** Shortest step, in seconds. */
     minStepS?: number;
