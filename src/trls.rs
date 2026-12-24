@@ -72,13 +72,14 @@ export interface LeastSquaresRequest {
 }
 "#;
 
-/// Trust-region subproblem algorithm used inside [`leastSquares`] /
-/// [`leastSquaresDropOne`].
+/// Method of the trust-region step in [`leastSquares`], [`leastSquaresDropOne`]
+/// and every fit with a `subproblem` option. `MinpackLmpar` is the default.
 #[wasm_bindgen]
 #[non_exhaustive]
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum TrustRegionSubproblem {
-    /// SciPy's default trust-region subproblem (`solve_lsq_trust_region`).
+    /// The step of SciPy's `solve_lsq_trust_region`. With the option
+    /// `"scipy"`, a solve has the iterates of SciPy's `least_squares`.
     SciPy = 0,
     /// Moré (1977) / MINPACK `lmpar` safeguarded subproblem solver.
     MinpackLmpar = 1,
@@ -109,12 +110,17 @@ pub fn trust_region_subproblem_label(
         "TrustRegionSubproblem",
         TRUST_REGION_SUBPROBLEMS,
     )?;
-    Ok(match subproblem {
-        CoreTrustRegionSubproblem::SciPy => "scipy",
-        CoreTrustRegionSubproblem::MinpackLmpar => "minpackLmpar",
-        _ => "scipy",
+    Ok(subproblem_label(subproblem)?.to_owned())
+}
+
+pub(crate) fn subproblem_label(
+    subproblem: CoreTrustRegionSubproblem,
+) -> Result<&'static str, JsValue> {
+    match subproblem {
+        CoreTrustRegionSubproblem::SciPy => Ok("scipy"),
+        CoreTrustRegionSubproblem::MinpackLmpar => Ok("minpackLmpar"),
+        other => Err(type_error(&format!("unknown subproblem {other:?}"))),
     }
-    .to_owned())
 }
 
 /// Finite-difference step scaling mode for two-point Jacobians.
@@ -202,7 +208,7 @@ fn trf_err(err: TrfError) -> JsValue {
 /// of `xScale`; both together throw.
 #[derive(Deserialize)]
 #[serde(untagged)]
-enum EnumOrLabel {
+pub(crate) enum EnumOrLabel {
     Enum(f64),
     Label(String),
 }
@@ -405,7 +411,8 @@ impl BuiltProblem {
     }
 }
 
-fn parse_subproblem(
+/// The stated trust-region step, or `None` for the default of the engine.
+pub(crate) fn parse_subproblem(
     input: Option<EnumOrLabel>,
 ) -> Result<Option<CoreTrustRegionSubproblem>, JsValue> {
     match input {

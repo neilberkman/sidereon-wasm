@@ -945,6 +945,7 @@ struct FitConfigInput {
     x_scale: Option<XScaleInput>,
     loss: Option<String>,
     f_scale: Option<f64>,
+    subproblem: Option<crate::trls::EnumOrLabel>,
     metadata: Option<FitMetadataInput>,
 }
 
@@ -1053,6 +1054,9 @@ fn fit_config(value: JsValue, samples: &[FitSample]) -> Result<FitConfig, JsValu
         .with_x_scale(x_scale(input.x_scale)?)
         .with_loss(loss)
         .with_f_scale(input.f_scale.unwrap_or(defaults.f_scale))
+        .with_subproblem(
+            crate::trls::parse_subproblem(input.subproblem)?.unwrap_or(defaults.subproblem),
+        )
         .with_omm_header(input.omm_header.map(|header| {
             sidereon_core::astro::sgp4::fit::FitOmmHeader {
                 creation_date: header.creation_date,

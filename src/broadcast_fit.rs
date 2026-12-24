@@ -122,6 +122,7 @@ struct BroadcastFitOptionsInput {
     xtol: Option<f64>,
     gtol: Option<f64>,
     max_nfev: Option<usize>,
+    subproblem: Option<crate::trls::EnumOrLabel>,
 }
 
 fn parse_options(options: JsValue) -> Result<CoreBroadcastFitOptions, JsValue> {
@@ -152,6 +153,9 @@ fn parse_options(options: JsValue) -> Result<CoreBroadcastFitOptions, JsValue> {
     if let Some(v) = input.max_nfev {
         out = out.with_max_nfev(v);
     }
+    if let Some(v) = crate::trls::parse_subproblem(input.subproblem)? {
+        out = out.with_subproblem(v);
+    }
     Ok(out)
 }
 
@@ -165,6 +169,7 @@ struct BroadcastFitOptionsJs {
     xtol: f64,
     gtol: f64,
     max_nfev: usize,
+    subproblem: &'static str,
 }
 
 /// Default [`BroadcastFitOptions`] for `message`, with its nominal curve-fit
@@ -183,6 +188,7 @@ pub fn broadcast_fit_options_for_message(message: BroadcastFitMessage) -> Result
         xtol: core.xtol,
         gtol: core.gtol,
         max_nfev: core.max_nfev,
+        subproblem: crate::trls::subproblem_label(core.subproblem)?,
     })
 }
 
@@ -601,6 +607,8 @@ export interface BroadcastFitOptions {
     xtol?: number;
     gtol?: number;
     maxNfev?: number;
+    /** Method of the trust-region step. Default "minpackLmpar". */
+    subproblem?: TrustRegionSubproblemLike;
 }
 
 export interface BroadcastFitAccuracy {

@@ -124,7 +124,7 @@ fn static_options(
     initial_guess: Option<[f64; 4]>,
     epochs: &[spp::EpochSettings],
 ) -> Result<(CoreStaticSolveOptions, NequickGArithmetic), JsValue> {
-    let input: StaticSolveOptionsInput = if options.is_undefined() || options.is_null() {
+    let mut input: StaticSolveOptionsInput = if options.is_undefined() || options.is_null() {
         StaticSolveOptionsInput::default()
     } else {
         spp::validate_nested_validation_keys(&options)?;
@@ -153,6 +153,9 @@ fn static_options(
     )?;
 
     let mut options = CoreStaticSolveOptions::default();
+    if let Some(subproblem) = crate::trls::parse_subproblem(input.subproblem.take())? {
+        options.subproblem = subproblem;
+    }
     options.initial_position_m = input
         .initial_position_m
         .or(initial_guess.map(|[x, y, z, _]| [x, y, z]))
@@ -259,6 +262,7 @@ struct StaticSolveOptionsInput {
     max_converged_residual_rms_m: Option<f64>,
     coarse_search_seeds: Option<usize>,
     validation: Option<spp::SolutionValidationInput>,
+    subproblem: Option<crate::trls::EnumOrLabel>,
 }
 
 impl StaticSolveOptionsInput {

@@ -52,6 +52,8 @@ export interface SourceLocateOptions {
     xtol?: number;
     gtol?: number;
     maxNfev?: number;
+    /** Method of the trust-region step. Default "minpackLmpar". */
+    subproblem?: TrustRegionSubproblemLike;
 }
 
 export interface SourceInitialGuess {
@@ -669,6 +671,8 @@ export interface StaticSolveOptions {
     maxConvergedResidualRmsM?: number;
     validation?: SolutionValidationOptionsInput;
     coarseSearchSeeds?: number;
+    /** Method of the trust-region step. Default "minpackLmpar". */
+    subproblem?: TrustRegionSubproblemLike;
 }
 
 export interface PppCodeBiasOption extends CodeBiasOptions {
@@ -1660,6 +1664,8 @@ export interface TleFitConfig {
     maxNfev?: number;
     /** Parameter scaling. */
     xScale?: "unit" | "jac" | number[];
+    /** Method of the trust-region step. Default "minpackLmpar". */
+    subproblem?: TrustRegionSubproblemLike;
     /** Robust loss. */
     loss?: string;
     /** Loss scale. */
