@@ -1370,6 +1370,7 @@ export interface PppTroposphere {
     enabled?: boolean;
     estimateZtd?: boolean;
     estimateTropoGradients?: boolean;
+    /** State all three weather values or none; a part of them is refused. */
     pressureHpa?: number;
     temperatureK?: number;
     relativeHumidity?: number;

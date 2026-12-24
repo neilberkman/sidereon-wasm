@@ -373,3 +373,31 @@ test("an SBAS solve corrects the ionosphere where the store has a grid", () => {
   assert.notDeepEqual(solve(undefined), solve(false));
   assert.equal(solve(false)[0].length > 4, true);
 });
+
+test("weather of a PPP solve is stated as a whole", () => {
+  using sp3 = loadCod();
+  const solve = (tropo) => s.solvePppAutoInitFloat(sp3, [], null, { tropo });
+  const weather = { pressureHpa: 980, temperatureK: 285, relativeHumidity: 0 };
+  const refusal = (tropo) => {
+    try {
+      solve(tropo);
+    } catch (error) {
+      return error.message;
+    }
+    return undefined;
+  };
+  const names = Object.keys(weather);
+  for (const enabled of [true, false]) {
+    for (const missing of names) {
+      for (const absent of [undefined, null]) {
+        const tropo = { enabled, ...weather, [missing]: absent };
+        assert.match(refusal(tropo), new RegExp(`without tropo\\.${missing}`));
+      }
+    }
+    // Without epochs the solve itself fails, after the options are accepted.
+    const plain = refusal({ enabled });
+    assert.doesNotMatch(plain, /tropo/);
+    assert.equal(refusal({ enabled, ...weather }), plain);
+    assert.equal(refusal({ enabled, ...Object.fromEntries(names.map((n) => [n, null])) }), plain);
+  }
+});
