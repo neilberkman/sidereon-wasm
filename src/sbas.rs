@@ -1709,7 +1709,9 @@ pub fn sbas_corrected_state(
 /// Where the store holds a usable ionosphere grid of `geo` at the receive time
 /// and the request states no `sbasIono`, that grid gives the ionosphere delay,
 /// also when the request does not mention `corrections.ionosphere`. A stated
-/// `false` leaves it out.
+/// `false` leaves it out. Broadcast ionosphere coefficients in the request are
+/// accepted beside such a grid and not read then, because the content of the
+/// store decides which of the two applies.
 ///
 /// The returned solution uses the same units as `solveSpp`: ECEF meters,
 /// receiver clock seconds, residual meters, and optional geodetic radians plus

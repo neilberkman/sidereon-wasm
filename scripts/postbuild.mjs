@@ -1416,7 +1416,8 @@ export interface PppAutoInitOptions {
     sppInitialGuess?: Vec4;
     /**
      * Correct the troposphere in the SPP seed. When left out, the seed does what
-     * the PPP solve does, with its weather.
+     * the PPP solve does, with its weather. A stated true takes sppMet or, without
+     * it, the standard atmosphere at the height of the receiver.
      */
     sppTroposphere?: boolean;
     /** Refused with a TypeError unless sppTroposphere is stated. */

@@ -456,7 +456,7 @@ struct SppRequest {
     #[serde(default, deserialize_with = "nequick_input")]
     galileo_nequick: Option<GalileoNequickCoeffs>,
     /// `"exact"` (default) or `"fast"`: how the solve evaluates NeQuick-G where
-    /// `galileoNequick` selects it. Without NeQuick-G it has no effect.
+    /// `galileoNequick` selects it. `"fast"` without NeQuick-G is refused.
     nequick_g_arithmetic: Option<NequickGArithmeticInput>,
     #[serde(default)]
     met: SurfaceMetInput,
