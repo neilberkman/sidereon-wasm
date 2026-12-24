@@ -2880,6 +2880,14 @@ test("SbasIonoGrid: rejects non-finite IGP fields and guards slantDelayM overflo
     fL1,
   );
   assert.ok(typeof storeNominal === "number" && Number.isFinite(storeNominal));
+  // A longitude of many turns has a result too. 4.7.0 took off one turn at a time.
+  const delayAtLongitude = (lonRad) =>
+    store.ionoSlantDelayM("S20", 40 * degToRad, lonRad, 50, 40 * degToRad, 150 * degToRad, fL1);
+  assert.ok(Math.abs(delayAtLongitude(2 * Math.PI) - storeNominal) < 1e-9);
+  for (const lonRad of [1e10, -1e10, 1e155, -1e155]) {
+    const delay = delayAtLongitude(lonRad);
+    assert.ok(delay === undefined || Number.isFinite(delay));
+  }
   assert.equal(
     store.ionoSlantDelayM("S20", 40 * degToRad, 0, 50, 40 * degToRad, 150 * degToRad, 1e-200),
     undefined,

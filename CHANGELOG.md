@@ -111,6 +111,7 @@
 - Samples at fractional seconds in `preciseEphemerisSamplesFromCubicClockSamples` keep the time they state. They were moved to the whole second at or before it.
 - `parseNavcen` counts an active `UNUSUFN` notice without a time as an outage, and no longer a forecast (`FCST...`), which `parseNavcenAt` applies in its interval.
 - `"saastamoinenNiell"` and the PPP solves correct receivers from 5000 m below the ellipsoid to 84,852 m above it. Below −100 m and above 10,000 m the delay was zero, about 7 m of height at the Dead Sea.
+- `slantDelayM` of `SbasIonoGrid`, `ionoSlantDelayM` of `SbasCorrectionStore` and the SBAS protection levels return at once for a longitude of many turns. They took off one turn at a time: 1e10 rad took seconds and 1e155 rad did not end.
 - The lighting ratio of a satellite in the overlapping shadows of the Earth and the Moon is 0. It could be negative, down to −10.
 - `solveRtkArc` carries on through an epoch with fewer than three double differences. Whether such an epoch failed depended on rounding.
 - Drag has a density at high latitudes between about 108 and 119 km for a daily `Ap` above about 200, where it fell towards zero or ended the propagation with an error.
