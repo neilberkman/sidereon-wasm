@@ -651,11 +651,11 @@ impl AutoInitOptionsInput {
             .with_spp_initial_guess(self.spp_initial_guess)
             .with_spp_policy(spp_policy);
         if let Some(troposphere) = self.spp_troposphere {
-            // True without weather of its own keeps the weather of the PPP solve.
-            let follow = troposphere && self.spp_met.is_none();
+            // A stated choice holds whatever the PPP solve does. Without weather of
+            // its own the start takes the standard atmosphere.
             options = options
                 .with_spp_troposphere(troposphere)
-                .with_follow_ppp_troposphere(follow);
+                .with_follow_ppp_troposphere(false);
         }
         if let Some(met) = &self.spp_met {
             options = options.with_spp_met(met.to_core());
@@ -741,7 +741,7 @@ macro_rules! with_dual_ephemeris_source {
 #[wasm_bindgen(js_name = pppExtrapolatedSats, unchecked_return_type = "string[][]")]
 pub fn ppp_extrapolated_sats(
     source: &JsEphemerisSource,
-    epochs: JsValue,
+    #[wasm_bindgen(unchecked_param_type = "PppEpoch[]")] epochs: JsValue,
 ) -> Result<JsValue, JsValue> {
     let epochs: Vec<EpochInput> = crate::decode::from_value(epochs)
         .map_err(|e| type_error(&format!("invalid PPP epochs: {e}")))?;
