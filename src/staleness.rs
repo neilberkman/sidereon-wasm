@@ -742,17 +742,17 @@ pub fn solve_with_fallback_js(
     policy: JsValue,
 ) -> Result<SourcedSolution, JsValue> {
     let staleness = parse_policy(policy)?;
-    let (inputs, with_geodetic, arithmetic, policy) = spp::build_inputs_and_policy(request)?;
+    let call = spp::solve_call(request)?;
     let core: Vec<_> = precise.into_iter().map(|p| p.inner).collect();
     let sourced = core_solve_with_fallback_with_options(
         &core,
         // The core uses the arithmetic of the broadcast source for both solves.
-        &NequickGArithmeticSource::new(broadcast.inner.as_ref(), arithmetic),
-        &inputs,
+        &NequickGArithmeticSource::new(broadcast.inner.as_ref(), call.arithmetic),
+        &call.inputs,
         FallbackOptions::default()
             .with_staleness(staleness)
-            .with_geodetic(with_geodetic)
-            .with_policy(Some(policy)),
+            .with_geodetic(call.with_geodetic)
+            .with_policy(Some(call.policy)),
     )
     .map_err(|e| fallback_error(&e))?;
     Ok(SourcedSolution {

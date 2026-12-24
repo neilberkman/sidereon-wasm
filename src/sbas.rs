@@ -1702,7 +1702,12 @@ pub fn sbas_corrected_state(
     .map_err(|e| type_error(&e.to_string()))
 }
 
-/// Solve SPP using an SBAS-corrected broadcast source and optional SBAS iono.
+/// Solve SPP using an SBAS-corrected broadcast source.
+///
+/// Where the store holds a usable ionosphere grid of `geo` at the receive time
+/// and the request states no `sbasIono`, that grid gives the ionosphere delay,
+/// also when the request does not mention `corrections.ionosphere`. A stated
+/// `false` leaves it out.
 ///
 /// The returned solution uses the same units as `solveSpp`: ECEF meters,
 /// receiver clock seconds, residual meters, and optional geodetic radians plus
@@ -1718,11 +1723,17 @@ pub fn solve_spp_sbas(
     mode: Option<String>,
 ) -> Result<SppSolution, JsValue> {
     let geo = parse_sat(geo)?;
-    let (mut inputs, with_geodetic, arithmetic, policy) = spp::build_inputs_and_policy(request)?;
+    let spp::SolveCall {
+        mut inputs,
+        with_geodetic,
+        arithmetic,
+        policy,
+        ionosphere,
+    } = spp::solve_call(request)?;
     let eph = CoreSbasCorrectedEphemeris::new(broadcast.inner.as_ref(), store.core(), geo)
         .with_mode(parse_mode(mode)?);
     if inputs.sbas_iono.is_none() {
-        inputs.sbas_iono = eph.iono_grid().cloned();
+        eph.apply_ionosphere(&mut inputs, ionosphere);
     }
     let solution = sidereon::solve_spp(
         &NequickGArithmeticSource::new(&eph, arithmetic),

@@ -201,6 +201,14 @@ fn static_options(
         epoch.nequick_g_arithmetic
     })?
     .unwrap_or_default();
+    if corrections.ionosphere == Some(true) && !epochs.iter().any(|epoch| epoch.evaluates_nequick) {
+        spp::reject_unused_arithmetic(arithmetic)?;
+    }
+    if options.troposphere_model == TroposphereModel::Rtklib {
+        for met in epochs.iter().filter_map(|epoch| epoch.met) {
+            spp::reject_unread_weather(met)?;
+        }
+    }
     Ok((options, arithmetic))
 }
 

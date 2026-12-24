@@ -164,9 +164,8 @@ impl PropagateRequest {
         &self,
         space_weather: Option<SpaceWeatherSource>,
     ) -> Result<CoreStatePropagator, JsValue> {
-        match (&self.drag, &space_weather) {
-            (Some(drag), Some(source)) => drag.reject_space_weather(source)?,
-            _ => {}
+        if let (Some(drag), Some(source)) = (&self.drag, &space_weather) {
+            drag.reject_space_weather(source)?;
         }
         Ok(CoreStatePropagator {
             initial: self.initial_state()?,
