@@ -592,9 +592,6 @@ impl MergeOptionsInput {
             opts.target_epoch_interval_s = Some(value);
         }
         if let Some(labels) = &self.systems {
-            if labels.is_empty() {
-                return Err(type_error("systems must not be empty"));
-            }
             let set = labels
                 .iter()
                 .map(|label| parse_system(label))

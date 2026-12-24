@@ -880,30 +880,55 @@ impl ObsHeaderSegment {
 // --- Filters and policies ------------------------------------------------------------
 
 /// Optional observation-code allow-list for raw and carrier-phase rows. Build
-/// with `new ObservationFilter()` then chain `.withSystem(system, codes)`.
+/// with `new ObservationFilter()` then chain `.withSystem(system, codes)`. A
+/// filter without a system selects nothing. A call without a filter, or with
+/// `ObservationFilter.all()`, returns every observation.
 #[wasm_bindgen]
 #[derive(Clone)]
 pub struct ObservationFilter {
-    inner: CoreObservationFilter,
+    /// `None` selects every observation.
+    inner: Option<CoreObservationFilter>,
+}
+
+impl ObservationFilter {
+    /// The rows of `read` under `filter`: none for a filter without a system,
+    /// which the engine would read as one that is not stated.
+    fn rows<T>(
+        filter: Option<Self>,
+        read: impl FnOnce(&CoreObservationFilter) -> sidereon_core::Result<Vec<T>>,
+    ) -> Result<Vec<T>, JsValue> {
+        match filter.and_then(|filter| filter.inner) {
+            Some(filter) if filter.codes.is_empty() => Ok(Vec::new()),
+            filter => read(&filter.unwrap_or_default()).map_err(engine_error),
+        }
+    }
 }
 
 #[wasm_bindgen]
 impl ObservationFilter {
-    /// An empty filter that keeps every parsed observation.
+    /// A filter without a system, which selects nothing until `withSystem`
+    /// adds one.
     #[wasm_bindgen(constructor)]
     pub fn new() -> ObservationFilter {
         ObservationFilter {
-            inner: CoreObservationFilter::all(),
+            inner: Some(CoreObservationFilter::default()),
         }
     }
 
-    /// Return a copy with one constellation's code allow-list set.
+    /// A filter that keeps every parsed observation. `withSystem` on it starts
+    /// an allow-list with that system only.
+    pub fn all() -> ObservationFilter {
+        ObservationFilter { inner: None }
+    }
+
+    /// Return a copy with one constellation's code allow-list set. An empty
+    /// `codes` keeps every code of the constellation.
     #[wasm_bindgen(js_name = withSystem)]
     pub fn with_system(&self, system: GnssSystem, codes: Vec<String>) -> ObservationFilter {
-        let mut map = self.inner.codes.clone();
-        map.insert(system.into(), codes);
+        let mut filter = self.inner.clone().unwrap_or_default();
+        filter.codes.insert(system.into(), codes);
         ObservationFilter {
-            inner: CoreObservationFilter::from_entries(map),
+            inner: Some(filter),
         }
     }
 }
@@ -925,7 +950,8 @@ pub struct SignalPolicy {
 
 #[wasm_bindgen]
 impl SignalPolicy {
-    /// An empty policy with no constellation preferences.
+    /// An empty policy with no constellation preferences. It selects nothing;
+    /// a call without a policy takes that of `defaultFor`.
     #[wasm_bindgen(constructor)]
     pub fn new() -> SignalPolicy {
         SignalPolicy {
@@ -943,7 +969,8 @@ impl SignalPolicy {
         })
     }
 
-    /// Return a copy with one constellation's preference list set.
+    /// Return a copy with one constellation's preference list set. An empty
+    /// list leaves the constellation out.
     #[wasm_bindgen(js_name = withSystem)]
     pub fn with_system(&self, system: GnssSystem, codes: Vec<String>) -> SignalPolicy {
         SignalPolicy {
@@ -1674,8 +1701,9 @@ impl RinexObs {
         filter: Option<ObservationFilter>,
     ) -> Result<ObservationValueSeries, JsValue> {
         let (_, epoch) = self.check_epoch(epoch_index)?;
-        let filter = filter.unwrap_or_default().inner;
-        let rows = core_observation_values(&self.inner, epoch, &filter).map_err(engine_error)?;
+        let rows = ObservationFilter::rows(filter, |filter| {
+            core_observation_values(&self.inner, epoch, filter)
+        })?;
         Ok(observation_value_series(rows))
     }
 
@@ -1689,9 +1717,10 @@ impl RinexObs {
         filter: Option<ObservationFilter>,
     ) -> Result<CarrierPhaseSeries, JsValue> {
         let (index, epoch) = self.check_epoch(epoch_index)?;
-        let filter = filter.unwrap_or_default().inner;
         let header = self.inner.header_at(index).map_err(engine_error)?;
-        let rows = core_carrier_phase_rows(&header, epoch, &filter).map_err(engine_error)?;
+        let rows = ObservationFilter::rows(filter, |filter| {
+            core_carrier_phase_rows(&header, epoch, filter)
+        })?;
         Ok(carrier_phase_series(rows))
     }
 
