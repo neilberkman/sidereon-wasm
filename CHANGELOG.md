@@ -78,7 +78,7 @@
 - `denseOutput: true` with an explicit Dormand–Prince 8(5,3) returns the accepted steps in `points`. It was refused.
 - NeQuick-G in exact arithmetic takes about 0.4 of the time of 4.7.0, with the same results.
 - `muKm3S2` is accepted by `propagateCovariance` with `forceModel: "two_body_j2"`. Every propagation and orbit fit refuses it with a `TypeError` for an Earth Phase A or B force model, which has its own gravitational parameter, unless it states that value; it was ignored there. The same holds for an orbit fit without a `forceModel`, whose default has its own value too.
-- `orbitFitOptionsTrustRegion()` also returns `integratorOptions` with the automatic selection, so that its `integrator: "dp54"` still fits with Dormand–Prince 8(5,3).
+- `orbitFitOptionsTrustRegion()` returns `integratorOptions` with the automatic selection in place of `integrator: "dp54"`: its fits use Dormand–Prince 8(5,3). Where a caller states both, the automatic selection holds.
 - `integratorOptions.denseOutput` throws a `TypeError` in orbit fits and in `gapFit.fit` of `sp3OrbitEvents`; it was ignored.
 - The `integrator` argument of `propagateVariational` may be `null`, which selects the method automatically.
 

@@ -275,7 +275,14 @@ test("OrbitFitEstimator and orbitFitOptionsTrustRegion match the engine bit for 
     "trustRegionNalgebraLu",
   );
   const method = IntegrationMethod.DormandPrince853;
+  assert.equal("integrator" in orbitFitOptionsTrustRegion(), false);
   const byDefault = fitSp3EcefPreciseOrbit(sp3, "G02", orbitFitOptionsTrustRegion());
+  // The automatic selection holds beside a stated "dp54".
+  const both = fitSp3EcefPreciseOrbit(sp3, "G02", {
+    ...orbitFitOptionsTrustRegion(),
+    integrator: "dp54",
+  });
+  assert.deepEqual(both.initialVelocityKmS, byDefault.initialVelocityKmS);
   const stated = fitSp3EcefPreciseOrbit(sp3, "G02", {
     ...orbitFitOptionsTrustRegion(),
     integratorOptions: { method },

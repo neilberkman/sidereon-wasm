@@ -108,7 +108,7 @@ export interface OrbitFitOptions {
    * `forceModel` object is refused.
    */
   muKm3S2?: number;
-  /** `"dp54"` (Dormand–Prince 5(4)) or `"rk4"`. Without it the method is that of the estimator: Dormand–Prince 8(5,3) for normalized QR, 5(4) for column-scaled. */
+  /** `"dp54"` (Dormand–Prince 5(4)) or `"rk4"`. Without it the method is Dormand–Prince 8(5,3), also for `"dp54"` beside `integratorOptions` that state the automatic `integrationSelector`. */
   integrator?: string;
   /** Numerical integration overrides. `denseOutput` is refused: a fit returns no dense output. */
   integratorOptions?: IntegratorOptions;
@@ -436,6 +436,7 @@ pub(crate) fn orbit_options_for_gap_fit(input: JsValue) -> Result<OrbitFitOption
 }
 
 /// Build `OrbitFitOptions` matching core `OrbitFitOptions::trust_region(linearSolve)`.
+/// The integration method is the automatic selection, Dormand-Prince 8(5,3).
 #[wasm_bindgen(js_name = orbitFitOptionsTrustRegion, unchecked_return_type = "OrbitFitOptions")]
 pub fn orbit_fit_options_trust_region(
     #[wasm_bindgen(unchecked_optional_param_type = "OrbitFitLinearSolve | null")]
@@ -448,14 +449,9 @@ pub fn orbit_fit_options_trust_region(
         TrustRegionSolve::NalgebraLu => "nalgebraLu",
         TrustRegionSolve::OwnedGaussianFirstTie => "ownedGaussianFirstTie",
     };
-    let integrator = match core.integrator {
-        sidereon_core::astro::propagator::IntegratorKind::Dp54 => "dp54",
-        sidereon_core::astro::propagator::IntegratorKind::Rk4 => "rk4",
-    };
     let options = serde_json::json!({
         "estimator": estimator as u32,
         "forceModel": "earthPhaseA",
-        "integrator": integrator,
         "integratorOptions": {
             "integrationSelector": IntegrationSelector::Automatic as u32,
         },
