@@ -1295,6 +1295,29 @@ impl Sp3 {
             .collect()
     }
 
+    /// Whether the functions that return a state extrapolate past the records
+    /// of a satellite; see `withExtrapolate`.
+    #[wasm_bindgen(getter)]
+    pub fn extrapolate(&self) -> bool {
+        self.inner.interpolation_options().extrapolate()
+    }
+
+    /// Return a copy whose state functions extrapolate past the records of a
+    /// satellite, as far as the interpolation reaches: 900 s by the default gap
+    /// threshold factor. The orbit error can reach decimetres there. Without it
+    /// such an epoch throws. Positioning solves extrapolate in either case and
+    /// name the satellites in `extrapolatedSats`.
+    #[wasm_bindgen(js_name = withExtrapolate)]
+    pub fn with_extrapolate(&self, extrapolate: bool) -> Sp3 {
+        Sp3 {
+            inner: self.inner.clone().with_interpolation_options(
+                self.inner
+                    .interpolation_options()
+                    .with_extrapolate(extrapolate),
+            ),
+        }
+    }
+
     /// SP3 interpolation gap threshold factor carried by this product.
     #[wasm_bindgen(getter, js_name = gapThresholdFactor)]
     pub fn gap_threshold_factor(&self) -> f64 {
@@ -1304,7 +1327,9 @@ impl Sp3 {
     /// Return a copy of this product with an explicit gap threshold factor.
     #[wasm_bindgen(js_name = withInterpolationOptions)]
     pub fn with_interpolation_options(&self, gap_threshold_factor: f64) -> Result<Sp3, JsValue> {
-        let options = Sp3InterpolationOptions::new(gap_threshold_factor).map_err(engine_error)?;
+        let options = Sp3InterpolationOptions::new(gap_threshold_factor)
+            .map_err(engine_error)?
+            .with_extrapolate(self.extrapolate());
         Ok(Sp3 {
             inner: self.inner.clone().with_interpolation_options(options),
         })
@@ -1438,8 +1463,10 @@ impl Sp3 {
     ///
     /// `j2000Seconds` is a `Float64Array` of query times in seconds since J2000,
     /// in the product's own time scale. Throws a `TypeError` if the satellite is
-    /// absent or the query array is empty. The default allows up to 900 s of
-    /// extrapolation and requires a complete eleven-epoch orbit stencil.
+    /// absent or the query array is empty, and an `Error` for an epoch outside the
+    /// records of the satellite unless the product comes from
+    /// `withExtrapolate(true)`, which allows up to 900 s. A complete eleven-epoch
+    /// orbit stencil is required.
     /// A missing clock is represented by NaN in the corresponding clock slot.
     #[wasm_bindgen]
     pub fn interpolate(
@@ -2788,6 +2815,35 @@ impl PreciseInterpolantArtifact {
         .to_string()
     }
 
+    /// Whether the functions that return a state extrapolate past the records
+    /// of a satellite; see `withExtrapolate`.
+    #[wasm_bindgen(getter)]
+    pub fn extrapolate(&self) -> bool {
+        self.inner.interpolation_options().extrapolate()
+    }
+
+    /// Return a copy whose state functions extrapolate past the records of a
+    /// satellite, as far as the interpolation reaches: 900 s by the default gap
+    /// threshold factor. The orbit error can reach decimetres there. Without it
+    /// such an epoch throws. An artifact does not state the setting. Positioning solves extrapolate in either case and
+    /// name the satellites in `extrapolatedSats`.
+    #[wasm_bindgen(js_name = withExtrapolate)]
+    pub fn with_extrapolate(
+        &self,
+        extrapolate: bool,
+    ) -> Result<PreciseInterpolantArtifact, JsValue> {
+        let copy = match self.inner.digest_provenance() {
+            CoreDigestProvenance::Verified => {
+                CorePreciseInterpolantArtifact::from_vec(self.inner.as_bytes().to_vec())
+                    .map_err(precise_artifact_error)?
+            }
+            CoreDigestProvenance::Attested => self.attested_copy()?,
+        };
+        Ok(PreciseInterpolantArtifact {
+            inner: copy.with_extrapolate(extrapolate),
+        })
+    }
+
     /// SP3 interpolation gap threshold factor read from the artifact header.
     #[wasm_bindgen(getter, js_name = gapThresholdFactor)]
     pub fn gap_threshold_factor(&self) -> f64 {
@@ -2939,12 +2995,18 @@ impl PreciseInterpolantArtifact {
     /// Copy this artifact into a polymorphic [`EphemerisSource`] handle.
     #[wasm_bindgen(js_name = asEphemerisSource)]
     pub fn as_ephemeris_source(&self) -> Result<crate::ephemeris_source::EphemerisSource, JsValue> {
-        let cloned = CorePreciseInterpolantArtifact::from_vec_attested(
+        let copy = self.attested_copy()?.with_extrapolate(self.extrapolate());
+        Ok(crate::ephemeris_source::EphemerisSource::from_precise_artifact(copy))
+    }
+}
+
+impl PreciseInterpolantArtifact {
+    fn attested_copy(&self) -> Result<CorePreciseInterpolantArtifact<'static>, JsValue> {
+        CorePreciseInterpolantArtifact::from_vec_attested(
             self.inner.as_bytes().to_vec(),
             self.inner.checksum64(),
         )
-        .map_err(precise_artifact_error)?;
-        Ok(crate::ephemeris_source::EphemerisSource::from_precise_artifact(cloned))
+        .map_err(precise_artifact_error)
     }
 }
 

@@ -299,6 +299,14 @@ pub struct DgnssSolution {
 
 #[wasm_bindgen]
 impl DgnssSolution {
+    /// Satellites whose state the solve extrapolated: the receive and the
+    /// transmission epoch both lie outside the records of the satellite in the
+    /// precise product, by up to 900 s. Their orbit error can reach decimetres.
+    #[wasm_bindgen(getter, js_name = extrapolatedSats)]
+    pub fn extrapolated_sats(&self) -> Vec<String> {
+        spp::sat_tokens(&self.solution.extrapolated_sats)
+    }
+
     /// Corrected rover ECEF position `[x, y, z]`, metres.
     #[wasm_bindgen(getter, js_name = positionM)]
     pub fn position_m(&self) -> Vec<f64> {

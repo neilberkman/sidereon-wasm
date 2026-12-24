@@ -543,6 +543,29 @@ impl PreciseEphemerisSampleSource {
     ) -> Result<JsValue, JsValue> {
         observable_states_at_shared_j2000_s_over(&self.inner, satellites, epoch_j2000_s)
     }
+    /// Whether the functions that return a state extrapolate past the records
+    /// of a satellite; see `withExtrapolate`.
+    #[wasm_bindgen(getter)]
+    pub fn extrapolate(&self) -> bool {
+        self.inner.interpolation_options().extrapolate()
+    }
+
+    /// Return a copy whose state functions extrapolate past the records of a
+    /// satellite, as far as the interpolation reaches: 900 s by the default gap
+    /// threshold factor. The orbit error can reach decimetres there. Without it
+    /// such an epoch throws. Positioning solves extrapolate in either case and
+    /// name the satellites in `extrapolatedSats`.
+    #[wasm_bindgen(js_name = withExtrapolate)]
+    pub fn with_extrapolate(&self, extrapolate: bool) -> PreciseEphemerisSampleSource {
+        PreciseEphemerisSampleSource {
+            inner: self.inner.clone().with_interpolation_options(
+                self.inner
+                    .interpolation_options()
+                    .with_extrapolate(extrapolate),
+            ),
+        }
+    }
+
     /// SP3 interpolation gap threshold factor carried by this source.
     #[wasm_bindgen(getter, js_name = gapThresholdFactor)]
     pub fn gap_threshold_factor(&self) -> f64 {
@@ -556,7 +579,8 @@ impl PreciseEphemerisSampleSource {
         gap_threshold_factor: f64,
     ) -> Result<PreciseEphemerisSampleSource, JsValue> {
         let options = Sp3InterpolationOptions::new(gap_threshold_factor)
-            .map_err(|error| core_error_js(&error))?;
+            .map_err(|error| core_error_js(&error))?
+            .with_extrapolate(self.extrapolate());
         Ok(PreciseEphemerisSampleSource {
             inner: self.inner.clone().with_interpolation_options(options),
         })
@@ -608,9 +632,7 @@ pub fn precise_ephemeris_samples_from_samples_with_accuracy(
 
 /// Build a sample-backed source with per-arc cubic clock splines.
 ///
-/// Takes the same `samples` as [`preciseEphemerisSamplesFromSamples`]. Orbit
-/// nodes are whole J2000 seconds; a fractional sample epoch takes the whole
-/// second at or before it. Each satellite's clock arc runs from one clock
+/// Takes the same `samples` as [`preciseEphemerisSamplesFromSamples`]. Each satellite's clock arc runs from one clock
 /// event to the next and is evaluated as SciPy `CubicSpline` (not-a-knot)
 /// through the samples that carry a clock. A sample without a clock adds no
 /// clock node and does not split the arc, so the spline spans an interval
@@ -685,8 +707,9 @@ impl PreciseEphemerisInterpolant {
     ) -> Result<PreciseEphemerisInterpolant, JsValue> {
         let mut inner = CorePreciseEphemerisInterpolant::from_sp3(&sp3.inner);
         if let Some(factor) = gap_threshold_factor {
-            let options =
-                Sp3InterpolationOptions::new(factor).map_err(|error| core_error_js(&error))?;
+            let options = Sp3InterpolationOptions::new(factor)
+                .map_err(|error| core_error_js(&error))?
+                .with_extrapolate(inner.interpolation_options().extrapolate());
             inner = inner.with_interpolation_options(options);
         }
         Ok(PreciseEphemerisInterpolant { inner })
@@ -756,11 +779,35 @@ impl PreciseEphemerisInterpolant {
         let mut inner =
             CorePreciseEphemerisInterpolant::from_precise_ephemeris_samples(&source.inner);
         if let Some(factor) = gap_threshold_factor {
-            let options =
-                Sp3InterpolationOptions::new(factor).map_err(|error| core_error_js(&error))?;
+            let options = Sp3InterpolationOptions::new(factor)
+                .map_err(|error| core_error_js(&error))?
+                .with_extrapolate(inner.interpolation_options().extrapolate());
             inner = inner.with_interpolation_options(options);
         }
         Ok(PreciseEphemerisInterpolant { inner })
+    }
+
+    /// Whether the functions that return a state extrapolate past the records
+    /// of a satellite; see `withExtrapolate`.
+    #[wasm_bindgen(getter)]
+    pub fn extrapolate(&self) -> bool {
+        self.inner.interpolation_options().extrapolate()
+    }
+
+    /// Return a copy whose state functions extrapolate past the records of a
+    /// satellite, as far as the interpolation reaches: 900 s by the default gap
+    /// threshold factor. The orbit error can reach decimetres there. Without it
+    /// such an epoch throws. Positioning solves extrapolate in either case and
+    /// name the satellites in `extrapolatedSats`.
+    #[wasm_bindgen(js_name = withExtrapolate)]
+    pub fn with_extrapolate(&self, extrapolate: bool) -> PreciseEphemerisInterpolant {
+        PreciseEphemerisInterpolant {
+            inner: self.inner.clone().with_interpolation_options(
+                self.inner
+                    .interpolation_options()
+                    .with_extrapolate(extrapolate),
+            ),
+        }
     }
 
     /// SP3 interpolation gap threshold factor carried by this interpolant.
@@ -776,7 +823,8 @@ impl PreciseEphemerisInterpolant {
         gap_threshold_factor: f64,
     ) -> Result<PreciseEphemerisInterpolant, JsValue> {
         let options = Sp3InterpolationOptions::new(gap_threshold_factor)
-            .map_err(|error| core_error_js(&error))?;
+            .map_err(|error| core_error_js(&error))?
+            .with_extrapolate(self.extrapolate());
         Ok(PreciseEphemerisInterpolant {
             inner: self.inner.clone().with_interpolation_options(options),
         })

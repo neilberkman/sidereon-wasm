@@ -231,7 +231,15 @@ where
     let source = NequickGArithmeticSource::new(eph, nequick_g_arithmetic);
     let inner = core_solve_static(&source, &core_epochs, options)
         .map_err(|e| positioning_error(&static_detail(&e)))?;
-    Ok(StaticSolution { inner })
+    let extrapolated_sats = inner
+        .extrapolated_sats(&source, &core_epochs)
+        .iter()
+        .map(|sats| spp::sat_tokens(sats))
+        .collect();
+    Ok(StaticSolution {
+        inner,
+        extrapolated_sats,
+    })
 }
 
 #[derive(Deserialize, Default)]
@@ -390,10 +398,19 @@ pub fn static_influence_status_label(status: StaticInfluenceStatus) -> String {
 #[wasm_bindgen]
 pub struct StaticSolution {
     inner: CoreStaticSolution,
+    extrapolated_sats: Vec<Vec<String>>,
 }
 
 #[wasm_bindgen]
 impl StaticSolution {
+    /// Satellites of each epoch whose state the solve extrapolated, as
+    /// `extrapolatedSats` of an SPP solution.
+    #[wasm_bindgen(getter, js_name = extrapolatedSats, unchecked_return_type = "string[][]")]
+    pub fn extrapolated_sats(&self) -> Result<JsValue, JsValue> {
+        serde_wasm_bindgen::to_value(&self.extrapolated_sats)
+            .map_err(|error| engine_error(error.to_string()))
+    }
+
     /// ECEF position as `[x, y, z]`, metres.
     #[wasm_bindgen(getter, js_name = positionM)]
     pub fn position_m(&self) -> Vec<f64> {

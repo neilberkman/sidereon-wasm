@@ -313,10 +313,11 @@ export interface SppPlacementOptions {
 #[non_exhaustive]
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum DopplerEarthRotation {
-    /// RTKLIB demo5 `resdop` convention (the default).
+    /// RTKLIB demo5 `resdop` convention. Its sign of the Earth-rotation term
+    /// leaves an error of about 10 mm/s in the velocity.
     RtklibResdop = 0,
-    /// Physically consistent first-order time derivative of the `geodist`
-    /// Earth-rotation range term.
+    /// First-order time derivative of the `geodist` Earth-rotation range term
+    /// (the default).
     RangeDerivative = 1,
 }
 
@@ -1170,6 +1171,34 @@ pub(crate) fn build_static_epoch(
         corrections: req.corrections,
     };
     Ok((inputs, settings))
+}
+
+/// The limits and the coarse search of a solve as one object.
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct SolvePolicyInput {
+    max_pdop: Option<f64>,
+    max_gdop: Option<f64>,
+    min_plausible_radius_m: Option<f64>,
+    max_plausible_radius_m: Option<f64>,
+    max_converged_residual_rms_m: Option<f64>,
+    coarse_search_seeds: Option<usize>,
+    #[serde(default, rename = "nequickGArithmetic")]
+    _nequick_g_arithmetic: crate::ionosphere::MisplacedNequickGArithmetic,
+}
+
+impl SolvePolicyInput {
+    pub(crate) fn to_core(&self) -> Result<SolvePolicy, JsValue> {
+        StatedPolicy {
+            max_pdop: self.max_pdop,
+            max_gdop: self.max_gdop,
+            min_plausible_radius_m: self.min_plausible_radius_m,
+            max_plausible_radius_m: self.max_plausible_radius_m,
+            max_converged_residual_rms_m: self.max_converged_residual_rms_m,
+            coarse_search_seeds: self.coarse_search_seeds,
+        }
+        .to_core()
+    }
 }
 
 /// What a solve through its own core entry point takes from a request.
@@ -2273,9 +2302,7 @@ pub fn solve_spp_from_rinex_obs_js(
     solve_options: JsValue,
 ) -> Result<RinexSppSolutionBatch, JsValue> {
     let solve_options = rinex_solve_options(solve_options)?;
-    let with_geodetic = solve_options
-        .with_geodetic
-        .unwrap_or(DEFAULT_WITH_GEODETIC);
+    let with_geodetic = solve_options.with_geodetic.unwrap_or(DEFAULT_WITH_GEODETIC);
     let policy = solve_options.stated_policy()?.to_core()?;
     let rinex_options = rinex_spp_options(
         obs.inner.header().version,
@@ -2443,7 +2470,9 @@ pub fn solve_batch(
     }
 
     let shared_arithmetic = opts.nequick_g_arithmetic.map(NequickGArithmetic::from);
-    if inputs.iter().any(|(input, ..)| input.corrections.ionosphere)
+    if inputs
+        .iter()
+        .any(|(input, ..)| input.corrections.ionosphere)
         && !inputs.iter().any(|(input, ..)| evaluates_nequick(input))
     {
         reject_unused_arithmetic(shared_arithmetic.unwrap_or_default())?;
@@ -2583,8 +2612,21 @@ impl SppSolution {
     }
 }
 
+/// Satellite identifiers as strings.
+pub(crate) fn sat_tokens(sats: &[GnssSatelliteId]) -> Vec<String> {
+    sats.iter().map(ToString::to_string).collect()
+}
+
 #[wasm_bindgen]
 impl SppSolution {
+    /// Satellites whose state the solve extrapolated: the receive and the
+    /// transmission epoch both lie outside the records of the satellite in the
+    /// precise product, by up to 900 s. Their orbit error can reach decimetres.
+    #[wasm_bindgen(getter, js_name = extrapolatedSats)]
+    pub fn extrapolated_sats(&self) -> Vec<String> {
+        sat_tokens(&self.inner.extrapolated_sats)
+    }
+
     /// ECEF position as a `Float64Array` `[x, y, z]`, metres.
     #[wasm_bindgen(getter, js_name = positionM)]
     pub fn position_m(&self) -> Vec<f64> {
@@ -3200,9 +3242,14 @@ pub fn solve_rtklib(
         qzss_clock: QzssClock::Gps,
         troposphere_model: TroposphereModel::Rtklib,
     };
+    // The request has no troposphere model: the estimator has its own.
+    let stated_inputs = SolveInputs {
+        troposphere_model: TroposphereModel::default(),
+        ..solve_inputs.clone()
+    };
     input
         .corrections
-        .check_inputs(&solve_inputs, NequickGArithmetic::default())?;
+        .check_inputs(&stated_inputs, NequickGArithmetic::default())?;
     let opts = options.map(|opt| opt.0).unwrap_or_default();
     sidereon_core::positioning::solve_rtklib(&source.inner, &solve_inputs, receive_epoch.0, opts)
         .map(RtklibSppSolution)
