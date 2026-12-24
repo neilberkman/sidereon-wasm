@@ -1532,12 +1532,12 @@
           "0xc0bd116840505677"
         ],
         "initialVelocityKmS": [
-          "0x400291e662f0bfb2",
-          "0x3fefc73be8139b3b",
-          "0x4008227e5e32b936"
+          "0x400291e662f0cd2e",
+          "0x3fefc73be8136474",
+          "0x4008227e5e32b37b"
         ],
-        "seedRms3dM": "0x41047919dde875ca",
-        "fitRms3dM": "0x3e426cfd95bc3815",
+        "seedRms3dM": "0x41047919dde94114",
+        "fitRms3dM": "0x3e3bc255cfc8994a",
         "iterations": 8,
         "covarianceKind": "unbounded"
       },
@@ -1549,12 +1549,12 @@
           "0xc0bd116840505677"
         ],
         "initialVelocityKmS": [
-          "0x400291e662f0bfb2",
-          "0x3fefc73be8139b3b",
-          "0x4008227e5e32b936"
+          "0x400291e662f0cd2e",
+          "0x3fefc73be8136474",
+          "0x4008227e5e32b37b"
         ],
-        "seedRms3dM": "0x41047919dde875ca",
-        "fitRms3dM": "0x3e426cfd95bc3815",
+        "seedRms3dM": "0x41047919dde94114",
+        "fitRms3dM": "0x3e3bc255cfc8994a",
         "iterations": 8,
         "covarianceKind": "unbounded"
       }

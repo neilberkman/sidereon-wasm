@@ -2,6 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 
 import {
+  IntegrationMethod,
   BroadcastSelectionPolicy,
   AttitudeMode,
   ExactEpochQuery,
@@ -258,16 +259,29 @@ test("OrbitFitEstimator and orbitFitOptionsTrustRegion match the engine bit for 
     ref.trustRegionTwoBody,
     "trustRegionTwoBody",
   );
+  // The fixture holds fits with Dormand-Prince 5(4).
+  const integratorOptions = { method: IntegrationMethod.DormandPrince54 };
   assertFitMatches(
-    fitSp3EcefPreciseOrbit(sp3, "G02", orbitFitOptionsTrustRegion()),
+    fitSp3EcefPreciseOrbit(sp3, "G02", { ...orbitFitOptionsTrustRegion(), integratorOptions }),
     ref.trustRegionDefault,
     "trustRegionDefault",
   );
   assertFitMatches(
-    fitSp3EcefPreciseOrbit(sp3, "G02", orbitFitOptionsTrustRegion("nalgebraLu")),
+    fitSp3EcefPreciseOrbit(sp3, "G02", {
+      ...orbitFitOptionsTrustRegion("nalgebraLu"),
+      integratorOptions,
+    }),
     ref.trustRegionNalgebraLu,
     "trustRegionNalgebraLu",
   );
+  const method = IntegrationMethod.DormandPrince853;
+  const byDefault = fitSp3EcefPreciseOrbit(sp3, "G02", orbitFitOptionsTrustRegion());
+  const stated = fitSp3EcefPreciseOrbit(sp3, "G02", {
+    ...orbitFitOptionsTrustRegion(),
+    integratorOptions: { method },
+  });
+  assert.deepEqual(byDefault.initialVelocityKmS, stated.initialVelocityKmS);
+  assert.equal(byDefault.fitRms3dM, stated.fitRms3dM);
 
   assert.throws(() => fitSp3EcefPreciseOrbit(sp3, "G02", { estimator: 99 }), RangeError);
   assert.throws(() => fitSp3EcefPreciseOrbit(sp3, "G02", { estimator: "unknown" }), TypeError);
