@@ -1492,7 +1492,8 @@ fn nav_ils_lsq_section(fixtures: &Path) -> Value {
             });
         }
     }
-    let grid_rtk = SbasIonoGrid::new(igps.clone(), 2);
+    let grid_rtk = SbasIonoGrid::new(igps.clone(), 2)
+        .with_variance_model(SbasIonoVarianceModel::RtklibAgeScaled);
     let grid_do229 = SbasIonoGrid::new(igps, 2).with_variance_model(SbasIonoVarianceModel::Do229);
     let rx_geo = Wgs84Geodetic::new(45.0 * DEG_TO_RAD, 6.0 * DEG_TO_RAD, 50.0).unwrap();
     let sbas_delay = grid_rtk
@@ -1982,7 +1983,11 @@ fn extended_surface_section(fixtures: &Path) -> Value {
             }));
         }
     }
-    let store_grid_rtk = sbas_store.iono_grid(sbas_geo).unwrap().clone();
+    let store_grid_rtk = sbas_store
+        .iono_grid(sbas_geo)
+        .unwrap()
+        .clone()
+        .with_variance_model(SbasIonoVarianceModel::RtklibAgeScaled);
     let store_grid_do229 = store_grid_rtk
         .clone()
         .with_variance_model(SbasIonoVarianceModel::Do229);
@@ -2138,6 +2143,9 @@ fn extended_surface_section(fixtures: &Path) -> Value {
     let lu_nav_text = lu_lines.join("\n") + "\n";
 
     let mut lu_store_rtk = BroadcastEphemeris::from_nav(&lu_nav_text).unwrap();
+    lu_store_rtk.set_selection_policy(
+        sidereon_core::ephemeris::BroadcastSelectionPolicy::RtklibNearestReference,
+    );
     let g03_id = GnssSatelliteId::new(GnssSystem::Gps, 3).unwrap();
     let rec0 = &lu_store_rtk.records()[0];
     let rec1 = &lu_store_rtk.records()[1];
@@ -2152,7 +2160,10 @@ fn extended_surface_section(fixtures: &Path) -> Value {
     // --- F. BroadcastEphemeris placement SPP & Doppler velocity with options ---
     let esbc_text =
         std::fs::read_to_string(fixtures.join("nav/ESBC00DNK_R_20201770000_01D_MN.rnx")).unwrap();
-    let esbc_store = BroadcastEphemeris::from_nav(&esbc_text).unwrap();
+    let mut esbc_store = BroadcastEphemeris::from_nav(&esbc_text).unwrap();
+    esbc_store.set_selection_policy(
+        sidereon_core::ephemeris::BroadcastSelectionPolicy::RtklibNearestReference,
+    );
     let sp3_177 = Sp3::parse(
         &std::fs::read(fixtures.join("sp3/GBM0MGXRAP_20201770000_01D_05M_ORB_120epoch.sp3"))
             .unwrap(),
@@ -2998,6 +3009,7 @@ fn option_contracts_section(fixtures: &Path) -> Value {
     decay_dp54_a_opts.rel_tol = 1e-4;
     decay_dp54_a_opts.initial_step = 20.0;
     let decay_dp54_a_cfg = DecayConfig::new(decay_drag)
+        .with_force_model(PropagationForceModel::TwoBody)
         .with_integrator(IntegratorKind::Dp54)
         .with_options(decay_dp54_a_opts)
         .with_scan_step_s(30.0)
@@ -3012,6 +3024,7 @@ fn option_contracts_section(fixtures: &Path) -> Value {
     decay_dp54_b_opts.rel_tol = 1e-11;
     decay_dp54_b_opts.initial_step = 1.0;
     let decay_dp54_b_cfg = DecayConfig::new(decay_drag)
+        .with_force_model(PropagationForceModel::TwoBody)
         .with_integrator(IntegratorKind::Dp54)
         .with_options(decay_dp54_b_opts)
         .with_scan_step_s(30.0)
@@ -3024,6 +3037,7 @@ fn option_contracts_section(fixtures: &Path) -> Value {
     let mut decay_dp853_opts = IntegratorOptions::default();
     decay_dp853_opts.method = Some(IntegrationMethod::DormandPrince853);
     let decay_dp853_cfg = DecayConfig::new(decay_drag)
+        .with_force_model(PropagationForceModel::TwoBody)
         .with_integrator(IntegratorKind::Dp54)
         .with_options(decay_dp853_opts)
         .with_scan_step_s(30.0)
@@ -3118,7 +3132,6 @@ fn option_contracts_section(fixtures: &Path) -> Value {
     fit_opts_sw_default.force_model = ForceModelKind::two_body();
     fit_opts_sw_default.integrator = IntegratorKind::Rk4;
     fit_opts_sw_default.integrator_options.initial_step = 10.0;
-    fit_opts_sw_default.integrator_options.max_step = 10.0;
     fit_opts_sw_default.drag =
         Some(DragParameters::from_bc_factor_m2_kg(0.02, decay_sw, 100.0).unwrap());
     let fit_sw_none =
@@ -3150,8 +3163,9 @@ fn option_contracts_section(fixtures: &Path) -> Value {
     fit_opts_ctx_default.force_model = ForceModelKind::earth_phase_b(4, 4, None).unwrap();
     fit_opts_ctx_default.integrator = IntegratorKind::Rk4;
     fit_opts_ctx_default.integrator_options.initial_step = 10.0;
-    fit_opts_ctx_default.integrator_options.max_step = 10.0;
-    assert!(fit_precise_ephemeris_sample_orbit(&fit_samples, fit_sat, &fit_opts_ctx_default).is_err());
+    assert!(
+        fit_precise_ephemeris_sample_orbit(&fit_samples, fit_sat, &fit_opts_ctx_default).is_err()
+    );
 
     let mut fit_opts_ctx_custom = fit_opts_ctx_default.clone();
     fit_opts_ctx_custom.propagation_context = custom_ctx.clone();
@@ -3479,7 +3493,6 @@ fn option_contracts_section(fixtures: &Path) -> Value {
     let prm_init_vel = [0.0, 7.725, 0.15];
     let mut prm_rk4_opts = IntegratorOptions::default();
     prm_rk4_opts.initial_step = 10.0;
-    prm_rk4_opts.max_step = 10.0;
 
     let prm_prop_default = StatePropagator::new(
         prm_epoch0,
@@ -4407,7 +4420,10 @@ fn batch_media_section(fixtures: &Path) -> Value {
     let sp3 = Sp3::parse(&sp3_bytes).unwrap();
     let nav_text =
         std::fs::read_to_string(fixtures.join("nav/ESBC00DNK_R_20201770000_01D_MN.rnx")).unwrap();
-    let nav = BroadcastEphemeris::from_nav(&nav_text).unwrap();
+    let mut nav = BroadcastEphemeris::from_nav(&nav_text).unwrap();
+    nav.set_selection_policy(
+        sidereon_core::ephemeris::BroadcastSelectionPolicy::RtklibNearestReference,
+    );
     let ionex_bytes = std::fs::read(fixtures.join("synthetic_2map_7x7.20i")).unwrap();
     let ionex = Ionex::parse(&ionex_bytes).unwrap();
 
@@ -5213,6 +5229,9 @@ fn modern_nav_section(fixtures: &Path) -> Value {
 
     // Station SPP on NICO00CYP (C1P = B1cPilot)
     let mut station_store = BroadcastEphemeris::from_nav(&station_nav_text).unwrap();
+    station_store.set_selection_policy(
+        sidereon_core::ephemeris::BroadcastSelectionPolicy::RtklibNearestReference,
+    );
     station_store.set_message_preference(NavMessagePreference::PreferModern);
     station_store
         .set_beidou_spp_signals(BeidouSppSignal::B1cPilot, BeidouSppSignal::B2aPilot)
@@ -5229,6 +5248,7 @@ fn modern_nav_section(fixtures: &Path) -> Value {
     }
     let t_station = j2000_seconds(2026, 1, 4, 0, 0, 0.0);
     let mut spp_inputs = SolveInputs::default();
+    spp_inputs.troposphere_model = TroposphereModel::Rtklib;
     spp_inputs.observations = obs_c1p;
     spp_inputs.t_rx_j2000_s = t_station;
     spp_inputs.t_rx_second_of_day_s = 0.0;
@@ -5898,7 +5918,6 @@ fn reworked_models_section(fixtures: &Path) -> Value {
     custom_fit.force_model = ForceModelKind::TwoBody { mu_km3_s2: MU_EARTH };
     custom_fit.integrator = IntegratorKind::Rk4;
     custom_fit.integrator_options.initial_step = 60.0;
-    custom_fit.integrator_options.max_step = 60.0;
     custom_fit.solver_options.max_nfev = 200;
     custom_fit.linear_solve = TrustRegionSolve::NalgebraLu;
     custom_fit.geometry_thresholds = GeometryQualityThresholds {
@@ -6056,10 +6075,13 @@ fn nequick_g_arithmetic_section(fixtures: &Path) -> Value {
         })
         .collect();
 
-    let nav = BroadcastEphemeris::from_nav(
+    let mut nav = BroadcastEphemeris::from_nav(
         &std::fs::read_to_string(fixtures.join("nav/ESBC00DNK_R_20201770000_01D_MN.rnx")).unwrap(),
     )
     .unwrap();
+    nav.set_selection_policy(
+        sidereon_core::ephemeris::BroadcastSelectionPolicy::RtklibNearestReference,
+    );
     let obs = RinexObs::parse(
         &std::fs::read_to_string(fixtures.join("obs/ESBC00DNK_R_20201770000_01D_30S_MO_trim.rnx"))
             .unwrap(),
@@ -6070,9 +6092,10 @@ fn nequick_g_arithmetic_section(fixtures: &Path) -> Value {
     let sp3 = Sp3::parse(&sp3_bytes).unwrap();
 
     // The second epoch, six GPS and two Galileo satellites.
-    let options = RinexSppOptions::default_for(&obs)
+    let mut options = RinexSppOptions::default_for(&obs)
         .unwrap()
         .with_galileo_ionosphere(GalileoIonosphereModel::NequickG);
+    options.troposphere_model = TroposphereModel::Rtklib;
     let assembled = spp_inputs_from_rinex_obs(&obs, &nav, &options).unwrap();
     let mut inputs = assembled[1].inputs.clone();
     let mut left = [(GnssSystem::Gps, 6), (GnssSystem::Galileo, 2)];

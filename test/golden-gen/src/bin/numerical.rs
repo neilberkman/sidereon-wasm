@@ -15,7 +15,8 @@ use sidereon_core::astro::propagator::{
     estimate_decay_with_context, estimate_decay_with_source,
     estimate_decay_with_source_and_context, CovarianceFrame, CovariancePropagationOptions,
     DecayConfig, DecayEstimate, ForceModelComponents, ForceModelKind, IntegratorKind,
-    IntegratorOptions, LabeledCovariance6, ProcessNoise, PropagationContext, StatePropagator,
+    IntegratorOptions, LabeledCovariance6, ProcessNoise, PropagationContext, PropagationForceModel,
+    StatePropagator,
 };
 use sidereon_core::astro::space_weather;
 use sidereon_core::astro::state::CartesianState;
@@ -94,7 +95,6 @@ fn geopotential() -> Value {
     );
     let mut options = IntegratorOptions::default();
     options.initial_step = 30.0;
-    options.max_step = 30.0;
     let context = PropagationContext::new()
         .with_body_fixed_frame_provider(Arc::new(TdbEarthOrientationProvider::new()));
     let states = StatePropagator::new(
@@ -113,7 +113,6 @@ fn geopotential() -> Value {
 fn covariance() -> Value {
     let mut options = IntegratorOptions::default();
     options.initial_step = 2.0;
-    options.max_step = 2.0;
     let propagator = StatePropagator::new(
         0.0,
         [7000.0, 0.0, 0.0],
@@ -192,7 +191,6 @@ fn context_propagation() -> Value {
     let epochs = [epoch, epoch + 60.0, epoch + 120.0];
     let mut options = IntegratorOptions::default();
     options.initial_step = 2.0;
-    options.max_step = 2.0;
     let mut propagator = StatePropagator::new(
         epoch,
         [6770.0, 170.0, 200.0],
@@ -290,6 +288,7 @@ fn decay() -> Value {
     let drag = DragParameters::from_bc_factor_m2_kg(0.02, SpaceWeather::default(), 100.0)
         .expect("drag parameters");
     let config = DecayConfig::new(drag)
+        .with_force_model(PropagationForceModel::TwoBody)
         .with_scan_step_s(30.0)
         .with_max_duration_s(7200.0)
         .with_max_scan_samples(300)
@@ -310,6 +309,7 @@ fn context_decay() -> Value {
     let drag =
         DragParameters::from_bc_factor_m2_kg(0.02, weather(), 100.0).expect("drag parameters");
     let config = DecayConfig::new(drag)
+        .with_force_model(PropagationForceModel::TwoBody)
         .with_scan_step_s(30.0)
         .with_max_duration_s(7200.0)
         .with_max_scan_samples(300)
