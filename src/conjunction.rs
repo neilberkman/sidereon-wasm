@@ -29,7 +29,8 @@ fn conjunction_err(err: ConjunctionError) -> JsValue {
 
 fn parse_pc_method(label: Option<String>) -> Result<PcMethod, JsValue> {
     match label.as_deref() {
-        None | Some("foster_equal_area") => Ok(PcMethod::FosterEqualArea),
+        None => Ok(PcMethod::default()),
+        Some("foster_equal_area") => Ok(PcMethod::FosterEqualArea),
         Some("foster_numerical") => Ok(PcMethod::FosterNumerical),
         Some("alfano_2005") => Ok(PcMethod::Alfano2005),
         Some(other) => Err(type_error(&format!(

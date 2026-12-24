@@ -246,7 +246,8 @@ fn parse_finder_options(value: JsValue) -> Result<TcaFinderOptions, JsValue> {
 
 fn parse_pc_method(label: Option<&str>) -> Result<PcMethod, JsValue> {
     match label {
-        None | Some("foster_equal_area") => Ok(PcMethod::FosterEqualArea),
+        None => Ok(PcMethod::default()),
+        Some("foster_equal_area") => Ok(PcMethod::FosterEqualArea),
         Some("foster_numerical") => Ok(PcMethod::FosterNumerical),
         Some("alfano_2005") => Ok(PcMethod::Alfano2005),
         Some(other) => Err(type_error(&format!(

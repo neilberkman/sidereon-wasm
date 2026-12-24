@@ -944,11 +944,16 @@ export interface RtkArcConfig {
     offsetsM?: Record<string, number>;
     updateOpts?: RtkUpdateOptions;
     preprocessing?: RtkArcPreprocessing;
+    /** Least number of epochs of a part that a slip or a gap has cut off from an arc under "splitArc"; the observations of a shorter part are left out unless an epoch or a constellation needs them. Defaults to 2; 1 keeps every part. */
+    minAmbiguityEpochs?: number | null;
 }
 
+/** What is done at a cycle slip; "none" does not look for slips. */
+export type RtkCycleSlipPolicy = "none" | "error" | "dropSatellite" | "splitArc";
+
 export interface RtkArcPreprocessing {
-    /** How a loss-of-lock flag, lli, is handled. */
-    cycleSlip?: "error" | "dropSatellite" | "splitArc" | null;
+    /** How a loss-of-lock flag, lli, or a gap in the epochs of a satellite is handled. Defaults to "splitArc". */
+    cycleSlip?: RtkCycleSlipPolicy | null;
     hatchWindowCap?: number | null;
     elevationMaskDeg?: number | null;
 }
@@ -1085,8 +1090,25 @@ export interface RtkDualFrequencyArcEpoch {
 export interface RtkWideLaneArcConfig {
     baseM: Vec3;
     reference?: { mode?: "auto" | "satellite" | "perSystem"; satellite?: string; references?: Record<string, string> };
-    options: { minEpochs: number; toleranceCycles: number; skipShortFragments: boolean };
-    cycleSlip?: { policy: "error" | "dropSatellite" | "splitArc"; options?: { gfThresholdM?: number; mwThresholdCycles?: number; minArcGapS?: number } } | null;
+    options?: RtkWideLaneOptions | null;
+    cycleSlip?: RtkDualCycleSlipConfig | null;
+}
+
+/** Controls of the wide-lane estimate. */
+export interface RtkWideLaneOptions {
+    /** Least number of epochs of a wide-lane arc. Defaults to 10. */
+    minEpochs?: number | null;
+    /** Largest distance of the mean from an integer, in cycles. Defaults to 0.5. */
+    toleranceCycles?: number | null;
+    /** Leave out an arc with fewer epochs instead of failing. Defaults to true. */
+    skipShortFragments?: boolean | null;
+}
+
+/** Search for cycle slips in two frequencies. */
+export interface RtkDualCycleSlipConfig {
+    /** Defaults to "splitArc". */
+    policy?: RtkCycleSlipPolicy | null;
+    options?: { gfThresholdM?: number | null; mwThresholdCycles?: number | null; minArcGapS?: number | null } | null;
 }
 
 export type RtkNoAziPcvSample = [number, number] | { zenithDeg: number; valueM: number };
@@ -1141,9 +1163,15 @@ export interface RtkWideLaneCombinedConfig {
     initialBaselineM?: Vec3;
     baselinePriorSigmaM?: number;
     ambiguityPriorSigmaM?: number;
+    wideLaneOptions?: RtkWideLaneOptions | null;
+    cycleSlip?: RtkDualCycleSlipConfig | null;
     /** Remove the modelled tropospheric delay of each baseline end. Defaults to true. */
     applyTroposphere?: boolean;
     updateOpts?: RtkUpdateOptions;
+    /** Preprocessing of the ionosphere-free arc. */
+    preprocessing?: RtkArcPreprocessing | null;
+    /** As in RtkArcConfig, for the ionosphere-free arc. */
+    minAmbiguityEpochs?: number | null;
     opts?: RtkValidatedFixedOptions;
 }
 
