@@ -112,10 +112,17 @@ test("checked coverage reductions reject non-finite thresholds", () => {
   const grid = makeGrid();
   assert.deepEqual(Array.from(grid.tryVisibleMask(90)), [0, 0, 0, 0, 0, 0]);
   assert.deepEqual(Array.from(grid.tryAccessCounts(90)), [0, 0, 0]);
-  assert.deepEqual(Array.from(grid.visibleMask(NaN)), [0, 0, 0, 0, 0, 0]);
-  assert.deepEqual(Array.from(grid.accessCounts(NaN)), [0, 0, 0]);
-  assert.throws(() => grid.tryVisibleMask(NaN));
-  assert.throws(() => grid.tryAccessCounts(Infinity));
+  assert.deepEqual(grid.visibleMask(0), grid.tryVisibleMask(0));
+  assert.deepEqual(grid.accessCounts(0), grid.tryAccessCounts(0));
+  for (const invalid of [NaN, Infinity]) {
+    for (const name of ["visibleMask", "tryVisibleMask", "accessCounts", "tryAccessCounts"]) {
+      assert.throws(
+        () => grid[name](invalid),
+        (error) => error.detail.family === "lookAngle",
+        name,
+      );
+    }
+  }
 });
 
 test("coverageLookAngles rejects out-of-civil-range epochs with RangeError", () => {
