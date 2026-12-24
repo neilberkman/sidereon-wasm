@@ -271,8 +271,9 @@ mod rtcm_encode_error_contract_tests {
 #[serde(rename_all = "camelCase")]
 struct DepartureObject {
     /// `"frameReservedBits"`, `"trailingBits"`, `"msmCellMaskOver64"`,
-    /// `"ssrRecordsShort"`, or, for one this binding does not name yet, the
-    /// engine variant's name in the same case.
+    /// `"orderExceedsDegree"`, `"ssrRecordsShort"`, `"recordsShort"`, or, for
+    /// one this binding does not name yet, the engine variant's name in the
+    /// same case.
     kind: Label,
     message: String,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -283,6 +284,12 @@ struct DepartureObject {
     bits: Option<Vec<bool>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     cells: Option<u32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    layer_index: Option<u32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    degree: Option<u8>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    order: Option<u8>,
     #[serde(skip_serializing_if = "Option::is_none")]
     declared: Option<u32>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -300,6 +307,9 @@ impl From<&RtcmDeparture> for DepartureObject {
             reserved: None,
             bits: None,
             cells: None,
+            layer_index: None,
+            degree: None,
+            order: None,
             declared: None,
             read: None,
             offset: None,
@@ -335,9 +345,61 @@ impl From<&RtcmDeparture> for DepartureObject {
                 out.declared = Some(*declared as u32);
                 out.read = Some(*read as u32);
             }
+            RtcmDeparture::RecordsShort {
+                message_number,
+                declared,
+                read,
+            } => {
+                out.kind = Label::Borrowed("recordsShort");
+                out.message_number = Some(*message_number);
+                out.declared = Some(*declared as u32);
+                out.read = Some(*read as u32);
+            }
+            RtcmDeparture::OrderExceedsDegree {
+                message_number,
+                layer_index,
+                degree,
+                order,
+            } => {
+                out.kind = Label::Borrowed("orderExceedsDegree");
+                out.message_number = Some(*message_number);
+                out.layer_index = Some(*layer_index as u32);
+                out.degree = Some(*degree);
+                out.order = Some(*order);
+            }
             _ => {}
         }
         out
+    }
+}
+
+#[cfg(test)]
+mod departure_object_tests {
+    use super::*;
+
+    #[test]
+    fn short_records_and_a_high_order_keep_their_numbers() {
+        let short = DepartureObject::from(&RtcmDeparture::RecordsShort {
+            message_number: 1004,
+            declared: 9,
+            read: 7,
+        });
+        assert_eq!(short.kind, "recordsShort");
+        assert_eq!(short.message_number, Some(1004));
+        assert_eq!((short.declared, short.read), (Some(9), Some(7)));
+
+        let order = DepartureObject::from(&RtcmDeparture::OrderExceedsDegree {
+            message_number: 1264,
+            layer_index: 1,
+            degree: 2,
+            order: 3,
+        });
+        assert_eq!(order.kind, "orderExceedsDegree");
+        assert_eq!(order.message_number, Some(1264));
+        assert_eq!(
+            (order.layer_index, order.degree, order.order),
+            (Some(1), Some(2), Some(3))
+        );
     }
 }
 
@@ -5223,14 +5285,17 @@ export type RtcmMessage =
     | RtcmProjection
     | RtcmUnsupportedMessage;
 
-/** A departure from RTCM 3 the lenient policy read. `kind` is "frameReservedBits", "trailingBits", "msmCellMaskOver64" or "ssrRecordsShort", or, for one this binding does not name yet, the engine variant's name in lowerCamelCase. */
+/** A departure from RTCM 3 the lenient policy read. `kind` is "frameReservedBits", "trailingBits", "msmCellMaskOver64", "orderExceedsDegree", "ssrRecordsShort" or "recordsShort", or, for one this binding does not name yet, the engine variant's name in lowerCamelCase. */
 export interface RtcmDeparture {
-    kind: "frameReservedBits" | "trailingBits" | "msmCellMaskOver64" | "ssrRecordsShort" | (string & {});
+    kind: "frameReservedBits" | "trailingBits" | "msmCellMaskOver64" | "orderExceedsDegree" | "ssrRecordsShort" | "recordsShort" | (string & {});
     message: string;
     messageNumber?: number;
     reserved?: number;
     bits?: boolean[];
     cells?: number;
+    layerIndex?: number;
+    degree?: number;
+    order?: number;
     declared?: number;
     read?: number;
     offset?: number;

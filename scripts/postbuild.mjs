@@ -119,8 +119,8 @@ export interface SourceSolution {
 export interface ExactProductIdentityInput {
     family: "sp3" | "ionex" | "clk" | "nav";
     analysisCenter: string;
-    publisher: "IGS" | "COD" | "ESA" | "GFZ";
-    solutionClass: "final" | "rapid" | "ultra_rapid" | "predicted" | "broadcast";
+    publisher: "IGS" | "COD" | "ESA" | "GFZ" | "WUM";
+    solutionClass: "final" | "rapid" | "ultra_rapid" | "predicted" | "near_real_time" | "broadcast";
     campaign: "OPS" | "MGN" | "MGX" | "BRD";
     filenameVersion: number;
     year: number;
@@ -189,14 +189,23 @@ export interface Sp3ContinuityOptions {
 }
 
 export interface ContinuityDefect {
-    kind: "duplicate_epoch" | "single_sample_series" | "speed_bound" | "hold_out_residual";
+    kind:
+        | "duplicate_epoch"
+        | "single_sample_series"
+        | "unusable_sample"
+        | "speed_bound"
+        | "hold_out_residual";
     satellite: string;
     fromJ2000S: number | undefined;
     toJ2000S: number | undefined;
     magnitude: number | undefined;
     bound: number | undefined;
-    /** Duplicate epoch or held-out sample epoch, seconds since J2000. */
+    /** Duplicate epoch, held-out sample or unusable sample epoch, seconds since J2000. */
     epochJ2000S: number | undefined;
+    /** Unusable sample: its index in the series as given. */
+    sampleIndex: number | undefined;
+    /** Unusable sample: why it cannot be used. */
+    reason: "epochNotPlaced" | "nonFinitePosition" | "unknown" | undefined;
     /** Duplicate epoch: how many times it occurs. */
     occurrences: number | undefined;
     /** Speed bound: the pair's interval, seconds. */
