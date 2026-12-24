@@ -317,6 +317,11 @@ export interface NominalCoverage {
     predicted: NominalCoverageInterval | null;
 }
 
+/**
+ * Weather at the receiver. Where a request leaves it out, no weather is stated and
+ * "saastamoinenNiell" takes the standard atmosphere at the height of the receiver.
+ * Three zeros mean the same. Every other value takes effect as stated.
+ */
 export interface SurfaceMetInput {
     pressureHpa: number;
     temperatureK: number;
@@ -1370,7 +1375,11 @@ export interface PppTroposphere {
     enabled?: boolean;
     estimateZtd?: boolean;
     estimateTropoGradients?: boolean;
-    /** State all three weather values or none; a part of them is refused. */
+    /**
+     * State all three weather values or none; a part of them is refused. Without
+     * them, or with three zeros, the solve takes the standard atmosphere at the
+     * height of the receiver. Every other value takes effect as stated.
+     */
     pressureHpa?: number;
     temperatureK?: number;
     relativeHumidity?: number;

@@ -319,9 +319,10 @@ test("the trust-region step is an option of every fit that has one", () => {
   assert.equal(options.subproblem, "minpackLmpar");
 });
 
-test("the code solutions that start a PPP solve have limits and the troposphere of the solve", () => {
+/** The orbits and the epochs of a short static arc of the station ESBC. */
+function esbcArc() {
   const fx = fixtureJson("ppp_esbc.json");
-  using sp3 = s.loadSp3(fixture(`sp3/${fx.sp3_file}`));
+  const sp3 = s.loadSp3(fixture(`sp3/${fx.sp3_file}`));
   const epochs = fx.epochs.map((epoch) => ({
     civil: epoch.civil,
     jdWhole: epoch.jd_whole,
@@ -336,6 +337,53 @@ test("the code solutions that start a PPP solve have limits and the troposphere 
       freq2Hz: o.freq2_hz,
     })),
   }));
+  return { sp3, epochs };
+}
+
+const NO_WEATHER = { pressureHpa: 0, temperatureK: 0, relativeHumidity: 0 };
+const SEA_LEVEL = { pressureHpa: 1013.25, temperatureK: 288.15, relativeHumidity: 0.5 };
+
+test("weather that is not stated is the standard atmosphere at the receiver", () => {
+  const { request, calls } = solves();
+  // The assembled request states no weather, with the mark of the engine.
+  assert.deepEqual(request.met, NO_WEATHER);
+  for (const [name, solve] of Object.entries(calls)) {
+    const plain = solve(request).positionM;
+    for (const met of [undefined, null, NO_WEATHER]) {
+      assert.deepEqual(solve({ ...request, met }).positionM, plain, name);
+      solve({ ...request, met, troposphereModel: "rtklib" });
+    }
+    assert.notDeepEqual(solve({ ...request, met: SEA_LEVEL }).positionM, plain, name);
+    assert.throws(
+      () => solve({ ...request, met: SEA_LEVEL, troposphereModel: "rtklib" }),
+      /met has no effect/,
+      name,
+    );
+  }
+
+  const { sp3, epochs } = esbcArc();
+  const ppp = (estimateZtd, weather) =>
+    s.solvePppAutoInitFloat(sp3, epochs, null, {
+      tropo: { enabled: true, estimateZtd, ...weather },
+    }).positionM;
+  // Solutions of 4.7.0, which took the values at sea level.
+  for (const [estimateZtd, position] of [
+    [true, [3582101.97126509, 532588.3039418211, 5232751.060288116]],
+    [false, [3582104.3953286717, 532587.3651867562, 5232753.358699613]],
+  ]) {
+    const plain = ppp(estimateZtd, {});
+    assert.deepEqual(ppp(estimateZtd, NO_WEATHER), plain);
+    assert.ok(distance(ppp(estimateZtd, SEA_LEVEL), position) < 1e-6);
+    assert.ok(distance(plain, position) > 1e-3);
+  }
+
+  using config = s.PppKinematicConfig.default();
+  const { pressureHpa, temperatureK, relativeHumidity } = config.measurement.tropo;
+  assert.deepEqual({ pressureHpa, temperatureK, relativeHumidity }, NO_WEATHER);
+});
+
+test("the code solutions that start a PPP solve have limits and the troposphere of the solve", () => {
+  const { sp3, epochs } = esbcArc();
   const config = { tropo: { enabled: true, estimateZtd: true } };
   const solve = (options) => s.solvePppAutoInitFloat(sp3, epochs, options, config);
   const plain = solve(undefined);

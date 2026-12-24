@@ -394,8 +394,9 @@ impl PppKinematicConfig {
             inner.new_ambiguity_variance_m2 = v
         }
         let measurement = if measurement.is_null() || measurement.is_undefined() {
+            // Zeros: no weather is stated.
             to_js(
-                &serde_json::json!({"weights":{"code":1.0,"phase":100.0,"elevationWeighting":false},"tropo":{"enabled":false,"estimateZtd":false,"estimateTropoGradients":false,"pressureHpa":1013.25,"temperatureK":288.15,"relativeHumidity":0.5,"vmf1":[]}}),
+                &serde_json::json!({"weights":{"code":1.0,"phase":100.0,"elevationWeighting":false},"tropo":{"enabled":false,"estimateZtd":false,"estimateTropoGradients":false,"pressureHpa":0.0,"temperatureK":0.0,"relativeHumidity":0.0,"vmf1":[]}}),
             )
         } else {
             measurement
@@ -644,6 +645,7 @@ export type PppKinematicPositionProcessNoiseKind = "randomWalk" | "whiteNoiseAcc
 export type PppKinematicMotionModelKind = "hold" | "constantVelocity";
 export interface PppKinematicMeasurementWeights { code: number; phase: number; elevationWeighting: boolean; }
 export interface PppKinematicVmfSample { mjd: number; ah: number; aw: number; }
+/** Three zeros in the weather, the default, state none: the filter takes the standard atmosphere at the height of the receiver. */
 export interface PppKinematicTroposphereOptions { enabled: boolean; estimateZtd: boolean; estimateTropoGradients: boolean; pressureHpa: number; temperatureK: number; relativeHumidity: number; vmf1: PppKinematicVmfSample[]; }
 export interface PppKinematicMeasurementOptions { weights: PppKinematicMeasurementWeights; tropo: PppKinematicTroposphereOptions; }
 export interface PppKinematicSsrBiasExclusion { epochIndex: number; satelliteId: string; ambiguityId: string; codeBiasMissing: boolean; phaseBiasMissing: boolean; transmitTimeFailureMessage?: string; applicationMessage?: string; }
