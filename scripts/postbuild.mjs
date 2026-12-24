@@ -563,6 +563,11 @@ export interface RinexSppOptions {
      * request of the solve that takes a row.
      */
     nequickGArithmetic?: NequickGArithmetic;
+    /**
+     * Codes of each system in order of preference. A system that is not named, or
+     * named with an empty list, is left out. Without a policy the codes of
+     * SignalPolicy.defaultFor hold.
+     */
     signalPolicy?: Record<string, string[]>;
     corrections?: SppCorrections;
     initialGuess?: Vec4;
@@ -1378,9 +1383,22 @@ export interface PppFixedConfig {
 export interface PppAutoInitOptions {
     initialGuess?: { positionM: Vec3; clockM: number };
     sppInitialGuess?: Vec4;
+    /**
+     * Correct the troposphere in the SPP seed. When left out, the seed does what
+     * the PPP solve does, with its weather.
+     */
     sppTroposphere?: boolean;
     /** Refused with a TypeError unless sppTroposphere is stated. */
     sppMet?: SurfaceMetInput;
+    /** Limits of the SPP seed solutions and their coarse search. */
+    sppPolicy?: {
+        maxPdop?: number;
+        maxGdop?: number;
+        minPlausibleRadiusM?: number;
+        maxPlausibleRadiusM?: number;
+        maxConvergedResidualRmsM?: number;
+        coarseSearchSeeds?: number;
+    };
 }
 
 export interface PppResidual {
