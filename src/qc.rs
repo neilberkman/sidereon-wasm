@@ -320,6 +320,10 @@ pub fn fde(eph: &dyn EphemerisSource, request: JsValue) -> Result<FdeSolution, J
     };
     req.corrections
         .check_inputs(&inputs, req.nequick_g_arithmetic.into())?;
+    crate::spp::reject_unread_data(&inputs)?;
+    if inputs.corrections.ionosphere && !crate::spp::evaluates_nequick(&inputs) {
+        crate::spp::reject_unused_arithmetic(req.nequick_g_arithmetic.into())?;
+    }
 
     let defaults = FdeOptions::default();
     let mut fde = FdeOptions::new(

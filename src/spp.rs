@@ -42,7 +42,7 @@ use crate::dop::Dop;
 use crate::ephemeris_source::EphemerisSource as JsEphemerisSource;
 use crate::error::{
     engine_error, enum_arg, fits_memory, index_arg, range_error, reject_correction_data,
-    reject_unknown_keys, stated, type_error, typed_error, u8_arg, Stated,
+    reject_unknown_keys, reject_unused, stated, type_error, typed_error, u8_arg, Stated,
 };
 use crate::frames::{ExactEpochValue, RtklibEpoch, TimeScale};
 use crate::geometry_quality::GeometryQuality;
@@ -628,7 +628,7 @@ impl CorrectionsInput {
         self.check_troposphere(
             inputs.corrections.troposphere,
             &[
-                stated("met", Some(inputs.met), &[SurfaceMet::default()]),
+                stated("met", Some(inputs.met), &no_weather()),
                 stated(
                     "troposphereModel",
                     Some(inputs.troposphere_model),
@@ -637,6 +637,62 @@ impl CorrectionsInput {
             ],
         )
     }
+}
+
+/// Weather that a call uses without any statement: the default, or three zeros.
+fn no_weather() -> [SurfaceMet; 2] {
+    let zeros = SurfaceMet {
+        pressure_hpa: 0.0,
+        temperature_k: 0.0,
+        relative_humidity: 0.0,
+    };
+    [SurfaceMet::default(), zeros]
+}
+
+/// Refuse a fast NeQuick-G where the solve evaluates none.
+pub(crate) fn reject_unused_arithmetic(arithmetic: NequickGArithmetic) -> Result<(), JsValue> {
+    reject_unused(
+        "a solve that does not evaluate NeQuick-G",
+        &[stated(
+            "nequickGArithmetic",
+            Some(arithmetic),
+            &[NequickGArithmetic::default()],
+        )],
+    )
+}
+
+/// Refuse weather where the troposphere model is that of RTKLIB.
+pub(crate) fn reject_unread_weather(met: SurfaceMet) -> Result<(), JsValue> {
+    reject_unused(
+        "troposphereModel \"rtklib\", which does not read the weather",
+        &[stated("met", Some(met), &no_weather())],
+    )
+}
+
+/// Whether the solve of `inputs` evaluates NeQuick-G where it has Galileo satellites.
+pub(crate) fn evaluates_nequick(inputs: &SolveInputs) -> bool {
+    inputs.corrections.ionosphere && inputs.galileo_nequick.is_some() && inputs.sbas_iono.is_none()
+}
+
+/// Refuse what the applied corrections of one epoch do not read: the coefficients
+/// of other ionosphere models beside an SBAS grid, and weather with the
+/// troposphere model of RTKLIB.
+pub(crate) fn reject_unread_data(inputs: &SolveInputs) -> Result<(), JsValue> {
+    if inputs.corrections.ionosphere && inputs.sbas_iono.is_some() {
+        let zero = KlobucharCoeffs::from(KlobucharInput::default());
+        reject_unused(
+            "sbasIono, whose grid gives the ionosphere delay of every satellite",
+            &[
+                stated("klobuchar", Some(inputs.klobuchar), &[zero]),
+                stated("beidouKlobuchar", inputs.beidou_klobuchar, &[zero]),
+                stated("galileoNequick", inputs.galileo_nequick, &[]),
+            ],
+        )?;
+    }
+    if inputs.corrections.troposphere && inputs.troposphere_model == TroposphereModel::Rtklib {
+        reject_unread_weather(inputs.met)?;
+    }
+    Ok(())
 }
 
 impl Default for TroposphereModelInput {
@@ -722,6 +778,19 @@ fn build_solve_inputs(
     req: &SppRequest,
     sbas_iono: Option<SbasIonoGrid>,
 ) -> Result<(SolveInputs, bool), JsValue> {
+    let (inputs, with_geodetic) = build_epoch_inputs(req, sbas_iono)?;
+    if inputs.corrections.ionosphere && !evaluates_nequick(&inputs) {
+        reject_unused_arithmetic(req.arithmetic())?;
+    }
+    Ok((inputs, with_geodetic))
+}
+
+/// [`build_solve_inputs`] for one of several epochs, which may share the
+/// NeQuick-G arithmetic.
+fn build_epoch_inputs(
+    req: &SppRequest,
+    sbas_iono: Option<SbasIonoGrid>,
+) -> Result<(SolveInputs, bool), JsValue> {
     if req.observations.is_empty() {
         return Err(type_error("observations must contain at least one entry"));
     }
@@ -771,6 +840,7 @@ fn build_solve_inputs(
         troposphere_model: req.troposphere_model.unwrap_or_default().into(),
     };
     req.corrections.check_inputs(&inputs, req.arithmetic())?;
+    reject_unread_data(&inputs)?;
 
     Ok((inputs, req.with_geodetic.unwrap_or(DEFAULT_WITH_GEODETIC)))
 }
@@ -1071,6 +1141,9 @@ pub(crate) struct EpochSettings {
     pub(crate) troposphere_model: Option<TroposphereModel>,
     pub(crate) nequick_g_arithmetic: Option<NequickGArithmetic>,
     pub(crate) policy: StatedPolicy,
+    /// The weather of an epoch that corrects the troposphere.
+    pub(crate) met: Option<SurfaceMet>,
+    pub(crate) evaluates_nequick: bool,
 }
 
 /// The inputs and the settings of one epoch of a static solve.
@@ -1078,7 +1151,7 @@ pub(crate) fn build_static_epoch(
     request: JsValue,
 ) -> Result<(SolveInputs, EpochSettings), JsValue> {
     let (req, sbas_iono) = spp_request(request)?;
-    let (inputs, _) = build_solve_inputs(&req, sbas_iono)?;
+    let (inputs, _) = build_epoch_inputs(&req, sbas_iono)?;
     let settings = EpochSettings {
         with_geodetic: req.with_geodetic,
         robust: inputs.robust,
@@ -1092,20 +1165,35 @@ pub(crate) fn build_static_epoch(
             .filter(|_| inputs.corrections.ionosphere)
             .map(Into::into),
         policy: req.stated_policy()?,
+        met: inputs.corrections.troposphere.then_some(inputs.met),
+        evaluates_nequick: evaluates_nequick(&inputs),
         corrections: req.corrections,
     };
     Ok((inputs, settings))
 }
 
-/// The inputs of a solve with its flags and the [`SolvePolicy`] of the
-/// request, the engine's default limits where it states none.
-pub(crate) fn build_inputs_and_policy(
-    request: JsValue,
-) -> Result<(SolveInputs, bool, NequickGArithmetic, SolvePolicy), JsValue> {
+/// What a solve through its own core entry point takes from a request.
+pub(crate) struct SolveCall {
+    pub(crate) inputs: SolveInputs,
+    pub(crate) with_geodetic: bool,
+    pub(crate) arithmetic: NequickGArithmetic,
+    /// The engine's default limits where the request states none.
+    pub(crate) policy: SolvePolicy,
+    /// The switch of the ionosphere correction as the request states it.
+    pub(crate) ionosphere: Option<bool>,
+}
+
+pub(crate) fn solve_call(request: JsValue) -> Result<SolveCall, JsValue> {
     let (req, sbas_iono) = spp_request(request)?;
     let (inputs, with_geodetic) = build_solve_inputs(&req, sbas_iono)?;
     let policy = build_policy(&req)?;
-    Ok((inputs, with_geodetic, req.arithmetic(), policy))
+    Ok(SolveCall {
+        inputs,
+        with_geodetic,
+        arithmetic: req.arithmetic(),
+        policy,
+        ionosphere: req.corrections.ionosphere,
+    })
 }
 
 pub(crate) fn solve_broadcast(
@@ -1641,7 +1729,7 @@ impl RinexSppOptionsInput {
                         temperature_k: self.met.temperature_k,
                         relative_humidity: self.met.relative_humidity,
                     }),
-                    &[SurfaceMet::default()],
+                    &no_weather(),
                 ),
             ],
         )?;
@@ -1661,7 +1749,26 @@ impl RinexSppOptionsInput {
             ],
         )?;
         let model = self.troposphere_model.unwrap_or_default().into();
-        if options.corrections.troposphere && model == TroposphereModel::SaastamoinenNiell {
+        let met = SurfaceMet {
+            pressure_hpa: self.met.pressure_hpa,
+            temperature_k: self.met.temperature_k,
+            relative_humidity: self.met.relative_humidity,
+        };
+        if options.corrections.troposphere && model == TroposphereModel::Rtklib {
+            reject_unread_weather(met)?;
+        }
+        if options.corrections.ionosphere
+            && matches!(
+                options.galileo_ionosphere,
+                sidereon::GalileoIonosphereModel::GpsKlobuchar
+            )
+        {
+            reject_unused_arithmetic(self.nequick_g_arithmetic.into())?;
+        }
+        if options.corrections.troposphere
+            && model == TroposphereModel::SaastamoinenNiell
+            && !no_weather().contains(&met)
+        {
             for (field, value) in [
                 ("pressureHpa", self.met.pressure_hpa),
                 ("temperatureK", self.met.temperature_k),
@@ -1676,11 +1783,7 @@ impl RinexSppOptionsInput {
                 return Err(range_error("met.relativeHumidity must be in [0, 1]"));
             }
         }
-        options = options.with_surface_met(SurfaceMet {
-            pressure_hpa: self.met.pressure_hpa,
-            temperature_k: self.met.temperature_k,
-            relative_humidity: self.met.relative_humidity,
-        });
+        options = options.with_surface_met(met);
         if let Some(robust) = &self.robust {
             options = options.with_robust(Some(robust.to_config()?));
         }
@@ -2337,6 +2440,13 @@ pub fn solve_batch(
             opts.with_geodetic.unwrap_or(with_geodetic),
             shared.or(req.stated_policy()?).to_core()?,
         ));
+    }
+
+    let shared_arithmetic = opts.nequick_g_arithmetic.map(NequickGArithmetic::from);
+    if inputs.iter().any(|(input, ..)| input.corrections.ionosphere)
+        && !inputs.iter().any(|(input, ..)| evaluates_nequick(input))
+    {
+        reject_unused_arithmetic(shared_arithmetic.unwrap_or_default())?;
     }
 
     // The epochs can differ in their policy and in their NeQuick-G arithmetic,
