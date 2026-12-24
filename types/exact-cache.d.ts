@@ -99,6 +99,7 @@ export class BrowserExactProductCache {
     identity: GnssProductIdentity,
     source: string,
     operation: (cache: LockedExactCache) => Promise<T> | T,
+    /** The wait for the lock; 30 minutes when left out, as for another owner's download. */
     options?: { timeoutMs?: number },
   ): Promise<T>;
   read(identity: GnssProductIdentity, source: string): Promise<ExactCacheEntry | null>;
