@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Fixed
+
+- The documentation of `CommonIssuePlan`, `UltraIssue` and `sp3ContentStartConvention` named only ultra-rapid centers. Every center whose catalog entry lists issues takes part and needs an issue, the near-real-time center `wum_nrt` with its hourly issues included. Which centers are asked is unchanged.
+
 ## [4.8.0] - 2026-12-24
 
 ### Added
