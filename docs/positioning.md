@@ -22,6 +22,12 @@ in `glonassChannels`, or a channel outside the `-7..=6` FDMA allocation (the
 solved. An epoch left with too few satellites fails for that reason. GPS, QZSS,
 SBAS, Galileo, BeiDou and NavIC have fixed carriers.
 
+Solves take the state of a satellite up to 900 s outside the records of a precise
+product and name it in `extrapolatedSats`; `pppExtrapolatedSats(source, epochs)`
+gives the names for a PPP solve. The functions that return a state, `predict` among
+them, refuse such an epoch unless the source comes from `withExtrapolate(true)` or
+the options state `extrapolate: true`.
+
 ## 2. RTK arcs from RINEX
 
 `buildRinexRtkArc` and `buildDualFrequencyRinexRtkArc` form a satellite's

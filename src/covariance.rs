@@ -46,8 +46,9 @@ export interface CovariancePropagationRequest extends IntegratorOptions {
      * "dp54" is Dormand-Prince 5(4) and "rk4" the fixed-step Runge-Kutta method.
      * Without it the method is IntegrationSelector.Automatic, Dormand-Prince
      * 8(5,3), which can also be stated as integrationSelector. That method takes
-     * its first step and relative tolerance from the state and absTol; relTol and
-     * initialStepS apply to "dp54".
+     * its first step and relative tolerance from the state and absTol and refuses
+     * relTol and initialStepS, which "dp54" reads. "rk4" refuses absTol, relTol,
+     * minStepS and maxStepS.
      */
     integrator?: "dp54" | "rk4";
     muKm3S2?: number;

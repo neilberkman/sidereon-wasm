@@ -651,7 +651,7 @@ export interface DenseOutput {
     readonly [denseOutputHandle]: never;
 }
 
-/** `relTol` and `initialStepS` have no effect without `integrator` or `method`. */
+/** `relTol` and `initialStepS` are refused without `integrator` or `method`, whose method does not read them. */
 interface SampledPropagationRequest extends IntegratorOptions {
     epochS: number;
     positionKm: Vec3;

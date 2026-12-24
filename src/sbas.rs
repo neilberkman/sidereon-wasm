@@ -51,9 +51,11 @@ use crate::spp::{self, SppSolution};
 #[non_exhaustive]
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum SbasIonoVarianceModel {
-    /// RTKLIB `sbsioncorr` age-scaled variance (`9e-8 * |t - t0|`).
+    /// Variance of RTKLIB `sbsioncorr`, the one of DO-229D times `9e-8 * |t - t0|`.
+    /// It is 0 for a grid point without age.
     RtklibAgeScaled = 0,
-    /// RTCA DO-229D Appendix A §A.4.4.10.2 variance (`F_pp^2 * (f_L1/f)^4 * sum(W_k * sigma^2_GIVE,k)`).
+    /// RTCA DO-229D Appendix A §A.4.4.10.2 variance (`F_pp^2 * (f_L1/f)^4 * sum(W_k * sigma^2_GIVE,k)`),
+    /// the default. A satellite whose cell has no finite GIVE variance is left out.
     Do229 = 1,
 }
 
@@ -71,7 +73,7 @@ impl From<CoreSbasIonoVarianceModel> for SbasIonoVarianceModel {
         match model {
             CoreSbasIonoVarianceModel::RtklibAgeScaled => Self::RtklibAgeScaled,
             CoreSbasIonoVarianceModel::Do229 => Self::Do229,
-            _ => Self::RtklibAgeScaled,
+            _ => Self::Do229,
         }
     }
 }
@@ -1204,8 +1206,8 @@ impl SbasCorrectionStore {
     ///
     /// Grid point latitudes and longitudes are degrees, vertical delays are
     /// meters, GIVE variances are square meters when present, `t0J2000S` is
-    /// seconds since J2000, and `varianceModel` is `"rtklibAgeScaled"` or
-    /// `"do229"`.
+    /// seconds since J2000, and `varianceModel` is `"do229"` (default)
+    /// or `"rtklibAgeScaled"`.
     #[wasm_bindgen(js_name = ionoGrid)]
     pub fn iono_grid(&self, geo: &str) -> Result<JsValue, JsValue> {
         let geo = parse_sat(geo)?;

@@ -356,6 +356,7 @@ export interface SbasIgpInput {
 export interface SbasIonoGridInput {
     iodi?: number;
     igps: SbasIgpInput[];
+    /** Defaults to "do229". */
     varianceModel?: SbasIonoVarianceModelLike | null;
 }
 
@@ -363,7 +364,7 @@ export interface SbasIonoGridInput {
  * One epoch for a single-point solve.
  *
  * The solve is synchronous and blocks its thread. With NeQuick-G in exact
- * arithmetic, the default, it takes several times as long as with
+ * arithmetic, the default, it takes up to about three times as long as with
  * nequickGArithmetic: "fast". Run long solves in a worker.
  */
 export interface SppRequest {
@@ -381,10 +382,10 @@ export interface SppRequest {
     galileoNequick?: Vec3 | null;
     /**
      * How the solve evaluates NeQuick-G where galileoNequick selects it. Defaults
-     * to "exact". Without NeQuick-G it has no effect.
+     * to "exact". "fast" is refused where the solve does not evaluate NeQuick-G.
      */
     nequickGArithmetic?: NequickGArithmetic;
-    /** Optional SBAS ionospheric grid handle or plain object. */
+    /** Optional SBAS ionospheric grid handle or plain object. Other ionosphere coefficients are refused beside it. */
     sbasIono?: SbasIonoGrid | SbasIonoGridInput | null;
     met?: SurfaceMetInput;
     glonassChannels?: Array<[number, number]>;
@@ -411,7 +412,7 @@ export interface SppRequest {
  * "exact", the default, gives the exact value of the published equations for the
  * given inputs, rounded once to the nearest double.
  *
- * "fast" uses double arithmetic and takes about a fifth of the time. In a million
+ * "fast" uses double arithmetic and takes about half of the time. In a million
  * random rays from the ground to navigation satellites the largest error found was
  * about 2e-12 relative and 3e-11 TECU. Rare special rays have larger errors, up to
  * 7e-3 relative and 0.5 TECU, where rounding makes the adaptive integration choose
@@ -443,6 +444,12 @@ export interface NequickGEval {
 
 export type PseudorangeCode = "singleFrequency" | "ionosphereFree";
 export type QzssClock = "gps" | "separate";
+/**
+ * "saastamoinenNiell", the default, is the zenith delay of Saastamoinen with the
+ * mapping functions of Niell. It reads the stated weather and takes the standard
+ * atmosphere at the height of the receiver otherwise. "rtklib" maps the delay with
+ * one over the sine of the elevation and reads no weather.
+ */
 export type TroposphereModel = "rtklib" | "saastamoinenNiell";
 
 export interface SolutionValidationOptionsInput {
@@ -578,8 +585,8 @@ export interface RinexSppOptions {
     /** Defaults to gpsKlobuchar. nequickG requires GAL coefficients for Galileo. */
     galileoIonosphere?: GalileoIonosphereModel;
     /**
-     * How the solve evaluates NeQuick-G. Defaults to "exact". It has no effect
-     * with gpsKlobuchar, and assembled rows do not carry it: set it again in the
+     * How the solve evaluates NeQuick-G. Defaults to "exact". "fast" is refused
+     * with gpsKlobuchar. Assembled rows do not carry it: set it again in the
      * request of the solve that takes a row.
      */
     nequickGArithmetic?: NequickGArithmetic;
@@ -650,10 +657,11 @@ export interface AssembledSppEpochInputs extends RinexSppEpochInputs {
  * nequickGArithmetic: "fast" where it evaluates NeQuick-G.
  *
  * withGeodetic, robust, qzssClock, troposphereModel, nequickGArithmetic, the
- * limits and coarseSearchSeeds hold for the whole solve. One that is left out here is taken from the epochs that
- * state it. Epochs that state different values, or another value than these
- * options, are refused with a TypeError. An epoch without the correction does not
- * count for troposphereModel and nequickGArithmetic.
+ * limits and coarseSearchSeeds hold for the whole solve. One that is left out
+ * here is taken from the epochs that state it. Epochs that state different
+ * values, or another value than these options, are refused with a TypeError. An
+ * epoch without the correction does not count for troposphereModel and
+ * nequickGArithmetic.
  */
 export interface StaticSolveOptions {
     /** Start of the iteration. Without it the solve starts at the guess of the first epoch. */

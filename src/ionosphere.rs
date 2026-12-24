@@ -268,7 +268,7 @@ fn nequick_g_eval(
 ///
 /// By default the result is the exact value of the model's equations for the
 /// given numbers, rounded once. `eval.nequickGArithmetic: "fast"` evaluates them
-/// in double arithmetic, in about a fifth of the time; see the `NequickGArithmetic`
+/// in double arithmetic, in about half of the time; see the `NequickGArithmetic`
 /// TypeScript type for its errors. Delegates to
 /// `sidereon_core::atmosphere::ionosphere::nequick_g_stec_tecu_with_arithmetic`.
 /// Throws a `TypeError` for a malformed object and an `Error` for an out-of-domain month,
