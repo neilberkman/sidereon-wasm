@@ -433,7 +433,7 @@ export interface SolutionValidationOptionsInput {
     maxConvergedResidualRmsM?: number;
 }
 
-export interface FdeRequest extends Omit<SppRequest, "coarseSearchSeeds"> {
+export interface FdeRequest extends SppRequest {
     /** Not read. The solve takes its time from tRxJ2000S. */
     epoch?: RinexSppEpochTime;
     pFa?: number;
@@ -473,7 +473,7 @@ export interface FdeSolution {
     readonly raim: FdeRaimResult;
 }
 
-/** Inputs for paths that do not apply an individual GDOP or solution-validation policy. */
+/** SppRequest without some of the limits. Every solve takes SppRequest; the type stays for existing code. */
 export type SppInputRequest = Omit<
     SppRequest,
     "maxGdop" | "minPlausibleRadiusM" | "maxPlausibleRadiusM" | "maxConvergedResidualRmsM" | "validation"
@@ -500,7 +500,7 @@ export type SppInputRequestArgument = Omit<
     "maxGdop" | "minPlausibleRadiusM" | "maxPlausibleRadiusM" | "maxConvergedResidualRmsM" | "validation"
 >;
 
-/** Inputs for paths that apply no per-solve policy. */
+/** SppRequest without limits and coarse search. Every solve takes SppRequest; the type stays for existing code. */
 export type SppNoPolicyRequest = Omit<
     SppRequest,
     | "coarseSearchSeeds"
@@ -624,8 +624,8 @@ export interface AssembledSppEpochInputs extends RinexSppEpochInputs {
  * satellites can take over a minute. Run it in a worker, or choose
  * nequickGArithmetic: "fast" where it evaluates NeQuick-G.
  *
- * withGeodetic, robust, qzssClock, troposphereModel and nequickGArithmetic hold
- * for the whole solve. One that is left out here is taken from the epochs that
+ * withGeodetic, robust, qzssClock, troposphereModel, nequickGArithmetic, the
+ * limits and coarseSearchSeeds hold for the whole solve. One that is left out here is taken from the epochs that
  * state it. Epochs that state different values, or another value than these
  * options, are refused with a TypeError. An epoch without the correction does not
  * count for troposphereModel and nequickGArithmetic.
@@ -638,6 +638,14 @@ export interface StaticSolveOptions {
     qzssClock?: QzssClock;
     troposphereModel?: TroposphereModel;
     nequickGArithmetic?: NequickGArithmetic;
+    maxPdop?: number;
+    maxGdop?: number;
+    /** This limit and the next two are checked with the engine's values when left out. */
+    minPlausibleRadiusM?: number;
+    maxPlausibleRadiusM?: number;
+    maxConvergedResidualRmsM?: number;
+    validation?: SolutionValidationOptionsInput;
+    coarseSearchSeeds?: number;
 }
 
 export interface PppCodeBiasOption extends CodeBiasOptions {
@@ -2514,7 +2522,7 @@ const topLevelReplacements = [
   ],
   [
     "export function solveStatic(sp3: Sp3, epochs: any, options: any): StaticSolution;",
-    "export function solveStatic(sp3: Sp3, epochs: SppNoPolicyRequest[], options?: StaticSolveOptions | null): StaticSolution;",
+    "export function solveStatic(sp3: Sp3, epochs: SppRequest[], options?: StaticSolveOptions | null): StaticSolution;",
   ],
   [
     "export function pppCorrections(sp3: Sp3, epochs: any, receiver_ecef_m: Float64Array, options: any): any;",
@@ -2687,7 +2695,7 @@ const classMemberReplacements = [
       ],
       [
         "solveStatic(epochs: any, options: any): StaticSolution;",
-        "solveStatic(epochs: SppNoPolicyRequest[], options?: StaticSolveOptions | null): StaticSolution;",
+        "solveStatic(epochs: SppRequest[], options?: StaticSolveOptions | null): StaticSolution;",
       ],
       [
         "sppRobustFdeDriver(request: any): FdeSolution;",

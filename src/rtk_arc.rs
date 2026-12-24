@@ -283,6 +283,13 @@ struct StaticReferenceStationConfigInput {
     enable_carrier_rtk: Option<bool>,
     #[serde(default)]
     with_geodetic: Option<bool>,
+    max_pdop: Option<f64>,
+    max_gdop: Option<f64>,
+    min_plausible_radius_m: Option<f64>,
+    max_plausible_radius_m: Option<f64>,
+    max_converged_residual_rms_m: Option<f64>,
+    coarse_search_seeds: Option<usize>,
+    validation: Option<crate::spp::SolutionValidationInput>,
     #[serde(default)]
     carrier: Option<StaticReferenceCarrierConfigInput>,
 }
@@ -297,7 +304,22 @@ impl StaticReferenceStationConfigInput {
     }
 
     fn with_geodetic(&self) -> bool {
-        self.with_geodetic.unwrap_or(true)
+        self.with_geodetic
+            .unwrap_or(sidereon_core::positioning::DEFAULT_WITH_GEODETIC)
+    }
+
+    /// The limits and the coarse search of the code solution.
+    fn code_policy(&self) -> Result<sidereon_core::positioning::SolvePolicy, JsValue> {
+        crate::spp::StatedPolicy {
+            max_pdop: self.max_pdop,
+            max_gdop: self.max_gdop,
+            min_plausible_radius_m: self.min_plausible_radius_m,
+            max_plausible_radius_m: self.max_plausible_radius_m,
+            max_converged_residual_rms_m: self.max_converged_residual_rms_m,
+            coarse_search_seeds: self.coarse_search_seeds,
+        }
+        .with_nested(self.validation.as_ref())
+        .and_then(crate::spp::StatedPolicy::to_core)
     }
 }
 
@@ -2561,11 +2583,21 @@ pub fn solve_static_reference_station_rinex_js(
     rover_obs: &RinexObs,
     config: JsValue,
 ) -> Result<JsValue, JsValue> {
+    crate::spp::validate_nested_validation_keys(&config)?;
     let cfg: StaticReferenceStationConfigInput = crate::decode::from_value(config)
         .map_err(|e| type_error(&format!("invalid static reference-station config: {e}")))?;
+    let code_policy = cfg.code_policy()?;
     let code_options = if cfg.code_enabled() {
         Some(RinexSppOptions::default_for(&rover_obs.inner).map_err(engine_error)?)
     } else {
+        crate::error::reject_unused(
+            "enableCodeDgnss false",
+            &[stated(
+                "a limit or the coarse search of the code solution",
+                Some(code_policy),
+                &[Default::default()],
+            )],
+        )?;
         None
     };
     let carrier_options = if cfg.carrier_enabled() {
@@ -2591,7 +2623,8 @@ pub fn solve_static_reference_station_rinex_js(
         None
     };
     let options =
-        StaticReferenceStationRinexOptions::new(code_options, carrier_options, cfg.with_geodetic());
+        StaticReferenceStationRinexOptions::new(code_options, carrier_options, cfg.with_geodetic())
+            .with_code_policy(code_policy);
     let solution = solve_static_reference_station_rinex(
         &ephemeris.inner,
         &reference_obs.inner,

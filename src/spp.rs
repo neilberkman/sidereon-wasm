@@ -17,9 +17,8 @@ use sidereon_core::ephemeris::{BroadcastEphemeris as CoreBroadcastStore, Sp3 as 
 use sidereon_core::positioning::{
     solve_spp_batch_serial,
     solve_spp_from_rinex_obs_exact_with_policy as core_solve_spp_from_rinex_obs_exact_with_policy,
-    solve_with_doppler_velocity as core_solve_with_doppler_velocity,
-    solve_with_doppler_velocity_with_options as core_solve_with_doppler_velocity_with_options,
-    solve_with_placement_pseudoranges as core_solve_with_placement_pseudoranges,
+    solve_with_doppler_velocity_with_policy as core_solve_with_doppler_velocity_with_policy,
+    solve_with_placement_pseudoranges_and_policy as core_solve_with_placement_pseudoranges_and_policy,
     spp_inputs_from_rinex_obs as core_spp_inputs_from_rinex_obs, Corrections,
     DopplerEarthRotation as CoreDopplerEarthRotation, DopplerObservation,
     DopplerVelocityOptions as CoreDopplerVelocityOptions, EphemerisSource, ExactSolveInputs,
@@ -29,6 +28,7 @@ use sidereon_core::positioning::{
     SolveInputs, SolvePolicy, SppDopplerSolution as CoreSppDopplerSolution,
     SppPlacementOptions as CoreSppPlacementOptions, SurfaceMet, TroposphereModel, DEFAULT_HUBER_K,
     DEFAULT_ROBUST_MAX_OUTER, DEFAULT_ROBUST_OUTER_TOL_M, DEFAULT_ROBUST_SCALE_FLOOR_M,
+    DEFAULT_WITH_GEODETIC,
 };
 use sidereon_core::quality::SolutionValidationOptions;
 use sidereon_core::rinex::observations::{
@@ -51,7 +51,7 @@ use crate::marshal::mat3_flat;
 use crate::observables::VelocitySolution;
 use crate::positioning_error::{
     detail_to_js, facade_error, positioning_error, rinex_spp_detail, solve_policy_detail,
-    spp_error, PositioningErrorDetail,
+    PositioningErrorDetail,
 };
 use crate::rinex_nav::BroadcastEphemeris;
 use crate::rinex_obs::RinexObs;
@@ -772,12 +772,12 @@ fn build_solve_inputs(
     };
     req.corrections.check_inputs(&inputs, req.arithmetic())?;
 
-    Ok((inputs, req.with_geodetic.unwrap_or(true)))
+    Ok((inputs, req.with_geodetic.unwrap_or(DEFAULT_WITH_GEODETIC)))
 }
 
 #[derive(Deserialize, Default)]
 #[serde(rename_all = "camelCase", default)]
-struct SolutionValidationInput {
+pub(crate) struct SolutionValidationInput {
     max_pdop: Option<f64>,
     max_gdop: Option<f64>,
     min_plausible_radius_m: Option<f64>,
@@ -795,25 +795,7 @@ const VALIDATION_OPTIONS_KEYS: &[&str] = &[
     "maxConvergedResidualRmsM",
 ];
 
-const EXTRA_UNSUPPORTED_POLICY_FIELDS: &[&str] = &[
-    "maxGdop",
-    "minPlausibleRadiusM",
-    "maxPlausibleRadiusM",
-    "maxConvergedResidualRmsM",
-    "validation",
-];
-
-const ALL_POLICY_FIELDS: &[&str] = &[
-    "coarseSearchSeeds",
-    "maxPdop",
-    "maxGdop",
-    "minPlausibleRadiusM",
-    "maxPlausibleRadiusM",
-    "maxConvergedResidualRmsM",
-    "validation",
-];
-
-fn validate_nested_validation_keys(container: &JsValue) -> Result<(), JsValue> {
+pub(crate) fn validate_nested_validation_keys(container: &JsValue) -> Result<(), JsValue> {
     if !container.is_object() || container.is_null() {
         return Ok(());
     }
@@ -841,17 +823,20 @@ fn merge_validation_bound(
 /// The solution limits and the coarse search as a caller states them, each at
 /// top level or inside `validation`; the same one in both is a `TypeError`.
 #[derive(Clone, Copy, Default)]
-struct StatedPolicy {
-    max_pdop: Option<f64>,
-    max_gdop: Option<f64>,
-    min_plausible_radius_m: Option<f64>,
-    max_plausible_radius_m: Option<f64>,
-    max_converged_residual_rms_m: Option<f64>,
-    coarse_search_seeds: Option<usize>,
+pub(crate) struct StatedPolicy {
+    pub(crate) max_pdop: Option<f64>,
+    pub(crate) max_gdop: Option<f64>,
+    pub(crate) min_plausible_radius_m: Option<f64>,
+    pub(crate) max_plausible_radius_m: Option<f64>,
+    pub(crate) max_converged_residual_rms_m: Option<f64>,
+    pub(crate) coarse_search_seeds: Option<usize>,
 }
 
 impl StatedPolicy {
-    fn with_nested(self, nested: Option<&SolutionValidationInput>) -> Result<Self, JsValue> {
+    pub(crate) fn with_nested(
+        self,
+        nested: Option<&SolutionValidationInput>,
+    ) -> Result<Self, JsValue> {
         let Some(nested) = nested else {
             return Ok(self);
         };
@@ -892,7 +877,7 @@ impl StatedPolicy {
     }
 
     /// The core [`SolvePolicy`], the engine's default where nothing is stated.
-    fn to_core(self) -> Result<SolvePolicy, JsValue> {
+    pub(crate) fn to_core(self) -> Result<SolvePolicy, JsValue> {
         make_policy(
             self.max_pdop,
             self.max_gdop,
@@ -989,21 +974,7 @@ fn make_policy(
     })
 }
 
-/// Refuse the request fields in `fields`, which the called path does not apply.
-pub(crate) fn reject_request_policy_fields(
-    request: &JsValue,
-    fields: &[&str],
-) -> Result<(), JsValue> {
-    for field in fields {
-        let value = js_sys::Reflect::get(request, &JsValue::from_str(field)).unwrap_or_default();
-        if !value.is_undefined() && !value.is_null() {
-            return Err(type_error(&format!("{field} is unsupported on this path")));
-        }
-    }
-    Ok(())
-}
-
-const SPP_NO_POLICY_REQUEST_KEYS: &[&str] = &[
+const SPP_REQUEST_KEYS: &[&str] = &[
     "observations",
     "tRxJ2000S",
     "tRxSecondOfDayS",
@@ -1023,10 +994,17 @@ const SPP_NO_POLICY_REQUEST_KEYS: &[&str] = &[
     "pseudorangeCode",
     "qzssClock",
     "troposphereModel",
+    "coarseSearchSeeds",
+    "maxPdop",
+    "maxGdop",
+    "minPlausibleRadiusM",
+    "maxPlausibleRadiusM",
+    "maxConvergedResidualRmsM",
+    "validation",
 ];
 
 fn reject_unknown_spp_request_keys(request: &JsValue) -> Result<(), JsValue> {
-    reject_unknown_keys(request, "SppRequest", SPP_NO_POLICY_REQUEST_KEYS)?;
+    reject_unknown_keys(request, "SppRequest", SPP_REQUEST_KEYS)?;
     let obs = js_sys::Reflect::get(request, &JsValue::from_str("observations"))?;
     if js_sys::Array::is_array(&obs) {
         let arr = obs.unchecked_ref::<js_sys::Array>();
@@ -1075,39 +1053,12 @@ fn reject_unknown_spp_request_keys(request: &JsValue) -> Result<(), JsValue> {
     Ok(())
 }
 
-fn broadcast_request(request: JsValue) -> Result<(SppRequest, Option<SbasIonoGrid>), JsValue> {
+fn spp_request(request: JsValue) -> Result<(SppRequest, Option<SbasIonoGrid>), JsValue> {
     validate_nested_validation_keys(&request)?;
     let sbas_iono = parse_sbas_iono_from_request(&request)?;
     let req: SppRequest = crate::decode::from_value(request)
         .map_err(|e| type_error(&format!("invalid SPP request: {e}")))?;
     Ok((req, sbas_iono))
-}
-
-/// Refuse the solution limits and the coarse search where `request` states a
-/// value for one. `path` has no way to apply them.
-pub(crate) fn reject_stated_policy(request: &JsValue, path: &str) -> Result<(), JsValue> {
-    if !request.is_object() {
-        return Ok(());
-    }
-    for field in ALL_POLICY_FIELDS {
-        let value = js_sys::Reflect::get(request, &JsValue::from_str(field))?;
-        if !value.is_undefined() && !value.is_null() {
-            return Err(type_error(&format!("{field} is unsupported by {path}")));
-        }
-    }
-    Ok(())
-}
-
-/// The solve inputs, the caller's `withGeodetic` flag and the NeQuick-G
-/// arithmetic, which the inputs do not carry, for a path without solution
-/// validation.
-pub(crate) fn build_inputs(
-    request: JsValue,
-) -> Result<(SolveInputs, bool, NequickGArithmetic), JsValue> {
-    reject_request_policy_fields(&request, EXTRA_UNSUPPORTED_POLICY_FIELDS)?;
-    let (req, sbas_iono) = broadcast_request(request)?;
-    let (inputs, with_geodetic) = build_solve_inputs(&req, sbas_iono)?;
-    Ok((inputs, with_geodetic, req.arithmetic()))
 }
 
 /// What one epoch of a static solve states about the whole solve. A model of a
@@ -1119,14 +1070,14 @@ pub(crate) struct EpochSettings {
     pub(crate) qzss_clock: Option<QzssClock>,
     pub(crate) troposphere_model: Option<TroposphereModel>,
     pub(crate) nequick_g_arithmetic: Option<NequickGArithmetic>,
+    pub(crate) policy: StatedPolicy,
 }
 
 /// The inputs and the settings of one epoch of a static solve.
 pub(crate) fn build_static_epoch(
     request: JsValue,
 ) -> Result<(SolveInputs, EpochSettings), JsValue> {
-    reject_stated_policy(&request, "solveStatic")?;
-    let (req, sbas_iono) = broadcast_request(request)?;
+    let (req, sbas_iono) = spp_request(request)?;
     let (inputs, _) = build_solve_inputs(&req, sbas_iono)?;
     let settings = EpochSettings {
         with_geodetic: req.with_geodetic,
@@ -1140,17 +1091,18 @@ pub(crate) fn build_static_epoch(
             .nequick_g_arithmetic
             .filter(|_| inputs.corrections.ionosphere)
             .map(Into::into),
+        policy: req.stated_policy()?,
         corrections: req.corrections,
     };
     Ok((inputs, settings))
 }
 
-/// The inputs of a broadcast solve with its flags and the [`SolvePolicy`] of the
+/// The inputs of a solve with its flags and the [`SolvePolicy`] of the
 /// request, the engine's default limits where it states none.
 pub(crate) fn build_inputs_and_policy(
     request: JsValue,
 ) -> Result<(SolveInputs, bool, NequickGArithmetic, SolvePolicy), JsValue> {
-    let (req, sbas_iono) = broadcast_request(request)?;
+    let (req, sbas_iono) = spp_request(request)?;
     let (inputs, with_geodetic) = build_solve_inputs(&req, sbas_iono)?;
     let policy = build_policy(&req)?;
     Ok((inputs, with_geodetic, req.arithmetic(), policy))
@@ -1162,7 +1114,7 @@ pub(crate) fn solve_broadcast(
 ) -> Result<SppSolution, JsValue> {
     use sidereon_core::positioning::{solve_with_exact_epoch_and_policy, solve_with_policy};
 
-    let (req, sbas_iono) = broadcast_request(request)?;
+    let (req, sbas_iono) = spp_request(request)?;
     let (inputs, with_geodetic) = build_solve_inputs(&req, sbas_iono)?;
     let epoch = req
         .epoch
@@ -1190,10 +1142,7 @@ pub(crate) fn solve_broadcast(
 /// Marshal one SPP request and solve against `eph` under the request's
 /// [`SolvePolicy`] (coarse-search seeds, PDOP ceiling) and inputs (Huber/IRLS).
 pub fn solve(eph: &CoreSp3, request: JsValue) -> Result<SppSolution, JsValue> {
-    validate_nested_validation_keys(&request)?;
-    let sbas_iono = parse_sbas_iono_from_request(&request)?;
-    let req: SppRequest = crate::decode::from_value(request)
-        .map_err(|e| type_error(&format!("invalid SPP request: {e}")))?;
+    let (req, sbas_iono) = spp_request(request)?;
     let (inputs, with_geodetic) = build_solve_inputs(&req, sbas_iono)?;
     let policy = build_policy(&req)?;
 
@@ -1211,10 +1160,7 @@ pub fn solve_with_exact_epoch_js(
     #[wasm_bindgen(unchecked_param_type = "SppRequestArgument")] request: JsValue,
     receive_epoch: &ExactEpochValue,
 ) -> Result<SppSolution, JsValue> {
-    validate_nested_validation_keys(&request)?;
-    let sbas_iono = parse_sbas_iono_from_request(&request)?;
-    let req: SppRequest = crate::decode::from_value(request)
-        .map_err(|e| type_error(&format!("invalid SPP request: {e}")))?;
+    let (req, sbas_iono) = spp_request(request)?;
     let (inputs, with_geodetic) = build_solve_inputs(&req, sbas_iono)?;
     let policy = build_policy(&req)?;
     let exact_inputs = ExactSolveInputs {
@@ -1245,10 +1191,7 @@ pub fn solve_spp_with_ssr_exact_epoch_js(
 ) -> Result<SppSolution, JsValue> {
     let allow_regional_provider =
         crate::ssr::optional_regional_provider(allow_regional_provider, "allowRegionalProvider")?;
-    validate_nested_validation_keys(&request)?;
-    let sbas_iono = parse_sbas_iono_from_request(&request)?;
-    let req: SppRequest = crate::decode::from_value(request)
-        .map_err(|error| type_error(&format!("invalid SPP request: {error}")))?;
+    let (req, sbas_iono) = spp_request(request)?;
     let (inputs, with_geodetic) = build_solve_inputs(&req, sbas_iono)?;
     let policy = build_policy(&req)?;
     let validity = crate::error::ut1_validity(validity)?;
@@ -1325,19 +1268,32 @@ pub fn solve_with_doppler_velocity(
     request: JsValue,
     doppler_observations: JsValue,
 ) -> Result<SppDopplerSolution, JsValue> {
-    reject_request_policy_fields(&request, EXTRA_UNSUPPORTED_POLICY_FIELDS)?;
-    let sbas_iono = parse_sbas_iono_from_request(&request)?;
-    let req: SppRequest = crate::decode::from_value(request)
-        .map_err(|e| type_error(&format!("invalid SPP request: {e}")))?;
-    let (inputs, with_geodetic) = build_solve_inputs(&req, sbas_iono)?;
+    let (req, sbas_iono) = spp_request(request)?;
     let doppler_observations = build_doppler_observations(doppler_observations, false)?;
-    let inner = core_solve_with_doppler_velocity(
+    let options = CoreDopplerVelocityOptions::default();
+    solve_doppler(eph, &req, sbas_iono, &doppler_observations, options)
+}
+
+fn solve_doppler<E>(
+    eph: &E,
+    req: &SppRequest,
+    sbas_iono: Option<SbasIonoGrid>,
+    doppler_observations: &[DopplerObservation],
+    options: CoreDopplerVelocityOptions,
+) -> Result<SppDopplerSolution, JsValue>
+where
+    E: EphemerisSource + sidereon_core::observables::ObservableEphemerisSource,
+{
+    let (inputs, with_geodetic) = build_solve_inputs(req, sbas_iono)?;
+    let inner = core_solve_with_doppler_velocity_with_policy(
         &req.source(eph),
         &inputs,
-        &doppler_observations,
+        doppler_observations,
         with_geodetic,
+        options,
+        build_policy(req)?,
     )
-    .map_err(|e| spp_error(&e))?;
+    .map_err(|error| positioning_error(&solve_policy_detail(&error)))?;
     Ok(SppDopplerSolution { inner })
 }
 
@@ -1441,18 +1397,20 @@ pub(crate) fn solve_with_placement_pseudoranges_for_eph(
     request: JsValue,
     placement: JsValue,
 ) -> Result<SppSolution, JsValue> {
-    reject_request_policy_fields(&request, ALL_POLICY_FIELDS)?;
     reject_unknown_spp_request_keys(&request)?;
-    let sbas_iono = parse_sbas_iono_from_request(&request)?;
-    let req: SppRequest = crate::decode::from_value(request)
-        .map_err(|e| type_error(&format!("invalid SPP request: {e}")))?;
+    let (req, sbas_iono) = spp_request(request)?;
     let (inputs, with_geodetic) = build_solve_inputs(&req, sbas_iono)?;
     let (pseudoranges_m, beidou_if_bias_corrected) = parse_placement_options(placement)?;
     let mut opts = CoreSppPlacementOptions::new(&pseudoranges_m);
     opts.beidou_if_bias_corrected = beidou_if_bias_corrected;
-    let source = req.source(eph);
-    let inner = core_solve_with_placement_pseudoranges(&source, &inputs, opts, with_geodetic)
-        .map_err(|e| spp_error(&e))?;
+    let inner = core_solve_with_placement_pseudoranges_and_policy(
+        &req.source(eph),
+        &inputs,
+        opts,
+        with_geodetic,
+        build_policy(&req)?,
+    )
+    .map_err(|error| positioning_error(&solve_policy_detail(&error)))?;
     Ok(SppSolution { inner })
 }
 
@@ -1465,23 +1423,11 @@ pub(crate) fn solve_with_doppler_velocity_with_options_for_eph<E>(
 where
     E: EphemerisSource + sidereon_core::observables::ObservableEphemerisSource,
 {
-    reject_request_policy_fields(&request, ALL_POLICY_FIELDS)?;
     reject_unknown_spp_request_keys(&request)?;
-    let sbas_iono = parse_sbas_iono_from_request(&request)?;
-    let req: SppRequest = crate::decode::from_value(request)
-        .map_err(|e| type_error(&format!("invalid SPP request: {e}")))?;
-    let (inputs, with_geodetic) = build_solve_inputs(&req, sbas_iono)?;
+    let (req, sbas_iono) = spp_request(request)?;
     let doppler_observations = build_doppler_observations(doppler_observations, true)?;
     let options = parse_doppler_velocity_options(options)?;
-    let inner = core_solve_with_doppler_velocity_with_options(
-        &req.source(eph),
-        &inputs,
-        &doppler_observations,
-        with_geodetic,
-        options,
-    )
-    .map_err(|e| spp_error(&e))?;
-    Ok(SppDopplerSolution { inner })
+    solve_doppler(eph, &req, sbas_iono, &doppler_observations, options)
 }
 
 /// Solve SPP against any [`EphemerisSource`] using separate raw pseudoranges
@@ -1491,7 +1437,7 @@ where
 #[wasm_bindgen(js_name = solveSppWithPlacementPseudoranges)]
 pub fn solve_spp_with_placement_pseudoranges(
     ephemeris: &JsEphemerisSource,
-    #[wasm_bindgen(unchecked_param_type = "SppNoPolicyRequest")] request: JsValue,
+    #[wasm_bindgen(unchecked_param_type = "SppRequest")] request: JsValue,
     #[wasm_bindgen(unchecked_param_type = "SppPlacementOptions")] placement: JsValue,
 ) -> Result<SppSolution, JsValue> {
     solve_with_placement_pseudoranges_for_eph(ephemeris.inner.as_ephemeris(), request, placement)
@@ -1504,7 +1450,7 @@ pub fn solve_spp_with_placement_pseudoranges(
 #[wasm_bindgen(js_name = solveSppWithDopplerVelocityWithOptions)]
 pub fn solve_spp_with_doppler_velocity_with_options(
     ephemeris: &JsEphemerisSource,
-    #[wasm_bindgen(unchecked_param_type = "SppNoPolicyRequest")] request: JsValue,
+    #[wasm_bindgen(unchecked_param_type = "SppRequest")] request: JsValue,
     #[wasm_bindgen(unchecked_param_type = "SppDopplerObservation[]")] doppler_observations: JsValue,
     #[wasm_bindgen(unchecked_optional_param_type = "DopplerVelocityOptions | null")]
     options: JsValue,
@@ -2224,7 +2170,9 @@ pub fn solve_spp_from_rinex_obs_js(
     solve_options: JsValue,
 ) -> Result<RinexSppSolutionBatch, JsValue> {
     let solve_options = rinex_solve_options(solve_options)?;
-    let with_geodetic = solve_options.with_geodetic.unwrap_or(true);
+    let with_geodetic = solve_options
+        .with_geodetic
+        .unwrap_or(DEFAULT_WITH_GEODETIC);
     let policy = solve_options.stated_policy()?.to_core()?;
     let rinex_options = rinex_spp_options(
         obs.inner.header().version,
