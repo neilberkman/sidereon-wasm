@@ -178,6 +178,7 @@ struct TrajectoryFitOptionsInput {
     loss: Option<String>,
     f_scale_m: Option<f64>,
     max_nfev: Option<usize>,
+    subproblem: Option<crate::trls::EnumOrLabel>,
 }
 
 fn loss(label: Option<String>) -> Result<Loss, JsValue> {
@@ -205,7 +206,10 @@ fn trajectory_options(input: TrajectoryFitOptionsInput) -> Result<TrajectoryFitO
     let options = TrajectoryFitOptions::default()
         .with_loss(loss)
         .with_f_scale_m(input.f_scale_m.unwrap_or(defaults.f_scale_m))
-        .with_max_nfev(input.max_nfev);
+        .with_max_nfev(input.max_nfev)
+        .with_subproblem(
+            crate::trls::parse_subproblem(input.subproblem)?.unwrap_or(defaults.subproblem),
+        );
     Ok(options)
 }
 
@@ -547,7 +551,7 @@ pub fn velocity_midas(series: JsValue, options: JsValue) -> Result<JsValue, JsVa
 ///
 /// `model` may set `referenceEpochYear`, `includeAnnual`,
 /// `includeSemiannual`, and `offsetEpochsYear`. `options` may set `loss`,
-/// `fScaleM`, and `maxNfev`.
+/// `fScaleM`, `maxNfev`, and `subproblem`.
 ///
 /// Records (samples, stations, positions) may have further properties: a
 /// misspelled optional one is ignored.

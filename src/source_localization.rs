@@ -84,6 +84,7 @@ struct SourceLocateOptionsJs {
     xtol: Option<f64>,
     gtol: Option<f64>,
     max_nfev: Option<usize>,
+    subproblem: Option<crate::trls::EnumOrLabel>,
 }
 
 #[derive(Deserialize, Default)]
@@ -326,7 +327,7 @@ fn parse_mode_value(value: JsValue) -> Result<CoreSourceSolveMode, JsValue> {
     parse_mode_parts(mode.mode.as_deref(), mode.reference_sensor)
 }
 
-fn parse_options(value: JsValue) -> Result<(CoreSourceLocateOptions, bool), JsValue> {
+fn parse_options(value: JsValue) -> Result<CoreSourceLocateConfig, JsValue> {
     let input = if value.is_undefined() || value.is_null() {
         SourceLocateOptionsJs::default()
     } else {
@@ -355,10 +356,14 @@ fn parse_options(value: JsValue) -> Result<(CoreSourceLocateOptions, bool), JsVa
     if let Some(f_scale_s) = input.f_scale_s {
         options.f_scale_s = f_scale_s;
     }
-    let include_influence = input
-        .include_influence
-        .unwrap_or_else(|| CoreSourceLocateConfig::default().include_influence);
-    Ok((options, include_influence))
+    let mut config = CoreSourceLocateConfig::from(options);
+    if let Some(include_influence) = input.include_influence {
+        config.include_influence = include_influence;
+    }
+    if let Some(subproblem) = crate::trls::parse_subproblem(input.subproblem)? {
+        config.subproblem = subproblem;
+    }
+    Ok(config)
 }
 
 /// Return the plain mode value for absolute time-of-arrival solves.
@@ -385,7 +390,7 @@ pub fn source_solve_mode_tdoa(reference_sensor: f64) -> Result<JsValue, JsValue>
 /// the same dimension. `arrivalTimesS` is an aligned seconds array,
 /// `propagationSpeedMS` is the call-level speed in metres per second, and
 /// `options` may include `mode`, `referenceSensor`, `timingSigmaS`, `loss`,
-/// `fScaleS`, `ftol`, `xtol`, `gtol`, `maxNfev`, and `includeInfluence`.
+/// `fScaleS`, `ftol`, `xtol`, `gtol`, `maxNfev`, `subproblem`, and `includeInfluence`.
 /// `includeInfluence` defaults to `true`; set it to `false` to skip the
 /// per-sensor leave-one-out re-solves and return an empty `perSensorInfluence`
 /// array without changing any other output. A solution whose cost, optimality,
@@ -399,10 +404,7 @@ pub fn locate_source(
 ) -> Result<JsValue, JsValue> {
     let sensors = parse_sensors(sensors)?;
     let arrival_times_s = parse_f64_array(arrival_times_s, "arrivalTimesS")?;
-    let (options, include_influence) = parse_options(options)?;
-    let mut config = CoreSourceLocateConfig::default();
-    config.options = options;
-    config.include_influence = include_influence;
+    let config = parse_options(options)?;
     let solution =
         core_locate_source_with(&sensors, &arrival_times_s, propagation_speed_m_s, &config)
             .map_err(source_error)?;
