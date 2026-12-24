@@ -16,6 +16,7 @@ use sidereon_core::positioning::{
     Corrections, EphemerisSource, GalileoNequickCoeffs, NequickGArithmeticSource, Observation,
     ReceiverSolution, RobustConfig, SolveInputs, SurfaceMet, DEFAULT_HUBER_K,
     DEFAULT_ROBUST_MAX_OUTER, DEFAULT_ROBUST_OUTER_TOL_M, DEFAULT_ROBUST_SCALE_FLOOR_M,
+    DEFAULT_WITH_GEODETIC,
 };
 use sidereon_core::quality::{
     self, FdeError, FdeOptions, FdeSppError, FdeSppOptions, SolutionValidationOptions,
@@ -82,8 +83,7 @@ struct FdeRequest {
     met: SurfaceMetInput,
     #[serde(default)]
     glonass_channels: Vec<(u8, i8)>,
-    #[serde(default = "default_true")]
-    with_geodetic: bool,
+    with_geodetic: Option<bool>,
     /// Single-frequency (default) or ionosphere-free code, as on `solveSpp`.
     #[serde(default)]
     pseudorange_code: crate::spp::PseudorangeCodeInput,
@@ -112,6 +112,8 @@ struct FdeRequest {
     /// Maximum plausible post-fit residual RMS in metres (defaults to 1.0e4).
     #[serde(default)]
     max_converged_residual_rms_m: Option<f64>,
+    /// Coarse search of the solve of all satellites, as on `solveSpp`.
+    coarse_search_seeds: Option<usize>,
     /// Optional nested `SolutionValidationOptions` object; top-level fields
     /// take precedence when both are supplied.
     #[serde(default)]
@@ -170,10 +172,6 @@ impl RobustInput {
         cfg.outer_tol_m = outer_tol_m;
         Ok(cfg)
     }
-}
-
-fn default_true() -> bool {
-    true
 }
 
 /// A fault-detection-and-exclusion result: the surviving solution, the excluded
@@ -269,7 +267,6 @@ pub fn fde(eph: &dyn EphemerisSource, request: JsValue) -> Result<FdeSolution, J
             "maxIterations is unsupported; use maxExclusions",
         ));
     }
-    crate::spp::reject_request_policy_fields(&request, &["coarseSearchSeeds"])?;
     // The solve takes its time from `tRxJ2000S` and does not read `epoch`.
     if let Ok(epoch) = js_sys::Reflect::get(&request, &JsValue::from_str("epoch")) {
         crate::ionosphere::refuse_misplaced_nequick_g_arithmetic(&epoch)?;
@@ -348,19 +345,21 @@ pub fn fde(eph: &dyn EphemerisSource, request: JsValue) -> Result<FdeSolution, J
     {
         validation.max_converged_residual_rms_m = v;
     }
-    let options = FdeSppOptions::new(fde, validation);
+    let options =
+        FdeSppOptions::new(fde, validation).with_coarse_search_seeds(req.coarse_search_seeds);
+    let with_geodetic = req.with_geodetic.unwrap_or(DEFAULT_WITH_GEODETIC);
 
     let source = NequickGArithmeticSource::new(eph, req.nequick_g_arithmetic.into());
     let result = if let Some(robust) = &req.robust {
         quality::spp_robust_fde_driver(
             &source,
             &inputs,
-            req.with_geodetic,
+            with_geodetic,
             robust.to_config()?,
             &options,
         )
     } else {
-        quality::fde_spp(&source, &inputs, req.with_geodetic, &options)
+        quality::fde_spp(&source, &inputs, with_geodetic, &options)
     }
     .map_err(fde_error_to_js)?;
 

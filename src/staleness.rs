@@ -32,8 +32,8 @@ use wasm_bindgen::prelude::*;
 use sidereon_core::atmosphere::IonexEpochError;
 use sidereon_core::ephemeris::Sp3 as CoreSp3;
 use sidereon_core::positioning::{
-    solve_with_fallback as core_solve_with_fallback, BroadcastReason, FallbackError, FixSource,
-    NequickGArithmeticSource,
+    solve_with_fallback_with_options as core_solve_with_fallback_with_options, BroadcastReason,
+    FallbackOptions, FallbackPolicyError, FixSource, NequickGArithmeticSource,
 };
 use sidereon_core::staleness::{
     select_ionex, select_ionex_over_range, select_sp3, select_sp3_over_range, DegradationKind,
@@ -308,7 +308,7 @@ fn selection_error(error: &SelectionError) -> JsValue {
 /// A thrown `PositioningError` for a fallback failure: `detail.kind` names the
 /// path that failed (`"PRECISE_SOLVE_FAILED"` / `"BROADCAST_SOLVE_FAILED"`) and
 /// `detail.cause` carries that solve's own failure.
-fn fallback_error(error: &FallbackError) -> JsValue {
+fn fallback_error(error: &FallbackPolicyError) -> JsValue {
     positioning_error(&fallback_detail(error))
 }
 
@@ -735,22 +735,24 @@ impl BroadcastEphemeris {
 pub fn solve_with_fallback_js(
     precise: Vec<Sp3>,
     broadcast: &BroadcastEphemeris,
-    #[wasm_bindgen(unchecked_param_type = "SppInputRequestArgument")] request: JsValue,
+    #[wasm_bindgen(unchecked_param_type = "SppRequestArgument")] request: JsValue,
     #[wasm_bindgen(
         unchecked_optional_param_type = "{ maxStalenessS?: number | null; maxStalenessDays?: number | null } | null"
     )]
     policy: JsValue,
 ) -> Result<SourcedSolution, JsValue> {
-    let policy = parse_policy(policy)?;
-    let (inputs, with_geodetic, arithmetic) = spp::build_inputs(request)?;
+    let staleness = parse_policy(policy)?;
+    let (inputs, with_geodetic, arithmetic, policy) = spp::build_inputs_and_policy(request)?;
     let core: Vec<_> = precise.into_iter().map(|p| p.inner).collect();
-    let sourced = core_solve_with_fallback(
+    let sourced = core_solve_with_fallback_with_options(
         &core,
         // The core uses the arithmetic of the broadcast source for both solves.
         &NequickGArithmeticSource::new(broadcast.inner.as_ref(), arithmetic),
         &inputs,
-        policy,
-        with_geodetic,
+        FallbackOptions::default()
+            .with_staleness(staleness)
+            .with_geodetic(with_geodetic)
+            .with_policy(Some(policy)),
     )
     .map_err(|e| fallback_error(&e))?;
     Ok(SourcedSolution {

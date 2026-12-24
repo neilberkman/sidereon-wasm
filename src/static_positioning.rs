@@ -127,6 +127,7 @@ fn static_options(
     let input: StaticSolveOptionsInput = if options.is_undefined() || options.is_null() {
         StaticSolveOptionsInput::default()
     } else {
+        spp::validate_nested_validation_keys(&options)?;
         crate::decode::from_value(options)
             .map_err(|e| type_error(&format!("invalid static solve options: {e}")))?
     };
@@ -159,7 +160,7 @@ fn static_options(
     options.with_geodetic = shared_setting("withGeodetic", input.with_geodetic, epochs, |epoch| {
         epoch.with_geodetic
     })?
-    .unwrap_or(true);
+    .unwrap_or(options.with_geodetic);
     let robust = input.robust.as_ref().map(robust_config).transpose()?;
     options.robust = shared_setting("robust", robust, epochs, |epoch| epoch.robust)?;
     let qzss_clock = input.qzss_clock.map(QzssClock::from);
@@ -170,6 +171,32 @@ fn static_options(
             epoch.troposphere_model
         })?
         .unwrap_or_default();
+    let policy = input.stated_policy()?;
+    let shared = |name, limit: fn(&spp::StatedPolicy) -> Option<f64>| {
+        shared_setting(name, limit(&policy), epochs, |epoch| limit(&epoch.policy))
+    };
+    let policy = spp::StatedPolicy {
+        max_pdop: shared("maxPdop", |policy| policy.max_pdop)?,
+        max_gdop: shared("maxGdop", |policy| policy.max_gdop)?,
+        min_plausible_radius_m: shared("minPlausibleRadiusM", |policy| {
+            policy.min_plausible_radius_m
+        })?,
+        max_plausible_radius_m: shared("maxPlausibleRadiusM", |policy| {
+            policy.max_plausible_radius_m
+        })?,
+        max_converged_residual_rms_m: shared("maxConvergedResidualRmsM", |policy| {
+            policy.max_converged_residual_rms_m
+        })?,
+        coarse_search_seeds: shared_setting(
+            "coarseSearchSeeds",
+            policy.coarse_search_seeds,
+            epochs,
+            |epoch| epoch.policy.coarse_search_seeds,
+        )?,
+    }
+    .to_core()?;
+    options.validation = policy.validation;
+    options.coarse_search_seeds = policy.coarse_search_seeds;
     let arithmetic = shared_setting("nequickGArithmetic", arithmetic, epochs, |epoch| {
         epoch.nequick_g_arithmetic
     })?
@@ -209,6 +236,27 @@ struct StaticSolveOptionsInput {
     qzss_clock: Option<spp::QzssClockInput>,
     troposphere_model: Option<spp::TroposphereModelInput>,
     nequick_g_arithmetic: Option<crate::ionosphere::NequickGArithmeticInput>,
+    max_pdop: Option<f64>,
+    max_gdop: Option<f64>,
+    min_plausible_radius_m: Option<f64>,
+    max_plausible_radius_m: Option<f64>,
+    max_converged_residual_rms_m: Option<f64>,
+    coarse_search_seeds: Option<usize>,
+    validation: Option<spp::SolutionValidationInput>,
+}
+
+impl StaticSolveOptionsInput {
+    fn stated_policy(&self) -> Result<spp::StatedPolicy, JsValue> {
+        spp::StatedPolicy {
+            max_pdop: self.max_pdop,
+            max_gdop: self.max_gdop,
+            min_plausible_radius_m: self.min_plausible_radius_m,
+            max_plausible_radius_m: self.max_plausible_radius_m,
+            max_converged_residual_rms_m: self.max_converged_residual_rms_m,
+            coarse_search_seeds: self.coarse_search_seeds,
+        }
+        .with_nested(self.validation.as_ref())
+    }
 }
 
 #[derive(Deserialize, Default)]

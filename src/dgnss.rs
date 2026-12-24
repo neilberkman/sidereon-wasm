@@ -13,15 +13,18 @@ use serde::{Deserialize, Serialize};
 use wasm_bindgen::prelude::*;
 
 use sidereon_core::dgnss::{
-    apply_corrections, pseudorange_corrections, solve_position, CodeObservation, DgnssError,
+    apply_corrections, pseudorange_corrections, solve_position_with_policy, CodeObservation,
+    DgnssError,
 };
 use sidereon_core::ephemeris::Sp3 as CoreSp3;
 use sidereon_core::positioning::{
-    Corrections, KlobucharCoeffs, ReceiverSolution, SolveInputs, SurfaceMet,
+    Corrections, KlobucharCoeffs, ReceiverSolution, SolveInputs, SolvePolicy, SurfaceMet,
+    DEFAULT_WITH_GEODETIC,
 };
 use sidereon_core::GnssSatelliteId;
 
 use crate::error::{engine_error, reject_unknown_keys, type_error};
+use crate::spp;
 
 #[wasm_bindgen(typescript_custom_section)]
 const TS_DGNSS: &str = r#"
@@ -39,6 +42,14 @@ export interface DgnssSolveRequest {
     robust?: RobustOptions | null;
     qzssClock?: QzssClock;
     glonassChannels?: [number, number][];
+    maxPdop?: number;
+    maxGdop?: number;
+    /** This limit and the next two are checked with the engine's values when left out. */
+    minPlausibleRadiusM?: number;
+    maxPlausibleRadiusM?: number;
+    maxConvergedResidualRmsM?: number;
+    validation?: SolutionValidationOptionsInput;
+    coarseSearchSeeds?: number;
 }
 "#;
 
@@ -55,6 +66,13 @@ const DGNSS_SOLVE_REQUEST_KEYS: &[&str] = &[
     "robust",
     "qzssClock",
     "glonassChannels",
+    "maxPdop",
+    "maxGdop",
+    "minPlausibleRadiusM",
+    "maxPlausibleRadiusM",
+    "maxConvergedResidualRmsM",
+    "validation",
+    "coarseSearchSeeds",
 ];
 
 const CODE_OBS_KEYS: &[&str] = &["satelliteId", "pseudorangeM"];
@@ -116,8 +134,7 @@ struct SolveRequest {
     day_of_year: f64,
     #[serde(default)]
     initial_guess: [f64; 4],
-    #[serde(default = "default_true")]
-    with_geodetic: bool,
+    with_geodetic: Option<bool>,
     /// Single-frequency (default) or ionosphere-free code, as on `solveSpp`.
     #[serde(default)]
     pseudorange_code: crate::spp::PseudorangeCodeInput,
@@ -130,12 +147,30 @@ struct SolveRequest {
     /// Optional GLONASS `(slot, frequencyChannel)` pairs.
     #[serde(default)]
     glonass_channels: Vec<(u8, i8)>,
+    max_pdop: Option<f64>,
+    max_gdop: Option<f64>,
+    min_plausible_radius_m: Option<f64>,
+    max_plausible_radius_m: Option<f64>,
+    max_converged_residual_rms_m: Option<f64>,
+    coarse_search_seeds: Option<usize>,
+    validation: Option<crate::spp::SolutionValidationInput>,
     #[serde(default, rename = "nequickGArithmetic")]
     _nequick_g_arithmetic: crate::ionosphere::MisplacedNequickGArithmetic,
 }
 
-fn default_true() -> bool {
-    true
+impl SolveRequest {
+    fn policy(&self) -> Result<SolvePolicy, JsValue> {
+        spp::StatedPolicy {
+            max_pdop: self.max_pdop,
+            max_gdop: self.max_gdop,
+            min_plausible_radius_m: self.min_plausible_radius_m,
+            max_plausible_radius_m: self.max_plausible_radius_m,
+            max_converged_residual_rms_m: self.max_converged_residual_rms_m,
+            coarse_search_seeds: self.coarse_search_seeds,
+        }
+        .with_nested(self.validation.as_ref())
+        .and_then(spp::StatedPolicy::to_core)
+    }
 }
 
 fn map_err(err: DgnssError) -> JsValue {
@@ -345,6 +380,7 @@ pub fn solve(eph: &CoreSp3, request: JsValue) -> Result<DgnssSolution, JsValue> 
         reject_unknown_keys(&robust_val, "DgnssSolveRequest.robust", ROBUST_KEYS)?;
     }
 
+    spp::validate_nested_validation_keys(&request)?;
     let req: SolveRequest = crate::decode::part_from_value(request)
         .map_err(|e| type_error(&format!("invalid DGNSS solve request: {e}")))?;
 
@@ -371,11 +407,7 @@ pub fn solve(eph: &CoreSp3, request: JsValue) -> Result<DgnssSolution, JsValue> 
         galileo_nequick: None,
         sbas_iono: None,
         glonass_channels: req.glonass_channels.iter().copied().collect(),
-        met: SurfaceMet {
-            pressure_hpa: 1013.25,
-            temperature_k: 288.15,
-            relative_humidity: 0.5,
-        },
+        met: SurfaceMet::default(),
         robust,
         pseudorange_code: req.pseudorange_code.into(),
         qzss_clock: req.qzss_clock.into(),
@@ -384,15 +416,20 @@ pub fn solve(eph: &CoreSp3, request: JsValue) -> Result<DgnssSolution, JsValue> 
 
     let base = obs_vec(&req.base_observations);
     let rover = obs_vec(&req.rover_observations);
-    let result = solve_position(
+    let result = solve_position_with_policy(
         eph,
         req.base_position_m,
         &base,
         &rover,
         inputs,
-        req.with_geodetic,
+        req.with_geodetic.unwrap_or(DEFAULT_WITH_GEODETIC),
+        req.policy()?,
     )
-    .map_err(map_err)?;
+    .map_err(|error| {
+        crate::positioning_error::positioning_error(&crate::positioning_error::dgnss_policy_detail(
+            &error,
+        ))
+    })?;
 
     Ok(DgnssSolution {
         solution: result.solution,

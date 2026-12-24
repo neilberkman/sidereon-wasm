@@ -2853,7 +2853,7 @@ impl BroadcastEphemeris {
     #[wasm_bindgen(js_name = solveSppWithPlacementPseudoranges)]
     pub fn solve_spp_with_placement_pseudoranges(
         &self,
-        #[wasm_bindgen(unchecked_param_type = "SppNoPolicyRequest")] request: JsValue,
+        #[wasm_bindgen(unchecked_param_type = "SppRequest")] request: JsValue,
         #[wasm_bindgen(unchecked_param_type = "SppPlacementOptions")] placement: JsValue,
     ) -> Result<crate::spp::SppSolution, JsValue> {
         crate::spp::solve_with_placement_pseudoranges_for_eph(
@@ -2870,7 +2870,7 @@ impl BroadcastEphemeris {
     #[wasm_bindgen(js_name = solveSppWithDopplerVelocityWithOptions)]
     pub fn solve_spp_with_doppler_velocity_with_options(
         &self,
-        #[wasm_bindgen(unchecked_param_type = "SppNoPolicyRequest")] request: JsValue,
+        #[wasm_bindgen(unchecked_param_type = "SppRequest")] request: JsValue,
         #[wasm_bindgen(unchecked_param_type = "SppDopplerObservation[]")]
         doppler_observations: JsValue,
         #[wasm_bindgen(unchecked_optional_param_type = "DopplerVelocityOptions | null")]

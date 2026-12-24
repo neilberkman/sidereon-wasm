@@ -16,9 +16,10 @@ use serde::Serialize;
 use wasm_bindgen::JsValue;
 
 use sidereon_core::astro::math::least_squares::SolveError;
-use sidereon_core::dgnss::DgnssError;
+use sidereon_core::dgnss::{DgnssError, DgnssPolicyError};
 use sidereon_core::positioning::{
-    FallbackError, ReceiverSolution, RinexSppError, SolvePolicyError, SppError, StaticSolveError,
+    FallbackPolicyError, ReceiverSolution, RinexSppError, SolvePolicyError, SppError,
+    StaticSolveError,
 };
 use sidereon_core::quality::{
     FdeError, FdeSppError, FdeUnresolvedReason, QualityError, SolutionValidationError,
@@ -746,17 +747,22 @@ pub(crate) fn static_detail(error: &StaticSolveError) -> PositioningErrorDetail 
     }
 }
 
-/// The detail of a [`FallbackError`].
-pub(crate) fn fallback_detail(error: &FallbackError) -> PositioningErrorDetail {
+/// The detail of a [`FallbackPolicyError`].
+pub(crate) fn fallback_detail(error: &FallbackPolicyError) -> PositioningErrorDetail {
     let message = error.to_string();
     match error {
-        FallbackError::Precise(inner) => PositioningErrorDetail::PreciseSolveFailed {
+        FallbackPolicyError::Precise(inner) => PositioningErrorDetail::PreciseSolveFailed {
             message,
-            cause: Box::new(spp_detail(inner)),
+            cause: Box::new(solve_policy_detail(inner)),
         },
-        FallbackError::Broadcast(inner) => PositioningErrorDetail::BroadcastSolveFailed {
+        FallbackPolicyError::Broadcast(inner) => PositioningErrorDetail::BroadcastSolveFailed {
             message,
-            cause: Box::new(spp_detail(inner)),
+            cause: Box::new(solve_policy_detail(inner)),
+        },
+        other => PositioningErrorDetail::Other {
+            message,
+            variant: upper_snake_variant(other),
+            epoch_index: None,
         },
     }
 }
@@ -934,6 +940,21 @@ pub(crate) fn dgnss_detail(error: &DgnssError) -> PositioningErrorDetail {
     }
 }
 
+/// The detail of a [`DgnssPolicyError`] (a DGNSS solve under a policy).
+pub(crate) fn dgnss_policy_detail(error: &DgnssPolicyError) -> PositioningErrorDetail {
+    match error {
+        DgnssPolicyError::Dgnss(inner) => dgnss_detail(inner),
+        DgnssPolicyError::Rover(inner) => {
+            solve_policy_detail(inner).with_message(error.to_string())
+        }
+        other => PositioningErrorDetail::Other {
+            message: other.to_string(),
+            variant: upper_snake_variant(other),
+            epoch_index: None,
+        },
+    }
+}
+
 /// The detail of a [`RinexSppError`] (`#[non_exhaustive]`).
 pub(crate) fn rinex_spp_detail(error: &RinexSppError) -> PositioningErrorDetail {
     let message = error.to_string();
@@ -1058,11 +1079,6 @@ pub(crate) fn positioning_error(detail: &PositioningErrorDetail) -> JsValue {
 /// throwing it.
 pub(crate) fn detail_to_js(detail: &PositioningErrorDetail) -> Result<JsValue, JsValue> {
     crate::error::to_plain_js(detail, "positioning error detail")
-}
-
-/// A thrown `PositioningError` for an [`SppError`].
-pub(crate) fn spp_error(error: &SppError) -> JsValue {
-    positioning_error(&spp_detail(error))
 }
 
 /// A thrown `PositioningError` for a failure of the facade's `solve_spp`.
