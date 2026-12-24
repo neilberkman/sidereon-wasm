@@ -35,6 +35,7 @@ function solves() {
     nav,
     sp3,
     request,
+    rows: (options) => s.sppInputsFromRinexObs(nav, loadObs(), options),
     calls: {
       solveBroadcast: (r) => nav.solveBroadcast(r),
       solveSpp: (r) => sp3.solveSpp(r),
@@ -345,13 +346,20 @@ const SEA_LEVEL = { pressureHpa: 1013.25, temperatureK: 288.15, relativeHumidity
 
 test("weather that is not stated is the standard atmosphere at the receiver", () => {
   const { request, calls } = solves();
-  // The assembled request states no weather, with the mark of the engine.
-  assert.deepEqual(request.met, NO_WEATHER);
+  // The assembled request states no weather.
+  assert.ok(!("met" in request));
   for (const [name, solve] of Object.entries(calls)) {
     const plain = solve(request).positionM;
-    for (const met of [undefined, null, NO_WEATHER]) {
+    for (const met of [undefined, null]) {
       assert.deepEqual(solve({ ...request, met }).positionM, plain, name);
       solve({ ...request, met, troposphereModel: "rtklib" });
+    }
+    for (const troposphereModel of [undefined, "saastamoinenNiell", "rtklib"]) {
+      assert.throws(
+        () => solve({ ...request, met: NO_WEATHER, troposphereModel }),
+        { name: "RangeError", message: /met\.pressureHpa must be finite and positive/ },
+        name,
+      );
     }
     assert.notDeepEqual(solve({ ...request, met: SEA_LEVEL }).positionM, plain, name);
     assert.throws(
@@ -372,14 +380,38 @@ test("weather that is not stated is the standard atmosphere at the receiver", ()
     [false, [3582104.3953286717, 532587.3651867562, 5232753.358699613]],
   ]) {
     const plain = ppp(estimateZtd, {});
-    assert.deepEqual(ppp(estimateZtd, NO_WEATHER), plain);
+    const left = { pressureHpa: null, temperatureK: undefined, relativeHumidity: null };
+    assert.deepEqual(ppp(estimateZtd, left), plain);
+    assert.throws(() => ppp(estimateZtd, NO_WEATHER), /pressure/i);
     assert.ok(distance(ppp(estimateZtd, SEA_LEVEL), position) < 1e-6);
     assert.ok(distance(plain, position) > 1e-3);
   }
 
+  const start = (options) =>
+    s.solvePppAutoInitFloat(sp3, epochs, options, { tropo: { enabled: true, estimateZtd: true } });
+  assert.throws(() => start({ sppTroposphere: true, sppMet: NO_WEATHER }), {
+    name: "RangeError",
+    message: /sppMet\.pressureHpa must be finite and positive/,
+  });
+
   using config = s.PppKinematicConfig.default();
-  const { pressureHpa, temperatureK, relativeHumidity } = config.measurement.tropo;
-  assert.deepEqual({ pressureHpa, temperatureK, relativeHumidity }, NO_WEATHER);
+  const { measurement } = config;
+  for (const field of Object.keys(NO_WEATHER)) assert.ok(!(field in measurement.tropo), field);
+  const again = (tropo) =>
+    new s.PppKinematicConfig(null, null, null, null, { ...measurement, tropo });
+  assert.deepEqual(again(measurement.tropo).measurement, measurement);
+  again({ ...measurement.tropo, enabled: true });
+  assert.throws(() => again({ ...measurement.tropo, enabled: true, ...NO_WEATHER }), /pressure/i);
+});
+
+test("the options of assembled requests state the weather that the caller states", () => {
+  const { rows } = solves();
+  assert.deepEqual(rows({ met: SEA_LEVEL })[0].met, SEA_LEVEL);
+  assert.ok(!("met" in rows({ met: null })[0]));
+  assert.throws(() => rows({ met: NO_WEATHER }), {
+    name: "RangeError",
+    message: /met\.pressureHpa must be finite and positive/,
+  });
 });
 
 test("the code solutions that start a PPP solve have limits and the troposphere of the solve", () => {
@@ -448,4 +480,42 @@ test("weather of a PPP solve is stated as a whole", () => {
     assert.equal(refusal({ enabled, ...weather }), plain);
     assert.equal(refusal({ enabled, ...Object.fromEntries(names.map((n) => [n, null])) }), plain);
   }
+});
+
+test("residual ionosphere states of a PPP solve sum to zero from every start", () => {
+  const { sp3, epochs } = esbcArc();
+  const config = {
+    tropo: { enabled: true, estimateZtd: true, ...SEA_LEVEL },
+    estimateResidualIonosphere: true,
+  };
+  const starts = [0, 1e-3, 1, 100].map((shift) => ({
+    initialGuess: { positionM: [3_582_105 + shift, 532_589, 5_232_754], clockM: shift },
+  }));
+  for (const options of [undefined, ...starts]) {
+    const solution = s.solvePppAutoInitFloat(sp3, epochs, options, config);
+    const states = Object.values(solution.residualIonosphereM);
+    assert.equal(states.length, 12);
+    assert.ok(Math.abs(states.reduce((sum, value) => sum + value, 0)) < 1e-3);
+    // Clock plus the mean of the states before they had a condition.
+    assert.ok(Math.abs(solution.epochClocksM[0] - 144_175.8856) < 1e-3);
+    assert.ok(distance(solution.positionM, [3582101.96333, 532588.29286, 5232751.04935]) < 1e-3);
+  }
+});
+
+test("a fixed PPP solve refuses residual ionosphere states", () => {
+  const { sp3, epochs } = esbcArc();
+  const tropo = { enabled: true, estimateZtd: true };
+  const ids = new Set(epochs.flatMap((e) => e.observations.map((o) => o.ambiguityId)));
+  const each = (value) => Object.fromEntries([...ids].map((id) => [id, value]));
+  const ambiguity = { wavelengthsM: each(0.1), offsetsM: each(0) };
+  const estimating = { tropo, ambiguity, estimateResidualIonosphere: true };
+  const float = (estimateResidualIonosphere) =>
+    s.solvePppAutoInitFloat(sp3, epochs, null, { tropo, estimateResidualIonosphere });
+  const name = /estimate_residual_ionosphere/;
+  assert.throws(() => s.solvePppFixed(sp3, epochs, float(false), estimating), name);
+  assert.throws(() => s.solvePppAutoInitFixed(sp3, epochs, null, { tropo }, estimating), name);
+  assert.throws(
+    () => s.solvePppFixed(sp3, epochs, float(true), { tropo, ambiguity }),
+    /ppp float_solution residual_ionosphere_m/,
+  );
 });

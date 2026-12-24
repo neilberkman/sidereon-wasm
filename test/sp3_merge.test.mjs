@@ -478,3 +478,18 @@ test("an explicit fractional target interval merges on its grid and lists the in
     /10-nanosecond ticks/,
   );
 });
+
+test("a merge refuses a precedence scope that its combine rule does not read", () => {
+  for (const combine of ["mean", "median"]) {
+    const product = (precedenceScope) =>
+      mergeSp3([coverageSp3(0, 72), coverageSp3(60, 24)], {
+        ...coveragePrecedence(precedenceScope),
+        combine,
+      });
+    assert.throws(() => product("satellite_arc"), {
+      name: "TypeError",
+      message: /precedenceScope has no effect/,
+    });
+    assert.equal(product("cell").sp3.toSp3String(), product(undefined).sp3.toSp3String());
+  }
+});

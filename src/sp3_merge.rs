@@ -23,7 +23,9 @@ use sidereon_core::ephemeris::{
 };
 use sidereon_core::GnssSystem;
 
-use crate::error::{engine_error, range_error, reject_unknown_keys, type_error};
+use crate::error::{
+    engine_error, range_error, reject_unknown_keys, reject_unused, stated, type_error,
+};
 use crate::marshal::instant_to_j2000_seconds;
 use crate::sp3::{
     continuity_options_error_js, continuity_options_from_bound, continuity_verdict_to_js,
@@ -787,6 +789,16 @@ pub fn merge_sp3(sources: Vec<Sp3>, options: JsValue) -> Result<Sp3MergeResult, 
 
     validate_merge_option_fields(&options)?;
     let opts = merge_options_from_js(options)?;
+    if opts.combine != MergeCombine::Precedence {
+        reject_unused(
+            "a merge whose combine is not \"precedence\"",
+            &[stated(
+                "precedenceScope",
+                Some(opts.precedence_scope),
+                &[MergeOptions::default().precedence_scope],
+            )],
+        )?;
+    }
 
     let core_sources: Vec<_> = sources.into_iter().map(|s| s.inner).collect();
     let (merged, report) = merge(&core_sources, &opts).map_err(sp3_core_error_js)?;
