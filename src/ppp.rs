@@ -341,9 +341,13 @@ impl TroposphereInput {
 
     pub(crate) fn to_core(&self) -> Result<TroposphereOptions, JsValue> {
         if self.enabled == Some(true) {
-            let met = self.weather()?.unwrap_or_default();
-            let met = Met::new(met.pressure_hpa, met.temperature_k, met.relative_humidity)
-                .map_err(engine_error)?;
+            let met = match self.weather()? {
+                Some(met) if met != SurfaceMet::UNSTATED => {
+                    Met::new(met.pressure_hpa, met.temperature_k, met.relative_humidity)
+                        .map_err(engine_error)?
+                }
+                _ => Met::UNSTATED,
+            };
             let mapping = if self.vmf1.is_empty() {
                 TropoMapping::Niell
             } else {
@@ -359,7 +363,7 @@ impl TroposphereInput {
             Ok(opts)
         } else {
             let defaults = Self::default();
-            let no_weather = SurfaceMet::default();
+            let no_weather = SurfaceMet::UNSTATED;
             crate::error::reject_unused(
                 "tropo.enabled false",
                 &[

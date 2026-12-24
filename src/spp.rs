@@ -640,14 +640,9 @@ impl CorrectionsInput {
     }
 }
 
-/// Weather that a call uses without any statement: the default, or three zeros.
-fn no_weather() -> [SurfaceMet; 2] {
-    let zeros = SurfaceMet {
-        pressure_hpa: 0.0,
-        temperature_k: 0.0,
-        relative_humidity: 0.0,
-    };
-    [SurfaceMet::default(), zeros]
+/// The mark of the engine for weather that is not stated.
+fn no_weather() -> [SurfaceMet; 1] {
+    [SurfaceMet::UNSTATED]
 }
 
 /// Refuse a fast NeQuick-G where the solve evaluates none.
