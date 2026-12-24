@@ -240,6 +240,10 @@ export interface ContinuityReport {
 export interface UntestedContinuitySample {
     satellite: string;
     epochJ2000S: number;
+    /**
+     * "no_orbit_limits": the satellite has no limits, or the samples of Galileo E14
+     * or E18 show one orbit, but none that has published limits.
+     */
     reason:
         | "no_prediction"
         | "outside_nodes"
