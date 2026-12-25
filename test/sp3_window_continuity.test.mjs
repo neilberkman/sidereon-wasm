@@ -255,11 +255,13 @@ test("orbitResidualTolerance states the constants and limits of the residual che
 
   assert.throws(() => check({ baseM: 0.5 }, 0.2), /cannot both have a value/);
   assert.throws(() => check({ base: 0.5 }), /unknown property 'base'/);
-  for (const array of [[], [0.5]]) {
+  for (const other of [[], [0.5], new Map([["baseM", 0.5]]), new Set(), new Date(0)]) {
     const refused = { name: "TypeError", message: /orbitResidualTolerance must be an object/ };
-    assert.throws(() => check(array), refused);
+    assert.throws(() => check(other), refused);
+    // A merge consumes its products.
+    const source = loadSp3(fixture("sp3/COD0MGXFIN_20201770000_01D_05M_ORB.SP3"));
     assert.throws(
-      () => mergeSp3([product], { verifyContinuity: { orbitResidualTolerance: array } }),
+      () => mergeSp3([source], { verifyContinuity: { orbitResidualTolerance: other } }),
       refused,
     );
   }
