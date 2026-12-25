@@ -2,7 +2,9 @@
 //! feed the SPP solver. Positions cross to JS as `Float64Array`, epochs as plain
 //! numbers (seconds since J2000 in the product's own time scale).
 
-use serde::Serialize;
+use std::collections::BTreeMap;
+
+use serde::{Deserialize, Serialize};
 use wasm_bindgen::prelude::*;
 
 use sidereon_core::data::ProductDate;
@@ -31,12 +33,13 @@ pub enum Sp3AccuracyRoundingPolicy {
 }
 use sidereon_core::ephemeris::{
     assess_continuity, CellSelection, ContinuityDefect, ContinuityOptionRejection,
-    ContinuityOptions, ContinuityOptionsError, EpochWindow, InterpolationNodes, MergeCombine,
-    MergeContinuityCell, MergeContinuityCellRole, MergeContinuityReport, MergeContinuityViolation,
-    MergeToleranceError, MergeToleranceField, OrbitClass,
-    Sp3AccuracyCodeGroup as CoreAccuracyCodeGroup, Sp3AccuracyValue as CoreAccuracyValue,
-    Sp3DataType as CoreSp3DataType, Sp3EpochIntervalError, Sp3Header as CoreSp3Header,
-    Sp3InterpolationOptions, Sp3PositionClockAccuracy as CorePositionClockAccuracy,
+    ContinuityOptions, ContinuityOptionsError, ContinuityReport, EpochWindow, InterpolationNodes,
+    MergeCombine, MergeContinuityCell, MergeContinuityCellRole, MergeContinuityReport,
+    MergeContinuityViolation, MergeToleranceError, MergeToleranceField, OrbitClass, OrbitLimits,
+    OrbitResidualTolerance, Sp3AccuracyCodeGroup as CoreAccuracyCodeGroup,
+    Sp3AccuracyValue as CoreAccuracyValue, Sp3DataType as CoreSp3DataType, Sp3EpochIntervalError,
+    Sp3Header as CoreSp3Header, Sp3InterpolationOptions,
+    Sp3PositionClockAccuracy as CorePositionClockAccuracy,
     Sp3RawRecordAccuracy as CoreRawRecordAccuracy, Sp3RecordAccuracy as CoreRecordAccuracy,
     Sp3State as CoreState, Sp3VelocityAccuracy as CoreVelocityAccuracy,
     Sp3Version as CoreSp3Version, SpeedBound, StencilExtent, UntestedContinuitySample,
@@ -56,6 +59,7 @@ use crate::error::{
 };
 use crate::frames::{ExactEpochQueryValue, RtklibEpoch};
 use crate::marshal::instant_to_j2000_seconds;
+use crate::sp3_merge::parse_system;
 use crate::spp::{self, SppSolution};
 
 #[derive(Serialize)]
@@ -346,6 +350,7 @@ pub(crate) fn continuity_options_error_js(error: ContinuityOptionsError) -> JsVa
     let reason = match error.reason {
         ContinuityOptionRejection::NotFinite => "notFinite",
         ContinuityOptionRejection::Negative => "negative",
+        ContinuityOptionRejection::OutOfRange => "outOfRange",
         _ => "unknown",
     };
     let detail = ContinuityOptionsErrorDetailJs {
@@ -614,12 +619,105 @@ pub(crate) fn parse_orbit_class(label: &str) -> Result<OrbitClass, JsValue> {
     }
 }
 
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct OrbitLimitsInput {
+    min_semi_major_axis_m: f64,
+    max_eccentricity: f64,
+}
+
+/// `Sp3OrbitResidualTolerance`; what is left out has the engine's default.
+#[derive(Deserialize, Default)]
+#[serde(rename_all = "camelCase", default)]
+struct OrbitResidualToleranceInput {
+    base_m: Option<f64>,
+    bound_factor: Option<f64>,
+    maximum_m: Option<f64>,
+    systems: Option<BTreeMap<String, OrbitLimitsInput>>,
+    satellites: Option<BTreeMap<String, OrbitLimitsInput>>,
+    built_in_limits: Option<bool>,
+}
+
+impl OrbitResidualToleranceInput {
+    fn to_core(&self) -> Result<OrbitResidualTolerance, JsValue> {
+        let limits = |input: &OrbitLimitsInput| {
+            OrbitLimits::new(input.min_semi_major_axis_m, input.max_eccentricity)
+                .map_err(continuity_options_error_js)
+        };
+        let mut tolerance = OrbitResidualTolerance::default();
+        if let Some(base_m) = self.base_m {
+            tolerance.base_m = base_m;
+        }
+        if let Some(bound_factor) = self.bound_factor {
+            tolerance.bound_factor = bound_factor;
+        }
+        if let Some(maximum_m) = self.maximum_m {
+            tolerance.maximum_m = maximum_m;
+        }
+        if let Some(built_in_limits) = self.built_in_limits {
+            tolerance.built_in_limits = built_in_limits;
+        }
+        for (label, input) in self.systems.iter().flatten() {
+            tolerance
+                .systems
+                .insert(parse_system(label)?, limits(input)?);
+        }
+        for (token, input) in self.satellites.iter().flatten() {
+            tolerance
+                .satellites
+                .insert(parse_sat(token)?, limits(input)?);
+        }
+        Ok(tolerance)
+    }
+}
+
+/// The tolerance of the residual check: one value for every sample, or one that
+/// follows the orbit.
+pub(crate) enum ResidualTolerance {
+    Flat(f64),
+    Orbit(OrbitResidualTolerance),
+}
+
+/// The residual tolerance from the two properties that state it. `None` takes the
+/// engine's default, `Some(None)` turns the check off: `null` for either, without
+/// a value for the other.
+pub(crate) fn residual_tolerance_from_js(
+    place: &str,
+    residual_tolerance_m: &JsValue,
+    orbit_residual_tolerance: JsValue,
+) -> Result<Option<Option<ResidualTolerance>>, JsValue> {
+    let flat = if residual_tolerance_m.is_undefined() || residual_tolerance_m.is_null() {
+        None
+    } else {
+        Some(residual_tolerance_m.as_f64().ok_or_else(|| {
+            type_error(&format!(
+                "{place}residualToleranceM must be a number or null"
+            ))
+        })?)
+    };
+    let stated = !residual_tolerance_m.is_undefined() || !orbit_residual_tolerance.is_undefined();
+    if orbit_residual_tolerance.is_undefined() || orbit_residual_tolerance.is_null() {
+        return Ok(match flat {
+            Some(tolerance_m) => Some(Some(ResidualTolerance::Flat(tolerance_m))),
+            None => stated.then_some(None),
+        });
+    }
+    if flat.is_some() {
+        return Err(type_error(&format!(
+            "{place}residualToleranceM and {place}orbitResidualTolerance cannot both have a value"
+        )));
+    }
+    let input: OrbitResidualToleranceInput = crate::decode::from_value(orbit_residual_tolerance)
+        .map_err(|error| type_error(&format!("invalid {place}orbitResidualTolerance: {error}")))?;
+    Ok(Some(Some(ResidualTolerance::Orbit(input.to_core()?))))
+}
+
 /// Continuity options from what the caller states; the outer `None` of the first
 /// two takes the engine's default for the orbit class, MEO GNSS if none is
 /// stated, and `Some(None)` turns the check off.
 pub(crate) fn continuity_options_from_bound(
     speed_bound: Option<Option<SpeedBound>>,
-    residual_tolerance_m: Option<Option<f64>>,
+    residual_tolerance: Option<Option<ResidualTolerance>>,
     gap_threshold_factor: Option<f64>,
 ) -> Result<ContinuityOptions, JsValue> {
     let class = match speed_bound {
@@ -630,9 +728,15 @@ pub(crate) fn continuity_options_from_bound(
     if let Some(speed_bound) = speed_bound {
         options.speed_bound = speed_bound;
     }
-    if let Some(residual_tolerance_m) = residual_tolerance_m {
-        options.residual_tolerance_m = residual_tolerance_m;
-        options.orbit_residual_tolerance = None;
+    if let Some(residual_tolerance) = residual_tolerance {
+        (
+            options.residual_tolerance_m,
+            options.orbit_residual_tolerance,
+        ) = match residual_tolerance {
+            Some(ResidualTolerance::Flat(tolerance_m)) => (Some(tolerance_m), None),
+            Some(ResidualTolerance::Orbit(tolerance)) => (None, Some(tolerance)),
+            None => (None, None),
+        };
     }
     options.validate().map_err(continuity_options_error_js)?;
     if let Some(factor) = gap_threshold_factor {
@@ -671,17 +775,11 @@ fn continuity_options(
     orbit_class: JsValue,
     residual_tolerance_m: JsValue,
     gap_threshold_factor: JsValue,
+    orbit_residual_tolerance: JsValue,
 ) -> Result<ContinuityOptions, JsValue> {
     let speed_bound = parse_speed_bound_js(orbit_class)?;
-    let residual_tolerance_m = if residual_tolerance_m.is_undefined() {
-        None
-    } else if residual_tolerance_m.is_null() {
-        Some(None)
-    } else {
-        Some(Some(residual_tolerance_m.as_f64().ok_or_else(|| {
-            type_error("residualToleranceM must be a number or null")
-        })?))
-    };
+    let residual_tolerance =
+        residual_tolerance_from_js("", &residual_tolerance_m, orbit_residual_tolerance)?;
     let gap_threshold_factor =
         if gap_threshold_factor.is_undefined() || gap_threshold_factor.is_null() {
             None
@@ -692,7 +790,7 @@ fn continuity_options(
                     .ok_or_else(|| type_error("gapThresholdFactor must be a number or null"))?,
             )
         };
-    continuity_options_from_bound(speed_bound, residual_tolerance_m, gap_threshold_factor)
+    continuity_options_from_bound(speed_bound, residual_tolerance, gap_threshold_factor)
 }
 
 fn attach_detail<T: Serialize>(value: &JsValue, detail: &T) {
@@ -1394,9 +1492,13 @@ impl Sp3 {
     ///
     /// `orbitClass` is `"meo_gnss"` (default), `"geosynchronous"`, `"leo"`, or
     /// `null` to disable the speed gate. `residualToleranceM` bounds the
-    /// residual check, by default with the engine's tolerance for the orbit
-    /// class; `null` disables it. `gapThresholdFactor` configures the
-    /// hold-out interpolation policy; `null` leaves the core default (1.5).
+    /// residual check with one tolerance for every sample; by default the
+    /// tolerance follows the interpolation error the orbit can leave at each
+    /// epoch. `orbitResidualTolerance` states the constants and orbit limits of
+    /// that default tolerance. The two cannot both have a value, and `null` for
+    /// either, without a value for the other, disables the residual check.
+    /// `gapThresholdFactor` configures the hold-out interpolation policy;
+    /// `null` leaves the core default (1.5).
     ///
     /// Returns `{ attested, defects, pairsChecked, residualsChecked,
     /// residualsSkipped, untested }`. `untested` names every sample the residual
@@ -1413,28 +1515,19 @@ impl Sp3 {
         orbit_class: JsValue,
         residual_tolerance_m: JsValue,
         gap_threshold_factor: JsValue,
+        orbit_residual_tolerance: JsValue,
     ) -> Result<JsValue, JsValue> {
         let assessment = assess_continuity(
             &self.inner.precise_ephemeris_samples(),
-            &continuity_options(orbit_class, residual_tolerance_m, gap_threshold_factor)?,
+            &continuity_options(
+                orbit_class,
+                residual_tolerance_m,
+                gap_threshold_factor,
+                orbit_residual_tolerance,
+            )?,
         )
         .map_err(continuity_options_error_js)?;
-        let report = &assessment.report;
-
-        let defects: Vec<ContinuityDefectJs> = report
-            .defects
-            .iter()
-            .map(ContinuityDefectJs::from)
-            .collect();
-
-        let out = ContinuityReportJs {
-            attested: report.attested(),
-            defects,
-            pairs_checked: report.pairs_checked,
-            residuals_checked: report.residuals_checked,
-            residuals_skipped: report.residuals_skipped,
-            untested: untested_js(&assessment.untested),
-        };
+        let out = ContinuityReportJs::new(&assessment.report, &assessment.untested);
         serde_wasm_bindgen::to_value(&out).map_err(|error| JsValue::from_str(&error.to_string()))
     }
 
@@ -1443,8 +1536,9 @@ impl Sp3 {
     /// stencil.
     ///
     /// Omitted options have the defaults of `checkContinuity`.
-    /// Passing `null` disables the corresponding check. The returned object
-    /// retains both the influencing findings and the complete report.
+    /// Passing `null` disables the corresponding check. `report` of the returned
+    /// object is what `checkContinuity` returns for the same arguments, from the
+    /// same pass; `allDefects` is its list of defects.
     #[wasm_bindgen(js_name = continuityVerdict)]
     pub fn continuity_verdict(
         &self,
@@ -1453,17 +1547,24 @@ impl Sp3 {
         orbit_class: JsValue,
         residual_tolerance_m: JsValue,
         gap_threshold_factor: JsValue,
+        orbit_residual_tolerance: JsValue,
     ) -> Result<JsValue, JsValue> {
         let window = EpochWindow::new(from_j2000_s, through_j2000_s).map_err(engine_error)?;
         let stencil = StencilExtent::for_sp3(&self.inner).map_err(engine_error)?;
         let assessment = assess_continuity(
             &self.inner.precise_ephemeris_samples(),
-            &continuity_options(orbit_class, residual_tolerance_m, gap_threshold_factor)?,
+            &continuity_options(
+                orbit_class,
+                residual_tolerance_m,
+                gap_threshold_factor,
+                orbit_residual_tolerance,
+            )?,
         )
         .map_err(continuity_options_error_js)?;
         continuity_verdict_to_js(
             assessment.verdict_for_window(window, stencil),
             &assessment.untested_influencing(window, stencil),
+            ContinuityReportJs::new(&assessment.report, &assessment.untested),
         )
     }
 
@@ -3397,37 +3498,58 @@ struct MergeContinuityReportJs {
     splices: Vec<MergeContinuityViolationJs>,
 }
 
+impl MergeContinuityReportJs {
+    fn new(report: &MergeContinuityReport) -> Self {
+        let ContinuityReportJs {
+            attested,
+            defects,
+            pairs_checked,
+            residuals_checked,
+            residuals_skipped,
+            untested,
+        } = ContinuityReportJs::new(&report.report, report.untested());
+        Self {
+            attested,
+            defects,
+            pairs_checked,
+            residuals_checked,
+            residuals_skipped,
+            untested,
+            violations: report
+                .violations
+                .iter()
+                .map(MergeContinuityViolationJs::from)
+                .collect(),
+            splices: report
+                .splices()
+                .map(MergeContinuityViolationJs::from)
+                .collect(),
+        }
+    }
+}
+
 pub(crate) fn merge_continuity_report_to_js(
     report: &MergeContinuityReport,
 ) -> Result<JsValue, JsValue> {
-    let out = MergeContinuityReportJs {
-        attested: report.attested(),
-        defects: report
-            .report
-            .defects
-            .iter()
-            .map(ContinuityDefectJs::from)
-            .collect(),
-        pairs_checked: report.report.pairs_checked,
-        residuals_checked: report.report.residuals_checked,
-        residuals_skipped: report.report.residuals_skipped,
-        untested: untested_js(report.untested()),
-        violations: report
-            .violations
-            .iter()
-            .map(MergeContinuityViolationJs::from)
-            .collect(),
-        splices: report
-            .splices()
-            .map(MergeContinuityViolationJs::from)
-            .collect(),
-    };
-    serde_wasm_bindgen::to_value(&out).map_err(|error| engine_error(error.to_string()))
+    serde_wasm_bindgen::to_value(&MergeContinuityReportJs::new(report))
+        .map_err(|error| engine_error(error.to_string()))
+}
+
+/// The verdict of a merge's continuity check.
+pub(crate) fn merge_continuity_verdict_to_js(
+    report: &MergeContinuityReport,
+    window: EpochWindow,
+) -> Result<JsValue, JsValue> {
+    continuity_verdict_to_js(
+        report.verdict_for_window(window),
+        &report.untested_influencing(window),
+        MergeContinuityReportJs::new(report),
+    )
 }
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
-struct WindowContinuityVerdictJs {
+struct WindowContinuityVerdictJs<R> {
     decision: &'static str,
     accepted: bool,
     influencing_defects: Vec<ContinuityDefectJs>,
@@ -3435,11 +3557,13 @@ struct WindowContinuityVerdictJs {
     influencing_untested: Vec<UntestedContinuitySampleJs>,
     all_defects: Vec<ContinuityDefectJs>,
     all_splices: Vec<MergeContinuityViolationJs>,
+    report: R,
 }
 
-pub(crate) fn continuity_verdict_to_js(
+fn continuity_verdict_to_js<R: Serialize>(
     verdict: WindowContinuityVerdict<'_>,
     untested: &[&UntestedContinuitySample],
+    report: R,
 ) -> Result<JsValue, JsValue> {
     let out = WindowContinuityVerdictJs {
         decision: match verdict.decision {
@@ -3468,6 +3592,7 @@ pub(crate) fn continuity_verdict_to_js(
             .into_iter()
             .map(MergeContinuityViolationJs::from)
             .collect(),
+        report,
     };
     serde_wasm_bindgen::to_value(&out).map_err(|error| engine_error(error.to_string()))
 }
@@ -3489,6 +3614,23 @@ struct ContinuityReportJs {
     residuals_checked: usize,
     residuals_skipped: usize,
     untested: Vec<UntestedContinuitySampleJs>,
+}
+
+impl ContinuityReportJs {
+    fn new(report: &ContinuityReport, untested: &[UntestedContinuitySample]) -> Self {
+        Self {
+            attested: report.attested(),
+            defects: report
+                .defects
+                .iter()
+                .map(ContinuityDefectJs::from)
+                .collect(),
+            pairs_checked: report.pairs_checked,
+            residuals_checked: report.residuals_checked,
+            residuals_skipped: report.residuals_skipped,
+            untested: untested_js(untested),
+        }
+    }
 }
 
 /// A sample that the hold-out residual check did not judge.

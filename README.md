@@ -1013,7 +1013,9 @@ The package provides these APIs:
   By default, an intact orbit stencil can span irregular epoch intervals.
   Set a non-default `gapThresholdFactor` to restrict interpolation to
   contiguous arcs. Use window-scoped continuity checks
-  (`checkContinuity`, `continuityVerdict`, `verifyContinuity`), source-agnostic
+  (`checkContinuity`, `continuityVerdict`, `verifyContinuity`), whose verdict
+  holds the whole `report` and whose `orbitResidualTolerance` states the
+  tolerance of the residual check, source-agnostic
   precise ephemeris sampling (one sampling interface over SP3, broadcast, or
   caller-supplied samples), split-epoch satellite velocity queries
   (`velocitySelectedAtExactQuery`, `ssrVelocitySelectedAtExactQuery`,

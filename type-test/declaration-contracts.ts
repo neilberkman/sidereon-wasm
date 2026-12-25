@@ -579,15 +579,16 @@ type ExpectedContinuityVerdict = (
   orbitClass?: WebBindings.Sp3SpeedBoundInput | null,
   residualToleranceM?: number | null,
   gapThresholdFactor?: number | null,
+  orbitResidualTolerance?: WebBindings.Sp3OrbitResidualTolerance | null,
 ) => WebBindings.WindowContinuityVerdict;
 type ExpectedMergeContinuityVerdict = (
   fromJ2000S: number,
   throughJ2000S: number,
-) => WebBindings.WindowContinuityVerdict | null;
+) => WebBindings.MergeWindowContinuityVerdict | null;
 type ExpectedNodeMergeContinuityVerdict = (
   fromJ2000S: number,
   throughJ2000S: number,
-) => NodeBindings.WindowContinuityVerdict | null;
+) => NodeBindings.MergeWindowContinuityVerdict | null;
 type ExpectedNextIssueDue = (
   center: string,
   content: string,

@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
-import { fixtureJson } from "./helpers.mjs";
+import { fixture, fixtureJson } from "./helpers.mjs";
 import { loadSp3, mergeSp3 } from "../pkg-node/sidereon.js";
 
 const encode = new TextEncoder();
@@ -171,4 +171,100 @@ test("the merge continuity report names each finding's cells, contributors and m
       selection: { kind: "single_source", source: 1 },
     },
   ]);
+});
+
+// The 300 s product as a 900 s one, with every position moved by 0.2 m along X.
+function everyThirdEpochDisplaced(product) {
+  let epoch = -1;
+  const lines = [];
+  for (const line of product.toSp3String().split("\n")) {
+    if (line.startsWith("* ")) epoch += 1;
+    if (epoch % 3 > 0 && line !== "EOF") continue;
+    if (line.startsWith("## ")) {
+      lines.push(line.replace("  300.00000000", "  900.00000000"));
+    } else if (line.startsWith("P")) {
+      const x = Number(line.slice(4, 18)) + 0.0002;
+      lines.push(`${line.slice(0, 4)}${x.toFixed(6).padStart(14)}${line.slice(18)}`);
+    } else {
+      lines.push(line);
+    }
+  }
+  return loadSp3(encode.encode(lines.join("\n")));
+}
+
+test("a verdict holds the report of its check, for a product and for a merge", () => {
+  const fine = loadSp3(fixture("sp3/COD0MGXFIN_20201770000_01D_05M_ORB.SP3"));
+  const text = everyThirdEpochDisplaced(fine).toSp3String();
+  const found = [undefined, {}, { baseM: 0.5 }].map((orbitResidualTolerance) => {
+    const { sp3: product, report: merge } = mergeSp3(
+      [
+        loadSp3(encode.encode(text)),
+        loadSp3(fixture("sp3/COD0MGXFIN_20201770000_01D_05M_ORB.SP3")),
+      ],
+      {
+        combine: "precedence",
+        minAgree: 1,
+        systems: ["G"],
+        verifyContinuity: { orbitResidualTolerance },
+      },
+    );
+    const epochs = product.epochsJ2000Seconds();
+    const window = [epochs[0], epochs.at(-1)];
+    const checks = [undefined, undefined, undefined, orbitResidualTolerance];
+
+    const alone = product.checkContinuity(...checks);
+    const verdict = product.continuityVerdict(...window, ...checks);
+    assert.deepEqual(verdict.report, alone);
+    assert.deepEqual(verdict.allDefects, alone.defects);
+
+    const checked = merge.continuityVerdict(...window);
+    assert.deepEqual(checked.report, merge.continuity);
+    assert.deepEqual(checked.allDefects, checked.report.defects);
+    assert.deepEqual(checked.allSplices, checked.report.splices);
+    const { violations, splices, ...common } = checked.report;
+    assert.deepEqual(common, alone);
+    assert.ok(splices.length <= violations.length);
+    return alone.defects.length;
+  });
+  assert.ok(found[0] > 0);
+  assert.equal(found[1], found[0]);
+  assert.equal(found[2], 0);
+});
+
+test("orbitResidualTolerance states the constants and limits of the residual check", () => {
+  const product = loadSp3(fixture("sp3/COD0MGXFIN_20201770000_01D_05M_ORB.SP3"));
+  const check = (tolerance, flat) => product.checkContinuity(undefined, flat, undefined, tolerance);
+
+  assert.deepEqual(check({}), product.checkContinuity());
+  assert.deepEqual(check({ baseM: null }), product.checkContinuity());
+  assert.equal(check(null).residualsChecked, 0);
+  assert.deepEqual(check(null).untested, []);
+  assert.deepEqual(check({}, null), product.checkContinuity());
+  assert.deepEqual(check(null, 0.2), product.checkContinuity(undefined, 0.2));
+
+  const own = check({
+    systems: { G: { minSemiMajorAxisM: 2.6e7, maxEccentricity: 0.03 } },
+    satellites: { E01: { minSemiMajorAxisM: 2.9e7, maxEccentricity: 0.01 } },
+    builtInLimits: false,
+  });
+  const unlimited = new Set(
+    own.untested.filter((s) => s.reason === "no_orbit_limits").map((s) => s.satellite),
+  );
+  assert.ok(unlimited.size > 0);
+  assert.ok([...unlimited].every((id) => id[0] !== "G" && id !== "E01"));
+
+  assert.throws(() => check({ baseM: 0.5 }, 0.2), /cannot both have a value/);
+  assert.throws(() => check({ base: 0.5 }), /unknown property 'base'/);
+  assert.throws(
+    () => check({ systems: { Q: { minSemiMajorAxisM: 2.6e7, maxEccentricity: 0 } } }),
+    /unknown GNSS system "Q"/,
+  );
+  assert.throws(
+    () => check({ baseM: 2 }),
+    (error) => error.detail?.field === "maximum_m" && error.detail.reason === "outOfRange",
+  );
+  assert.throws(
+    () => mergeSp3([product], { verifyContinuity: { orbitResidualTolerance: { baseM: -1 } } }),
+    (error) => error.detail?.field === "base_m" && error.detail.reason === "negative",
+  );
 });

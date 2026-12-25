@@ -2,6 +2,16 @@
 
 ## [Unreleased]
 
+### Added
+
+- `report` in every SP3 continuity verdict (`Sp3.continuityVerdict` and `Sp3MergeReport.continuityVerdict`): the whole report of the same check, as `checkContinuity` and the `continuity` getter of a merge report return it. A caller who also wants the counts, `attested` and every sample that was not judged does not run the check again. `allDefects` and `allSplices` stay. The TypeScript type of a merge verdict is `MergeWindowContinuityVerdict`, which extends `WindowContinuityVerdict`.
+- `orbitResidualTolerance` in `verifyContinuity` of a merge and as the last argument of `checkContinuity` and `continuityVerdict`: `baseM`, `boundFactor`, `maximumM`, `systems`, `satellites` and `builtInLimits` of the tolerance that follows the orbit. Only one tolerance for every sample could be stated before, with `residualToleranceM`; the two cannot both have a value.
+- The reason `"outOfRange"` in the detail of `ContinuityOptionsError`, for orbit limits outside their range and a `maximumM` below `baseM`.
+
+### Documentation
+
+- `precedenceScope` and `baseM` describe products that alternate between a source with a coarser and one with a finer spacing: which order needs no setting, and which `baseM` serves for the other, with its price.
+
 ## [4.9.0] - 2026-12-24
 
 ### Changed
