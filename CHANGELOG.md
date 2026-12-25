@@ -2,6 +2,14 @@
 
 ## [Unreleased]
 
+## [4.11.0] - 2026-12-25
+
+### Changed
+
+- Engine update to the published `sidereon` and `sidereon-core` 4.11.0 releases.
+- Scenario results identify the engine as `4.11.0:scenario-observables-v1`. The engine version is included in the determinism fingerprint.
+- The default NTRIP `User-Agent` product contains the engine version and is now `sidereon/4.11.0`.
+
 ## [4.10.0] - 2026-12-25
 
 ### Added
