@@ -2,8 +2,13 @@
 
 ## [Unreleased]
 
+## [4.9.0] - 2026-12-24
+
 ### Changed
 
+- Engine update to the published `sidereon` and `sidereon-core` 4.9.0 releases.
+- Scenario results identify the engine as `4.9.0:scenario-observables-v1`. The engine version is included in the determinism fingerprint.
+- The default NTRIP `User-Agent` product contains the engine version and is now `sidereon/4.9.0`.
 - The continuity checks choose the built-in orbit limits of a Galileo satellite by the orbit its samples show, not by its number alone. If the samples of E14 or E18 show one orbit without published limits, no sample passes, and those without a finding are untested with the reason `"no_orbit_limits"`.
 - The largest eccentricity in the limits of the eccentric orbits of E14 and E18 goes by the date: 0.17 until the end of 2026, as before, 0.176 until the end of November 2027, and 0.21 from then on. From December 2027 both are judged at 300 s and no longer at 600 s.
 - The error texts for a missing issue are "no issue at or before target" and "no available issue at or before target"; they named ultra-rapid issues. The error codes are unchanged.
