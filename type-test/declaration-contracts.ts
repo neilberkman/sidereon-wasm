@@ -584,11 +584,19 @@ type ExpectedContinuityVerdict = (
 type ExpectedMergeContinuityVerdict = (
   fromJ2000S: number,
   throughJ2000S: number,
-) => WebBindings.MergeWindowContinuityVerdict | null;
+) => WebBindings.WindowContinuityVerdict | null;
 type ExpectedNodeMergeContinuityVerdict = (
   fromJ2000S: number,
   throughJ2000S: number,
-) => NodeBindings.MergeWindowContinuityVerdict | null;
+) => NodeBindings.WindowContinuityVerdict | null;
+// One variable takes the verdict of a merge and that of a product.
+declare const mergeReport: NodeBindings.Sp3MergeReport;
+declare const continuityProduct: NodeBindings.Sp3;
+let eitherVerdict = mergeReport.continuityVerdict(0, 1);
+eitherVerdict ??= continuityProduct.continuityVerdict(0, 1);
+const verdictViolations: NodeBindings.MergeContinuityViolation[] | undefined =
+  eitherVerdict.report.violations;
+void verdictViolations;
 type ExpectedNextIssueDue = (
   center: string,
   content: string,

@@ -160,8 +160,9 @@ export interface Sp3MergeIdentityOptions {
     minAgree?: number;
     clockMinCommon?: number;
     combine?: "mean" | "median" | "precedence";
-    /** mergeSp3 refuses "satellite_arc" unless combine is "precedence". */
     /**
+     * mergeSp3 refuses "satellite_arc" unless combine is "precedence".
+     *
      * With "cell", a source with a coarser spacing listed before a finer one supplies
      * only the cells at its own epochs, and the product alternates between two
      * solutions there. verifyContinuity then reports their difference as hold-out
@@ -233,7 +234,7 @@ export interface Sp3OrbitResidualTolerance {
     boundFactor?: number;
     /** The largest tolerance a sample passes with, in meters; default 1. At least baseM. */
     maximumM?: number;
-    /** Limits by system, such as "G" or "gps". */
+    /** Limits by system, such as "G" or "gps". Both names of one system together are refused. */
     systems?: Record<string, Sp3OrbitLimits>;
     /** Limits by satellite, such as "G01"; used before those of the system. */
     satellites?: Record<string, Sp3OrbitLimits>;
@@ -372,13 +373,12 @@ export interface WindowContinuityVerdict {
     influencingUntested: UntestedContinuitySample[];
     allDefects: ContinuityDefect[];
     allSplices: MergeContinuityViolation[];
-    /** The whole report of the same check, as checkContinuity returns it. */
-    report: ContinuityReport;
-}
-
-export interface MergeWindowContinuityVerdict extends WindowContinuityVerdict {
-    /** The whole report of the same check, as Sp3MergeReport.continuity has it. */
-    report: MergeContinuityReport;
+    /**
+     * The whole report of the same check, as checkContinuity returns it. In the verdict
+     * of a merge it is the report of Sp3MergeReport.continuity, with violations and
+     * splices.
+     */
+    report: ContinuityReport & Partial<MergeContinuityReport>;
 }
 
 export interface NominalCoverageInterval {
@@ -2885,7 +2885,7 @@ const classMemberReplacements = [
     [
       [
         "continuityVerdict(from_j2000_s: number, through_j2000_s: number): any;",
-        "continuityVerdict(fromJ2000S: number, throughJ2000S: number): MergeWindowContinuityVerdict | null;",
+        "continuityVerdict(fromJ2000S: number, throughJ2000S: number): WindowContinuityVerdict | null;",
       ],
       ["readonly continuity: any;", "readonly continuity: MergeContinuityReport | null;"],
       [
