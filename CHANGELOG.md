@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [4.10.0] - 2026-12-25
+
 ### Added
 
 - `report` in every SP3 continuity verdict (`Sp3.continuityVerdict` and `Sp3MergeReport.continuityVerdict`): the whole report of the same check, as `checkContinuity` and the `continuity` getter of a merge report return it. A caller who also wants the counts, `attested` and every sample that was not judged does not run the check again. `allDefects` and `allSplices` stay. Both verdicts keep the TypeScript type `WindowContinuityVerdict`; `violations` and `splices` of its `report` are optional there, because only the verdict of a merge has them.
@@ -13,6 +15,9 @@
 
 ### Changed
 
+- Engine update to the published `sidereon` and `sidereon-core` 4.10.0 releases.
+- Scenario results identify the engine as `4.10.0:scenario-observables-v1`. The engine version is included in the determinism fingerprint.
+- The default NTRIP `User-Agent` product contains the engine version and is now `sidereon/4.10.0`.
 - The property `report` of the type `WindowContinuityVerdict` is required. TypeScript code that writes such an object itself, for example for a test, has to add it to compile.
 - The type `CenterAbsenceReason` has the name of every failure of a source. TypeScript code that handles every reason without a default, such as a `switch` or a `Record` over the type, no longer covers every value and may not compile. The same holds for `ProductSourceOutcome` with `"loginFailed"`. A failure without a name of its own is `"unclassified_failure"`; `centerAbsenceIsFailure` still reads `"unclassified"`.
 
