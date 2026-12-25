@@ -639,7 +639,7 @@ struct OrbitResidualToleranceInput {
 }
 
 impl OrbitResidualToleranceInput {
-    fn to_core(&self) -> Result<OrbitResidualTolerance, JsValue> {
+    fn to_core(&self, place: &str) -> Result<OrbitResidualTolerance, JsValue> {
         let limits = |input: &OrbitLimitsInput| {
             OrbitLimits::new(input.min_semi_major_axis_m, input.max_eccentricity)
                 .map_err(continuity_options_error_js)
@@ -658,14 +658,24 @@ impl OrbitResidualToleranceInput {
             tolerance.built_in_limits = built_in_limits;
         }
         for (label, input) in self.systems.iter().flatten() {
-            tolerance
-                .systems
-                .insert(parse_system(label)?, limits(input)?);
+            let system = parse_system(label)?;
+            if tolerance.systems.insert(system, limits(input)?).is_some() {
+                return Err(type_error(&format!(
+                    "{place}orbitResidualTolerance.systems states the system {label:?} twice"
+                )));
+            }
         }
         for (token, input) in self.satellites.iter().flatten() {
-            tolerance
+            let satellite = parse_sat(token)?;
+            if tolerance
                 .satellites
-                .insert(parse_sat(token)?, limits(input)?);
+                .insert(satellite, limits(input)?)
+                .is_some()
+            {
+                return Err(type_error(&format!(
+                    "{place}orbitResidualTolerance.satellites states the satellite {satellite} twice"
+                )));
+            }
         }
         Ok(tolerance)
     }
@@ -707,9 +717,14 @@ pub(crate) fn residual_tolerance_from_js(
             "{place}residualToleranceM and {place}orbitResidualTolerance cannot both have a value"
         )));
     }
+    if js_sys::Array::is_array(&orbit_residual_tolerance) {
+        return Err(type_error(&format!(
+            "{place}orbitResidualTolerance must be an object or null"
+        )));
+    }
     let input: OrbitResidualToleranceInput = crate::decode::from_value(orbit_residual_tolerance)
         .map_err(|error| type_error(&format!("invalid {place}orbitResidualTolerance: {error}")))?;
-    Ok(Some(Some(ResidualTolerance::Orbit(input.to_core()?))))
+    Ok(Some(Some(ResidualTolerance::Orbit(input.to_core(place)?))))
 }
 
 /// Continuity options from what the caller states; the outer `None` of the first
