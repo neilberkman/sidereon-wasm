@@ -301,12 +301,40 @@ browser does not show the target of a redirect to a page, so this loop is for
 Node and other servers.
 
 `catalogSourceAction(outcome)` says whether the next source of a catalog list is
-asked, `summarizeCatalogSources(outcomes)` which attempt describes a list without
-a product, and `centerAbsenceIsFailure(reason)` whether a center failed or only
-does not have the product. `CommonIssuePlan` finds the newest issue that all,
-or a given number, of several centers have. Every center whose catalog entry
-lists issues takes part: the ultra-rapid ones and `wum_nrt` with its hourly issues.
-Fetch what `step()` names and give the outcome to `record`.
+asked for one exact product, `summarizeCatalogSources(outcomes)` which attempt
+describes a list without a product, and `centerAbsenceIsFailure(reason)` whether
+a center failed or only does not have the product. `CommonIssuePlan` finds the
+newest issue that all, or a given number, of several centers have. Every center
+whose catalog entry lists issues takes part: the ultra-rapid ones and `wum_nrt`
+with its hourly issues. Fetch what `step()` names and give the outcome to
+`record`.
+
+`candidateWalkStep(candidates, sources, attempts)` leads through several candidates
+of a product, such as the issues of a center from the newest to the oldest. If one
+source does not have a candidate and another one fails with its login or is
+unavailable, it goes on to the older candidate and does not ask the failed source
+again:
+
+```js
+const attempts = [];
+let product = null;
+let step;
+while ((step = candidateWalkStep(candidates.length, sources.length, attempts)).kind === "ask") {
+  const { candidate, source } = step;
+  const answer = await fetchFrom(sources[source], candidates[candidate]);
+  if (answer.product) {
+    product = answer.product;
+    break;
+  }
+  attempts.push({ candidate, source, outcome: acquisitionFailureOutcome(answer.failure) });
+}
+// Without a product, step "stopped" has the position of the attempt that is the
+// result, and "exhausted" that of the first failure, or null if the product is absent.
+```
+
+`acquisitionFailureFromStatus(status, credentialsStated)` names the failure an HTTP
+status is, and `acquisitionFailureIsOwnHost(kind)` tells a failure of the own cache,
+which ends the whole fetch, from one of a source.
 
 The browser cache validates commit records through WASM:
 

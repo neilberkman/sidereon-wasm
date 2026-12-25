@@ -698,6 +698,58 @@ const sourceAction: "continue" | "stop" = NodeBindings.catalogSourceAction("notP
 const sourceSummary: NodeBindings.ProductSourceSummary | null =
   NodeBindings.summarizeCatalogSources(["retired", "unavailable"]);
 const centerFailed: boolean = NodeBindings.centerAbsenceIsFailure("http_status");
+NodeBindings.centerAbsenceIsFailure("authentication_failed");
+// @ts-expect-error a failure of the own cache is no reason for an absent center
+NodeBindings.centerAbsenceIsFailure("cache_write_failure");
+const failureKinds: NodeBindings.AcquisitionFailureKind[] = NodeBindings.acquisitionFailureKinds();
+const failureOfStatus: {
+  kind: NodeBindings.AcquisitionFailureKind;
+  detail: NodeBindings.TransportFailureDetail | null;
+} | null = NodeBindings.acquisitionFailureFromStatus(503, false);
+const failureOutcome: NodeBindings.ProductSourceOutcome = NodeBindings.acquisitionFailureOutcome({
+  kind: "transport_failure",
+  source: "direct",
+  detail: "timeout",
+});
+const walkStep: NodeBindings.CandidateWalkStep = NodeBindings.candidateWalkStep(2, 2, [
+  { candidate: 0, source: 0, outcome: "loginFailed" },
+  { candidate: 0, source: 1, outcome: "delivered" },
+]);
+if (walkStep.kind === "exhausted") {
+  const firstFailure: number | null = walkStep.failure;
+  void firstFailure;
+}
+// @ts-expect-error an attempt states its outcome
+NodeBindings.candidateWalkStep(1, 1, [{ candidate: 0, source: 0 }]);
+void [failureKinds, failureOfStatus, failureOutcome];
+type _AbsenceReason = Assert<
+  Equal<
+    NodeBindings.CenterAbsenceReason,
+    | "no_candidate"
+    | "catalog_unavailable"
+    | "unclassified"
+    | "authentication_required"
+    | "authentication_failed"
+    | "authorization_denied"
+    | "product_not_published"
+    | "retired_endpoint"
+    | "redirect_policy_failure"
+    | "malformed_url"
+    | "transport_failure"
+    | "http_client_failure"
+    | "http_status"
+    | "invalid_content_type"
+    | "error_document"
+    | "content_length_mismatch"
+    | "download_size_exceeded"
+    | "checksum_mismatch"
+    | "decompression_failure"
+    | "product_validation_failure"
+    | "offline_cache_miss"
+    | "unsupported_distribution"
+    | "unclassified_failure"
+  >
+>;
 // @ts-expect-error a source outcome is one of the listed names
 NodeBindings.catalogSourceAction("missing");
 const issuePlan = new NodeBindings.CommonIssuePlan(["igs_ult", "esa_ult"], new Date(), "all");

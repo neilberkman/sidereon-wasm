@@ -7,6 +7,13 @@
 - `report` in every SP3 continuity verdict (`Sp3.continuityVerdict` and `Sp3MergeReport.continuityVerdict`): the whole report of the same check, as `checkContinuity` and the `continuity` getter of a merge report return it. A caller who also wants the counts, `attested` and every sample that was not judged does not run the check again. `allDefects` and `allSplices` stay. The TypeScript type of a merge verdict is `MergeWindowContinuityVerdict`, which extends `WindowContinuityVerdict`.
 - `orbitResidualTolerance` in `verifyContinuity` of a merge and as the last argument of `checkContinuity` and `continuityVerdict`: `baseM`, `boundFactor`, `maximumM`, `systems`, `satellites` and `builtInLimits` of the tolerance that follows the orbit. Only one tolerance for every sample could be stated before, with `residualToleranceM`; the two cannot both have a value.
 - The reason `"outOfRange"` in the detail of `ContinuityOptionsError`, for orbit limits outside their range and a `maximumM` below `baseM`.
+- `candidateWalkStep` defines a walk over several candidates of a product at an ordered list of sources. If one source does not have a candidate and another one fails with its login, a timeout, its connection or HTTP status 408, 429 or 5xx, the walk goes on to the next candidate and does not ask the failed source again. If no candidate gives a product, the result is the first failure. The rule of `catalogSourceAction` for one exact product is unchanged.
+- `acquisitionFailureKinds`, `acquisitionFailureFromStatus`, `acquisitionFailureOutcome` and `acquisitionFailureIsOwnHost` for the 22 names of the failures of a fetch, with the types `AcquisitionFailureKind`, `AcquisitionFailure` and `TransportFailureDetail`.
+- The source outcome `"loginFailed"`: HTTP status 401 or 403 of a source that takes credentials, missing or unreadable credentials, or a web page from the login host in the place of the product. `catalogSourceAction` and `summarizeCatalogSources` treat it as `"rejected"`, which stood for a failed login before.
+
+### Changed
+
+- The type `CenterAbsenceReason` has the name of every failure of a source. TypeScript code that handles every reason without a default, such as a `switch` or a `Record` over the type, no longer covers every value and may not compile. The same holds for `ProductSourceOutcome` with `"loginFailed"`. A failure without a name of its own is `"unclassified_failure"`; `centerAbsenceIsFailure` still reads `"unclassified"`.
 
 ### Documentation
 
