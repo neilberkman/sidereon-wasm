@@ -28,9 +28,10 @@ use crate::error::{
 };
 use crate::marshal::instant_to_j2000_seconds;
 use crate::sp3::{
-    continuity_options_error_js, continuity_options_from_bound, continuity_verdict_to_js,
-    merge_continuity_report_to_js, merge_tolerance_error_js, parse_orbit_class, parse_sat,
-    sp3_core_error_js, sp3_epoch_interval_error_js, CellSelectionJs, Sp3,
+    continuity_options_error_js, continuity_options_from_bound, merge_continuity_report_to_js,
+    merge_continuity_verdict_to_js, merge_tolerance_error_js, parse_orbit_class, parse_sat,
+    residual_tolerance_from_js, sp3_core_error_js, sp3_epoch_interval_error_js, CellSelectionJs,
+    Sp3,
 };
 
 /// Merge controls. All fields optional; defaults match the core `MergeOptions`
@@ -67,6 +68,7 @@ const VERIFY_CONTINUITY_KEYS: &[&str] = &[
     "orbitClass",
     "explicitMaxSpeedMS",
     "residualToleranceM",
+    "orbitResidualTolerance",
     "gapThresholdFactor",
 ];
 
@@ -105,15 +107,9 @@ fn parse_verify_continuity_js(value: JsValue) -> Result<Option<ContinuityOptions
     };
 
     let tol_val = js_sys::Reflect::get(&value, &JsValue::from_str("residualToleranceM"))?;
-    let residual_tolerance_m = if tol_val.is_undefined() {
-        None
-    } else if tol_val.is_null() {
-        Some(None)
-    } else {
-        Some(Some(tol_val.as_f64().ok_or_else(|| {
-            type_error("verifyContinuity.residualToleranceM must be a number or null")
-        })?))
-    };
+    let follows_val = js_sys::Reflect::get(&value, &JsValue::from_str("orbitResidualTolerance"))?;
+    let residual_tolerance =
+        residual_tolerance_from_js("verifyContinuity.", &tol_val, follows_val)?;
 
     let gap_val = js_sys::Reflect::get(&value, &JsValue::from_str("gapThresholdFactor"))?;
     let gap_threshold_factor = if gap_val.is_undefined() || gap_val.is_null() {
@@ -126,7 +122,7 @@ fn parse_verify_continuity_js(value: JsValue) -> Result<Option<ContinuityOptions
 
     Ok(Some(continuity_options_from_bound(
         speed_bound,
-        residual_tolerance_m,
+        residual_tolerance,
         gap_threshold_factor,
     )?))
 }
@@ -539,7 +535,7 @@ fn precedence_scope(label: &str) -> Result<MergePrecedenceScope, JsValue> {
     }
 }
 
-fn parse_system(value: &str) -> Result<GnssSystem, JsValue> {
+pub(crate) fn parse_system(value: &str) -> Result<GnssSystem, JsValue> {
     match value.trim().to_ascii_uppercase().as_str() {
         "G" | "GPS" => Ok(GnssSystem::Gps),
         "R" | "GLO" | "GLONASS" => Ok(GnssSystem::Glonass),
@@ -1541,6 +1537,8 @@ impl Sp3MergeReport {
     /// the nodes its interpolations select include the violation's held-out,
     /// repeated or pair-end record or straddle a handover between its records.
     ///
+    /// `report` of the returned object is what the `continuity` getter returns.
+    ///
     /// Returns `null` when `verifyContinuity` was not requested for the merge.
     #[wasm_bindgen(js_name = continuityVerdict)]
     pub fn continuity_verdict(
@@ -1550,10 +1548,7 @@ impl Sp3MergeReport {
     ) -> Result<JsValue, JsValue> {
         let window = EpochWindow::new(from_j2000_s, through_j2000_s).map_err(engine_error)?;
         match self.continuity.as_ref() {
-            Some(report) => continuity_verdict_to_js(
-                report.verdict_for_window(window),
-                &report.untested_influencing(window),
-            ),
+            Some(report) => merge_continuity_verdict_to_js(report, window),
             None => Ok(JsValue::NULL),
         }
     }

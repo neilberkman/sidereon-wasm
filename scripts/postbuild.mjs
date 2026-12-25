@@ -161,6 +161,13 @@ export interface Sp3MergeIdentityOptions {
     clockMinCommon?: number;
     combine?: "mean" | "median" | "precedence";
     /** mergeSp3 refuses "satellite_arc" unless combine is "precedence". */
+    /**
+     * With "cell", a source with a coarser spacing listed before a finer one supplies
+     * only the cells at its own epochs, and the product alternates between two
+     * solutions there. verifyContinuity then reports their difference as hold-out
+     * residuals. List the finer source first, which needs no setting, or state a
+     * larger baseM in its orbitResidualTolerance.
+     */
     precedenceScope?: "cell" | "satellite_arc";
     outlierReject?: { positionToleranceM: number; clockToleranceS: number };
     targetEpochIntervalS?: number;
@@ -184,8 +191,54 @@ export type Sp3SpeedBoundInput =
 export interface Sp3ContinuityOptions {
     orbitClass?: "meo_gnss" | "geosynchronous" | "leo" | null;
     explicitMaxSpeedMS?: number | null;
+    /** One tolerance for every sample. Not together with orbitResidualTolerance. */
     residualToleranceM?: number | null;
+    /** null, without a value for residualToleranceM, disables the residual check. */
+    orbitResidualTolerance?: Sp3OrbitResidualTolerance | null;
     gapThresholdFactor?: number | null;
+}
+
+/** Limits of an orbit, for the largest interpolation error it can leave. */
+export interface Sp3OrbitLimits {
+    minSemiMajorAxisM: number;
+    maxEccentricity: number;
+}
+
+/**
+ * The tolerance of the hold-out residual that follows the interpolation error:
+ * baseM + boundFactor * bound, with bound the largest error an orbit within the
+ * limits of the satellite can leave at that epoch.
+ */
+export interface Sp3OrbitResidualTolerance {
+    /**
+     * Tolerance in meters on top of the interpolation error; default 0.2.
+     *
+     * In a product that alternates between a source with a coarser and one with a finer
+     * spacing, baseM also has to cover the difference between the two. As a rule of
+     * thumb for a 900 s and a 300 s source take 1.3 times the largest difference.
+     * positionAgreementMaxM of the merge report gives it only among the cells whose
+     * sources agree within the position tolerance of the merge, 0.5 m by default;
+     * sources can differ by more in the cells listed as position outliers. The factor
+     * is no guarantee: the first and last nine samples of a run can show up to about
+     * twice the difference, and one that changes quickly can leave more. baseM has to
+     * stay at or below maximumM, 1 m by default, so for differences above about 0.77 m
+     * state both, or change the order. The price: the smallest lasting step the check
+     * finds in the middle of a run rises, from about 0.38 m with 0.2 to about 0.78 m
+     * with 0.41, for sources that differ by up to 0.32 m. Such a product can stay
+     * unattested, because the check does not judge the stretches that only the coarser
+     * source covers; windows that do not rest on them can still be accepted.
+     */
+    baseM?: number;
+    /** Factor on the interpolation error bound; default 1. */
+    boundFactor?: number;
+    /** The largest tolerance a sample passes with, in meters; default 1. At least baseM. */
+    maximumM?: number;
+    /** Limits by system, such as "G" or "gps". */
+    systems?: Record<string, Sp3OrbitLimits>;
+    /** Limits by satellite, such as "G01"; used before those of the system. */
+    satellites?: Record<string, Sp3OrbitLimits>;
+    /** Whether the limits of the GNSS constellations apply where none are stated; default true. */
+    builtInLimits?: boolean;
 }
 
 export interface ContinuityDefect {
@@ -319,6 +372,13 @@ export interface WindowContinuityVerdict {
     influencingUntested: UntestedContinuitySample[];
     allDefects: ContinuityDefect[];
     allSplices: MergeContinuityViolation[];
+    /** The whole report of the same check, as checkContinuity returns it. */
+    report: ContinuityReport;
+}
+
+export interface MergeWindowContinuityVerdict extends WindowContinuityVerdict {
+    /** The whole report of the same check, as Sp3MergeReport.continuity has it. */
+    report: MergeContinuityReport;
 }
 
 export interface NominalCoverageInterval {
@@ -2754,12 +2814,12 @@ const classMemberReplacements = [
     "Sp3",
     [
       [
-        "checkContinuity(orbit_class: any, residual_tolerance_m: any, gap_threshold_factor: any): any;",
-        "checkContinuity(orbitClass?: Sp3SpeedBoundInput | null, residualToleranceM?: number | null, gapThresholdFactor?: number | null): ContinuityReport;",
+        "checkContinuity(orbit_class: any, residual_tolerance_m: any, gap_threshold_factor: any, orbit_residual_tolerance: any): any;",
+        "checkContinuity(orbitClass?: Sp3SpeedBoundInput | null, residualToleranceM?: number | null, gapThresholdFactor?: number | null, orbitResidualTolerance?: Sp3OrbitResidualTolerance | null): ContinuityReport;",
       ],
       [
-        "continuityVerdict(from_j2000_s: number, through_j2000_s: number, orbit_class: any, residual_tolerance_m: any, gap_threshold_factor: any): any;",
-        "continuityVerdict(fromJ2000S: number, throughJ2000S: number, orbitClass?: Sp3SpeedBoundInput | null, residualToleranceM?: number | null, gapThresholdFactor?: number | null): WindowContinuityVerdict;",
+        "continuityVerdict(from_j2000_s: number, through_j2000_s: number, orbit_class: any, residual_tolerance_m: any, gap_threshold_factor: any, orbit_residual_tolerance: any): any;",
+        "continuityVerdict(fromJ2000S: number, throughJ2000S: number, orbitClass?: Sp3SpeedBoundInput | null, residualToleranceM?: number | null, gapThresholdFactor?: number | null, orbitResidualTolerance?: Sp3OrbitResidualTolerance | null): WindowContinuityVerdict;",
       ],
       [
         "withInterpolationOptions(gap_threshold_factor: number): Sp3;",
@@ -2825,7 +2885,7 @@ const classMemberReplacements = [
     [
       [
         "continuityVerdict(from_j2000_s: number, through_j2000_s: number): any;",
-        "continuityVerdict(fromJ2000S: number, throughJ2000S: number): WindowContinuityVerdict | null;",
+        "continuityVerdict(fromJ2000S: number, throughJ2000S: number): MergeWindowContinuityVerdict | null;",
       ],
       ["readonly continuity: any;", "readonly continuity: MergeContinuityReport | null;"],
       [
