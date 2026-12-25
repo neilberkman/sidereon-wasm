@@ -92,10 +92,12 @@ export type ProductSourceOutcome =
     | "notCarried"
     /** Timeout, connection failure, or HTTP status 408, 429 or 5xx. */
     | "unavailable"
-    /** Any other failure, such as wrong checksum or content, a refused redirect or a cache that cannot be read or written. */
+    /** Any other failure, such as wrong checksum or content or a refused redirect. */
     | "rejected"
     /** The login failed at a source that takes credentials. */
-    | "loginFailed";
+    | "loginFailed"
+    /** The caller's own cache cannot be read, locked or written. */
+    | "cacheFailed";
 
 /** Result of a catalog fetch in which no source gave the product. */
 export type ProductSourceSummary =
@@ -188,9 +190,9 @@ export type CandidateWalkStep =
     /** Ask this source for this candidate. */
     | { kind: "ask"; candidate: number; source: number }
     /**
-     * The walk ends with the attempt at this position, which is the result: the one
-     * that ends every walk, else the first failure, else the first attempt for a
-     * candidate that no source carries.
+     * The walk ends with the attempt at this position, which is the result: a
+     * rejected one or a failure of the cache that ends it at once, else the first
+     * failure, else the first attempt for a candidate that no source carries.
      */
     | { kind: "stopped"; attempt: number }
     /**
@@ -405,6 +407,7 @@ enum SourceOutcomeInput {
     Unavailable,
     Rejected,
     LoginFailed,
+    CacheFailed,
 }
 
 impl From<SourceOutcomeInput> for ProductSourceOutcome {
@@ -417,6 +420,7 @@ impl From<SourceOutcomeInput> for ProductSourceOutcome {
             SourceOutcomeInput::Unavailable => Self::Unavailable,
             SourceOutcomeInput::Rejected => Self::Rejected,
             SourceOutcomeInput::LoginFailed => Self::LoginFailed,
+            SourceOutcomeInput::CacheFailed => Self::CacheFailed,
         }
     }
 }
@@ -427,9 +431,10 @@ fn from_js<T: serde::de::DeserializeOwned>(value: JsValue, name: &str) -> Result
 }
 
 /// Decide whether a catalog fetch asks its next source: `"continue"` or
-/// `"stop"`. Only `"rejected"` and `"loginFailed"` stop the list. This is the
-/// rule for one exact product; `candidateWalkStep` has the one for a walk over
-/// several candidates.
+/// `"stop"`. Only `"rejected"`, `"loginFailed"` and `"cacheFailed"` stop the list.
+/// This is the rule for one exact product; `candidateWalkStep` has the one for a
+/// walk over several candidates, in which `"loginFailed"` and `"rejected"` do not
+/// always end the walk.
 #[wasm_bindgen(js_name = catalogSourceAction, unchecked_return_type = "\"continue\" | \"stop\"")]
 pub fn catalog_source_action(
     #[wasm_bindgen(unchecked_param_type = "ProductSourceOutcome")] outcome: JsValue,
@@ -528,7 +533,8 @@ struct FailureInput {
 /// `"loginFailed"` is every failure of the login of a source that takes
 /// credentials, which is `"nasa_cddis"`: HTTP status 401 or 403, missing or
 /// unreadable credentials, and a web page from the login host in the place of the
-/// product. The status 401 or 403 of any other source is `"rejected"`.
+/// product. The status 401 or 403 of any other source is `"rejected"`. A failure of
+/// the own cache is `"cacheFailed"`.
 #[wasm_bindgen(js_name = acquisitionFailureOutcome, unchecked_return_type = "ProductSourceOutcome")]
 pub fn acquisition_failure_outcome(
     #[wasm_bindgen(unchecked_param_type = "AcquisitionFailure")] failure: JsValue,
@@ -555,6 +561,7 @@ pub fn acquisition_failure_outcome(
         ProductSourceOutcome::Unavailable => "unavailable",
         ProductSourceOutcome::Rejected => "rejected",
         ProductSourceOutcome::LoginFailed => "loginFailed",
+        ProductSourceOutcome::CacheFailed => "cacheFailed",
         _ => return Err(engine_error("unknown source outcome")),
     };
     Ok(outcome.to_owned())
@@ -587,6 +594,7 @@ enum AttemptOutcomeInput {
     Unavailable,
     Rejected,
     LoginFailed,
+    CacheFailed,
     Delivered,
 }
 
@@ -606,6 +614,7 @@ impl From<AttemptInput> for CandidateAttempt {
             AttemptOutcomeInput::Unavailable => ProductSourceOutcome::Unavailable,
             AttemptOutcomeInput::Rejected => ProductSourceOutcome::Rejected,
             AttemptOutcomeInput::LoginFailed => ProductSourceOutcome::LoginFailed,
+            AttemptOutcomeInput::CacheFailed => ProductSourceOutcome::CacheFailed,
         };
         Self::failed(candidate, source, outcome)
     }
@@ -634,9 +643,15 @@ impl From<AttemptInput> for CandidateAttempt {
 ///   This includes the failure of an only source and a candidate that no source
 ///   carries. Without network access the walk goes on if the cache lacks the
 ///   candidate and no source failed.
-/// - Every other failure except HTTP status 410 ends the walk at once and is its
-///   result: wrong checksum or content, a refused redirect, a final refusal of an
-///   FTP server, any other HTTP status, or a cache that cannot be read or written.
+/// - A rejected attempt is a wrong checksum or content, a refused redirect, a final
+///   refusal of an FTP server, or any other HTTP status except 410. No further
+///   source is asked for that candidate. If an earlier source answered that it does
+///   not have the candidate, the walk goes on to the next one and asks this source
+///   again there. Without network access it also does if the cache lacks the
+///   candidate for an earlier source and none before failed. Otherwise the walk ends
+///   at once, with this failure as its result.
+/// - A cache that cannot be read or written always ends the walk at once and is its
+///   result.
 /// - Otherwise, if no candidate gives a product, the result is the first failure.
 ///   The product is absent only if no source failed.
 ///

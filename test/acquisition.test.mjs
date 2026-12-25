@@ -103,11 +103,12 @@ test("a refusal holds no part of the address and invalid arguments are refused",
   );
 });
 
-test("the source list continues after everything but a rejection or a failed login", () => {
+test("the source list continues after everything but a rejection, a failed login or a failed cache", () => {
   const outcomes = ["notPublished", "offlineMiss", "retired", "notCarried", "unavailable"];
   for (const outcome of outcomes) assert.equal(catalogSourceAction(outcome), "continue");
   assert.equal(catalogSourceAction("rejected"), "stop");
   assert.equal(catalogSourceAction("loginFailed"), "stop");
+  assert.equal(catalogSourceAction("cacheFailed"), "stop");
   assert.throws(() => catalogSourceAction("missing"), TypeError);
 
   for (const [list, summary] of [
@@ -213,6 +214,8 @@ test("a failed login counts only at the source that has one", () => {
     [{ kind: "offline_cache_miss", source: "direct" }, "offlineMiss"],
     [{ kind: "retired_endpoint", source: "direct", status: 410 }, "retired"],
     [{ kind: "unsupported_distribution", source: "nasa_cddis" }, "notCarried"],
+    [{ kind: "cache_read_failure", source: "direct" }, "cacheFailed"],
+    [{ kind: "cache_write_failure", source: "nasa_cddis" }, "cacheFailed"],
   ]) {
     assert.equal(acquisitionFailureOutcome(failure), outcome, JSON.stringify(failure));
   }
@@ -265,6 +268,48 @@ test("a walk goes on past a failed source and does not ask it again", () => {
     [
       [
         [no, bad],
+        [product, product],
+      ],
+      3,
+      [1, 0],
+    ],
+    // Both sources are asked for the older candidate.
+    [
+      [
+        [no, bad],
+        [no, product],
+      ],
+      4,
+      [1, 1],
+    ],
+    [
+      [
+        [no, bad],
+        [no, bad],
+      ],
+      4,
+      { kind: "exhausted", failure: 1 },
+    ],
+    [
+      [
+        ["offlineMiss", bad],
+        ["offlineMiss", product],
+      ],
+      4,
+      [1, 1],
+    ],
+    [[[bad], [product]], 1, { kind: "stopped", attempt: 0 }],
+    [
+      [
+        [down, bad],
+        [product, product],
+      ],
+      2,
+      { kind: "stopped", attempt: 1 },
+    ],
+    [
+      [
+        [no, "cacheFailed"],
         [product, product],
       ],
       2,

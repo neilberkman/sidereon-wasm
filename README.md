@@ -313,7 +313,8 @@ with its hourly issues. Fetch what `step()` names and give the outcome to
 of a product, such as the issues of a center from the newest to the oldest. If one
 source does not have a candidate and another one fails with its login or is
 unavailable, it goes on to the older candidate and does not ask the failed source
-again:
+again. After a wrong file at the second source it goes on too, and asks that source
+again there:
 
 ```js
 const attempts = [];

@@ -722,6 +722,7 @@ const failureOutcome: NodeBindings.ProductSourceOutcome = NodeBindings.acquisiti
 const walkStep: NodeBindings.CandidateWalkStep = NodeBindings.candidateWalkStep(2, 2, [
   { candidate: 0, source: 0, outcome: "loginFailed" },
   { candidate: 0, source: 1, outcome: "delivered" },
+  { candidate: 1, source: 1, outcome: "cacheFailed" },
 ]);
 if (walkStep.kind === "exhausted") {
   const firstFailure: number | null = walkStep.failure;
