@@ -329,6 +329,7 @@ test("a walk goes on past a failed source and does not ask it again", () => {
     TypeError,
   );
   assert.throws(() => candidateWalkStep(-1, 1, []), RangeError);
+  assert.throws(() => acquisitionFailureFromStatus(-1, false), RangeError);
 });
 
 // Runs a plan against the issues each center has, as "day/issue".

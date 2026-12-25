@@ -717,7 +717,12 @@ pub(crate) fn residual_tolerance_from_js(
             "{place}residualToleranceM and {place}orbitResidualTolerance cannot both have a value"
         )));
     }
-    if js_sys::Array::is_array(&orbit_residual_tolerance) {
+    // None of these has the properties, so each would count as "all defaults".
+    if js_sys::Array::is_array(&orbit_residual_tolerance)
+        || orbit_residual_tolerance.is_instance_of::<js_sys::Map>()
+        || orbit_residual_tolerance.is_instance_of::<js_sys::Set>()
+        || orbit_residual_tolerance.is_instance_of::<js_sys::Date>()
+    {
         return Err(type_error(&format!(
             "{place}orbitResidualTolerance must be an object or null"
         )));

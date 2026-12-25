@@ -482,8 +482,9 @@ pub fn acquisition_failure_kinds() -> Vec<String> {
 /// The failure that a final HTTP status is, or `null` for 200 to 299.
 ///
 /// `credentialsStated` says whether the caller stated credentials. A status from
-/// 300 to 399 is final only if its redirect was refused. A number outside 100 to
-/// 599 is no HTTP status and gives `"transport_failure"` with the detail
+/// 300 to 399 is final only if its redirect was refused. `status` is a
+/// whole number from 0, and anything else throws. A number below 100 or above 599
+/// is no HTTP status and gives `"transport_failure"` with the detail
 /// `"http_<number>"`.
 #[wasm_bindgen(
     js_name = acquisitionFailureFromStatus,
@@ -862,11 +863,13 @@ mod declared_type_tests {
 
     /// The literals of a union in the TypeScript declarations.
     fn declared(name: &str) -> BTreeSet<&'static str> {
-        let start = TYPES
+        // The macro takes the constant with the declarations, so read the source.
+        let source = include_str!("acquisition.rs");
+        let start = source
             .find(&format!("export type {name} ="))
             .expect("declared type");
-        let body = &TYPES[start..];
-        body[..body.find(';').expect("end of type")]
+        let body = &source[start..];
+        body[..body.find(";\n").expect("end of type")]
             .lines()
             .filter_map(|line| line.trim().strip_prefix("| \""))
             .map(|rest| rest.split_once('"').expect("literal").0)
