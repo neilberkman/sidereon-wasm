@@ -7,6 +7,11 @@ import assert from "node:assert/strict";
 
 import {
   CommonIssuePlan,
+  acquisitionFailureFromStatus,
+  acquisitionFailureIsOwnHost,
+  acquisitionFailureKinds,
+  acquisitionFailureOutcome,
+  candidateWalkStep,
   GnssExactProductSet,
   catalogSourceAction,
   centerAbsenceIsFailure,
@@ -98,10 +103,11 @@ test("a refusal holds no part of the address and invalid arguments are refused",
   );
 });
 
-test("the source list continues after everything but a rejection", () => {
+test("the source list continues after everything but a rejection or a failed login", () => {
   const outcomes = ["notPublished", "offlineMiss", "retired", "notCarried", "unavailable"];
   for (const outcome of outcomes) assert.equal(catalogSourceAction(outcome), "continue");
   assert.equal(catalogSourceAction("rejected"), "stop");
+  assert.equal(catalogSourceAction("loginFailed"), "stop");
   assert.throws(() => catalogSourceAction("missing"), TypeError);
 
   for (const [list, summary] of [
@@ -112,6 +118,7 @@ test("the source list continues after everything but a rejection", () => {
     [["notPublished", "retired"], { kind: "failed", attempt: 1 }],
     [["retired", "unavailable"], { kind: "failed", attempt: 1 }],
     [["unavailable", "notPublished", "rejected"], { kind: "failed", attempt: 2 }],
+    [["unavailable", "loginFailed"], { kind: "failed", attempt: 1 }],
   ]) {
     assert.deepEqual(summarizeCatalogSources(list), summary, list.join());
   }
@@ -126,10 +133,202 @@ test("center absence reasons separate failures from missing products", () => {
     ["checksum_mismatch", true],
     ["http_status", true],
     ["unclassified", true],
+    ["unclassified_failure", true],
+    ["authentication_failed", true],
+    ["transport_failure", true],
   ]) {
     assert.equal(centerAbsenceIsFailure(reason), failed, reason);
   }
-  assert.throws(() => centerAbsenceIsFailure("late"), TypeError);
+  // Every failure of a source is the reason of an absent center under its own name.
+  for (const kind of acquisitionFailureKinds()) {
+    if (acquisitionFailureIsOwnHost(kind)) continue;
+    const missing = ["product_not_published", "offline_cache_miss"].includes(kind);
+    assert.equal(centerAbsenceIsFailure(kind), !missing, kind);
+  }
+  for (const reason of ["late", "cache_read_failure", "cache_write_failure"]) {
+    assert.throws(() => centerAbsenceIsFailure(reason), TypeError);
+  }
+});
+
+test("failures have the names of the fetch reports", () => {
+  const kinds = acquisitionFailureKinds();
+  assert.deepEqual(kinds, [
+    "authentication_required",
+    "authentication_failed",
+    "authorization_denied",
+    "product_not_published",
+    "retired_endpoint",
+    "redirect_policy_failure",
+    "malformed_url",
+    "transport_failure",
+    "http_client_failure",
+    "http_status",
+    "invalid_content_type",
+    "error_document",
+    "content_length_mismatch",
+    "download_size_exceeded",
+    "checksum_mismatch",
+    "decompression_failure",
+    "product_validation_failure",
+    "cache_read_failure",
+    "cache_write_failure",
+    "offline_cache_miss",
+    "unsupported_distribution",
+    "unclassified_failure",
+  ]);
+  for (const kind of kinds) {
+    assert.equal(acquisitionFailureIsOwnHost(kind), kind.startsWith("cache_"), kind);
+  }
+  assert.throws(() => acquisitionFailureIsOwnHost("unclassified"), TypeError);
+  for (const [status, stated, expected] of [
+    [204, false, null],
+    [302, false, { kind: "redirect_policy_failure", detail: null }],
+    [401, false, { kind: "authentication_required", detail: null }],
+    [401, true, { kind: "authentication_failed", detail: null }],
+    [403, true, { kind: "authorization_denied", detail: null }],
+    [404, false, { kind: "product_not_published", detail: null }],
+    [410, false, { kind: "retired_endpoint", detail: null }],
+    [503, false, { kind: "http_status", detail: null }],
+    [600, false, { kind: "transport_failure", detail: "http_600" }],
+    [70000, false, { kind: "transport_failure", detail: "http_70000" }],
+  ]) {
+    assert.deepEqual(acquisitionFailureFromStatus(status, stated), expected, String(status));
+  }
+});
+
+test("a failed login counts only at the source that has one", () => {
+  const login = "https://urs.earthdata.nasa.gov/oauth/authorize";
+  for (const [failure, outcome] of [
+    [{ kind: "authentication_failed", source: "nasa_cddis", status: 401 }, "loginFailed"],
+    [{ kind: "authentication_required", source: "nasa_cddis", status: null }, "loginFailed"],
+    [{ kind: "authentication_required", source: "direct", status: 401 }, "rejected"],
+    [{ kind: "invalid_content_type", source: "nasa_cddis", url: login }, "loginFailed"],
+    [{ kind: "invalid_content_type", source: "nasa_cddis" }, "rejected"],
+    [{ kind: "http_status", source: "direct", status: 429 }, "unavailable"],
+    [{ kind: "http_status", source: "direct", status: 400 }, "rejected"],
+    [{ kind: "transport_failure", source: "direct", detail: "timeout" }, "unavailable"],
+    [{ kind: "transport_failure", source: "direct" }, "unavailable"],
+    [{ kind: "transport_failure", source: "direct", detail: "ftp_perm" }, "rejected"],
+    [{ kind: "product_not_published", source: "direct", status: 404 }, "notPublished"],
+    [{ kind: "offline_cache_miss", source: "direct" }, "offlineMiss"],
+    [{ kind: "retired_endpoint", source: "direct", status: 410 }, "retired"],
+    [{ kind: "unsupported_distribution", source: "nasa_cddis" }, "notCarried"],
+  ]) {
+    assert.equal(acquisitionFailureOutcome(failure), outcome, JSON.stringify(failure));
+  }
+  for (const failure of [
+    { kind: "late", source: "direct" },
+    { kind: "http_status", source: "cddis" },
+    { kind: "transport_failure", source: "direct", detail: "slow" },
+    { kind: "http_status", source: "direct", code: 503 },
+    null,
+  ]) {
+    assert.throws(() => acquisitionFailureOutcome(failure), TypeError);
+  }
+});
+
+// Walks over what each source answers for each candidate.
+function walk(answers) {
+  const attempts = [];
+  for (;;) {
+    const step = candidateWalkStep(answers.length, answers[0].length, attempts);
+    if (step.kind !== "ask") return [attempts.length, step];
+    const { candidate, source } = step;
+    const outcome = answers[candidate][source];
+    if (outcome === "product") return [attempts.length + 1, [candidate, source]];
+    attempts.push({ candidate, source, outcome });
+  }
+}
+
+test("a walk goes on past a failed source and does not ask it again", () => {
+  const [no, down, login, bad] = ["notPublished", "unavailable", "loginFailed", "rejected"];
+  const product = "product";
+  for (const [answers, asked, end] of [
+    [
+      [
+        [no, down],
+        [product, product],
+      ],
+      3,
+      [1, 0],
+    ],
+    [
+      [
+        [login, no],
+        [product, product],
+      ],
+      3,
+      [1, 1],
+    ],
+    [[[login, product]], 2, [0, 1]],
+    [[[down], [product]], 1, { kind: "stopped", attempt: 0 }],
+    [
+      [
+        [no, bad],
+        [product, product],
+      ],
+      2,
+      { kind: "stopped", attempt: 1 },
+    ],
+    [
+      [
+        [no, down],
+        [no, product],
+      ],
+      3,
+      { kind: "exhausted", failure: 1 },
+    ],
+    [[[no], [no]], 2, { kind: "exhausted", failure: null }],
+    [
+      [
+        ["retired", no],
+        ["retired", product],
+      ],
+      4,
+      [1, 1],
+    ],
+    [[["retired"], [product]], 1, { kind: "stopped", attempt: 0 }],
+    [
+      [
+        ["notCarried", "notCarried"],
+        [product, product],
+      ],
+      2,
+      { kind: "stopped", attempt: 0 },
+    ],
+    [[["offlineMiss"], ["offlineMiss"]], 2, { kind: "exhausted", failure: null }],
+    [[["offlineMiss"], [product]], 2, [1, 0]],
+  ]) {
+    assert.deepEqual(walk(answers), [asked, end], JSON.stringify(answers));
+  }
+  // The search for a common issue goes on after a product.
+  const attempts = [
+    { candidate: 0, source: 0, outcome: login },
+    { candidate: 0, source: 1, outcome: "delivered" },
+  ];
+  assert.deepEqual(candidateWalkStep(2, 2, attempts), { kind: "ask", candidate: 1, source: 1 });
+
+  for (const [args, detail] of [
+    [[1, 0, []], { kind: "NO_SOURCES" }],
+    [
+      [1, 2, [{ candidate: 0, source: 1, outcome: no }]],
+      { kind: "UNEXPECTED_ATTEMPT", attempt: 0 },
+    ],
+  ]) {
+    assert.throws(
+      () => candidateWalkStep(...args),
+      (error) => {
+        assert.equal(error.name, "CandidateWalkError");
+        assert.deepEqual(error.detail, detail);
+        return true;
+      },
+    );
+  }
+  assert.throws(
+    () => candidateWalkStep(1, 1, [{ candidate: 0, source: 0, outcome: "late" }]),
+    TypeError,
+  );
+  assert.throws(() => candidateWalkStep(-1, 1, []), RangeError);
 });
 
 // Runs a plan against the issues each center has, as "day/issue".
