@@ -75,11 +75,11 @@ try {
     "licenses/RTKLIB-LICENSE.txt",
     "licenses/SciPy-BSD-3-Clause.txt",
     "licenses/libloading-ISC.txt",
-    "third_party_source/sidereon-core-4.11.0/igs_erp/zonal_tides.rs",
-    "third_party_source/sidereon-core-4.11.0/rtk_filter/relpos_tide.rs",
-    "third_party_source/sidereon-core-4.11.0/tides/mod.rs",
-    "third_party_source/sidereon-core-4.11.0/tides/ocean.rs",
-    "third_party_source/sidereon-core-4.11.0/tides/ocean_rtklib.rs",
+    "third_party_source/sidereon-core-4.12.0/igs_erp/zonal_tides.rs",
+    "third_party_source/sidereon-core-4.12.0/rtk_filter/relpos_tide.rs",
+    "third_party_source/sidereon-core-4.12.0/tides/mod.rs",
+    "third_party_source/sidereon-core-4.12.0/tides/ocean.rs",
+    "third_party_source/sidereon-core-4.12.0/tides/ocean_rtklib.rs",
     "pkg/sidereon.js",
     "pkg/sidereon.d.ts",
     "pkg/sidereon_bg.wasm",
@@ -102,15 +102,15 @@ try {
   }
 
   const coreSourceDigests = {
-    "third_party_source/sidereon-core-4.11.0/tides/mod.rs":
+    "third_party_source/sidereon-core-4.12.0/tides/mod.rs":
       "adde381d70db84678d39727b8052dc29d5ede70c2d626bdcb5d7a5c7708ac08f",
-    "third_party_source/sidereon-core-4.11.0/tides/ocean.rs":
+    "third_party_source/sidereon-core-4.12.0/tides/ocean.rs":
       "50f8a4c699e49f48a360c0dd8c629310d19f6f719f14582e31d245511841380d",
-    "third_party_source/sidereon-core-4.11.0/tides/ocean_rtklib.rs":
+    "third_party_source/sidereon-core-4.12.0/tides/ocean_rtklib.rs":
       "6712f496664f76b907f2d2d2f59f5077845299f12f0d0d93813832a833eb9189",
-    "third_party_source/sidereon-core-4.11.0/igs_erp/zonal_tides.rs":
+    "third_party_source/sidereon-core-4.12.0/igs_erp/zonal_tides.rs":
       "482db6a174a0f35e89764ceac7c722f9668215ce63737123463176aa8c8f2cee",
-    "third_party_source/sidereon-core-4.11.0/rtk_filter/relpos_tide.rs":
+    "third_party_source/sidereon-core-4.12.0/rtk_filter/relpos_tide.rs":
       "e113d4f6f81359b90be1cd7b31b0836f65a651318753234cd0924a6bf64a9c5f",
   };
   const exactThirdPartyDigests = {
