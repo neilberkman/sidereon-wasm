@@ -1,8 +1,8 @@
 # Third-Party Notices
 
 `@neilberkman/sidereon` (`sidereon-wasm`) is licensed under the MIT License
-(see `LICENSE`). It compiles `sidereon`, `sidereon-core` (`4.12.0` at commit
-`cd03afe8a74459c386aa91b7c01ffb9450b32916`), and `trust-region-least-squares`
+(see `LICENSE`). It compiles `sidereon`, `sidereon-core` (`4.13.0` at commit
+`b12d9d241556b24cf499a0633afc5e49de947a50`), and `trust-region-least-squares`
 (`0.15.0`), and contains, ports, or derives code and data from the third-party
 sources listed below under their respective licenses, notices, and terms of use
 (including the IERS Conventions Software License, whose source-inclusion and
@@ -163,15 +163,15 @@ including the source code of all derived routines, and stating non-endorsement
 by the IERS Conventions Center. The intact official IERS license text is
 reproduced in `licenses/IERS-Conventions-Software-License.txt`.
 
-The exact source files from `sidereon-core` 4.12.0 at commit
-`cd03afe8a74459c386aa91b7c01ffb9450b32916` are included under
-`third_party_source/sidereon-core-4.12.0/`:
+The exact source files from `sidereon-core` 4.13.0 at commit
+`b12d9d241556b24cf499a0633afc5e49de947a50` are included under
+`third_party_source/sidereon-core-4.13.0/`:
 
-- `third_party_source/sidereon-core-4.12.0/tides/mod.rs`
-- `third_party_source/sidereon-core-4.12.0/tides/ocean.rs`
-- `third_party_source/sidereon-core-4.12.0/tides/ocean_rtklib.rs`
-- `third_party_source/sidereon-core-4.12.0/igs_erp/zonal_tides.rs`
-- `third_party_source/sidereon-core-4.12.0/rtk_filter/relpos_tide.rs`
+- `third_party_source/sidereon-core-4.13.0/tides/mod.rs`
+- `third_party_source/sidereon-core-4.13.0/tides/ocean.rs`
+- `third_party_source/sidereon-core-4.13.0/tides/ocean_rtklib.rs`
+- `third_party_source/sidereon-core-4.13.0/igs_erp/zonal_tides.rs`
+- `third_party_source/sidereon-core-4.13.0/rtk_filter/relpos_tide.rs`
 
 This Sidereon derived work is neither distributed by nor endorsed by the IERS
 Conventions Center.

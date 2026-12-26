@@ -6,8 +6,8 @@ import { fileURLToPath } from "node:url";
 
 const root = dirname(dirname(fileURLToPath(import.meta.url)));
 const registry = "registry+https://github.com/rust-lang/crates.io-index";
-const coreVersion = "4.12.0";
-const coreRevision = "cd03afe8a74459c386aa91b7c01ffb9450b32916";
+const coreVersion = "4.13.0";
+const coreRevision = "b12d9d241556b24cf499a0633afc5e49de947a50";
 const trlsVersion = "0.15.0";
 const trlsRevision = "566a27b199d6e131231da2f29fd5ce2172150548";
 

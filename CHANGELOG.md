@@ -2,6 +2,14 @@
 
 ## [Unreleased]
 
+## [4.13.0] - 2026-12-26
+
+### Changed
+
+- Engine update to the published `sidereon` and `sidereon-core` 4.13.0 releases.
+- Scenario results identify the engine as `4.13.0:scenario-observables-v1`. The engine version is included in the determinism fingerprint.
+- The default NTRIP `User-Agent` product contains the engine version and is now `sidereon/4.13.0`.
+
 ### Fixed
 
 - `TleFit.omm`: the epoch of a message made from fitted elements states a whole second if the split Julian date of the elements is the one nearest to that second. With a split from midnight it was up to 8 ps beside the second for one whole second in eight, and for half of those in the second before. The epoch is now the shortest decimal that stands for the split Julian date, or the nearest femtosecond where that takes more than 15 digits. SGP4 with a message read back from its text can change. Where the epoch has whole microseconds, the message gets the epoch split that python-sgp4 makes of it, less than a microsecond from the fitted one, and B\* as stated. With more digits it is read as a TLE, with B\* rounded to five digits.
