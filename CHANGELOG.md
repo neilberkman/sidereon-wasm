@@ -2,12 +2,17 @@
 
 ## [Unreleased]
 
+## [4.12.0] - 2026-12-25
+
 ### Added
 
 - `"cacheFailed"` in `ProductSourceOutcome`: the caller's own cache cannot be read, locked or written. It stops the source list in `catalogSourceAction` and ends every walk, as before. A `switch` over all outcomes does not cover it.
 
 ### Changed
 
+- Engine update to the published `sidereon` and `sidereon-core` 4.12.0 releases.
+- Scenario results identify the engine as `4.12.0:scenario-observables-v1`. The engine version is included in the determinism fingerprint.
+- The default NTRIP `User-Agent` product contains the engine version and is now `sidereon/4.12.0`.
 - `acquisitionFailureOutcome` gives `"cacheFailed"` for `"cache_read_failure"` and `"cache_write_failure"`, which were `"rejected"`.
 - `candidateWalkStep`: a rejected attempt (wrong checksum or content, refused redirect, final refusal of an FTP server, any other HTTP status) no longer ends the walk if an earlier source answered that it does not have the candidate. The walk goes on to the next candidate and asks both sources there. The same holds without network access if the cache lacks the candidate for an earlier source and none before failed. Without a product the first failure is the result. The walk ended there before, so a second source could cost a center the older products of the first one. A rejection at the first source, or without such an answer before it, still ends the walk. The rule of `catalogSourceAction` for one exact product is unchanged.
 
