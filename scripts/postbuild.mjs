@@ -1551,63 +1551,6 @@ export interface PppTemporalCorrelation {
 
 export type PppScalarMap = Record<string, number>;
 
-/**
- * Fusion serde contracts are intentionally unrefined until their complete
- * current input and serialized-output surfaces are audited together.
- */
-export interface FusionUpdateOptions {
-    innovationGate?: { thresholdSigma: number; minRows: number };
-    jointInnovationGateProbability?: number;
-}
-
-export interface FusionConfig {
-    [key: string]: any;
-    loose?: { [key: string]: any; updateOptions?: FusionUpdateOptions };
-    tight?: { [key: string]: any; updateOptions?: FusionUpdateOptions };
-    ukf?: UkfUpdateOptions;
-}
-
-export interface FusionTimeSyncConfig {
-    [key: string]: any;
-}
-
-export interface ImuSampleInput {
-    [key: string]: any;
-}
-
-export interface FusionLooseMeasurement {
-    [key: string]: any;
-}
-
-export interface FusionTightEpoch {
-    [key: string]: any;
-}
-
-export interface JointInnovationGateReport {
-    statistic: number;
-    degreesOfFreedom: number;
-    threshold: number;
-    falseAlarmProbability: number;
-    accepted: boolean;
-}
-
-export interface FusionUpdate {
-    [key: string]: any;
-    ekf: { [key: string]: any; jointInnovationGate: JointInnovationGateReport | null };
-}
-
-export interface FusionState {
-    [key: string]: any;
-}
-
-export interface FusionTimeSyncStatus {
-    [key: string]: any;
-}
-
-export interface FusionRtsEpoch {
-    [key: string]: any;
-}
-
 export type NdmTextIssue =
     | "lineBreak"
     | "surroundingWhitespace"
@@ -2937,8 +2880,6 @@ const classMemberReplacements = [
       ],
     ],
   ],
-  // Fusion JsValue members intentionally retain wasm-bindgen's `any` until
-  // their current input and serialized-output contracts are audited together.
   [
     "SignalAnalysisModulation",
     [
@@ -2974,7 +2915,7 @@ const classMemberReplacements = [
     [
       [
         "static __fromBytesAttested(bytes: Uint8Array, claimed_checksum64: any): MmapTerrain;",
-        "private static fromBytesAttestedInternal(bytes: Uint8Array, claimed_checksum64: any): MmapTerrain;",
+        "private static fromBytesAttestedInternal(bytes: Uint8Array, claimed_checksum64: bigint): MmapTerrain;",
       ],
       [
         "static fromPathAttested(path: string, claimed_checksum64: any): MmapTerrain;",
@@ -3012,7 +2953,7 @@ const classMemberReplacements = [
     [
       [
         "static __fromBytesAttested(bytes: Uint8Array, claimed_checksum64: any): PreciseInterpolantArtifact;",
-        "private static fromBytesAttestedInternal(bytes: Uint8Array, claimed_checksum64: any): PreciseInterpolantArtifact;",
+        "private static fromBytesAttestedInternal(bytes: Uint8Array, claimed_checksum64: bigint): PreciseInterpolantArtifact;",
       ],
       [
         "static fromPathAttested(path: string, claimed_checksum64: any): PreciseInterpolantArtifact;",
@@ -4381,12 +4322,78 @@ RinexNavFile.fromModernEphemerides = function(records) {
   return patched;
 }
 
+// The generated glue reads `length` and `charCodeAt` of whatever stands in the
+// place of a text. A number or an object then gives a wrong length, and the call
+// ends in a memory error of the module. Refuse it by name before the call.
+function patchTextArguments(text, path) {
+  const calls = /passStringToWasm0\((\w+), wasm\.__wbindgen_malloc, wasm\.__wbindgen_realloc\)/g;
+  const definition = "function passStringToWasm0(arg, malloc, realloc) {";
+  const arrayDefinition = "function passArrayJsValueToWasm0(array, malloc) {";
+  if (
+    !calls.test(text) ||
+    text.split(definition).length !== 2 ||
+    text.split(arrayDefinition).length !== 2
+  ) {
+    throw new Error(`cannot check the text arguments in ${path}`);
+  }
+  // An array of texts is passed like any other array. Its parameter comment is
+  // the only place in the glue that names the type of the elements.
+  const withTextArrays = text
+    .split(/(?=\/\*\*)/)
+    .map((part) => {
+      const names = [...part.matchAll(/@param \{string\[\][^}]*\} \[?(\w+)/g)].map((m) => m[1]);
+      return names.reduce(
+        (code, name) =>
+          code.replaceAll(
+            `passArrayJsValueToWasm0(${name}, wasm.__wbindgen_malloc)`,
+            `passArrayJsValueToWasm0(${name}, wasm.__wbindgen_malloc, "${name}")`,
+          ),
+        part,
+      );
+    })
+    .join("");
+  return withTextArrays
+    .replace(
+      calls,
+      (_call, name) =>
+        `passStringToWasm0(${name}, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc, "${name}")`,
+    )
+    .replace(
+      definition,
+      `function passStringToWasm0(arg, malloc, realloc, name) {
+    if (typeof arg !== "string") {
+        throw new TypeError(\`\${name} must be a string, got \${arg === null ? "null" : typeof arg}\`);
+    }`,
+    )
+    .replace(
+      arrayDefinition,
+      `function passArrayJsValueToWasm0(array, malloc, textsName) {
+    if (typeof array !== "object" || array === null || !Number.isInteger(array.length)) {
+        const name = textsName === undefined ? "the argument" : textsName;
+        throw new TypeError(\`\${name} must be an array, got \${array === null ? "null" : typeof array}\`);
+    }
+    if (textsName !== undefined) {
+        for (let i = 0; i < array.length; i++) {
+            if (typeof array[i] !== "string") {
+                throw new TypeError(\`\${textsName}[\${i}] must be a string, got \${array[i] === null ? "null" : typeof array[i]}\`);
+            }
+        }
+    }`,
+    );
+}
+
 const declarationPaths = ["pkg/sidereon.d.ts", "pkg-node/sidereon.d.ts"];
 const patchedDeclarations = declarationPaths.map((path) => [path, patchDeclarations(path)]);
 const nodePath = "pkg-node/sidereon.js";
 const webPath = "pkg/sidereon.js";
-const patchedNodeJs = patchOrbitAdapters(patchNodePathAdapters(nodePath), nodePath);
-const patchedWebJs = patchOrbitAdapters(readFileSync(webPath, "utf8"), webPath);
+const patchedNodeJs = patchTextArguments(
+  patchOrbitAdapters(patchNodePathAdapters(nodePath), nodePath),
+  nodePath,
+);
+const patchedWebJs = patchTextArguments(
+  patchOrbitAdapters(readFileSync(webPath, "utf8"), webPath),
+  webPath,
+);
 
 writeFileSync("pkg-node/package.json", JSON.stringify({ type: "commonjs" }, null, 2) + "\n");
 for (const [path, text] of patchedDeclarations) {

@@ -15,6 +15,132 @@ use sidereon_core::ntrip::{
 
 use crate::error::{engine_error, type_error, utf8_text};
 
+#[wasm_bindgen(typescript_custom_section)]
+const NTRIP_TYPES: &str = r#"
+export interface NtripConfig {
+  host: string;
+  /** Defaults to 2101. */
+  port?: number | null;
+  /** Empty, the default, asks for the sourcetable. */
+  mountpoint?: string | null;
+  version?: "rev1" | "rev2" | null;
+  credentials?: { username: string; password: string } | null;
+  userAgentProduct?: string | null;
+  ggaIntervalS?: number | null;
+}
+
+export interface NtripGgaPosition {
+  latDeg: number;
+  lonDeg: number;
+  heightM: number;
+  fixQuality?: number | null;
+  numSatellites?: number | null;
+  hdop?: number | null;
+}
+
+/** A sourcetable field: read, empty or kept as written because it does not parse. */
+export type NtripField<Value> =
+  | { kind: "parsed"; value: Value }
+  | { kind: "empty" }
+  | { kind: "raw"; raw: string };
+
+export interface NtripStreamRecord {
+  typeTag: "STR";
+  mountpoint: string;
+  identifier: string;
+  format: string;
+  formatDetails: string;
+  carrier: NtripField<number>;
+  navSystem: string;
+  network: string;
+  country: string;
+  latDeg: NtripField<number>;
+  lonDeg: NtripField<number>;
+  nmeaRequired: NtripField<boolean>;
+  networkSolution: NtripField<boolean>;
+  generator: string;
+  compression: string;
+  authentication: string;
+  fee: NtripField<boolean>;
+  bitrate: NtripField<number>;
+  misc: string;
+}
+
+export interface NtripCasterRecord {
+  typeTag: "CAS";
+  host: string;
+  port: NtripField<number>;
+  identifier: string;
+  operator: string;
+  nmeaRequired: NtripField<boolean>;
+  country: string;
+  latDeg: NtripField<number>;
+  lonDeg: NtripField<number>;
+  fallbackHost: string;
+  fallbackPort: NtripField<number>;
+  misc: string;
+}
+
+export interface NtripNetworkRecord {
+  typeTag: "NET";
+  identifier: string;
+  operator: string;
+  authentication: string;
+  fee: NtripField<boolean>;
+  webNet: string;
+  webStr: string;
+  webReg: string;
+  misc: string;
+}
+
+export type NtripSourcetableRecord =
+  | { kind: "str"; record: NtripStreamRecord }
+  | { kind: "cas"; record: NtripCasterRecord }
+  | { kind: "net"; record: NtripNetworkRecord }
+  | { kind: "other"; record: { typeTag: string; fields: string[] } };
+
+export interface NtripSourcetable {
+  recordCount: number;
+  streamCount: number;
+  records: NtripSourcetableRecord[];
+  streams: NtripStreamRecord[];
+  text: string;
+}
+
+export interface NtripRejection {
+  kind:
+    | "unauthorized"
+    | "mountpointNotFound"
+    | "digestRequired"
+    | "casterError"
+    | "unexpectedContentType"
+    | "httpError"
+    | "malformedHandshake";
+  /** Of `"casterError"` and `"httpError"`. */
+  reason: string | undefined;
+  /** Of `"httpError"`. */
+  status: number | undefined;
+  /** Of `"unexpectedContentType"`. */
+  contentType: string | undefined;
+  /** Of `"malformedHandshake"`: the first bytes received. */
+  prefix: number[] | undefined;
+}
+
+/** One event of the client. The properties that its kind does not have are `undefined`. */
+export type NtripEvent =
+  | {
+      kind: "connected";
+      version: "rev1" | "rev2";
+      chunked: boolean;
+      headers: Array<{ name: string; value: string }>;
+    }
+  | { kind: "payload"; payload: number[] }
+  | { kind: "sourcetable"; sourcetable: NtripSourcetable }
+  | { kind: "rejected"; rejection: NtripRejection }
+  | { kind: "streamCorrupted"; detail: string }
+  | { kind: "streamEnded" };
+"#;
+
 #[wasm_bindgen]
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum NtripVersion {
@@ -485,14 +611,16 @@ fn to_value<T: Serialize>(value: &T) -> Result<JsValue, JsValue> {
 
 /// Build the NTRIP connection request bytes for a config object.
 #[wasm_bindgen(js_name = ntripRequestBytes)]
-pub fn ntrip_request_bytes(config: JsValue) -> Result<Vec<u8>, JsValue> {
+pub fn ntrip_request_bytes(
+    #[wasm_bindgen(unchecked_param_type = "NtripConfig")] config: JsValue,
+) -> Result<Vec<u8>, JsValue> {
     config_from_js(config)?
         .request_bytes()
         .map_err(engine_error)
 }
 
 /// Parse NTRIP sourcetable text from UTF-8 bytes.
-#[wasm_bindgen(js_name = parseNtripSourcetable)]
+#[wasm_bindgen(js_name = parseNtripSourcetable, unchecked_return_type = "NtripSourcetable")]
 pub fn parse_ntrip_sourcetable(bytes: &[u8]) -> Result<JsValue, JsValue> {
     let text = utf8_text(bytes, "NTRIP sourcetable")?;
     let table = core_parse_sourcetable(&text).map_err(engine_error)?;
@@ -536,7 +664,9 @@ pub struct NtripClientMachine {
 #[wasm_bindgen]
 impl NtripClientMachine {
     #[wasm_bindgen(constructor)]
-    pub fn new(config: JsValue) -> Result<NtripClientMachine, JsValue> {
+    pub fn new(
+        #[wasm_bindgen(unchecked_param_type = "NtripConfig")] config: JsValue,
+    ) -> Result<NtripClientMachine, JsValue> {
         Ok(NtripClientMachine {
             inner: CoreNtripClientMachine::new(config_from_js(config)?),
         })
@@ -557,7 +687,7 @@ impl NtripClientMachine {
         self.inner.connection_request().map_err(engine_error)
     }
 
-    #[wasm_bindgen]
+    #[wasm_bindgen(unchecked_return_type = "NtripEvent[]")]
     pub fn push(&mut self, bytes: &[u8]) -> Result<JsValue, JsValue> {
         let events: Vec<_> = self
             .inner
@@ -568,7 +698,7 @@ impl NtripClientMachine {
         to_value(&events)
     }
 
-    #[wasm_bindgen]
+    #[wasm_bindgen(unchecked_return_type = "NtripEvent[]")]
     pub fn finish(&mut self) -> Result<JsValue, JsValue> {
         let events: Vec<_> = self
             .inner
@@ -583,11 +713,11 @@ impl NtripClientMachine {
         self.inner.reset();
     }
 
-    #[wasm_bindgen(js_name = ggaMessage)]
+    #[wasm_bindgen(js_name = ggaMessage, unchecked_return_type = "Uint8Array | undefined")]
     pub fn gga_message(
         &mut self,
         now_s: f64,
-        position: JsValue,
+        #[wasm_bindgen(unchecked_param_type = "NtripGgaPosition")] position: JsValue,
         utc_seconds_of_day: f64,
     ) -> Result<JsValue, JsValue> {
         let position: GgaPositionInput = crate::decode::from_value(position)

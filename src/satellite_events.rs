@@ -28,7 +28,7 @@ use crate::frames::TimeScale;
 use crate::gnss::GnssSystem;
 use crate::orbit_determination::orbit_options_for_gap_fit;
 use crate::rinex_nav::{map_nav_message, BroadcastEphemeris};
-use crate::sp3::Sp3;
+use crate::sp3::{residual_tolerance_from_js, ResidualTolerance, Sp3};
 
 fn to_js<T: Serialize>(value: &T) -> Result<JsValue, JsValue> {
     value
@@ -120,6 +120,12 @@ pub enum UntestedReason {
     IsolatedDataSet,
     /// Span lies at an end of a position run where hold-out predictions extrapolate.
     RunEnd,
+    /// The interpolation error of the orbit at this spacing is too large for the
+    /// hold-out check: the tolerance is above `maximumM` of
+    /// `Sp3OrbitResidualTolerance`. A residual above the tolerance is still an event.
+    ToleranceAboveMaximum,
+    /// The hold-out check has no orbit limits for the satellite.
+    NoOrbitLimits,
 }
 
 impl From<CoreUntestedReason> for UntestedReason {
@@ -132,6 +138,8 @@ impl From<CoreUntestedReason> for UntestedReason {
             CoreUntestedReason::BroadcastExtrapolation => Self::BroadcastExtrapolation,
             CoreUntestedReason::IsolatedDataSet => Self::IsolatedDataSet,
             CoreUntestedReason::RunEnd => Self::RunEnd,
+            CoreUntestedReason::ToleranceAboveMaximum => Self::ToleranceAboveMaximum,
+            CoreUntestedReason::NoOrbitLimits => Self::NoOrbitLimits,
             _ => unreachable!("unknown UntestedReason variant"),
         }
     }
@@ -571,6 +579,7 @@ fn parse_sp3_orbit_options(options: JsValue) -> Result<CoreSp3OrbitEventOptions,
             "satellites",
             "productDisagreementBoundM",
             "holdOutToleranceM",
+            "orbitResidualTolerance",
             "gapFit",
         ],
     )?;
@@ -589,13 +598,14 @@ fn parse_sp3_orbit_options(options: JsValue) -> Result<CoreSp3OrbitEventOptions,
         out.product_disagreement_bound_m = Some(v);
     }
     let hold_val = get_prop(&options, "holdOutToleranceM")?;
-    if hold_val.is_null() {
-        out.hold_out_tolerance_m = None;
-    } else if !hold_val.is_undefined() {
-        let v = hold_val
-            .as_f64()
-            .ok_or_else(|| type_error("holdOutToleranceM must be a number or null"))?;
-        out.hold_out_tolerance_m = Some(v);
+    let orbit_val = get_prop(&options, "orbitResidualTolerance")?;
+    if let Some(stated) = residual_tolerance_from_js("holdOutToleranceM", "", &hold_val, orbit_val)?
+    {
+        (out.hold_out_tolerance_m, out.orbit_residual_tolerance) = match stated {
+            Some(ResidualTolerance::Flat(tolerance_m)) => (Some(tolerance_m), None),
+            Some(ResidualTolerance::Orbit(tolerance)) => (None, Some(tolerance)),
+            None => (None, None),
+        };
     }
     let gap_val = get_prop(&options, "gapFit")?;
     if gap_val.is_null() {
@@ -1416,7 +1426,20 @@ export interface GapFitOptions {
 export interface Sp3OrbitEventOptions {
     satellites?: SatelliteSelectionInput | null;
     productDisagreementBoundM?: number | null;
+    /**
+     * One tolerance in meters for the hold-out interpolation residual of every
+     * sample, in place of `orbitResidualTolerance`. It does not know the
+     * interpolation error, which grows with the spacing and the eccentricity. At
+     * 900 s that is up to 20 m for Galileo E14 and E18: a tolerance below it
+     * reports events they did not have.
+     */
     holdOutToleranceM?: number | null;
+    /**
+     * The hold-out tolerance that follows the orbit of the satellite, the
+     * default. `null` for either of the two, without a value for the other,
+     * leaves the check out.
+     */
+    orbitResidualTolerance?: Sp3OrbitResidualTolerance | null;
     gapFit?: GapFitOptions | null;
 }
 

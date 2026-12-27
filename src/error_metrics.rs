@@ -25,6 +25,34 @@ use sidereon_core::precise_positioning::{KinematicEpochSolution, KinematicEpochS
 
 use crate::error::{range_error, type_error};
 
+#[wasm_bindgen(typescript_custom_section)]
+const ERROR_METRIC_TYPES: &str = r#"
+/** A WGS84 position in radians and metres. */
+export interface GeodeticPositionInput {
+  latRad: number;
+  lonRad: number;
+  /** Defaults to 0. */
+  heightM?: number | null;
+}
+
+/** Position covariances, each 3 rows of 3 numbers. */
+export interface PositionCovarianceInput {
+  ecefM2: MatrixRows;
+  enuM2: MatrixRows;
+}
+
+/** The parts of a kinematic solution that `metricsFromKinematicSolution` reads. */
+export interface KinematicSolutionInput {
+  positionM: Vec3;
+  /** 3 rows of 3 numbers. */
+  positionCovarianceM2: MatrixRows;
+  clockM?: number | null;
+  ztdResidualM?: number | null;
+  usedSats?: readonly string[] | null;
+  innovationRmsM?: number | null;
+}
+"#;
+
 fn metrics_error(error: ErrorMetricsError) -> JsValue {
     match error {
         ErrorMetricsError::NonFinite => range_error("covariance must contain only finite values"),
@@ -263,7 +291,7 @@ impl PositionErrorMetrics {
 /// Compute position-error metrics from an ENU covariance in square metres.
 #[wasm_bindgen(js_name = metricsFromEnuCovarianceM2)]
 pub fn metrics_from_enu_covariance_m2(
-    covariance_enu_m2: JsValue,
+    #[wasm_bindgen(unchecked_param_type = "MatrixRows")] covariance_enu_m2: JsValue,
 ) -> Result<PositionErrorMetrics, JsValue> {
     let covariance = crate::exact::mat3_from_js(covariance_enu_m2)?;
     Ok(PositionErrorMetrics {
@@ -279,8 +307,8 @@ pub fn metrics_from_enu_covariance_m2(
 /// ignored.
 #[wasm_bindgen(js_name = metricsFromEcefCovarianceM2)]
 pub fn metrics_from_ecef_covariance_m2(
-    covariance_ecef_m2: JsValue,
-    receiver: JsValue,
+    #[wasm_bindgen(unchecked_param_type = "MatrixRows")] covariance_ecef_m2: JsValue,
+    #[wasm_bindgen(unchecked_param_type = "GeodeticPositionInput")] receiver: JsValue,
 ) -> Result<PositionErrorMetrics, JsValue> {
     let covariance = crate::exact::mat3_from_js(covariance_ecef_m2)?;
     let receiver: ReceiverInput = crate::decode::from_value(receiver)
@@ -297,7 +325,7 @@ pub fn metrics_from_ecef_covariance_m2(
 /// square metres.
 #[wasm_bindgen(js_name = metricsFromPositionCovariance)]
 pub fn metrics_from_position_covariance(
-    covariance: JsValue,
+    #[wasm_bindgen(unchecked_param_type = "PositionCovarianceInput")] covariance: JsValue,
 ) -> Result<PositionErrorMetrics, JsValue> {
     let covariance: PositionCovarianceInput = crate::decode::from_value(covariance)
         .map_err(|e| type_error(&format!("invalid position covariance: {e}")))?;
@@ -312,7 +340,9 @@ pub fn metrics_from_position_covariance(
 /// The object must include `positionM` and `positionCovarianceM2`; optional
 /// extra kinematic fields are accepted and ignored by this metric calculation.
 #[wasm_bindgen(js_name = metricsFromKinematicSolution)]
-pub fn metrics_from_kinematic_solution(solution: JsValue) -> Result<PositionErrorMetrics, JsValue> {
+pub fn metrics_from_kinematic_solution(
+    #[wasm_bindgen(unchecked_param_type = "KinematicSolutionInput")] solution: JsValue,
+) -> Result<PositionErrorMetrics, JsValue> {
     let solution: KinematicSolutionInput = crate::decode::from_value(solution)
         .map_err(|e| type_error(&format!("invalid kinematic solution: {e}")))?;
     Ok(PositionErrorMetrics {
@@ -322,7 +352,9 @@ pub fn metrics_from_kinematic_solution(solution: JsValue) -> Result<PositionErro
 
 /// Horizontal one-sigma ellipse from an ENU covariance in square metres.
 #[wasm_bindgen(js_name = errorEllipseFromEnuM2)]
-pub fn error_ellipse_from_enu_m2(covariance_enu_m2: JsValue) -> Result<ErrorEllipse, JsValue> {
+pub fn error_ellipse_from_enu_m2(
+    #[wasm_bindgen(unchecked_param_type = "MatrixRows")] covariance_enu_m2: JsValue,
+) -> Result<ErrorEllipse, JsValue> {
     let covariance = crate::exact::mat3_from_js(covariance_enu_m2)?;
     Ok(ErrorEllipse {
         inner: core_error_ellipse_from_enu_m2(covariance).map_err(metrics_error)?,
@@ -332,7 +364,7 @@ pub fn error_ellipse_from_enu_m2(covariance_enu_m2: JsValue) -> Result<ErrorElli
 /// Horizontal percentile circle radius from an ENU covariance.
 #[wasm_bindgen(js_name = horizontalRadiusAt)]
 pub fn horizontal_radius_at(
-    covariance_enu_m2: JsValue,
+    #[wasm_bindgen(unchecked_param_type = "MatrixRows")] covariance_enu_m2: JsValue,
     probability: f64,
 ) -> Result<PercentileRadius, JsValue> {
     let covariance = crate::exact::mat3_from_js(covariance_enu_m2)?;
@@ -344,7 +376,7 @@ pub fn horizontal_radius_at(
 /// Three-dimensional percentile sphere radius from an ENU covariance.
 #[wasm_bindgen(js_name = sphericalRadiusAt)]
 pub fn spherical_radius_at(
-    covariance_enu_m2: JsValue,
+    #[wasm_bindgen(unchecked_param_type = "MatrixRows")] covariance_enu_m2: JsValue,
     probability: f64,
 ) -> Result<PercentileRadius, JsValue> {
     let covariance = crate::exact::mat3_from_js(covariance_enu_m2)?;

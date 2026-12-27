@@ -340,8 +340,11 @@ pub(crate) fn build_decay_config(
     Ok(config)
 }
 
-#[wasm_bindgen(js_name = estimateDecay)]
-pub fn estimate_decay(drag: &DragForce, request: JsValue) -> Result<JsValue, JsValue> {
+#[wasm_bindgen(js_name = estimateDecay, unchecked_return_type = "NumericalDecayEstimate")]
+pub fn estimate_decay(
+    drag: &DragForce,
+    #[wasm_bindgen(unchecked_param_type = "NumericalDecayRequest")] request: JsValue,
+) -> Result<JsValue, JsValue> {
     if request.is_object() && !request.is_null() {
         reject_integrator_options_property(&request)?;
     }

@@ -24,6 +24,56 @@ use sidereon_core::rtk_filter::{
 use crate::error::{engine_error, stated, type_error};
 use crate::geometry_quality::GeometryQuality;
 
+#[wasm_bindgen(typescript_custom_section)]
+const RTK_SOLVE_TYPES: &str = r#"
+/** The undifferenced observations of one satellite at both receivers. Further properties are ignored. */
+export interface RtkSatelliteMeasurement {
+  sat: string;
+  sdAmbiguityId: string;
+  baseCodeM: number;
+  basePhaseM: number;
+  roverCodeM: number;
+  roverPhaseM: number;
+  baseTxPos: Vec3;
+  roverTxPos: Vec3;
+  pos: Vec3;
+}
+
+/** Further properties are ignored, and so is a misspelled optional one. */
+export interface RtkSolveEpoch {
+  references: readonly RtkSatelliteMeasurement[];
+  nonref: readonly RtkSatelliteMeasurement[];
+  dtS: number;
+  velocityMps?: Vec3 | null;
+}
+
+export interface RtkFloatConfig {
+  epochs: readonly RtkSolveEpoch[];
+  base: Vec3;
+  ambiguityIds: readonly string[];
+  model: RtkMeasModel;
+  /** Defaults to zero. */
+  initialBaselineM?: Vec3 | null;
+  options?: RtkFloatSolveOptions | null;
+}
+
+export interface RtkFixedConfig {
+  epochs: readonly RtkSolveEpoch[];
+  base: Vec3;
+  ambiguityIds: readonly string[];
+  ambiguitySatellites: Record<string, string>;
+  wavelengthsM: Record<string, number>;
+  offsetsM: Record<string, number>;
+  floatOnlySystems?: readonly string[] | null;
+  model: RtkMeasModel;
+  floatOptions?: RtkFloatSolveOptions | null;
+  fixedOptions?: RtkFixedSolveOptions | null;
+  residualOptions?: RtkResidualValidationOptions | null;
+  /** Defaults to zero. */
+  initialBaselineM?: Vec3 | null;
+}
+"#;
+
 // --- input objects ----------------------------------------------------------
 
 /// One satellite's base/rover measurements for an RTK epoch.
@@ -291,7 +341,9 @@ struct FixedConfigInput {
 /// a `TypeError` for malformed input and a typed `PositioningError` if the core
 /// solve fails.
 #[wasm_bindgen(js_name = solveRtkFloat)]
-pub fn solve_rtk_float(config: JsValue) -> Result<RtkFloatSolution, JsValue> {
+pub fn solve_rtk_float(
+    #[wasm_bindgen(unchecked_param_type = "RtkFloatConfig")] config: JsValue,
+) -> Result<RtkFloatSolution, JsValue> {
     let cfg: FloatConfigInput = crate::decode::from_value(config)
         .map_err(|e| type_error(&format!("invalid RTK float config: {e}")))?;
 
@@ -320,7 +372,9 @@ pub fn solve_rtk_float(config: JsValue) -> Result<RtkFloatSolution, JsValue> {
 /// `config` is a plain object; see the `RtkFixedConfig` TypeScript type. Throws
 /// a `TypeError` for malformed input and an `Error` if the solve fails.
 #[wasm_bindgen(js_name = solveRtkFixed)]
-pub fn solve_rtk_fixed(config: JsValue) -> Result<RtkFixedSolution, JsValue> {
+pub fn solve_rtk_fixed(
+    #[wasm_bindgen(unchecked_param_type = "RtkFixedConfig")] config: JsValue,
+) -> Result<RtkFixedSolution, JsValue> {
     let cfg: FixedConfigInput = crate::decode::from_value(config)
         .map_err(|e| type_error(&format!("invalid RTK fixed config: {e}")))?;
 
@@ -396,7 +450,7 @@ impl RtkFloatSolution {
     }
 
     /// Float single-difference ambiguities, metres, as an id-keyed object.
-    #[wasm_bindgen(getter, js_name = ambiguitiesM)]
+    #[wasm_bindgen(getter, js_name = ambiguitiesM, unchecked_return_type = "Record<string, number>")]
     pub fn ambiguities_m(&self) -> JsValue {
         ambiguity_object(self.inner.ambiguities_m.iter().cloned())
     }

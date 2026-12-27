@@ -430,7 +430,7 @@ impl MappingFactors {
 pub fn tropo_zenith_delay(
     lat_deg: f64,
     height_m: f64,
-    met: JsValue,
+    #[wasm_bindgen(unchecked_param_type = "SurfaceMetInput")] met: JsValue,
     #[wasm_bindgen(unchecked_optional_param_type = "TropoModelInput | null")] model: JsValue,
 ) -> Result<ZenithDelay, JsValue> {
     let receiver = receiver(lat_deg, 0.0, height_m)?;
@@ -482,7 +482,7 @@ pub fn tropo_slant_delay(
     lat_deg: f64,
     lon_deg: f64,
     height_m: f64,
-    met: JsValue,
+    #[wasm_bindgen(unchecked_param_type = "SurfaceMetInput")] met: JsValue,
     jd_whole: f64,
     jd_fraction: f64,
 ) -> Result<f64, JsValue> {

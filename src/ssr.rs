@@ -27,6 +27,24 @@ use crate::frames::ExactEpochQueryValue;
 use crate::rinex_nav::BroadcastEphemeris;
 
 #[wasm_bindgen(typescript_custom_section)]
+const DECODED_SSR_TYPES: &str = r#"
+/** An SSR message decoded by `decodeSsr`, as raw transmitted fields. */
+export interface DecodedSsrMessage {
+  messageNumber: number;
+  igsSsrVersion: number | undefined;
+  system: RinexLintSystem;
+  kind: RtcmSsrMessage["kind"];
+  header: RtcmSsrHeader;
+  orbit: Array<Omit<RtcmSsrOrbit, "iodCrc"> & { iodCrc: number | undefined }>;
+  clock: RtcmSsrClock[];
+  codeBias: Array<{ satelliteId: number; biases: Array<{ signalId: number; bias: number }> }>;
+  phaseBias: RtcmSsrPhaseBias[];
+  ura: [number, number][];
+  paddingBitCount: number;
+}
+"#;
+
+#[wasm_bindgen(typescript_custom_section)]
 const TS_SSR_SIZE_DEFINITIONS: &str = r#"
 export interface SsrCorrectedState {
   positionEcefM: [number, number, number];
@@ -616,7 +634,7 @@ fn decode_message(bytes: &[u8], framed: bool) -> Result<Message, JsValue> {
     }
 }
 
-#[wasm_bindgen(js_name = decodeSsr)]
+#[wasm_bindgen(js_name = decodeSsr, unchecked_return_type = "DecodedSsrMessage")]
 pub fn decode_ssr(bytes: &[u8], framed: Option<bool>) -> Result<JsValue, JsValue> {
     match decode_message(bytes, framed.unwrap_or(false))? {
         Message::Ssr(ssr) => ssr_to_js(ssr),

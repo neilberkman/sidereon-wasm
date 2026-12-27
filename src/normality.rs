@@ -82,7 +82,9 @@ pub fn kurtosis(x: &[f64], fisher: Option<bool>, bias: Option<bool>) -> Result<f
 /// default `true`). Returns `{ mean, variance, skewness, kurtosisExcess }`; the
 /// variance is the biased second central moment. Delegates to
 /// `sidereon_core::quality::normality::moments`.
-#[wasm_bindgen]
+#[wasm_bindgen(
+    unchecked_return_type = "{ mean: number; variance: number; skewness: number; kurtosisExcess: number }"
+)]
 pub fn moments(x: &[f64], fisher: Option<bool>, bias: Option<bool>) -> Result<JsValue, JsValue> {
     let stats =
         core_moments(x, fisher.unwrap_or(true), bias.unwrap_or(true)).map_err(normality_err)?;
@@ -101,7 +103,7 @@ pub fn moments(x: &[f64], fisher: Option<bool>, bias: Option<bool>) -> Result<Js
 /// and the chi-square(2) survival `pValue = exp(-statistic/2)`, matching
 /// `scipy.stats.jarque_bera`. Delegates to
 /// `sidereon_core::quality::normality::jarque_bera`.
-#[wasm_bindgen(js_name = jarqueBera)]
+#[wasm_bindgen(js_name = jarqueBera, unchecked_return_type = "{ statistic: number; pValue: number }")]
 pub fn jarque_bera(x: &[f64]) -> Result<JsValue, JsValue> {
     let jb = core_jarque_bera(x).map_err(normality_err)?;
     to_object(&JarqueBeraObject {
@@ -117,7 +119,7 @@ pub fn jarque_bera(x: &[f64]) -> Result<JsValue, JsValue> {
 /// `n = 3`; Royston 1992 for `n >= 4`) for the sample, each rounded once; `w` is in `(0, 1]` (closer to
 /// one is more Gaussian). Delegates to
 /// `sidereon_core::quality::normality::shapiro_wilk`.
-#[wasm_bindgen(js_name = shapiroWilk)]
+#[wasm_bindgen(js_name = shapiroWilk, unchecked_return_type = "{ w: number; pValue: number }")]
 pub fn shapiro_wilk(x: &[f64]) -> Result<JsValue, JsValue> {
     let sw = core_shapiro_wilk(x).map_err(normality_err)?;
     to_object(&ShapiroWilkObject {

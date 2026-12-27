@@ -50,6 +50,34 @@ use crate::sp3::{
     velocity_selected_at_query, Sp3, Sp3State,
 };
 
+#[wasm_bindgen(typescript_custom_section)]
+const EPHEMERIS_SAMPLE_TYPES: &str = r#"
+export interface EphemerisSampleRow {
+  sat: string;
+  epochJ2000S: number;
+  status: "valid" | "gap";
+  positionEcefM: [number, number, number] | null;
+  clockS: number | null;
+}
+"#;
+
+#[wasm_bindgen(typescript_custom_section)]
+const RANGE_REQUEST_TYPES: &str = r#"
+export interface RangePredictionRequest {
+  /** A satellite token such as `"G01"`. */
+  sat: string;
+  receiverEcefM: Vec3;
+  tRxJ2000S: number;
+}
+
+export interface RangePrediction {
+  geometricRangeM: number;
+  satClockS: number | null;
+  transmitTimeJ2000S: number;
+  satPosEcefM: [number, number, number];
+}
+"#;
+
 fn parse_sat(token: &str) -> Result<GnssSatelliteId, JsValue> {
     token
         .parse::<GnssSatelliteId>()
@@ -500,8 +528,13 @@ impl PreciseEphemerisSampleSource {
     /// Predict geometric ranges for many requests in one call. See the shared
     /// [`predictRanges`](crate::precise_samples::predict_ranges_over) contract;
     /// this is the sample-source entry point.
-    #[wasm_bindgen(js_name = predictRanges)]
-    pub fn predict_ranges(&self, requests: JsValue, options: JsValue) -> Result<JsValue, JsValue> {
+    #[wasm_bindgen(js_name = predictRanges, unchecked_return_type = "RangePrediction[]")]
+    pub fn predict_ranges(
+        &self,
+        #[wasm_bindgen(unchecked_param_type = "readonly RangePredictionRequest[]")]
+        requests: JsValue,
+        #[wasm_bindgen(unchecked_optional_param_type = "PredictOptions | null")] options: JsValue,
+    ) -> Result<JsValue, JsValue> {
         predict_ranges_over(&self.inner, requests, options)
     }
 
@@ -520,8 +553,8 @@ impl PreciseEphemerisSampleSource {
     )]
     pub fn observable_states_at_j2000_s(
         &self,
-        satellites: JsValue,
-        epochs_j2000_s: JsValue,
+        #[wasm_bindgen(unchecked_param_type = "readonly string[]")] satellites: JsValue,
+        #[wasm_bindgen(unchecked_param_type = "NumberArray")] epochs_j2000_s: JsValue,
     ) -> Result<JsValue, JsValue> {
         observable_states_at_j2000_s_over(&self.inner, satellites, epochs_j2000_s)
     }
@@ -538,7 +571,7 @@ impl PreciseEphemerisSampleSource {
     )]
     pub fn observable_states_at_shared_j2000_s(
         &self,
-        satellites: JsValue,
+        #[wasm_bindgen(unchecked_param_type = "readonly string[]")] satellites: JsValue,
         epoch_j2000_s: f64,
     ) -> Result<JsValue, JsValue> {
         observable_states_at_shared_j2000_s_over(&self.inner, satellites, epoch_j2000_s)
@@ -964,8 +997,13 @@ impl PreciseEphemerisInterpolant {
     /// `requests` is an array of `{ sat, receiverEcefM, tRxJ2000S }` objects.
     /// Positions are ECEF metres and epochs are seconds since J2000 on this
     /// handle's time scale. The output matches [`Sp3.predictRanges`].
-    #[wasm_bindgen(js_name = predictRanges)]
-    pub fn predict_ranges(&self, requests: JsValue, options: JsValue) -> Result<JsValue, JsValue> {
+    #[wasm_bindgen(js_name = predictRanges, unchecked_return_type = "RangePrediction[]")]
+    pub fn predict_ranges(
+        &self,
+        #[wasm_bindgen(unchecked_param_type = "readonly RangePredictionRequest[]")]
+        requests: JsValue,
+        #[wasm_bindgen(unchecked_optional_param_type = "PredictOptions | null")] options: JsValue,
+    ) -> Result<JsValue, JsValue> {
         predict_ranges_over(&self.inner, requests, options)
     }
 
@@ -982,8 +1020,8 @@ impl PreciseEphemerisInterpolant {
     )]
     pub fn observable_states_at_j2000_s(
         &self,
-        satellites: JsValue,
-        epochs_j2000_s: JsValue,
+        #[wasm_bindgen(unchecked_param_type = "readonly string[]")] satellites: JsValue,
+        #[wasm_bindgen(unchecked_param_type = "NumberArray")] epochs_j2000_s: JsValue,
     ) -> Result<JsValue, JsValue> {
         observable_states_at_j2000_s_over(&self.inner, satellites, epochs_j2000_s)
     }
@@ -1000,7 +1038,7 @@ impl PreciseEphemerisInterpolant {
     )]
     pub fn observable_states_at_shared_j2000_s(
         &self,
-        satellites: JsValue,
+        #[wasm_bindgen(unchecked_param_type = "readonly string[]")] satellites: JsValue,
         epoch_j2000_s: f64,
     ) -> Result<JsValue, JsValue> {
         observable_states_at_shared_j2000_s_over(&self.inner, satellites, epoch_j2000_s)
@@ -1268,7 +1306,7 @@ fn sample_over(
     to_js(&out)
 }
 
-#[wasm_bindgen(js_name = sampleSp3Ephemeris)]
+#[wasm_bindgen(js_name = sampleSp3Ephemeris, unchecked_return_type = "EphemerisSampleRow[]")]
 pub fn sample_sp3_ephemeris(
     sp3: &Sp3,
     satellites: Vec<String>,
@@ -1279,7 +1317,7 @@ pub fn sample_sp3_ephemeris(
     sample_over(&sp3.inner, satellites, start_j2000_s, stop_j2000_s, step_s)
 }
 
-#[wasm_bindgen(js_name = sampleBroadcastEphemeris)]
+#[wasm_bindgen(js_name = sampleBroadcastEphemeris, unchecked_return_type = "EphemerisSampleRow[]")]
 pub fn sample_broadcast_ephemeris(
     broadcast: &BroadcastEphemeris,
     satellites: Vec<String>,
@@ -1302,7 +1340,7 @@ pub fn sample_broadcast_ephemeris(
 /// `sidereon_core::ephemeris::OBSERVABLE_STATE_MISSING_POSITION_ECEF_M`. Always
 /// check `elementResults[i].ok` or `statuses[i]` before using
 /// `positionsEcefM[i]`.
-#[wasm_bindgen(js_name = observableStateMissingPositionEcefM)]
+#[wasm_bindgen(js_name = observableStateMissingPositionEcefM, unchecked_return_type = "[number, number, number]")]
 pub fn observable_state_missing_position_ecef_m() -> Result<JsValue, JsValue> {
     to_js(&OBSERVABLE_STATE_MISSING_POSITION_ECEF_M)
 }
@@ -1324,8 +1362,8 @@ impl Sp3 {
     )]
     pub fn observable_states_at_j2000_s(
         &self,
-        satellites: JsValue,
-        epochs_j2000_s: JsValue,
+        #[wasm_bindgen(unchecked_param_type = "readonly string[]")] satellites: JsValue,
+        #[wasm_bindgen(unchecked_param_type = "NumberArray")] epochs_j2000_s: JsValue,
     ) -> Result<JsValue, JsValue> {
         observable_states_at_j2000_s_over(&self.inner, satellites, epochs_j2000_s)
     }
@@ -1342,7 +1380,7 @@ impl Sp3 {
     )]
     pub fn observable_states_at_shared_j2000_s(
         &self,
-        satellites: JsValue,
+        #[wasm_bindgen(unchecked_param_type = "readonly string[]")] satellites: JsValue,
         epoch_j2000_s: f64,
     ) -> Result<JsValue, JsValue> {
         observable_states_at_shared_j2000_s_over(&self.inner, satellites, epoch_j2000_s)
@@ -1364,8 +1402,8 @@ impl BroadcastEphemeris {
     )]
     pub fn observable_states_at_j2000_s(
         &self,
-        satellites: JsValue,
-        epochs_j2000_s: JsValue,
+        #[wasm_bindgen(unchecked_param_type = "readonly string[]")] satellites: JsValue,
+        #[wasm_bindgen(unchecked_param_type = "NumberArray")] epochs_j2000_s: JsValue,
     ) -> Result<JsValue, JsValue> {
         observable_states_at_j2000_s_over(self.inner.as_ref(), satellites, epochs_j2000_s)
     }
@@ -1382,7 +1420,7 @@ impl BroadcastEphemeris {
     )]
     pub fn observable_states_at_shared_j2000_s(
         &self,
-        satellites: JsValue,
+        #[wasm_bindgen(unchecked_param_type = "readonly string[]")] satellites: JsValue,
         epoch_j2000_s: f64,
     ) -> Result<JsValue, JsValue> {
         observable_states_at_shared_j2000_s_over(self.inner.as_ref(), satellites, epoch_j2000_s)
@@ -1399,8 +1437,8 @@ impl BroadcastEphemeris {
 /// broadcast source through one `&dyn ObservableEphemerisSource` path.
 ///
 /// `requests` is an array of `{ sat, receiverEcefM, tRxJ2000S }` objects and
-/// `options` the shared `{ carrierHz?, lightTime?, sagnac? }` predict options
-/// (`carrierHz` is unused for ranges; `lightTime` / `sagnac` are honored).
+/// `options` the shared `{ carrierHz?, lightTime?, sagnac?, extrapolate? }` predict
+/// options (`carrierHz` is unused for ranges, the others are honored).
 /// Returns an array of `{ geometricRangeM, satClockS, transmitTimeJ2000S,
 /// satPosEcefM }`, index-aligned to `requests`. Throws a `TypeError` for a
 /// malformed request, a `RangeError` for a non-finite receiver or epoch, and an

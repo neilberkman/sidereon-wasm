@@ -364,6 +364,7 @@ impl PppRaimFdeResult {
 
 #[wasm_bindgen(js_name = pppRaimGlobalTest)]
 pub fn global_test(
+    #[wasm_bindgen(unchecked_param_type = "readonly PppFloatResidualInput[]")]
     residual_values: JsValue,
     n_states: f64,
     config: Option<PppRaimConfig>,
@@ -380,7 +381,9 @@ pub fn global_test(
 }
 #[wasm_bindgen(js_name = pppRaimGlobalTestWithGeometry)]
 pub fn global_test_with_geometry(
+    #[wasm_bindgen(unchecked_param_type = "readonly PppFloatResidualInput[]")]
     residual_values: JsValue,
+    #[wasm_bindgen(unchecked_param_type = "readonly PppRaimGeometryRow[]")]
     geometry_values: JsValue,
     config: Option<PppRaimConfig>,
 ) -> Result<PppRaimResult, JsValue> {
@@ -394,7 +397,9 @@ pub fn global_test_with_geometry(
 }
 #[wasm_bindgen(js_name = pppRaimPerSatelliteStatistics)]
 pub fn per_satellite_statistics(
+    #[wasm_bindgen(unchecked_param_type = "readonly PppFloatResidualInput[]")]
     residual_values: JsValue,
+    #[wasm_bindgen(unchecked_param_type = "readonly PppRaimGeometryRow[]")]
     geometry_values: JsValue,
     config: Option<PppRaimConfig>,
 ) -> Result<PppRaimIdentification, JsValue> {
@@ -503,9 +508,9 @@ fn fde(
 #[wasm_bindgen(js_name = pppFdeFloatEpoch)]
 pub fn fde_float_epoch(
     sp3: &Sp3,
-    epoch: JsValue,
-    initial_state: JsValue,
-    solve_config: JsValue,
+    #[wasm_bindgen(unchecked_param_type = "PppEpoch")] epoch: JsValue,
+    #[wasm_bindgen(unchecked_param_type = "PppFloatState")] initial_state: JsValue,
+    #[wasm_bindgen(unchecked_param_type = "PppFloatConfig")] solve_config: JsValue,
     raim_config: Option<PppRaimConfig>,
 ) -> Result<PppRaimFdeResult, JsValue> {
     fde(sp3, epoch, initial_state, solve_config, raim_config)
@@ -513,9 +518,9 @@ pub fn fde_float_epoch(
 #[wasm_bindgen(js_name = solvePppFloatEpochWithRaim)]
 pub fn solve_float_epoch_with_raim(
     sp3: &Sp3,
-    epoch: JsValue,
-    initial_state: JsValue,
-    solve_config: JsValue,
+    #[wasm_bindgen(unchecked_param_type = "PppEpoch")] epoch: JsValue,
+    #[wasm_bindgen(unchecked_param_type = "PppFloatState")] initial_state: JsValue,
+    #[wasm_bindgen(unchecked_param_type = "PppFloatConfig")] solve_config: JsValue,
     raim_config: Option<PppRaimConfig>,
 ) -> Result<PppRaimFdeResult, JsValue> {
     fde(sp3, epoch, initial_state, solve_config, raim_config)

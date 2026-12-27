@@ -22,6 +22,29 @@ use sidereon_core::rtk_filter::{
 use crate::error::{engine_error, type_error};
 use crate::rtk::{FixedOptionsInput, FloatOptionsInput, MeasModelInput, SatMeasInput};
 
+#[wasm_bindgen(typescript_custom_section)]
+const MOVING_BASELINE_TYPES: &str = r#"
+export interface MovingBaselineEpoch extends RtkSolveEpoch {
+  basePositionM: Vec3;
+}
+
+export interface MovingBaselineConfig {
+  epochs: readonly MovingBaselineEpoch[];
+  ambiguityIds: readonly string[];
+  ambiguitySatellites: Record<string, string>;
+  wavelengthsM: Record<string, number>;
+  offsetsM: Record<string, number>;
+  floatOnlySystems?: readonly string[] | null;
+  model: RtkMeasModel;
+  floatOptions?: RtkFloatSolveOptions | null;
+  fixedOptions?: RtkFixedSolveOptions | null;
+  /** Defaults to zero. */
+  initialBaselineM?: Vec3 | null;
+  /** Start each epoch from the baseline of the one before. Defaults to `true`. */
+  warmStart?: boolean | null;
+}
+"#;
+
 /// One moving-baseline epoch: the base receiver's own ECEF position this epoch
 /// plus the standard RTK epoch observations.
 #[derive(Deserialize)]
@@ -87,7 +110,9 @@ fn status_label(status: MovingBaselineStatus) -> String {
 /// names the failing epoch index). Delegates to
 /// `sidereon_core::rtk_filter::moving_baseline::solve_moving_baseline`.
 #[wasm_bindgen(js_name = solveMovingBaseline)]
-pub fn solve_moving_baseline(config: JsValue) -> Result<Vec<MovingBaselineSolution>, JsValue> {
+pub fn solve_moving_baseline(
+    #[wasm_bindgen(unchecked_param_type = "MovingBaselineConfig")] config: JsValue,
+) -> Result<Vec<MovingBaselineSolution>, JsValue> {
     let cfg: MovingBaselineConfigInput = crate::decode::from_value(config)
         .map_err(|e| type_error(&format!("invalid moving-baseline config: {e}")))?;
 

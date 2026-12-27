@@ -22,6 +22,43 @@ use sidereon_core::Wgs84Geodetic;
 use crate::error::{engine_error, range_error, stated, type_error};
 use crate::marshal::mat3_from_flat;
 
+#[wasm_bindgen(typescript_custom_section)]
+const GEOFENCE_TYPES: &str = r#"
+/** Further properties are ignored. */
+export type GeofenceUncertainty =
+  | {
+      kind: "enuCovarianceM2" | "enu_covariance_m2" | "ecefCovarianceM2" | "ecef_covariance_m2";
+      /** 9 numbers, row-major. */
+      covarianceM2: NumberArray;
+    }
+  | { kind: "cepRadiusM" | "cep_radius_m"; radiusM: number }
+  | { kind: "horizontalRadius" | "horizontal_radius"; radiusM: number; probability: number };
+
+/** Further properties are ignored, and so is a misspelled optional one. */
+export interface GeofencePositionEstimate {
+  latRad: number;
+  lonRad: number;
+  /** Defaults to 0. */
+  heightM?: number | null;
+  uncertainty: GeofenceUncertainty;
+}
+
+export interface GeofenceProbabilityOptions {
+  /** Defaults to `"boundaryNormal"`. */
+  method?: "boundaryNormal" | "boundary_normal" | "planarQuadrature" | "planar_quadrature" | null;
+  /** Read by the crossing functions. */
+  enterConfidence?: number | null;
+  /** Read by the crossing functions. */
+  leaveConfidence?: number | null;
+}
+
+export interface GeofenceCrossingEvent {
+  sampleIndex: number;
+  kind: "entered" | "left";
+  insideProbability: number;
+}
+"#;
+
 fn to_js<T: Serialize>(value: &T) -> Result<JsValue, JsValue> {
     value
         .serialize(&serde_wasm_bindgen::Serializer::json_compatible())
@@ -444,7 +481,8 @@ impl Geofence {
         lat_rad: f64,
         lon_rad: f64,
         height_m: f64,
-        uncertainty_value: JsValue,
+        #[wasm_bindgen(unchecked_param_type = "GeofenceUncertainty")] uncertainty_value: JsValue,
+        #[wasm_bindgen(unchecked_optional_param_type = "GeofenceProbabilityOptions | null")]
         options: JsValue,
     ) -> Result<f64, JsValue> {
         let position = geodetic(lat_rad, lon_rad, height_m)?;
@@ -464,10 +502,12 @@ impl Geofence {
     ///
     /// A sample may have further properties: a misspelled optional one is
     /// ignored.
-    #[wasm_bindgen(js_name = crossingProbability)]
+    #[wasm_bindgen(js_name = crossingProbability, unchecked_return_type = "GeofenceCrossingEvent[]")]
     pub fn crossing_probability(
         &self,
+        #[wasm_bindgen(unchecked_param_type = "readonly GeofencePositionEstimate[]")]
         samples: JsValue,
+        #[wasm_bindgen(unchecked_optional_param_type = "GeofenceProbabilityOptions | null")]
         options: JsValue,
     ) -> Result<JsValue, JsValue> {
         let sample_inputs: Vec<PositionEstimateInput> = crate::decode::from_value(samples)
@@ -546,7 +586,7 @@ pub fn geofence_containment_probability(
     lat_rad: f64,
     lon_rad: f64,
     height_m: f64,
-    uncertainty_value: JsValue,
+    #[wasm_bindgen(unchecked_param_type = "GeofenceUncertainty")] uncertainty_value: JsValue,
 ) -> Result<f64, JsValue> {
     Geofence::new(vertices)?.containment_probability(
         lat_rad,
@@ -560,10 +600,11 @@ pub fn geofence_containment_probability(
 /// Probabilistic crossing detection with default hysteresis.
 ///
 /// A sample may have further properties: a misspelled optional one is ignored.
-#[wasm_bindgen(js_name = geofenceCrossingProbability)]
+#[wasm_bindgen(js_name = geofenceCrossingProbability, unchecked_return_type = "GeofenceCrossingEvent[]")]
 pub fn geofence_crossing_probability(
     vertices: &[f64],
-    samples: JsValue,
+    #[wasm_bindgen(unchecked_param_type = "readonly GeofencePositionEstimate[]")] samples: JsValue,
+    #[wasm_bindgen(unchecked_optional_param_type = "GeofenceProbabilityOptions | null")]
     options: JsValue,
 ) -> Result<JsValue, JsValue> {
     Geofence::new(vertices)?.crossing_probability(samples, options)

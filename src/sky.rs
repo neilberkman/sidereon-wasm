@@ -28,6 +28,15 @@ use crate::astro_error::{body_observation_error, event_finder_error};
 use crate::error::{range_error, type_error, ut1_validity, validated_object};
 use crate::marshal::utc_instant;
 
+#[wasm_bindgen(typescript_custom_section)]
+const MOON_ELEVATION_TYPES: &str = r#"
+export interface MoonElevationOptions {
+  elevationThresholdDeg?: number | null;
+  stepSeconds?: number | null;
+  timeToleranceSeconds?: number | null;
+}
+"#;
+
 /// Build a geodetic station from degrees / kilometres, rejecting non-finite
 /// fields (`RangeError`).
 fn station(
@@ -95,7 +104,7 @@ fn to_object<T: Serialize>(value: &T) -> Result<JsValue, JsValue> {
 /// `epochUnixUs` is the UTC instant as unix microseconds. Returns
 /// `{ azimuthDeg, elevationDeg, rangeKm }` (azimuth clockwise from north).
 /// Delegates to `sidereon_core::astro::bodies::sun_az_el`.
-#[wasm_bindgen(js_name = sunAzEl)]
+#[wasm_bindgen(js_name = sunAzEl, unchecked_return_type = "BodyAzEl")]
 pub fn sun_az_el(
     latitude_deg: f64,
     longitude_deg: f64,
@@ -113,7 +122,7 @@ pub fn sun_az_el(
 /// Topocentric azimuth/elevation/range of the Moon from a ground site,
 /// including the diurnal parallax. See [`sunAzEl`] for the argument shapes.
 /// Delegates to `sidereon_core::astro::bodies::moon_az_el`.
-#[wasm_bindgen(js_name = moonAzEl)]
+#[wasm_bindgen(js_name = moonAzEl, unchecked_return_type = "BodyAzEl")]
 pub fn moon_az_el(
     latitude_deg: f64,
     longitude_deg: f64,
@@ -201,7 +210,7 @@ pub fn moon_illumination_with_validity(
 /// `{ illuminatedFraction, phaseAngleDeg }` (0 = new, 1 = full). See [`sunAzEl`]
 /// for the argument shapes. Delegates to
 /// `sidereon_core::astro::bodies::moon_illumination`.
-#[wasm_bindgen(js_name = moonIllumination)]
+#[wasm_bindgen(js_name = moonIllumination, unchecked_return_type = "MoonIlluminationResult")]
 pub fn moon_illumination(
     latitude_deg: f64,
     longitude_deg: f64,
@@ -307,7 +316,7 @@ pub fn find_moon_elevation_crossings(
     altitude_km: f64,
     start_unix_us: js_sys::BigInt,
     end_unix_us: js_sys::BigInt,
-    options: JsValue,
+    #[wasm_bindgen(unchecked_optional_param_type = "MoonElevationOptions | null")] options: JsValue,
 ) -> Result<Vec<MoonElevationCrossing>, JsValue> {
     let start_unix_us = crate::error::i64_arg(start_unix_us, "startUnixUs")?;
     let end_unix_us = crate::error::i64_arg(end_unix_us, "endUnixUs")?;
@@ -356,6 +365,7 @@ pub fn find_moon_elevation_crossings_with_validity(
     altitude_km: f64,
     start_unix_us: js_sys::BigInt,
     end_unix_us: js_sys::BigInt,
+    #[wasm_bindgen(unchecked_param_type = "MoonElevationOptions | null | undefined")]
     options: JsValue,
     ut1: Option<String>,
 ) -> Result<JsValue, JsValue> {

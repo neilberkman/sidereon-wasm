@@ -15,6 +15,21 @@ use sidereon_core::astro::state::CartesianState;
 use crate::error::{engine_error, type_error};
 use crate::marshal::{mat3_flat, vec3_finite};
 
+#[wasm_bindgen(typescript_custom_section)]
+const RELATIVE_STATE_TYPES: &str = r#"
+export interface InertialStateInput {
+  epochS: number;
+  positionKm: Vec3;
+  velocityKmS: Vec3;
+}
+
+export interface InertialStateValue {
+  epochS: number;
+  positionKm: [number, number, number];
+  velocityKmS: [number, number, number];
+}
+"#;
+
 #[derive(Deserialize)]
 #[serde(rename(deserialize = "record"))]
 #[serde(rename_all = "camelCase")]
@@ -93,8 +108,11 @@ pub fn lvlh_rotation(position_km: &[f64], velocity_km_s: &[f64]) -> Result<Vec<f
     ))
 }
 
-#[wasm_bindgen(js_name = relativeState)]
-pub fn relative_state(chief: JsValue, deputy: JsValue) -> Result<JsValue, JsValue> {
+#[wasm_bindgen(js_name = relativeState, unchecked_return_type = "InertialStateValue")]
+pub fn relative_state(
+    #[wasm_bindgen(unchecked_param_type = "InertialStateInput")] chief: JsValue,
+    #[wasm_bindgen(unchecked_param_type = "InertialStateInput")] deputy: JsValue,
+) -> Result<JsValue, JsValue> {
     let chief = state_from_js(chief, "chief")?;
     let deputy = state_from_js(deputy, "deputy")?;
     state_to_js(core_relative_state(&chief, &deputy).map_err(rtn_error)?)
@@ -114,8 +132,12 @@ pub fn cw_stm(n_rad_s: f64, dt_s: f64) -> Result<Vec<f64>, JsValue> {
 
 /// Propagate a relative state by the closed-form Clohessy-Wiltshire solution.
 /// Every component is the double nearest to the exact value.
-#[wasm_bindgen(js_name = cwPropagate)]
-pub fn cw_propagate(rel: JsValue, n_rad_s: f64, dt_s: f64) -> Result<JsValue, JsValue> {
+#[wasm_bindgen(js_name = cwPropagate, unchecked_return_type = "InertialStateValue")]
+pub fn cw_propagate(
+    #[wasm_bindgen(unchecked_param_type = "InertialStateInput")] rel: JsValue,
+    n_rad_s: f64,
+    dt_s: f64,
+) -> Result<JsValue, JsValue> {
     let rel = state_from_js(rel, "relativeState")?;
     state_to_js(core_cw_propagate(&rel, n_rad_s, dt_s).map_err(rtn_error)?)
 }

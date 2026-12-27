@@ -51,6 +51,41 @@ use crate::sgp4_error::{
 };
 
 #[wasm_bindgen(typescript_custom_section)]
+const TLE_FIT_RESULT_TYPES: &str = r#"
+/** Fitted SGP4 elements of a `TleFit`, in the engine's own field names. */
+export interface TleFitElements {
+  epoch: [number, number];
+  bstar: number;
+  mean_motion_dot: number | undefined;
+  mean_motion_double_dot: number | undefined;
+  eccentricity: number;
+  argument_of_perigee_deg: number;
+  inclination_deg: number;
+  mean_anomaly_deg: number;
+  mean_motion_rev_per_day: number;
+  right_ascension_deg: number;
+  catalog_number: number | undefined;
+  omm_epoch_days?: number;
+}
+
+/** Fit statistics of a `TleFit`, in the engine's own field names. */
+export interface TleFitStatistics {
+  rms_position_km: number;
+  max_position_km: number;
+  rms_position_axes_km: [number, number, number];
+  rms_velocity_km_s: number | undefined;
+  tle_rms_position_km: number;
+  status: number;
+  nfev: number;
+  njev: number;
+  cost: number;
+  optimality: number;
+  bstar_observable: boolean;
+  seed_refine_passes: number;
+}
+"#;
+
+#[wasm_bindgen(typescript_custom_section)]
 const TS_OPS_MODE: &str = r#"
 export type OpsMode = "improved" | "afspc";
 "#;
@@ -1092,7 +1127,7 @@ pub struct TleFit {
 
 #[wasm_bindgen]
 impl TleFit {
-    #[wasm_bindgen(getter)]
+    #[wasm_bindgen(getter, unchecked_return_type = "TleFitElements")]
     pub fn elements(&self) -> Result<JsValue, JsValue> {
         serde_wasm_bindgen::to_value(&self.inner.elements).map_err(|e| type_error(&e.to_string()))
     }
@@ -1117,7 +1152,7 @@ impl TleFit {
         Omm::from_core(self.inner.omm.clone())
     }
 
-    #[wasm_bindgen(getter)]
+    #[wasm_bindgen(getter, unchecked_return_type = "TleFitStatistics")]
     pub fn stats(&self) -> Result<JsValue, JsValue> {
         serde_wasm_bindgen::to_value(&self.inner.stats).map_err(|e| type_error(&e.to_string()))
     }

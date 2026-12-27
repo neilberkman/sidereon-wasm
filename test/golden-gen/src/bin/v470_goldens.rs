@@ -5899,7 +5899,7 @@ fn reworked_models_section(fixtures: &Path) -> Value {
     let mut default_gap_opts = Sp3OrbitEventOptions::default();
     default_gap_opts.satellites = SatelliteSelection::Satellites(vec![g03]);
     default_gap_opts.product_disagreement_bound_m = None;
-    default_gap_opts.hold_out_tolerance_m = None;
+    default_gap_opts.orbit_residual_tolerance = None;
     let default_rep = sp3_orbit_events(&[&day4, &day5, &day6], &default_gap_opts).unwrap();
     let default_rms = default_rep
         .timeline(g03)

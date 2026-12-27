@@ -46,6 +46,159 @@ use crate::label::{lower_camel_variant, Label};
 use crate::rinex_nav::BroadcastEphemeris;
 use crate::spp::{self, SppSolution};
 
+#[wasm_bindgen(typescript_custom_section)]
+const SBAS_MESSAGE_TYPES: &str = r#"
+/** Reserved bits of an SBAS message: `width` bits holding `value`. */
+export interface SbasReservedBits {
+  value: number;
+  width: number;
+}
+
+export interface SbasLongTermRecord {
+  monitoredIndex: number;
+  iode: number;
+  deltaX: number;
+  deltaY: number;
+  deltaZ: number;
+  deltaXRate: number;
+  deltaYRate: number;
+  deltaZRate: number;
+  deltaAF0: number;
+  deltaAF1: number;
+  timeOfDayS: number | null;
+}
+
+export interface SbasLongTermHalf {
+  velocityCode: boolean;
+  iodp: number;
+  records: SbasLongTermRecord[];
+  reserved: SbasReservedBits[];
+}
+
+/** The decoded raw fields of an SBAS message, as a union on `kind`. */
+export type SbasMessagePayload =
+  | { kind: "doNotUse" | "networkTime" | "geoAlmanac"; preamble: number; data: number[] }
+  | {
+      kind: "prnMask";
+      preamble: number;
+      iodp: number;
+      mask: boolean[];
+      reserved: SbasReservedBits[];
+    }
+  | {
+      kind: "fastCorrections";
+      preamble: number;
+      messageType: number;
+      iodf: number;
+      iodp: number;
+      prc: number[];
+      udrei: number[];
+      reserved: SbasReservedBits[];
+    }
+  | {
+      kind: "integrity";
+      preamble: number;
+      iodf: number[];
+      udrei: number[];
+      reserved: SbasReservedBits[];
+    }
+  | {
+      kind: "fastDegradation";
+      preamble: number;
+      systemLatencyS: number;
+      iodp: number;
+      ai: number[];
+      reserved: SbasReservedBits[];
+    }
+  | {
+      kind: "geoNav";
+      preamble: number;
+      timeOfDayS: number;
+      ura: number;
+      xM: number;
+      yM: number;
+      zM: number;
+      xRateMS: number;
+      yRateMS: number;
+      zRateMS: number;
+      xAccelMS2: number;
+      yAccelMS2: number;
+      zAccelMS2: number;
+      aGf0S: number;
+      aGf1SS: number;
+      reserved: SbasReservedBits[];
+    }
+  | {
+      kind: "mixedCorrections";
+      preamble: number;
+      fast: {
+        iodf: number;
+        iodp: number;
+        blockId: number;
+        prc: number[];
+        udrei: number[];
+        reserved: SbasReservedBits[];
+      };
+      longTerm: SbasLongTermHalf;
+    }
+  | { kind: "longTermCorrections"; preamble: number; halves: SbasLongTermHalf[] }
+  | {
+      kind: "igpMask";
+      preamble: number;
+      bandNumber: number;
+      iodi: number;
+      mask: boolean[];
+      reserved: SbasReservedBits[];
+    }
+  | {
+      kind: "ionoDelays";
+      preamble: number;
+      bandNumber: number;
+      blockId: number;
+      iodi: number;
+      entries: Array<{ verticalDelay: number; givei: number }>;
+      reserved: SbasReservedBits[];
+    }
+  | { kind: "unsupported"; preamble: number; messageType: number; data: number[] };
+
+/** A decoded SBAS message. */
+export interface SbasDecodedMessage {
+  messageType: number;
+  form: "framed250" | "body226";
+  /** Debug text of the decoded message; read `message.kind` instead. */
+  kind: string;
+  message: SbasMessagePayload;
+  padBits: number;
+  departures: SbasDeparture[];
+}
+
+export interface SbasFastCorrection {
+  prcM: number;
+  rrcMS: number;
+  udrei: number;
+  tOfJ2000S: number;
+  iodf: number;
+}
+
+export interface SbasLongTermCorrection {
+  iode: number;
+  deltaEcefM: [number, number, number];
+  deltaEcefRateMS: [number, number, number];
+  deltaAf0S: number;
+  deltaAf1SS: number;
+  t0J2000S: number;
+}
+
+export interface SbasGeoNavState {
+  positionEcefM: [number, number, number];
+  velocityEcefMS: [number, number, number];
+  accelerationEcefMS2: [number, number, number];
+  clockOffsetS: number;
+  clockDriftSS: number;
+  t0J2000S: number;
+}
+"#;
+
 /// Ionospheric slant-delay variance model for [`SbasIonoGrid`].
 #[wasm_bindgen]
 #[non_exhaustive]
@@ -681,6 +834,7 @@ impl SbasLogBlock {
 
     /// Decode this raw message using its parsed wire form, under `policy`
     /// (`"strict"` by default, or `"lenient"`).
+    #[wasm_bindgen(unchecked_return_type = "SbasDecodedMessage")]
     pub fn decode(&self, policy: Option<String>) -> Result<JsValue, JsValue> {
         let (block, departures) = CoreSbasBlock::decode_with_policy(
             &self.inner.bytes,
@@ -846,7 +1000,7 @@ impl SbasLog {
 /// preamble other than `0x53`, `0x9A` and `0xC6`, or `"lenient"`, which reads
 /// it and reports it in `departures`. A framed block whose CRC does not match
 /// is refused under both.
-#[wasm_bindgen(js_name = decodeSbasMessage)]
+#[wasm_bindgen(js_name = decodeSbasMessage, unchecked_return_type = "SbasDecodedMessage")]
 pub fn decode_sbas_message(
     bytes: &[u8],
     form: Option<String>,
@@ -1183,7 +1337,7 @@ impl SbasCorrectionStore {
     ///
     /// `prcM` is meters, `rrcMS` is meters per second, and `tOfJ2000S` is
     /// seconds since J2000.
-    #[wasm_bindgen(js_name = fastCorrection)]
+    #[wasm_bindgen(js_name = fastCorrection, unchecked_return_type = "SbasFastCorrection | null")]
     pub fn fast_correction(&self, geo: &str, sat: &str) -> Result<JsValue, JsValue> {
         let geo = parse_sat(geo)?;
         let sat = parse_sat(sat)?;
@@ -1195,7 +1349,7 @@ impl SbasCorrectionStore {
     /// Position deltas are ECEF meters, rates are ECEF meters per second, clock
     /// deltas are seconds and seconds per second, and `t0J2000S` is seconds
     /// since J2000.
-    #[wasm_bindgen(js_name = longTermCorrection)]
+    #[wasm_bindgen(js_name = longTermCorrection, unchecked_return_type = "SbasLongTermCorrection | null")]
     pub fn long_term_correction(&self, geo: &str, sat: &str) -> Result<JsValue, JsValue> {
         let geo = parse_sat(geo)?;
         let sat = parse_sat(sat)?;
@@ -1208,7 +1362,7 @@ impl SbasCorrectionStore {
     /// meters, GIVE variances are square meters when present, `t0J2000S` is
     /// seconds since J2000, and `varianceModel` is `"do229"` (default)
     /// or `"rtklibAgeScaled"`.
-    #[wasm_bindgen(js_name = ionoGrid)]
+    #[wasm_bindgen(js_name = ionoGrid, unchecked_return_type = "SbasIonoGridPlain | null")]
     pub fn iono_grid(&self, geo: &str) -> Result<JsValue, JsValue> {
         let geo = parse_sat(geo)?;
         nullable(self.inner.iono_grid(geo).map(iono_grid))
@@ -1308,7 +1462,7 @@ impl SbasCorrectionStore {
     /// Positions are ECEF meters, velocities are ECEF meters per second,
     /// accelerations are ECEF meters per second squared, clock fields are
     /// seconds and seconds per second, and `t0J2000S` is seconds since J2000.
-    #[wasm_bindgen(js_name = geoNavState)]
+    #[wasm_bindgen(js_name = geoNavState, unchecked_return_type = "SbasGeoNavState | null")]
     pub fn geo_nav_state(&self, geo: &str) -> Result<JsValue, JsValue> {
         let geo = parse_sat(geo)?;
         nullable(self.inner.geo_nav(geo).map(geo_state))
@@ -1643,7 +1797,7 @@ impl SbasCorrectedEphemeris {
     }
 
     /// Current SBAS ionospheric grid for this source's GEO, or `null`.
-    #[wasm_bindgen(getter, js_name = ionoGrid)]
+    #[wasm_bindgen(getter, js_name = ionoGrid, unchecked_return_type = "SbasIonoGridPlain | null")]
     pub fn iono_grid(&self) -> Result<JsValue, JsValue> {
         nullable(self.inner.iono_grid().map(iono_grid))
     }
@@ -1657,7 +1811,7 @@ impl SbasCorrectedEphemeris {
 
 /// Convert an SBAS broadcast PRN number such as `129` to an SBAS satellite
 /// token such as `"S29"`. Returns `null` when the PRN is outside the SBAS range.
-#[wasm_bindgen(js_name = sbasPrnToSat)]
+#[wasm_bindgen(js_name = sbasPrnToSat, unchecked_return_type = "string | null")]
 pub fn sbas_prn_to_sat(broadcast_prn: f64) -> Result<JsValue, JsValue> {
     let broadcast_prn = crate::error::u16_arg(broadcast_prn, "broadcastPrn")?;
     Ok(core_sbas_prn_to_sat(broadcast_prn)
@@ -1669,7 +1823,7 @@ pub fn sbas_prn_to_sat(broadcast_prn: f64) -> Result<JsValue, JsValue> {
 /// such as `129`. Only the slots a broadcast PRN exists for convert, `S20`
 /// through `S58` (PRN 120 through 158); returns `null` for any other SBAS slot
 /// and for a satellite of another constellation.
-#[wasm_bindgen(js_name = satToSbasPrn)]
+#[wasm_bindgen(js_name = satToSbasPrn, unchecked_return_type = "number | null")]
 pub fn sat_to_sbas_prn(sat: &str) -> Result<JsValue, JsValue> {
     let sat = parse_sat(sat)?;
     Ok(core_sat_to_sbas_prn(sat)
@@ -1681,7 +1835,7 @@ pub fn sat_to_sbas_prn(sat: &str) -> Result<JsValue, JsValue> {
 ///
 /// Position is ECEF meters and clock is seconds at `tJ2000S`, seconds since
 /// J2000. Returns `null` when the selected SBAS mode cannot provide a state.
-#[wasm_bindgen(js_name = sbasCorrectedState)]
+#[wasm_bindgen(js_name = sbasCorrectedState, unchecked_return_type = "{ positionEcefM: [number, number, number]; clockS: number } | null")]
 pub fn sbas_corrected_state(
     broadcast: &BroadcastEphemeris,
     store: &SbasCorrectionStore,

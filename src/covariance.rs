@@ -30,6 +30,27 @@ use crate::force_model_input::{
 use crate::marshal::{covariance6_error, covariance6_flat, covariance6_from_flat, vec3_finite};
 
 #[wasm_bindgen(typescript_custom_section)]
+const COVARIANCE_TRANSPORT_TYPES: &str = r#"
+/** One step of `transportCovariance`. The state rotates the process noise from the RTN frame. */
+export interface CovarianceTransportSegment {
+  /** 36 numbers, row-major 6-by-6. */
+  stateTransitionMatrix: NumberArray;
+  dtS: number;
+  qRotationEpochS: number;
+  qRotationPositionKm: Vec3;
+  qRotationVelocityKmS: Vec3;
+}
+
+export interface CovarianceTransportOptions {
+  processNoise?: {
+    qRadialKm2S3?: number | null;
+    qTransverseKm2S3?: number | null;
+    qNormalKm2S3?: number | null;
+  } | null;
+}
+"#;
+
+#[wasm_bindgen(typescript_custom_section)]
 const TS_COVARIANCE: &str = r#"
 /** Request for `propagateCovariance`. */
 export interface CovariancePropagationRequest extends IntegratorOptions {
@@ -534,7 +555,9 @@ fn stm_from_flat(values: &[f64]) -> Result<StateTransitionMatrix, JsValue> {
 #[wasm_bindgen(js_name = transportCovariance)]
 pub fn transport_covariance_js(
     covariance: &[f64],
+    #[wasm_bindgen(unchecked_param_type = "readonly CovarianceTransportSegment[]")]
     segments: JsValue,
+    #[wasm_bindgen(unchecked_optional_param_type = "CovarianceTransportOptions | null")]
     options: JsValue,
 ) -> Result<CovarianceTransportResult, JsValue> {
     let covariance0 = covariance6_from_flat("covariance", covariance)?;

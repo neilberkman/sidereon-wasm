@@ -124,6 +124,31 @@ impl From<&CoreReport> for ReportJs {
 
 use crate::precise_samples::j2000_to_split;
 
+#[wasm_bindgen(typescript_custom_section)]
+const BROADCAST_COMPARISON_TYPES: &str = r#"
+export interface BroadcastComparisonStats {
+  count: number;
+  orbit3dRmsM: number | undefined;
+  orbit3dMaxM: number | undefined;
+  radialRmsM: number | undefined;
+  radialMaxM: number | undefined;
+  alongRmsM: number | undefined;
+  alongMaxM: number | undefined;
+  crossRmsM: number | undefined;
+  crossMaxM: number | undefined;
+  clockRmsM: number | undefined;
+  clockMaxM: number | undefined;
+  clockDatumRemovedRmsM: number | undefined;
+  clockDatumRemovedMaxM: number | undefined;
+}
+
+export interface BroadcastComparisonReport {
+  overall: BroadcastComparisonStats;
+  perSatellite: Array<{ satelliteId: string; stats: BroadcastComparisonStats }>;
+  missing: Array<{ satelliteId: string; count: number }>;
+}
+"#;
+
 #[wasm_bindgen]
 impl BroadcastEphemeris {
     /// Compare this broadcast product against a precise SP3 product over a
@@ -135,7 +160,7 @@ impl BroadcastEphemeris {
     /// epoch and at `epoch +/- round(stepS / 2)` for the centered velocity
     /// difference. Returns a `{ overall, perSatellite, missing }` report; metre
     /// fields are `null` where no compared epoch populated them.
-    #[wasm_bindgen(js_name = compareToSp3)]
+    #[wasm_bindgen(js_name = compareToSp3, unchecked_return_type = "BroadcastComparisonReport")]
     pub fn compare_to_sp3(
         &self,
         precise: &Sp3,
@@ -209,7 +234,7 @@ impl BroadcastEphemeris {
     /// system time, as in [`compareToSp3`]), and `velocityHalfS` defaults to
     /// `round(stepS / 2)`. Returns the same `{ overall, perSatellite, missing }`
     /// report shape.
-    #[wasm_bindgen(js_name = compareWindowToSp3)]
+    #[wasm_bindgen(js_name = compareWindowToSp3, unchecked_return_type = "BroadcastComparisonReport")]
     pub fn compare_window_to_sp3(
         &self,
         precise: &Sp3,

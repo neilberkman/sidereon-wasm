@@ -27,6 +27,65 @@ use crate::positioning_error::{positioning_error, static_detail};
 use crate::sp3::Sp3;
 use crate::spp;
 
+#[wasm_bindgen(typescript_custom_section)]
+const STATIC_SOLUTION_ROW_TYPES: &str = r#"
+export interface StaticClockBias {
+  epochIndex: number;
+  system: string;
+  clockS: number;
+}
+
+export interface StaticSolutionResidual {
+  epochIndex: number;
+  satelliteId: string;
+  residualM: number;
+  baseWeight: number;
+  effectiveWeight: number;
+  robustWeightRatio: number;
+}
+
+export type StaticInfluenceStatusLabel =
+  | "solved"
+  | "tooFewMeasurements"
+  | "singularGeometry"
+  | "invalidInput"
+  | "ephemerisUnavailable"
+  | "solveFailed";
+
+export interface StaticEpochInfluence {
+  epochIndex: number;
+  omittedMeasurements: number;
+  status: StaticInfluenceStatusLabel;
+  positionDeltaM: [number, number, number] | null;
+  positionDeltaNormM: number | null;
+  residualRmsM: number | null;
+  minRobustWeightRatio: number;
+}
+
+export interface StaticSatelliteInfluence {
+  epochIndex: number;
+  satelliteId: string;
+  status: StaticInfluenceStatusLabel;
+  positionDeltaM: [number, number, number] | null;
+  positionDeltaNormM: number | null;
+  residualRmsM: number | null;
+  residualM: number;
+  baseWeight: number;
+  effectiveWeight: number;
+  robustWeightRatio: number;
+}
+
+export interface StaticSatelliteBatchInfluence {
+  satelliteId: string;
+  omittedMeasurements: number;
+  status: StaticInfluenceStatusLabel;
+  positionDeltaM: [number, number, number] | null;
+  positionDeltaNormM: number | null;
+  residualRmsM: number | null;
+  minRobustWeightRatio: number;
+}
+"#;
+
 fn to_js<T: Serialize>(value: &T) -> Result<JsValue, JsValue> {
     value
         .serialize(&serde_wasm_bindgen::Serializer::json_compatible())
@@ -452,7 +511,7 @@ impl StaticSolution {
     }
 
     /// Epoch-local receiver clocks as `{ epochIndex, system, clockS }[]`.
-    #[wasm_bindgen(getter, js_name = perEpochClocks)]
+    #[wasm_bindgen(getter, js_name = perEpochClocks, unchecked_return_type = "StaticClockBias[]")]
     pub fn per_epoch_clocks(&self) -> Result<JsValue, JsValue> {
         let clocks = self
             .inner
@@ -498,7 +557,7 @@ impl StaticSolution {
     }
 
     /// Post-fit residuals as `{ epochIndex, satelliteId, residualM, ... }[]`.
-    #[wasm_bindgen(getter)]
+    #[wasm_bindgen(getter, unchecked_return_type = "StaticSolutionResidual[]")]
     pub fn residuals(&self) -> Result<JsValue, JsValue> {
         let residuals = self
             .inner
@@ -523,7 +582,7 @@ impl StaticSolution {
     }
 
     /// Used satellite tokens grouped by input epoch.
-    #[wasm_bindgen(getter, js_name = usedSats)]
+    #[wasm_bindgen(getter, js_name = usedSats, unchecked_return_type = "string[][]")]
     pub fn used_sats(&self) -> Result<JsValue, JsValue> {
         let used = self
             .inner
@@ -583,7 +642,7 @@ impl StaticSolution {
     }
 
     /// Leave-one-epoch-out diagnostics.
-    #[wasm_bindgen(getter, js_name = perEpochInfluence)]
+    #[wasm_bindgen(getter, js_name = perEpochInfluence, unchecked_return_type = "StaticEpochInfluence[]")]
     pub fn per_epoch_influence(&self) -> Result<JsValue, JsValue> {
         let values = self
             .inner
@@ -603,7 +662,7 @@ impl StaticSolution {
     }
 
     /// Leave-one-satellite-out diagnostics per epoch.
-    #[wasm_bindgen(getter, js_name = perSatelliteInfluence)]
+    #[wasm_bindgen(getter, js_name = perSatelliteInfluence, unchecked_return_type = "StaticSatelliteInfluence[]")]
     pub fn per_satellite_influence(&self) -> Result<JsValue, JsValue> {
         let values = self
             .inner
@@ -626,7 +685,7 @@ impl StaticSolution {
     }
 
     /// Leave-one-satellite-out diagnostics across every epoch.
-    #[wasm_bindgen(getter, js_name = perSatelliteBatchInfluence)]
+    #[wasm_bindgen(getter, js_name = perSatelliteBatchInfluence, unchecked_return_type = "StaticSatelliteBatchInfluence[]")]
     pub fn per_satellite_batch_influence(&self) -> Result<JsValue, JsValue> {
         let values = self
             .inner

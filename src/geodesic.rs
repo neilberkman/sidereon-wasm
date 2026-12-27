@@ -212,7 +212,7 @@ fn inverse_detailed_to_js(r: CoreGeodesicInverseResult) -> Result<JsValue, JsVal
 }
 
 /// Solve the WGS84 inverse geodesic problem.
-#[wasm_bindgen(js_name = geodesicInverse)]
+#[wasm_bindgen(js_name = geodesicInverse, unchecked_return_type = "{ distanceM: number; initialAzimuthDeg: number; finalAzimuthDeg: number }")]
 pub fn geodesic_inverse(
     lat1_deg: f64,
     lon1_deg: f64,
@@ -229,7 +229,7 @@ pub fn geodesic_inverse(
 }
 
 /// Solve the WGS84 direct geodesic problem.
-#[wasm_bindgen(js_name = geodesicDirect)]
+#[wasm_bindgen(js_name = geodesicDirect, unchecked_return_type = "{ lat2Deg: number; lon2Deg: number; finalAzimuthDeg: number }")]
 pub fn geodesic_direct(
     lat1_deg: f64,
     lon1_deg: f64,

@@ -24,6 +24,66 @@ use crate::force_model_input::{reject_integrator_options_property, IntegratorOpt
 use crate::forces::{build_decay_config, DragForce};
 use crate::marshal::vec3_finite;
 
+#[wasm_bindgen(typescript_custom_section)]
+const SPACE_WEATHER_TABLE_TYPES: &str = r#"
+export interface SpaceWeatherDiagnosticEntry {
+  at: {
+    line: number | undefined;
+    recordIndex: number | undefined;
+    satellite: string | undefined;
+  };
+  reason: string;
+}
+
+export interface SpaceWeatherDiagnostics {
+  skipCount: number;
+  warningCount: number;
+  skips: SpaceWeatherDiagnosticEntry[];
+  warnings: SpaceWeatherDiagnosticEntry[];
+}
+
+export interface SpaceWeatherCoverage {
+  firstJ2000S: number;
+  lastObservedJ2000S: number | undefined;
+  lastDailyPredictedJ2000S: number | undefined;
+  endJ2000S: number;
+}
+
+export interface SpaceWeatherDay {
+  year: number;
+  month: number;
+  day: number;
+  class: SpaceWeatherClass;
+  bsrn: number | undefined;
+  nd: number | undefined;
+  kp: Array<number | undefined>;
+  kpSum: number | undefined;
+  ap: Array<number | undefined>;
+  apAvg: number | undefined;
+  cp: number | undefined;
+  c9: number | undefined;
+  isn: number | undefined;
+  fluxQualifier: number | undefined;
+  f107Obs: number | undefined;
+  f107Adj: number | undefined;
+  f107ObsCenter81: number | undefined;
+  f107ObsLast81: number | undefined;
+  f107AdjCenter81: number | undefined;
+  f107AdjLast81: number | undefined;
+}
+
+export interface SpaceWeatherValues {
+  f107: number;
+  f107a: number;
+  ap: number;
+}
+
+export interface SpaceWeatherSample extends SpaceWeatherValues {
+  class: SpaceWeatherClass;
+  apDefaulted: boolean;
+}
+"#;
+
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 struct RecordRefJs {
@@ -432,12 +492,12 @@ impl SpaceWeatherTable {
         self.inner.monthly().len()
     }
 
-    #[wasm_bindgen(getter)]
+    #[wasm_bindgen(getter, unchecked_return_type = "SpaceWeatherDiagnostics")]
     pub fn diagnostics(&self) -> Result<JsValue, JsValue> {
         to_value(&diagnostics_js(&self.diagnostics))
     }
 
-    #[wasm_bindgen(getter)]
+    #[wasm_bindgen(getter, unchecked_return_type = "SpaceWeatherCoverage")]
     pub fn coverage(&self) -> Result<JsValue, JsValue> {
         let coverage = self.inner.coverage();
         to_value(&CoverageJs {
@@ -448,7 +508,7 @@ impl SpaceWeatherTable {
         })
     }
 
-    #[wasm_bindgen(js_name = day)]
+    #[wasm_bindgen(js_name = day, unchecked_return_type = "SpaceWeatherDay | undefined")]
     pub fn day(&self, year: f64, month: f64, day: f64) -> Result<JsValue, JsValue> {
         let year = crate::error::i32_arg(year, "year")?;
         let month = crate::error::u8_arg(month, "month")?;
@@ -460,7 +520,7 @@ impl SpaceWeatherTable {
             .map_or(Ok(JsValue::UNDEFINED), |value| to_value(&value))
     }
 
-    #[wasm_bindgen(js_name = days)]
+    #[wasm_bindgen(js_name = days, unchecked_return_type = "SpaceWeatherDay[]")]
     pub fn days(&self) -> Result<JsValue, JsValue> {
         let days: Vec<_> = self
             .inner
@@ -471,7 +531,7 @@ impl SpaceWeatherTable {
         to_value(&days)
     }
 
-    #[wasm_bindgen(js_name = monthly)]
+    #[wasm_bindgen(js_name = monthly, unchecked_return_type = "SpaceWeatherDay[]")]
     pub fn monthly(&self) -> Result<JsValue, JsValue> {
         let days: Vec<_> = self
             .inner
@@ -482,7 +542,7 @@ impl SpaceWeatherTable {
         to_value(&days)
     }
 
-    #[wasm_bindgen(js_name = spaceWeatherAt)]
+    #[wasm_bindgen(js_name = spaceWeatherAt, unchecked_return_type = "SpaceWeatherValues")]
     pub fn space_weather_at(&self, epoch_j2000_s: f64) -> Result<JsValue, JsValue> {
         let values = self
             .inner
@@ -495,7 +555,7 @@ impl SpaceWeatherTable {
         })
     }
 
-    #[wasm_bindgen(js_name = sampleAt)]
+    #[wasm_bindgen(js_name = sampleAt, unchecked_return_type = "SpaceWeatherSample")]
     pub fn sample_at(
         &self,
         epoch_j2000_s: f64,
@@ -619,11 +679,11 @@ struct DecayEstimateJs {
 }
 
 /// Estimate decay using per-epoch values from a parsed space-weather table.
-#[wasm_bindgen(js_name = estimateDecayWithSpaceWeather)]
+#[wasm_bindgen(js_name = estimateDecayWithSpaceWeather, unchecked_return_type = "NumericalDecayEstimate")]
 pub fn estimate_decay_with_space_weather(
     drag: &DragForce,
     table: &SpaceWeatherTable,
-    request: JsValue,
+    #[wasm_bindgen(unchecked_param_type = "NumericalSourcedDecayRequest")] request: JsValue,
 ) -> Result<JsValue, JsValue> {
     if request.is_object() && !request.is_null() {
         reject_integrator_options_property(&request)?;

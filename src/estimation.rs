@@ -38,6 +38,19 @@ use sidereon_core::estimation::{
 
 use crate::error::{engine_error, range_error, type_error};
 
+#[wasm_bindgen(typescript_custom_section)]
+const ALPHA_BETA_TYPES: &str = r#"
+export interface AlphaBetaState {
+  level: number;
+  rate: number;
+}
+
+export interface AlphaBetaGains {
+  alpha: number;
+  beta: number;
+}
+"#;
+
 fn primitive_error(err: PrimitiveError) -> JsValue {
     range_error(&err.to_string())
 }
@@ -847,7 +860,7 @@ pub fn smooth_track_rts(history: &TrackRtsHistory) -> Result<SmoothedTrack, JsVa
 ///
 /// Returns `{ alpha, beta }`, where `alpha` is the level gain and `beta` maps
 /// innovation to rate through `beta * innovation / dt`.
-#[wasm_bindgen(js_name = alphaBetaSteadyStateGains)]
+#[wasm_bindgen(js_name = alphaBetaSteadyStateGains, unchecked_return_type = "AlphaBetaGains")]
 pub fn alpha_beta_steady_state_gains(tracking_index: f64) -> Result<JsValue, JsValue> {
     let gains = core_alpha_beta_steady_state_gains(tracking_index).map_err(primitive_error)?;
     to_js(&AlphaBetaGainsJs::from(gains))
@@ -857,8 +870,11 @@ pub fn alpha_beta_steady_state_gains(tracking_index: f64) -> Result<JsValue, JsV
 ///
 /// `state` is `{ level, rate }` and `dt` is the positive propagation interval in
 /// seconds. Returns the predicted `{ level, rate }`.
-#[wasm_bindgen(js_name = alphaBetaPredict)]
-pub fn alpha_beta_predict(state: JsValue, dt: f64) -> Result<JsValue, JsValue> {
+#[wasm_bindgen(js_name = alphaBetaPredict, unchecked_return_type = "AlphaBetaState")]
+pub fn alpha_beta_predict(
+    #[wasm_bindgen(unchecked_param_type = "AlphaBetaState")] state: JsValue,
+    dt: f64,
+) -> Result<JsValue, JsValue> {
     let state: AlphaBetaStateJs = from_js(state, "alpha-beta state")?;
     let predicted = core_alpha_beta_predict(state.into(), dt).map_err(primitive_error)?;
     to_js(&AlphaBetaStateJs::from(predicted))
@@ -868,12 +884,12 @@ pub fn alpha_beta_predict(state: JsValue, dt: f64) -> Result<JsValue, JsValue> {
 ///
 /// `predicted` is `{ level, rate }`, `measurement` has the same unit as
 /// `level`, `dt` is seconds, and `gains` is `{ alpha, beta }`.
-#[wasm_bindgen(js_name = alphaBetaApplyMeasurement)]
+#[wasm_bindgen(js_name = alphaBetaApplyMeasurement, unchecked_return_type = "AlphaBetaState")]
 pub fn alpha_beta_apply_measurement(
-    predicted: JsValue,
+    #[wasm_bindgen(unchecked_param_type = "AlphaBetaState")] predicted: JsValue,
     measurement: f64,
     dt: f64,
-    gains: JsValue,
+    #[wasm_bindgen(unchecked_param_type = "AlphaBetaGains")] gains: JsValue,
 ) -> Result<JsValue, JsValue> {
     let predicted: AlphaBetaStateJs = from_js(predicted, "alpha-beta predicted state")?;
     let gains: AlphaBetaGainsJs = from_js(gains, "alpha-beta gains")?;
@@ -888,12 +904,12 @@ pub fn alpha_beta_apply_measurement(
 /// `state` is `{ level, rate }`, `measurement` has the same unit as `level`,
 /// `dt` is seconds, and `gains` is `{ alpha, beta }`. Returns `{ predicted,
 /// updated, innovation }`.
-#[wasm_bindgen(js_name = alphaBetaFilterStep)]
+#[wasm_bindgen(js_name = alphaBetaFilterStep, unchecked_return_type = "{ predicted: AlphaBetaState; updated: AlphaBetaState; innovation: number }")]
 pub fn alpha_beta_filter_step(
-    state: JsValue,
+    #[wasm_bindgen(unchecked_param_type = "AlphaBetaState")] state: JsValue,
     measurement: f64,
     dt: f64,
-    gains: JsValue,
+    #[wasm_bindgen(unchecked_param_type = "AlphaBetaGains")] gains: JsValue,
 ) -> Result<JsValue, JsValue> {
     let state: AlphaBetaStateJs = from_js(state, "alpha-beta state")?;
     let gains: AlphaBetaGainsJs = from_js(gains, "alpha-beta gains")?;
@@ -911,7 +927,7 @@ pub fn alpha_beta_filter_step(
 /// `trackingIndex`, `dt`, and `measurementVariance` must be positive. Returns
 /// `{ positionGain, rateGain }`; `rateGain * dt` equals the alpha-beta `beta`
 /// gain for the same tracking index.
-#[wasm_bindgen(js_name = kalmanCvSteadyStateGains)]
+#[wasm_bindgen(js_name = kalmanCvSteadyStateGains, unchecked_return_type = "{ positionGain: number; rateGain: number }")]
 pub fn kalman_cv_steady_state_gains(
     tracking_index: f64,
     dt: f64,
@@ -953,7 +969,7 @@ pub fn nis_gate_threshold(dof: f64, confidence: f64) -> Result<f64, JsValue> {
 /// Test a scalar innovation against a chi-square NIS gate.
 ///
 /// Returns `{ nis, threshold, inGate, dof }`, with `confidence` in `(0, 1)`.
-#[wasm_bindgen(js_name = nisGate)]
+#[wasm_bindgen(js_name = nisGate, unchecked_return_type = "{ nis: number; threshold: number; inGate: boolean; dof: number }")]
 pub fn nis_gate(
     innovation: f64,
     innovation_variance: f64,
@@ -984,7 +1000,10 @@ pub fn mad_gaussian_consistency() -> f64 {
 /// `MAD_GAUSSIAN_CONSISTENCY * median(abs(value - median(values)))`, floored by
 /// `scaleFloor`. A spread beyond the double range throws.
 #[wasm_bindgen(js_name = madSpread)]
-pub fn mad_spread(values: JsValue, scale_floor: f64) -> Result<f64, JsValue> {
+pub fn mad_spread(
+    #[wasm_bindgen(unchecked_param_type = "NumberArray")] values: JsValue,
+    scale_floor: f64,
+) -> Result<f64, JsValue> {
     let values: Vec<f64> = from_js(values, "MAD values")?;
     core_mad_spread(&values, scale_floor).map_err(primitive_error)
 }

@@ -54,6 +54,79 @@ use crate::ionex::Ionex;
 use crate::rinex_nav::BroadcastEphemeris;
 use crate::sp3::Sp3;
 
+#[wasm_bindgen(typescript_custom_section)]
+const OBSERVABLE_INPUT_TYPES: &str = r#"
+export interface SatellitePseudorange {
+  satelliteId: string;
+  valueM: number;
+}
+
+/** The two RINEX bands that a constellation combines. */
+export interface IonosphereFreeBandOverride {
+  /** One RINEX system character. */
+  system: string;
+  band1: string;
+  band2: string;
+}
+
+export interface PseudorangeWeightEntry {
+  satelliteId: string;
+  elevationDeg: number;
+  cn0Dbhz?: number | null;
+}
+
+export interface PseudorangeVarianceOptions {
+  aM?: number | null;
+  bM?: number | null;
+  /** Defaults to `"elevation"`. */
+  model?: "elevation" | "elevation_cn0" | null;
+  cn0Dbhz?: number | null;
+  cn0ScaleM2?: number | null;
+}
+
+export interface CycleSlipOptions {
+  gfThresholdM?: number | null;
+  mwThresholdCycles?: number | null;
+  minArcGapS?: number | null;
+}
+
+export interface VelocityObservation {
+  satelliteId: string;
+  /** Metres per second or, with the observable `"doppler"`, hertz. */
+  value: number;
+  carrierHz: number;
+  satClockDriftSS?: number | null;
+}
+
+export interface VelocitySolveOptions {
+  /** What `value` states. Defaults to `"range_rate"`. */
+  observable?: "range_rate" | "doppler" | null;
+  lightTime?: boolean | null;
+  sagnac?: boolean | null;
+}
+
+export interface CodeReplicaOptions {
+  sampleRateHz?: number | null;
+  numSamples?: number | null;
+  codePhaseChips?: number | null;
+  codeDopplerHz?: number | null;
+}
+
+export interface CorrelationOptions {
+  sampleRateHz?: number | null;
+  dopplerHz?: number | null;
+  codePhaseChips?: number | null;
+  codeDopplerHz?: number | null;
+}
+
+export interface AcquisitionOptions {
+  sampleRateHz?: number | null;
+  dopplerMinHz?: number | null;
+  dopplerMaxHz?: number | null;
+  dopplerStepHz?: number | null;
+}
+"#;
+
 // ---- error mapping -----------------------------------------------------------
 
 #[derive(serde::Serialize)]
@@ -537,7 +610,7 @@ impl IonoFreePseudorangeResult {
     }
 
     /// Drop reasons row-aligned with `droppedSats`.
-    #[wasm_bindgen(getter, js_name = droppedReasons)]
+    #[wasm_bindgen(getter, js_name = droppedReasons, unchecked_return_type = "PseudorangeDropReason[]")]
     pub fn dropped_reasons(&self) -> Vec<PseudorangeDropReason> {
         self.dropped_reasons.clone()
     }
@@ -564,8 +637,9 @@ struct PseudorangeOverrideInput {
 /// an optional array of `{ system, band1, band2 }` RINEX band selections.
 #[wasm_bindgen(js_name = ionosphereFreePseudoranges)]
 pub fn ionosphere_free_pseudoranges(
-    band1: JsValue,
-    band2: JsValue,
+    #[wasm_bindgen(unchecked_param_type = "readonly SatellitePseudorange[]")] band1: JsValue,
+    #[wasm_bindgen(unchecked_param_type = "readonly SatellitePseudorange[]")] band2: JsValue,
+    #[wasm_bindgen(unchecked_optional_param_type = "readonly IonosphereFreeBandOverride[] | null")]
     overrides: JsValue,
 ) -> Result<IonoFreePseudorangeResult, JsValue> {
     let band1: Vec<PseudorangeObsInput> =
@@ -683,7 +757,11 @@ fn var_options(options: JsValue, entries: &[CoreWeightEntry]) -> Result<CoreVarO
 
 /// Pseudorange measurement variance, square metres.
 #[wasm_bindgen(js_name = pseudorangeVariance)]
-pub fn pseudorange_variance(elevation_deg: f64, options: JsValue) -> Result<f64, JsValue> {
+pub fn pseudorange_variance(
+    elevation_deg: f64,
+    #[wasm_bindgen(unchecked_optional_param_type = "PseudorangeVarianceOptions | null")]
+    options: JsValue,
+) -> Result<f64, JsValue> {
     let options = var_options(options, &[])?;
     quality::pseudorange_variance(elevation_deg, options)
         .map_err(crate::positioning_error::quality_error)
@@ -815,7 +893,11 @@ fn map_to_vector(map: std::collections::BTreeMap<String, f64>) -> SatelliteVecto
 /// Build satellite-keyed pseudorange sigmas in metres from `{ satelliteId,
 /// elevationDeg, cn0Dbhz? }` entries. Invalid entries are dropped by the core.
 #[wasm_bindgen]
-pub fn sigmas(entries: JsValue, options: JsValue) -> Result<SatelliteVector, JsValue> {
+pub fn sigmas(
+    #[wasm_bindgen(unchecked_param_type = "readonly PseudorangeWeightEntry[]")] entries: JsValue,
+    #[wasm_bindgen(unchecked_optional_param_type = "PseudorangeVarianceOptions | null")]
+    options: JsValue,
+) -> Result<SatelliteVector, JsValue> {
     let entries = weight_entries(entries)?;
     let options = var_options(options, &entries)?;
     Ok(map_to_vector(quality::sigmas(&entries, options)))
@@ -825,7 +907,11 @@ pub fn sigmas(entries: JsValue, options: JsValue) -> Result<SatelliteVector, JsV
 ///
 /// An entry may have further properties: a misspelled optional one is ignored.
 #[wasm_bindgen(js_name = weightVector)]
-pub fn weight_vector(entries: JsValue, options: JsValue) -> Result<SatelliteVector, JsValue> {
+pub fn weight_vector(
+    #[wasm_bindgen(unchecked_param_type = "readonly PseudorangeWeightEntry[]")] entries: JsValue,
+    #[wasm_bindgen(unchecked_optional_param_type = "PseudorangeVarianceOptions | null")]
+    options: JsValue,
+) -> Result<SatelliteVector, JsValue> {
     let entries = weight_entries(entries)?;
     let options = var_options(options, &entries)?;
     Ok(map_to_vector(quality::weight_vector(&entries, options)))
@@ -1022,7 +1108,7 @@ impl SlipResult {
     }
 
     /// Slip reasons in deterministic API order.
-    #[wasm_bindgen(getter)]
+    #[wasm_bindgen(getter, unchecked_return_type = "SlipReason[]")]
     pub fn reasons(&self) -> Vec<SlipReason> {
         self.inner.reasons.iter().copied().map(Into::into).collect()
     }
@@ -1118,7 +1204,7 @@ impl IonoFreeSmoothResult {
 #[wasm_bindgen(js_name = detectCycleSlips)]
 pub fn detect_cycle_slips(
     #[wasm_bindgen(unchecked_param_type = "CarrierPhaseArcEpoch[]")] arc: JsValue,
-    options: JsValue,
+    #[wasm_bindgen(unchecked_optional_param_type = "CycleSlipOptions | null")] options: JsValue,
 ) -> Result<Vec<SlipResult>, JsValue> {
     let arc = arc_from_js(arc)?;
     let options = cycle_slip_options(options)?;
@@ -1133,7 +1219,7 @@ pub fn detect_cycle_slips(
 #[wasm_bindgen(js_name = smoothCode)]
 pub fn smooth_code(
     #[wasm_bindgen(unchecked_param_type = "CarrierPhaseArcEpoch[]")] arc: JsValue,
-    options: JsValue,
+    #[wasm_bindgen(unchecked_param_type = "CycleSlipOptions | null | undefined")] options: JsValue,
     hatch_window_cap: Option<f64>,
 ) -> Result<Vec<SmoothCodeResult>, JsValue> {
     let hatch_window_cap = hatch_window_cap
@@ -1157,7 +1243,7 @@ pub fn smooth_code(
 #[wasm_bindgen(js_name = smoothIonoFreeCode)]
 pub fn smooth_iono_free_code(
     #[wasm_bindgen(unchecked_param_type = "CarrierPhaseArcEpoch[]")] arc: JsValue,
-    options: JsValue,
+    #[wasm_bindgen(unchecked_param_type = "CycleSlipOptions | null | undefined")] options: JsValue,
     hatch_window_cap: Option<f64>,
 ) -> Result<Vec<IonoFreeSmoothResult>, JsValue> {
     let hatch_window_cap = hatch_window_cap
@@ -1338,10 +1424,10 @@ fn receiver_ecef(receiver_ecef_m: &[f64]) -> Result<[f64; 3], JsValue> {
 #[wasm_bindgen(js_name = solveVelocity)]
 pub fn solve_velocity(
     sp3: &Sp3,
-    observations: JsValue,
+    #[wasm_bindgen(unchecked_param_type = "readonly VelocityObservation[]")] observations: JsValue,
     receiver_ecef_m: &[f64],
     t_rx_j2000_s: f64,
-    options: JsValue,
+    #[wasm_bindgen(unchecked_optional_param_type = "VelocitySolveOptions | null")] options: JsValue,
 ) -> Result<VelocitySolution, JsValue> {
     let observations = decode_velocity_observations(observations)?;
     let receiver = receiver_ecef(receiver_ecef_m)?;
@@ -1358,10 +1444,10 @@ pub fn solve_velocity(
 #[wasm_bindgen(js_name = solveVelocityBroadcast)]
 pub fn solve_velocity_broadcast(
     broadcast: &BroadcastEphemeris,
-    observations: JsValue,
+    #[wasm_bindgen(unchecked_param_type = "readonly VelocityObservation[]")] observations: JsValue,
     receiver_ecef_m: &[f64],
     t_rx_j2000_s: f64,
-    options: JsValue,
+    #[wasm_bindgen(unchecked_optional_param_type = "VelocitySolveOptions | null")] options: JsValue,
 ) -> Result<VelocitySolution, JsValue> {
     let observations = decode_velocity_observations(observations)?;
     let receiver = receiver_ecef(receiver_ecef_m)?;
@@ -1507,7 +1593,7 @@ pub fn observables_sp3(
     satellite: &str,
     receiver_ecef_m: &[f64],
     t_rx_j2000_s: f64,
-    options: JsValue,
+    #[wasm_bindgen(unchecked_optional_param_type = "PredictOptions | null")] options: JsValue,
 ) -> Result<PredictedObservables, JsValue> {
     predict_from_source(
         &sp3.inner,
@@ -1526,7 +1612,7 @@ pub fn observables_broadcast(
     satellite: &str,
     receiver_ecef_m: &[f64],
     t_rx_j2000_s: f64,
-    options: JsValue,
+    #[wasm_bindgen(unchecked_optional_param_type = "PredictOptions | null")] options: JsValue,
 ) -> Result<PredictedObservables, JsValue> {
     predict_from_source(
         broadcast.inner.as_ref(),
@@ -1694,7 +1780,7 @@ pub fn predict_batch_sp3(
     satellites: Vec<String>,
     receivers_ecef_m: &[f64],
     epochs_j2000_s: &[f64],
-    options: JsValue,
+    #[wasm_bindgen(unchecked_optional_param_type = "PredictOptions | null")] options: JsValue,
 ) -> Result<PredictBatch, JsValue> {
     predict_batch_from_source(
         &sp3.inner,
@@ -1714,7 +1800,7 @@ pub fn predict_batch_broadcast(
     satellites: Vec<String>,
     receivers_ecef_m: &[f64],
     epochs_j2000_s: &[f64],
-    options: JsValue,
+    #[wasm_bindgen(unchecked_optional_param_type = "PredictOptions | null")] options: JsValue,
 ) -> Result<PredictBatch, JsValue> {
     predict_batch_from_source(
         broadcast.inner.as_ref(),
@@ -2321,7 +2407,10 @@ fn replica_options(options: JsValue) -> Result<CoreReplicaOptions, JsValue> {
 
 /// Build a sampled GPS C/A code replica, an `Int8Array`.
 #[wasm_bindgen]
-pub fn replica(prn: js_sys::BigInt, options: JsValue) -> Result<Vec<i8>, JsValue> {
+pub fn replica(
+    prn: js_sys::BigInt,
+    #[wasm_bindgen(unchecked_optional_param_type = "CodeReplicaOptions | null")] options: JsValue,
+) -> Result<Vec<i8>, JsValue> {
     let prn = crate::error::i64_arg(prn, "prn")?;
 
     let options = replica_options(options)?;
@@ -2510,7 +2599,7 @@ impl AcquisitionResult {
 pub fn correlate(
     iq: &[f64],
     prn: js_sys::BigInt,
-    options: JsValue,
+    #[wasm_bindgen(unchecked_optional_param_type = "CorrelationOptions | null")] options: JsValue,
 ) -> Result<CorrelationResult, JsValue> {
     let prn = crate::error::i64_arg(prn, "prn")?;
 
@@ -2550,7 +2639,7 @@ pub fn correlate_against(
 pub fn acquire(
     samples: &[f64],
     prn: js_sys::BigInt,
-    options: JsValue,
+    #[wasm_bindgen(unchecked_optional_param_type = "AcquisitionOptions | null")] options: JsValue,
 ) -> Result<AcquisitionResult, JsValue> {
     let prn = crate::error::i64_arg(prn, "prn")?;
 

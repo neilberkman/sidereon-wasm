@@ -957,9 +957,9 @@ pub fn solve_ppp_float(
 #[wasm_bindgen(js_name = solvePppFloatWithCorrections)]
 pub fn solve_ppp_float_with_corrections(
     sp3: &Sp3,
-    epochs: JsValue,
-    initial_state: JsValue,
-    config: JsValue,
+    #[wasm_bindgen(unchecked_param_type = "readonly PppEpoch[]")] epochs: JsValue,
+    #[wasm_bindgen(unchecked_param_type = "PppFloatState")] initial_state: JsValue,
+    #[wasm_bindgen(unchecked_param_type = "PppFloatConfig")] config: JsValue,
     corrections: &PppRangeCorrections,
 ) -> Result<PppFloatSolution, JsValue> {
     let epochs = epochs_from_js(epochs)?;
@@ -984,9 +984,9 @@ pub fn solve_ppp_float_with_corrections(
 #[wasm_bindgen(js_name = solvePppFloatEpoch)]
 pub fn solve_ppp_float_epoch(
     sp3: &Sp3,
-    epoch: JsValue,
-    initial_state: JsValue,
-    config: JsValue,
+    #[wasm_bindgen(unchecked_param_type = "PppEpoch")] epoch: JsValue,
+    #[wasm_bindgen(unchecked_param_type = "PppFloatState")] initial_state: JsValue,
+    #[wasm_bindgen(unchecked_param_type = "PppFloatConfig")] config: JsValue,
 ) -> Result<PppFloatSolution, JsValue> {
     let epoch: EpochInput = crate::decode::from_value(epoch)
         .map_err(|e| type_error(&format!("invalid PPP epoch: {e}")))?;
@@ -1009,9 +1009,9 @@ pub fn solve_ppp_float_epoch(
 pub fn solve_ppp_float_with_ssr(
     broadcast: &BroadcastEphemeris,
     store: &SsrCorrectionStore,
-    epochs: JsValue,
-    initial_state: JsValue,
-    config: JsValue,
+    #[wasm_bindgen(unchecked_param_type = "readonly PppEpoch[]")] epochs: JsValue,
+    #[wasm_bindgen(unchecked_param_type = "PppFloatState")] initial_state: JsValue,
+    #[wasm_bindgen(unchecked_param_type = "PppFloatConfig")] config: JsValue,
     fallback_to_broadcast: Option<bool>,
     #[wasm_bindgen(unchecked_param_type = "number | null | undefined")]
     allow_regional_provider: JsValue,
@@ -1094,9 +1094,9 @@ pub fn solve_ppp_fixed(
 #[wasm_bindgen(js_name = solvePppFixedWithCorrections)]
 pub fn solve_ppp_fixed_with_corrections(
     sp3: &Sp3,
-    epochs: JsValue,
+    #[wasm_bindgen(unchecked_param_type = "readonly PppEpoch[]")] epochs: JsValue,
     float_solution: &PppFloatSolution,
-    config: JsValue,
+    #[wasm_bindgen(unchecked_param_type = "PppFixedConfig")] config: JsValue,
     corrections: &PppRangeCorrections,
 ) -> Result<PppFixedSolution, JsValue> {
     let epochs = epochs_from_js(epochs)?;
@@ -1117,9 +1117,9 @@ pub fn solve_ppp_fixed_with_corrections(
 pub fn solve_ppp_fixed_with_ssr(
     broadcast: &BroadcastEphemeris,
     store: &SsrCorrectionStore,
-    epochs: JsValue,
+    #[wasm_bindgen(unchecked_param_type = "readonly PppEpoch[]")] epochs: JsValue,
     float_solution: &PppFloatSolution,
-    config: JsValue,
+    #[wasm_bindgen(unchecked_param_type = "PppFixedConfig")] config: JsValue,
     fallback_to_broadcast: Option<bool>,
     #[wasm_bindgen(unchecked_param_type = "number | null | undefined")]
     allow_regional_provider: JsValue,

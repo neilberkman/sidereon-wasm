@@ -601,7 +601,7 @@ pub fn frame_catalog_propagate_position(
 }
 
 /// Transform a Cartesian station position and optional velocity between frames.
-#[wasm_bindgen(js_name = frameCatalogTransform)]
+#[wasm_bindgen(js_name = frameCatalogTransform, unchecked_return_type = "TerrestrialState")]
 pub fn frame_catalog_transform(
     position_m: &[f64],
     velocity_m_per_year: Option<Vec<f64>>,
@@ -624,7 +624,7 @@ pub fn frame_catalog_transform(
 }
 
 /// Propagate a station to a transform epoch, then transform it between frames.
-#[wasm_bindgen(js_name = frameCatalogTransformFromEpoch)]
+#[wasm_bindgen(js_name = frameCatalogTransformFromEpoch, unchecked_return_type = "TerrestrialState")]
 pub fn frame_catalog_transform_from_epoch(
     position_m: &[f64],
     velocity_m_per_year: &[f64],

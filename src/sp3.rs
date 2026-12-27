@@ -62,6 +62,21 @@ use crate::marshal::instant_to_j2000_seconds;
 use crate::sp3_merge::parse_system;
 use crate::spp::{self, SppSolution};
 
+#[wasm_bindgen(typescript_custom_section)]
+const SP3_PREDICTION_TYPES: &str = r#"
+export interface Sp3EpochPrediction {
+  epochJ2000Seconds: number;
+  observed: boolean;
+  orbitPredictedSatellites: string[];
+  clockPredictedSatellites: string[];
+}
+
+export interface Sp3PredictionSummary {
+  epochs: Sp3EpochPrediction[];
+  observedThroughJ2000Seconds: number | undefined;
+}
+"#;
+
 #[derive(Serialize)]
 #[serde(tag = "kind", rename_all = "camelCase")]
 enum ClockRelativityJs {
@@ -692,19 +707,19 @@ pub(crate) enum ResidualTolerance {
 /// engine's default, `Some(None)` turns the check off: `null` for either, without
 /// a value for the other.
 pub(crate) fn residual_tolerance_from_js(
+    flat_name: &str,
     place: &str,
     residual_tolerance_m: &JsValue,
     orbit_residual_tolerance: JsValue,
 ) -> Result<Option<Option<ResidualTolerance>>, JsValue> {
-    let flat = if residual_tolerance_m.is_undefined() || residual_tolerance_m.is_null() {
-        None
-    } else {
-        Some(residual_tolerance_m.as_f64().ok_or_else(|| {
-            type_error(&format!(
-                "{place}residualToleranceM must be a number or null"
-            ))
-        })?)
-    };
+    let flat =
+        if residual_tolerance_m.is_undefined() || residual_tolerance_m.is_null() {
+            None
+        } else {
+            Some(residual_tolerance_m.as_f64().ok_or_else(|| {
+                type_error(&format!("{place}{flat_name} must be a number or null"))
+            })?)
+        };
     let stated = !residual_tolerance_m.is_undefined() || !orbit_residual_tolerance.is_undefined();
     if orbit_residual_tolerance.is_undefined() || orbit_residual_tolerance.is_null() {
         return Ok(match flat {
@@ -714,7 +729,7 @@ pub(crate) fn residual_tolerance_from_js(
     }
     if flat.is_some() {
         return Err(type_error(&format!(
-            "{place}residualToleranceM and {place}orbitResidualTolerance cannot both have a value"
+            "{place}{flat_name} and {place}orbitResidualTolerance cannot both have a value"
         )));
     }
     // None of these has the properties, so each would count as "all defaults".
@@ -798,8 +813,12 @@ fn continuity_options(
     orbit_residual_tolerance: JsValue,
 ) -> Result<ContinuityOptions, JsValue> {
     let speed_bound = parse_speed_bound_js(orbit_class)?;
-    let residual_tolerance =
-        residual_tolerance_from_js("", &residual_tolerance_m, orbit_residual_tolerance)?;
+    let residual_tolerance = residual_tolerance_from_js(
+        "residualToleranceM",
+        "",
+        &residual_tolerance_m,
+        orbit_residual_tolerance,
+    )?;
     let gap_threshold_factor =
         if gap_threshold_factor.is_undefined() || gap_threshold_factor.is_null() {
             None
@@ -1374,7 +1393,7 @@ impl Sp3 {
 
     /// Per-epoch observed/predicted flags and the contiguous observed-through
     /// boundary, derived from the parsed SP3 record flags.
-    #[wasm_bindgen(js_name = predictionSummary)]
+    #[wasm_bindgen(js_name = predictionSummary, unchecked_return_type = "Sp3PredictionSummary")]
     pub fn prediction_summary(&self) -> Result<JsValue, JsValue> {
         let summary = self.inner.prediction_summary();
         let value = Sp3PredictionSummaryJs {
@@ -1998,8 +2017,11 @@ impl Sp3 {
     ///
     /// `request` is `{ basePositionM, baseObservations, tRxJ2000S }`; returns a
     /// `{ satelliteId, correctionM }[]` array sorted by satellite token.
-    #[wasm_bindgen(js_name = dgnssCorrections)]
-    pub fn dgnss_corrections(&self, request: JsValue) -> Result<JsValue, JsValue> {
+    #[wasm_bindgen(js_name = dgnssCorrections, unchecked_return_type = "DgnssCorrection[]")]
+    pub fn dgnss_corrections(
+        &self,
+        #[wasm_bindgen(unchecked_param_type = "DgnssCorrectionsRequest")] request: JsValue,
+    ) -> Result<JsValue, JsValue> {
         crate::dgnss::corrections(&self.inner, request)
     }
 
@@ -2187,8 +2209,13 @@ impl Sp3 {
     /// index-aligned to `requests`. The same call shape works on a
     /// `PreciseEphemerisSampleSource`. Delegates to the serial reference kernel
     /// `sidereon_core::observables::predict_ranges`.
-    #[wasm_bindgen(js_name = predictRanges)]
-    pub fn predict_ranges(&self, requests: JsValue, options: JsValue) -> Result<JsValue, JsValue> {
+    #[wasm_bindgen(js_name = predictRanges, unchecked_return_type = "RangePrediction[]")]
+    pub fn predict_ranges(
+        &self,
+        #[wasm_bindgen(unchecked_param_type = "readonly RangePredictionRequest[]")]
+        requests: JsValue,
+        #[wasm_bindgen(unchecked_optional_param_type = "PredictOptions | null")] options: JsValue,
+    ) -> Result<JsValue, JsValue> {
         crate::precise_samples::predict_ranges_over(&self.inner, requests, options)
     }
 

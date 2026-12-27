@@ -377,11 +377,15 @@ fn observation(value: JsValue) -> Result<DualFrequencyObservation, JsValue> {
 }
 
 #[wasm_bindgen(js_name = pppCodeGeometryFreeM)]
-pub fn code_geometry_free_m(value: JsValue) -> Result<f64, JsValue> {
+pub fn code_geometry_free_m(
+    #[wasm_bindgen(unchecked_param_type = "PppDualFrequencyObservation")] value: JsValue,
+) -> Result<f64, JsValue> {
     core_code_geometry_free_m(&observation(value)?).map_err(tec_error)
 }
 #[wasm_bindgen(js_name = pppPhaseGeometryFreeM)]
-pub fn phase_geometry_free_m(value: JsValue) -> Result<f64, JsValue> {
+pub fn phase_geometry_free_m(
+    #[wasm_bindgen(unchecked_param_type = "PppDualFrequencyObservation")] value: JsValue,
+) -> Result<f64, JsValue> {
     core_phase_geometry_free_m(&observation(value)?).map_err(tec_error)
 }
 #[wasm_bindgen(js_name = pppSlantTecFromCodeGeometryFreeM)]
@@ -393,13 +397,17 @@ pub fn slant_from_phase(value: f64, f1_hz: f64, f2_hz: f64) -> Result<f64, JsVal
     core_slant_from_phase(value, f1_hz, f2_hz).map_err(tec_error)
 }
 
-#[wasm_bindgen(js_name = pppEstimateCodeSlantTec)]
-pub fn estimate_code(value: JsValue) -> Result<JsValue, JsValue> {
+#[wasm_bindgen(js_name = pppEstimateCodeSlantTec, unchecked_return_type = "PppCodeSlantTecEstimate")]
+pub fn estimate_code(
+    #[wasm_bindgen(unchecked_param_type = "PppDualFrequencyObservation")] value: JsValue,
+) -> Result<JsValue, JsValue> {
     let out = core_estimate_code(&observation(value)?).map_err(tec_error)?;
     serde_wasm_bindgen::to_value(&serde_json::json!({"satelliteId": out.satellite_id, "ambiguityId": out.ambiguity_id, "codeGeometryFreeM": out.code_geometry_free_m, "slantTecTecu": out.slant_tec_tecu})).map_err(|e| type_error(&e.to_string()))
 }
-#[wasm_bindgen(js_name = pppEstimatePhaseSlantTec)]
-pub fn estimate_phase(value: JsValue) -> Result<JsValue, JsValue> {
+#[wasm_bindgen(js_name = pppEstimatePhaseSlantTec, unchecked_return_type = "PppPhaseSlantTecEstimate")]
+pub fn estimate_phase(
+    #[wasm_bindgen(unchecked_param_type = "PppDualFrequencyObservation")] value: JsValue,
+) -> Result<JsValue, JsValue> {
     let out = core_estimate_phase(&observation(value)?).map_err(tec_error)?;
     serde_wasm_bindgen::to_value(&serde_json::json!({"satelliteId": out.satellite_id, "ambiguityId": out.ambiguity_id, "phaseGeometryFreeM": out.phase_geometry_free_m, "slantTecTecu": out.slant_tec_tecu})).map_err(|e| type_error(&e.to_string()))
 }
@@ -417,7 +425,7 @@ pub fn vertical(
 }
 #[wasm_bindgen(js_name = pppLevelSlantTecArc)]
 pub fn level(
-    samples: JsValue,
+    #[wasm_bindgen(unchecked_param_type = "readonly PppTecLevelingSample[]")] samples: JsValue,
     config: Option<PppTecConfig>,
 ) -> Result<PppTecLevelingResult, JsValue> {
     let samples: Vec<TecLevelingSample> =
@@ -430,7 +438,10 @@ pub fn level(
         .map_err(tec_error)
 }
 #[wasm_bindgen(js_name = pppEstimateTec)]
-pub fn estimate(epochs: JsValue, config: Option<PppTecConfig>) -> Result<PppTecEstimate, JsValue> {
+pub fn estimate(
+    #[wasm_bindgen(unchecked_param_type = "readonly PppTecEpoch[]")] epochs: JsValue,
+    config: Option<PppTecConfig>,
+) -> Result<PppTecEstimate, JsValue> {
     let epochs: Vec<TecEpoch> = from_js::<Vec<TecEpochInput>>(epochs, "PPP TEC epochs")?
         .into_iter()
         .map(Into::into)

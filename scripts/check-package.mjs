@@ -4,6 +4,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "nod
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import ts from "typescript";
 
 const packageRoot = dirname(dirname(fileURLToPath(import.meta.url)));
 const packageJson = JSON.parse(readFileSync(join(packageRoot, "package.json"), "utf8"));
@@ -38,6 +39,32 @@ function writeConsumer(path, contents) {
 
 function sha256(path) {
   return createHash("sha256").update(readFileSync(path)).digest("hex");
+}
+
+/** The parameters of functions, methods and constructors whose declared type contains `any`. */
+function untypedParameters(path, text) {
+  const source = ts.createSourceFile(path, text, ts.ScriptTarget.ESNext, true);
+  const containsAny = (node) =>
+    node.kind === ts.SyntaxKind.AnyKeyword || ts.forEachChild(node, containsAny) === true;
+  const found = [];
+  const check = (name, node) => {
+    for (const parameter of node.parameters ?? []) {
+      if (parameter.type === undefined || containsAny(parameter.type)) {
+        found.push(`${name}(${parameter.name.getText(source)})`);
+      }
+    }
+  };
+  for (const node of source.statements) {
+    if (ts.isFunctionDeclaration(node)) check(node.name.text, node);
+    if (!ts.isClassDeclaration(node)) continue;
+    for (const member of node.members) {
+      const name = ts.isConstructorDeclaration(member)
+        ? "constructor"
+        : member.name?.getText(source);
+      check(`${node.name.text}.${name}`, member);
+    }
+  }
+  return found;
 }
 
 try {
@@ -296,6 +323,10 @@ try {
       if (!declarations.includes(declaration)) {
         throw new Error(`${path} is missing LNAV unit declaration for ${field}`);
       }
+    }
+    const untyped = untypedParameters(path, declarations);
+    if (untyped.length > 0) {
+      throw new Error(`${path} has parameters of type any: ${untyped.join(", ")}`);
     }
   }
 

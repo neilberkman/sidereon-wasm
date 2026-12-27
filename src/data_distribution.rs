@@ -457,7 +457,7 @@ struct PredictedLineCandidate {
 /// behavior.
 ///
 /// Returns an array of `{center, date, sample, issue, filename, url}`.
-#[wasm_bindgen(js_name = predictedIonexLineCandidates)]
+#[wasm_bindgen(js_name = predictedIonexLineCandidates, unchecked_return_type = "Array<{ center: string; date: string; sample: string; issue: string | undefined; filename: string; url: string }>")]
 pub fn predicted_ionex_line_candidates(
     year: f64,
     month: f64,
@@ -505,7 +505,7 @@ struct PublishedObjectRow {
 /// disagree on format and time zone, so it is never reinterpreted.
 ///
 /// Returns an array of `{path, observedAt}`.
-#[wasm_bindgen(js_name = parseArchiveListing)]
+#[wasm_bindgen(js_name = parseArchiveListing, unchecked_return_type = "Array<{ path: string; observedAt: string | undefined }>")]
 pub fn parse_archive_listing(body: &str) -> Result<JsValue, JsValue> {
     let objects = core_data::parse_archive_listing(body).map_err(engine_error)?;
     let rows: Vec<PublishedObjectRow> = objects
@@ -532,7 +532,7 @@ struct NewestPublishedRow {
 /// line - deliberately distinct from an unreadable listing, which throws.
 ///
 /// Returns `{date, issue, filename, observedAt}` or `null`.
-#[wasm_bindgen(js_name = newestPublishedProduct)]
+#[wasm_bindgen(js_name = newestPublishedProduct, unchecked_return_type = "{ date: string; issue: string; filename: string; observedAt: string | undefined } | null")]
 pub fn newest_published_product(
     center: &str,
     family: &str,

@@ -19,6 +19,141 @@ use sidereon_core::geodetic_time_series::{
 use crate::error::{engine_error, range_error, stated, type_error};
 use crate::geometry_quality::GeometryQualityJs;
 
+#[wasm_bindgen(typescript_custom_section)]
+const TIME_SERIES_TYPES: &str = r#"
+/** Further properties are ignored, and so is a misspelled optional one. */
+export interface PositionSeriesSample {
+  epochYear: number;
+  positionM: Vec3;
+  /** 3 rows of 3 numbers. */
+  covarianceM2?: MatrixRows | null;
+}
+
+export interface PositionSeriesInput {
+  samples: readonly PositionSeriesSample[];
+  /** Defaults to `"enu"`. */
+  frame?: "enu" | { kind: "enu" } | { kind: "ecef"; reference: GeodeticPositionInput } | null;
+}
+
+export interface MidasOptions {
+  dominantPeriodYears?: number | null;
+  periodToleranceYears?: number | null;
+  minPairs?: number | null;
+}
+
+export interface TrajectoryModel {
+  referenceEpochYear?: number | null;
+  includeAnnual?: boolean | null;
+  includeSemiannual?: boolean | null;
+  offsetEpochsYear?: NumberArray | null;
+}
+
+export interface TrajectoryFitOptions {
+  loss?: "linear" | "softL1" | "soft_l1" | "huber" | "cauchy" | "arctan" | null;
+  fScaleM?: number | null;
+  maxNfev?: number | null;
+  subproblem?: TrustRegionSubproblemLike | null;
+}
+
+export interface StepDetectionOptions {
+  windowYears?: number | null;
+  scoreThreshold?: number | null;
+  minOffsetM?: number | null;
+  minSamplesEachSide?: number | null;
+  minSeparationYears?: number | null;
+  midas?: MidasOptions | null;
+}
+
+/** Further properties of a station are ignored. */
+export interface NetworkStationInput {
+  id: string;
+  reference: GeodeticPositionInput;
+  series: PositionSeriesInput;
+}
+
+export interface NetworkFieldInput {
+  frame: { origin: GeodeticPositionInput; removeCommonMode?: boolean | null };
+  stations: readonly NetworkStationInput[];
+}
+
+export interface MidasComponentStats {
+  pairCount: number;
+  retainedPairCount: number;
+  slopeSigmaMPerYr: number;
+  effectivePairCount: number;
+}
+
+export interface MidasVelocity {
+  rateEnuMPerYr: [number, number, number];
+  sigmaEnuMPerYr: [number, number, number];
+  covarianceEnuM2PerYr2: [[number, number, number], [number, number, number], [number, number, number]];
+  componentStats: [MidasComponentStats, MidasComponentStats, MidasComponentStats];
+  sampleCount: number;
+  spanYears: number;
+  quality: "nominal" | "shortSpan";
+}
+
+export interface TrajectoryTerm {
+  kind:
+    | "position"
+    | "velocity"
+    | "annualSin"
+    | "annualCos"
+    | "semiannualSin"
+    | "semiannualCos"
+    | "offset";
+  /** Of an offset. */
+  index?: number;
+  /** Of an offset. */
+  epochYear?: number;
+}
+
+export interface TrajectoryComponent {
+  positionM: number;
+  velocityMPerYr: number;
+  annualSinM: number | null;
+  annualCosM: number | null;
+  semiannualSinM: number | null;
+  semiannualCosM: number | null;
+  offsetsM: number[];
+}
+
+export interface TrajectoryFit {
+  referenceEpochYear: number;
+  terms: TrajectoryTerm[];
+  components: [TrajectoryComponent, TrajectoryComponent, TrajectoryComponent];
+  parameterCovariance: number[][];
+  residualRmsEnuM: [number, number, number];
+  geometryQuality: FdeGeometryQuality;
+  status: number;
+  nfev: number;
+  njev: number;
+  cost: number;
+  optimality: number;
+}
+
+export interface StepCandidate {
+  epochYear: number;
+  offsetEnuM: [number, number, number];
+  score: number;
+  beforeCount: number;
+  afterCount: number;
+  heuristic: "detrendedSlidingMedian";
+}
+
+export interface MotionField {
+  frame: { origin: { latRad: number; lonRad: number; heightM: number }; removeCommonMode: boolean };
+  stations: Array<{
+    id: string;
+    rateEnuMPerYr: [number, number, number];
+    rawRateEnuMPerYr: [number, number, number];
+    sigmaEnuMPerYr: [number, number, number];
+    localVelocity: MidasVelocity;
+  }>;
+  commonModeEnuMPerYr: [number, number, number];
+}
+"#;
+
 fn to_js<T: Serialize>(value: &T) -> Result<JsValue, JsValue> {
     value
         .serialize(&serde_wasm_bindgen::Serializer::json_compatible())
@@ -530,8 +665,11 @@ impl From<MotionField> for MotionFieldJs {
 ///
 /// Records (samples, stations, positions) may have further properties: a
 /// misspelled optional one is ignored.
-#[wasm_bindgen(js_name = velocityMidas)]
-pub fn velocity_midas(series: JsValue, options: JsValue) -> Result<JsValue, JsValue> {
+#[wasm_bindgen(js_name = velocityMidas, unchecked_return_type = "MidasVelocity")]
+pub fn velocity_midas(
+    #[wasm_bindgen(unchecked_param_type = "PositionSeriesInput")] series: JsValue,
+    #[wasm_bindgen(unchecked_optional_param_type = "MidasOptions | null")] options: JsValue,
+) -> Result<JsValue, JsValue> {
     let (samples, frame) = decode_series(series)?;
     let options = if options.is_undefined() || options.is_null() {
         MidasOptionsInput::default()
@@ -555,11 +693,11 @@ pub fn velocity_midas(series: JsValue, options: JsValue) -> Result<JsValue, JsVa
 ///
 /// Records (samples, stations, positions) may have further properties: a
 /// misspelled optional one is ignored.
-#[wasm_bindgen(js_name = fitTrajectory)]
+#[wasm_bindgen(js_name = fitTrajectory, unchecked_return_type = "TrajectoryFit")]
 pub fn fit_trajectory(
-    series: JsValue,
-    model: JsValue,
-    options: JsValue,
+    #[wasm_bindgen(unchecked_param_type = "PositionSeriesInput")] series: JsValue,
+    #[wasm_bindgen(unchecked_optional_param_type = "TrajectoryModel | null")] model: JsValue,
+    #[wasm_bindgen(unchecked_optional_param_type = "TrajectoryFitOptions | null")] options: JsValue,
 ) -> Result<JsValue, JsValue> {
     let (samples, frame) = decode_series(series)?;
     let model = if model.is_undefined() || model.is_null() {
@@ -594,8 +732,11 @@ pub fn fit_trajectory(
 ///
 /// Records (samples, stations, positions) may have further properties: a
 /// misspelled optional one is ignored.
-#[wasm_bindgen(js_name = detectSteps)]
-pub fn detect_steps(series: JsValue, options: JsValue) -> Result<JsValue, JsValue> {
+#[wasm_bindgen(js_name = detectSteps, unchecked_return_type = "StepCandidate[]")]
+pub fn detect_steps(
+    #[wasm_bindgen(unchecked_param_type = "PositionSeriesInput")] series: JsValue,
+    #[wasm_bindgen(unchecked_optional_param_type = "StepDetectionOptions | null")] options: JsValue,
+) -> Result<JsValue, JsValue> {
     let (samples, frame) = decode_series(series)?;
     let options = if options.is_undefined() || options.is_null() {
         StepDetectionOptionsInput::default()
@@ -623,8 +764,10 @@ pub fn detect_steps(series: JsValue, options: JsValue) -> Result<JsValue, JsValu
 ///
 /// Records (samples, stations, positions) may have further properties: a
 /// misspelled optional one is ignored.
-#[wasm_bindgen(js_name = networkField)]
-pub fn network_field(input: JsValue) -> Result<JsValue, JsValue> {
+#[wasm_bindgen(js_name = networkField, unchecked_return_type = "MotionField")]
+pub fn network_field(
+    #[wasm_bindgen(unchecked_param_type = "NetworkFieldInput")] input: JsValue,
+) -> Result<JsValue, JsValue> {
     let input: NetworkFieldInput = crate::decode::from_value(input)
         .map_err(|e| type_error(&format!("invalid network field input: {e}")))?;
     let frame = NetworkFrame {

@@ -251,7 +251,7 @@ pub fn spectral_separation_coefficient_db_hz(
 }
 
 /// Effective C/N0 degradation for one finite-band interference term.
-#[wasm_bindgen(js_name = effectiveCn0Degradation)]
+#[wasm_bindgen(js_name = effectiveCn0Degradation, unchecked_return_type = "{ effectiveCn0Hz: number; effectiveCn0DbHz: number; degradationDb: number }")]
 pub fn effective_cn0_degradation(
     desired: &SignalAnalysisModulation,
     interference: &SignalAnalysisModulation,

@@ -195,7 +195,7 @@ fn parse_station(station: JsValue) -> Result<GeodeticStationKm, JsValue> {
 /// Earth-fixed (ITRS/ECEF) frame; only its direction matters. Returns
 /// `{ latitudeDeg, longitudeDeg }` (geocentric, degrees). Delegates to
 /// `sidereon_core::astro::observation::sub_solar_point`.
-#[wasm_bindgen(js_name = subSolarPoint)]
+#[wasm_bindgen(js_name = subSolarPoint, unchecked_return_type = "{ latitudeDeg: number; longitudeDeg: number }")]
 pub fn sub_solar_point(sun_ecef: &[f64]) -> Result<JsValue, JsValue> {
     let sun = vec3_finite("sunEcef", sun_ecef)?;
     let point = core_sub_solar_point(sun).map_err(engine_error)?;
@@ -267,7 +267,7 @@ pub fn satellite_visual_magnitude(
 /// ascension, declination, and prime-meridian angle. Returns the body-fixed
 /// `{ latitudeDeg, longitudeDeg }` (planetocentric, longitude on `(-180, 180]`).
 /// Delegates to `sidereon_core::astro::observation::sub_observer_point`.
-#[wasm_bindgen(js_name = subObserverPoint)]
+#[wasm_bindgen(js_name = subObserverPoint, unchecked_return_type = "{ latitudeDeg: number; longitudeDeg: number }")]
 pub fn sub_observer_point(
     observer_from_body: &[f64],
     pole_ra_deg: f64,
@@ -405,14 +405,14 @@ pub fn observe_spk_body(
 }
 
 /// Observe a caller-supplied SSB-centered target state using an SPK for Earth and Sun.
-#[wasm_bindgen(js_name = observeBarycentricState)]
+#[wasm_bindgen(js_name = observeBarycentricState, unchecked_return_type = "ObserveResult")]
 pub fn observe_barycentric_state(
-    station: JsValue,
+    #[wasm_bindgen(unchecked_param_type = "ObserveStation")] station: JsValue,
     epoch_unix_us: js_sys::BigInt,
     spk: &Spk,
     position_km: &[f64],
     velocity_km_s: &[f64],
-    options: JsValue,
+    #[wasm_bindgen(unchecked_optional_param_type = "ObserveOptions | null")] options: JsValue,
 ) -> Result<JsValue, JsValue> {
     let epoch_unix_us = crate::error::i64_arg(epoch_unix_us, "epochUnixUs")?;
 

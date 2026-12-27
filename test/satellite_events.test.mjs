@@ -50,6 +50,8 @@ const REASON_MAP = {
   BroadcastExtrapolation: UntestedReason.BroadcastExtrapolation,
   IsolatedDataSet: UntestedReason.IsolatedDataSet,
   RunEnd: UntestedReason.RunEnd,
+  ToleranceAboveMaximum: UntestedReason.ToleranceAboveMaximum,
+  NoOrbitLimits: UntestedReason.NoOrbitLimits,
 };
 
 function assertEvidenceMatches(actual, expected, label) {
@@ -730,6 +732,37 @@ test("option overrides and SP3 flag detectors cover every option field and untes
   using g03ShortGap = shortMaxGap.timeline("G03");
   assert.equal(g03ShortGap.events.length, 0);
   assert.ok(g03ShortGap.untested.some((u) => u.reason === UntestedReason.GapTooLong));
+
+  // The hold-out check alone, with each of its tolerances.
+  const holdOut = (options) => {
+    using report = sp3OrbitEvents([day4, day5, day6], {
+      satellites: ["G03"],
+      productDisagreementBoundM: null,
+      gapFit: null,
+      ...options,
+    });
+    using timeline = report.timeline("G03");
+    const events = timeline.events;
+    const evidence = events.flatMap((event) => event.evidence);
+    for (const event of events) event.free();
+    return { evidence, reasons: timeline.untested.map((u) => u.reason) };
+  };
+  // The maneuver lies in a gap, so this check alone needs a tolerance of zero.
+  assert.deepEqual(holdOut({}), holdOut({ orbitResidualTolerance: { baseM: 0.2 } }));
+  assert.deepEqual(holdOut({}).evidence, []);
+  assert.deepEqual(holdOut({ holdOutToleranceM: 1 }).evidence, []);
+  assert.equal(holdOut({ holdOutToleranceM: 0 }).evidence[0].toleranceM, 0);
+  const follows = holdOut({ orbitResidualTolerance: { baseM: 0, boundFactor: 0 } });
+  assert.equal(follows.evidence[0].toleranceM, 0);
+  assert.deepEqual(holdOut({ holdOutToleranceM: null }).evidence, []);
+  assert.deepEqual(holdOut({ orbitResidualTolerance: null }).evidence, []);
+  const withoutLimits = holdOut({ orbitResidualTolerance: { builtInLimits: false } });
+  assert.deepEqual(withoutLimits.evidence, []);
+  assert.ok(withoutLimits.reasons.includes(UntestedReason.NoOrbitLimits));
+  assert.throws(
+    () => holdOut({ holdOutToleranceM: 1, orbitResidualTolerance: {} }),
+    /holdOutToleranceM and orbitResidualTolerance cannot both have a value/,
+  );
 
   using highBound = sp3OrbitEvents([day4, day5, day6], {
     satellites: ["G03"],

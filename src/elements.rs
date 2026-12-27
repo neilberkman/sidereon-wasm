@@ -19,6 +19,50 @@ use crate::domain_error::elements_error;
 use crate::error::type_error;
 use crate::marshal::vec3_finite;
 
+#[wasm_bindgen(typescript_custom_section)]
+const ELEMENT_TYPES: &str = r#"
+export type ClassicalOrbitType =
+  | "ellipticalInclined"
+  | "ellipticalEquatorial"
+  | "circularInclined"
+  | "circularEquatorial";
+
+/** Classical elements. Lengths are kilometres and angles radians; an angle that the orbit type does not define is `NaN`. */
+export interface ClassicalElements {
+  p: number;
+  a: number;
+  ecc: number;
+  incl: number;
+  raan: number;
+  argp: number;
+  nu: number;
+  arglat: number;
+  truelon: number;
+  lonper: number;
+  orbitType: ClassicalOrbitType;
+}
+
+/**
+ * Classical elements as an argument. An angle left out counts as `NaN`, which is
+ * refused where the orbit type reads it: `"ellipticalInclined"`, the default,
+ * reads `raan`, `argp` and `nu`.
+ */
+export interface ClassicalElementsInput {
+  p: number;
+  /** Not read by `coe2rv` and `coe2mee`. */
+  a?: number | null;
+  ecc: number;
+  incl: number;
+  raan?: number | null;
+  argp?: number | null;
+  nu?: number | null;
+  arglat?: number | null;
+  truelon?: number | null;
+  lonper?: number | null;
+  orbitType?: ClassicalOrbitType | null;
+}
+"#;
+
 /// The element set crossing to JS as a plain object. Angles are radians; `a` and
 /// `p` are kilometres. The auxiliary angles (`arglat`, `truelon`, `lonper`) and
 /// the undefined primary angles are `NaN` per the orbit type, exactly as the
@@ -133,7 +177,7 @@ fn elements_to_object(coe: &ClassicalElements) -> Result<JsValue, JsValue> {
 ///
 /// `a` comes from the orbital energy, positive for an ellipse and negative for
 /// a hyperbola. It is `Infinity` only where the energy is exactly zero.
-#[wasm_bindgen(js_name = rv2coe)]
+#[wasm_bindgen(js_name = rv2coe, unchecked_return_type = "ClassicalElements")]
 pub fn rv2coe(r: &[f64], v: &[f64], mu: f64) -> Result<JsValue, JsValue> {
     let r = vec3_finite("r", r)?;
     let v = vec3_finite("v", v)?;
@@ -147,7 +191,7 @@ pub fn rv2coe(r: &[f64], v: &[f64], mu: f64) -> Result<JsValue, JsValue> {
 /// `incl`, `raan`, `argp`, and `nu` are required for an ordinary orbit, with
 /// `orbitType` and the auxiliary angles defaulting so the six primary elements
 /// suffice. `mu` is the gravitational parameter (km^3/s^2). Returns
-/// `{ positionKm, velocityKmS }`, each a length-3 `Float64Array`. Delegates to
+/// `{ positionKm, velocityKmS }`, each an array of three numbers. Delegates to
 /// `sidereon_core::astro::elements::coe2rv`.
 ///
 /// Every result is the double nearest to the exact value for the given inputs.
@@ -162,8 +206,11 @@ pub fn rv2coe(r: &[f64], v: &[f64], mu: f64) -> Result<JsValue, JsValue> {
 ///
 /// The elements may have further properties: a misspelled optional one is
 /// ignored.
-#[wasm_bindgen(js_name = coe2rv)]
-pub fn coe2rv(coe: JsValue, mu: f64) -> Result<JsValue, JsValue> {
+#[wasm_bindgen(js_name = coe2rv, unchecked_return_type = "{ positionKm: number[]; velocityKmS: number[] }")]
+pub fn coe2rv(
+    #[wasm_bindgen(unchecked_param_type = "ClassicalElementsInput")] coe: JsValue,
+    mu: f64,
+) -> Result<JsValue, JsValue> {
     let input: ElementsInput = crate::decode::from_value(coe)
         .map_err(|e| type_error(&format!("invalid ClassicalElements: {e}")))?;
     let orbit_type = parse_orbit_type(&input.orbit_type)?;
