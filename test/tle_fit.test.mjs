@@ -126,3 +126,22 @@ test("fitTle reproduces the engine fit of propagated samples as a TLE and an OMM
   assert.deepEqual(Array.from(check.positionKm, f64Bits), bits(golden.check.positionKm));
   assert.deepEqual(Array.from(check.velocityKmS, f64Bits), bits(golden.check.velocityKmS));
 });
+
+test("the epoch of a fitted TLE is the same for every split Julian date", () => {
+  const golden = coreGoldens().tleFit.samples;
+  const epochField = (shift) => {
+    const samples = golden.map((sample) => {
+      const [whole, fraction] = sample.epoch.map(hexToF64);
+      return {
+        epoch: [whole + shift, fraction - shift],
+        positionTemeKm: sample.positionTemeKm.map(hexToF64),
+        velocityTemeKmS: sample.velocityTemeKmS.map(hexToF64),
+      };
+    });
+    return fitTle(samples, { fitBstar: false }).line1.slice(18, 32);
+  };
+  const expected = epochField(0);
+  for (const shift of [0.25, 0.5, -0.25, 0.75, 1]) {
+    assert.equal(epochField(shift), expected, `shift ${shift}`);
+  }
+});
