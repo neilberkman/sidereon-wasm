@@ -2,8 +2,13 @@
 
 ## [Unreleased]
 
+## [4.13.1] - 2026-12-27
+
 ### Changed
 
+- Engine update to the published `sidereon` and `sidereon-core` 4.13.1 releases.
+- Scenario results identify the engine as `4.13.1:scenario-observables-v1`. The engine version is included in the determinism fingerprint.
+- The default NTRIP `User-Agent` product contains the engine version and is now `sidereon/4.13.1`.
 - `fitTle` accepts a fraction of any sign and size in an epoch. It refused a fraction outside `[0, 1)`.
 
 ### Fixed
