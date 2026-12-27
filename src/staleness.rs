@@ -51,6 +51,75 @@ use crate::rinex_nav::BroadcastEphemeris;
 use crate::sp3::Sp3;
 use crate::spp::{self, SppSolution};
 
+#[wasm_bindgen(typescript_custom_section)]
+const STALENESS_RESULT_TYPES: &str = r#"
+export interface StalenessMetadata {
+  kind: "exact" | "nearestPrior" | "diurnalShift";
+  requestedEpochJ2000S: number;
+  sourceEpochJ2000S: number;
+  stalenessS: number;
+  stalenessDays: number;
+}
+
+/** Why no product was selected. The epoch and age fields are present for the names that carry them. */
+export interface ProductSelectionFailure {
+  name:
+    | "EmptyProductSet"
+    | "InvalidRange"
+    | "NoPriorProduct"
+    | "BeyondStalenessCap"
+    | "InvalidProduct"
+    | "InvalidPolicy"
+    | "Overflow"
+    | "IonexEpoch";
+  message: string;
+  requestedEpochJ2000S?: number;
+  startEpochJ2000S?: number;
+  endEpochJ2000S?: number;
+  sourceEpochJ2000S?: number;
+  stalenessS?: number;
+  maxStalenessS?: number;
+  context?: string;
+  ionexEpoch?: {
+    kind:
+      | "notWholeSecond"
+      | "fractionalUtcSecond"
+      | "noExactUtcOffset"
+      | "insertedLeapSecond"
+      | "beforeIntegerLeapSeconds"
+      | "outOfRange"
+      | "yearOutOfField"
+      | "unknown";
+    scale: string | null;
+    utcJ2000S: number | null;
+  };
+}
+
+/** The ephemeris source of a `SourcedSolution`. */
+export interface FixSource {
+  kind: "precise" | "broadcast";
+  isPrecise: boolean;
+  isBroadcast: boolean;
+  isPreciseExact: boolean;
+  staleness: StalenessMetadata | null;
+  broadcastReason: {
+    kind: "preciseUnavailable" | "preciseDegradedUnusable";
+    selectionError: ProductSelectionFailure | null;
+    attemptedStaleness: StalenessMetadata | null;
+    preciseError: PositioningErrorDetail | null;
+  } | null;
+}
+"#;
+
+#[wasm_bindgen(typescript_custom_section)]
+const STALENESS_POLICY_TYPES: &str = r#"
+/** How old a product may be. State at most one property; the default is 3 days. */
+export interface StalenessPolicyInput {
+  maxStalenessS?: number | null;
+  maxStalenessDays?: number | null;
+}
+"#;
+
 // --- Staleness policy -------------------------------------------------------
 
 /// Optional staleness cap object: at most one of `maxStalenessS` / `maxStalenessDays`.
@@ -337,7 +406,7 @@ pub struct IonexSelection {
 #[wasm_bindgen]
 impl IonexSelection {
     /// The staleness metadata as a plain object (see [`StalenessMetadataJs`]).
-    #[wasm_bindgen(getter)]
+    #[wasm_bindgen(getter, unchecked_return_type = "StalenessMetadata")]
     pub fn metadata(&self) -> JsValue {
         metadata_to_js(self.metadata)
     }
@@ -415,7 +484,7 @@ impl IonexSelection {
 pub fn select_ionex_js(
     products: Vec<Ionex>,
     requested_epoch_j2000_s: f64,
-    policy: JsValue,
+    #[wasm_bindgen(unchecked_optional_param_type = "StalenessPolicyInput | null")] policy: JsValue,
 ) -> Result<IonexSelection, JsValue> {
     require_finite(requested_epoch_j2000_s, "requestedEpochJ2000S")?;
     let policy = parse_policy(policy)?;
@@ -436,7 +505,7 @@ pub fn select_ionex_over_range_js(
     products: Vec<Ionex>,
     start_epoch_j2000_s: f64,
     end_epoch_j2000_s: f64,
-    policy: JsValue,
+    #[wasm_bindgen(unchecked_optional_param_type = "StalenessPolicyInput | null")] policy: JsValue,
 ) -> Result<IonexSelection, JsValue> {
     require_finite(start_epoch_j2000_s, "startEpochJ2000S")?;
     require_finite(end_epoch_j2000_s, "endEpochJ2000S")?;
@@ -464,7 +533,7 @@ pub struct Sp3Selection {
 #[wasm_bindgen]
 impl Sp3Selection {
     /// The staleness metadata as a plain object (see [`StalenessMetadataJs`]).
-    #[wasm_bindgen(getter)]
+    #[wasm_bindgen(getter, unchecked_return_type = "StalenessMetadata")]
     pub fn metadata(&self) -> JsValue {
         metadata_to_js(self.metadata)
     }
@@ -519,7 +588,7 @@ impl Sp3Selection {
     /// to the reference interpolation, so an exact selection matches the caller's
     /// product bit-for-bit. Throws a `TypeError` for an unknown satellite and an
     /// `Error` for a query in a coverage gap.
-    #[wasm_bindgen(js_name = positionAtJ2000Seconds)]
+    #[wasm_bindgen(js_name = positionAtJ2000Seconds, unchecked_return_type = "{ positionM: [number, number, number]; clockS: number | null }")]
     pub fn position_at_j2000_seconds(
         &self,
         satellite: &str,
@@ -563,7 +632,7 @@ struct Sp3StateJs {
 pub fn select_sp3_js(
     products: Vec<Sp3>,
     requested_epoch_j2000_s: f64,
-    policy: JsValue,
+    #[wasm_bindgen(unchecked_optional_param_type = "StalenessPolicyInput | null")] policy: JsValue,
 ) -> Result<Sp3Selection, JsValue> {
     require_finite(requested_epoch_j2000_s, "requestedEpochJ2000S")?;
     let policy = parse_policy(policy)?;
@@ -582,7 +651,7 @@ pub fn select_sp3_over_range_js(
     products: Vec<Sp3>,
     start_epoch_j2000_s: f64,
     end_epoch_j2000_s: f64,
-    policy: JsValue,
+    #[wasm_bindgen(unchecked_optional_param_type = "StalenessPolicyInput | null")] policy: JsValue,
 ) -> Result<Sp3Selection, JsValue> {
     require_finite(start_epoch_j2000_s, "startEpochJ2000S")?;
     require_finite(end_epoch_j2000_s, "endEpochJ2000S")?;
@@ -688,7 +757,7 @@ impl SourcedSolution {
 
     /// Which ephemeris source produced the fix, with its staleness / rejection
     /// provenance, as a plain object (see [`FixSourceJs`]).
-    #[wasm_bindgen(getter)]
+    #[wasm_bindgen(getter, unchecked_return_type = "FixSource")]
     pub fn source(&self) -> JsValue {
         to_js(&FixSourceJs::from(&self.source))
     }
@@ -736,10 +805,7 @@ pub fn solve_with_fallback_js(
     precise: Vec<Sp3>,
     broadcast: &BroadcastEphemeris,
     #[wasm_bindgen(unchecked_param_type = "SppRequestArgument")] request: JsValue,
-    #[wasm_bindgen(
-        unchecked_optional_param_type = "{ maxStalenessS?: number | null; maxStalenessDays?: number | null } | null"
-    )]
-    policy: JsValue,
+    #[wasm_bindgen(unchecked_optional_param_type = "StalenessPolicyInput | null")] policy: JsValue,
 ) -> Result<SourcedSolution, JsValue> {
     let staleness = parse_policy(policy)?;
     let call = spp::solve_call(request)?;

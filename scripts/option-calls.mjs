@@ -42,6 +42,31 @@ const navState = {
   ],
 };
 const pppState = { positionM: [0, 0, 0], clocksM: [], ambiguitiesM: {} };
+/** A small float solution, for the functions that start from one. */
+const floatSolution = () => {
+  const camel = (value) => {
+    if (Array.isArray(value)) return value.map(camel);
+    if (value === null || typeof value !== "object") return value;
+    const name = (key) => key.replace(/_([a-z0-9])/g, (_, letter) => letter.toUpperCase());
+    return Object.fromEntries(Object.entries(value).map(([key, part]) => [name(key), camel(part)]));
+  };
+  const { epochs, initialState, config, sp3File } = camel(JSON.parse(fixture("ppp_esbc.json")));
+  const { opts, ...others } = config;
+  return s.solvePppFloat(s.loadSp3(fixture(`sp3/${sp3File}`)), epochs, initialState, {
+    ...others,
+    options: opts,
+  });
+};
+const insFilter = () =>
+  new s.GnssInsFilter({
+    initialState: {
+      tJ2000S: 0,
+      positionEcefM: [6_378_137, 0, 0],
+      velocityEcefMps: [0, 0, 0],
+      attitudeBodyToEcef: [1, 0, 0, 0, 1, 0, 0, 0, 1],
+    },
+    covarianceDiagonal: Array(15).fill(1),
+  });
 const trackConfig = {
   frame: "ecef",
   initialTS: 0,
@@ -79,7 +104,10 @@ export const calls = {
   "new GeoidReference 0": () => new s.GeoidReference(frame, "egm96"),
   "new GeoidReference 1": () => new s.GeoidReference("wgs84", { kind: "wgs84Ellipsoid", ...x }),
   "geoidReferenceFrameDisplay 0": () => s.geoidReferenceFrameDisplay(frame),
+  "GnssInsFilter#configureTimeSync 0": () => insFilter().configureTimeSync(x),
   "GnssInsFilter.fromStateBytes 0": () => s.GnssInsFilter.fromStateBytes(x, new Uint8Array(1)),
+  "NtripClientMachine#ggaMessage 1": () =>
+    new s.NtripClientMachine({ host: "caster.example", mountpoint: "MOUNT" }).ggaMessage(0, x, 0),
   "new Oem 1": () => {
     const metadata = new s.OemMetadata("A", "2026-9Z", "EARTH", "EME2000", "UTC", ...SPAN);
     const segment = new s.OemSegment(metadata, [new s.OemState(SPAN[0], ...POINT)], []);
@@ -101,7 +129,12 @@ export const calls = {
     s.buildPppLookupWithCodeBias(sp3(), [], vec(0, 0, 0), null, bias(), x),
   "chanHoInitialGuess 3": () => s.chanHoInitialGuess(sensors, [], 340, x),
   "closedFormInitialGuess 3": () => s.closedFormInitialGuess(sensors, [], 340, x),
+  "correctKinematicState 2": () => {
+    const config = s.PppKinematicConfig.default();
+    return s.correctKinematicState(sp3(), 0, { ...pppEpoch, ...x }, config.initialState, config);
+  },
   "decodeCcsdsCuc 1": () => s.decodeCcsdsCuc(new Uint8Array(8), x),
+  "detectSteps 0": () => s.detectSteps({ samples: [], ...x }),
   "detectSteps 1": () => s.detectSteps({ samples: [] }, x),
   "findMoonElevationCrossingsWithValidity 5": () =>
     s.findMoonElevationCrossingsWithValidity(0, 0, 0, 0n, 1n, x),
@@ -141,7 +174,20 @@ export const calls = {
   "selectSp3 2": () => s.selectSp3([sp3()], 0, x),
   "selectSp3OverRange 3": () => s.selectSp3OverRange([sp3()], 0, 1, x),
   "siderealFilter 2": () => s.siderealFilter([], 1, x),
+  "solvePppFixedWithCorrections 3": () =>
+    s.solvePppFixedWithCorrections(
+      sp3(),
+      [],
+      floatSolution(),
+      x,
+      new s.PppRangeCorrections(null, true),
+    ),
+  "solvePppFixedWithSsr 4": () =>
+    s.solvePppFixedWithSsr(nav(), new s.SsrCorrectionStore(), [], floatSolution(), x),
+  "solvePppFloatEpoch 1": () => s.solvePppFloatEpoch(sp3(), { ...pppEpoch, ...x }, pppState, {}),
   "solvePppFloatEpoch 3": () => s.solvePppFloatEpoch(sp3(), pppEpoch, pppState, x),
+  "solvePppFloatEpochWithRaim 1": () =>
+    s.solvePppFloatEpochWithRaim(sp3(), { ...pppEpoch, ...x }, pppState, {}),
   "solvePppFloatEpochWithRaim 3": () => s.solvePppFloatEpochWithRaim(sp3(), pppEpoch, pppState, x),
   "solvePppFloatWithSsr 4": () =>
     s.solvePppFloatWithSsr(nav(), new s.SsrCorrectionStore(), [], pppState, x),

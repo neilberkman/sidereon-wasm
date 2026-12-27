@@ -522,7 +522,7 @@ impl ObsHeader {
     }
 
     /// Constellations with observation-code lists.
-    #[wasm_bindgen(getter)]
+    #[wasm_bindgen(getter, unchecked_return_type = "GnssSystem[]")]
     pub fn systems(&self) -> Vec<GnssSystem> {
         self.inner
             .obs_codes
@@ -1045,7 +1045,7 @@ impl ObservationValueSeries {
     }
 
     /// Observation kinds, row-aligned with all arrays.
-    #[wasm_bindgen(getter)]
+    #[wasm_bindgen(getter, unchecked_return_type = "ObservationKind[]")]
     pub fn kinds(&self) -> Vec<ObservationKind> {
         self.kinds.clone()
     }

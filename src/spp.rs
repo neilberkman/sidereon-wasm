@@ -2811,7 +2811,7 @@ impl SppSolution {
         .map_err(|e| engine_error(e.to_string()))
     }
 
-    #[wasm_bindgen(getter, js_name = systemTdops)]
+    #[wasm_bindgen(getter, js_name = systemTdops, unchecked_return_type = "Array<{ system: string; tdop: number }>")]
     pub fn system_tdops(&self) -> Result<JsValue, JsValue> {
         let out: Vec<SystemTdopJs> = self
             .inner

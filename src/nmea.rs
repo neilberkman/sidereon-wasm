@@ -29,6 +29,179 @@ use crate::error::{
 use crate::spp::parse_gnss_system;
 
 #[wasm_bindgen(typescript_custom_section)]
+const NMEA_RECORD_TYPES: &str = r#"
+export interface NmeaDateObject {
+  year: number;
+  month: number;
+  day: number;
+}
+
+export interface NmeaSatNumber {
+  raw: number;
+  resolved: string | null | undefined;
+}
+
+export interface NmeaSignal {
+  system: string | null | undefined;
+  id: number;
+}
+
+export interface NmeaGga {
+  time: NmeaTimeObject | null | undefined;
+  latitude: NmeaCoordinateObject | null | undefined;
+  longitude: NmeaCoordinateObject | null | undefined;
+  quality: number | null | undefined;
+  satellitesUsed: number | null | undefined;
+  hdop: number | null | undefined;
+  altitudeMslM: number | null | undefined;
+  geoidSeparationM: number | null | undefined;
+  differentialAgeS: number | null | undefined;
+  differentialStationId: number | null | undefined;
+}
+
+export interface NmeaRmc {
+  time: NmeaTimeObject | null | undefined;
+  status: string | null | undefined;
+  latitude: NmeaCoordinateObject | null | undefined;
+  longitude: NmeaCoordinateObject | null | undefined;
+  speedOverGroundKn: number | null | undefined;
+  courseOverGroundDeg: number | null | undefined;
+  date: NmeaDateObject | null | undefined;
+  magneticVariationDeg: number | null | undefined;
+  faaMode: string | null | undefined;
+  navigationalStatus: string | null | undefined;
+}
+
+export interface NmeaGsa {
+  selectionMode: string | null | undefined;
+  fixMode: string | null | undefined;
+  satellites: NmeaSatNumber[];
+  pdop: number | null | undefined;
+  hdop: number | null | undefined;
+  vdop: number | null | undefined;
+  systemId: number | null | undefined;
+  system: string | null | undefined;
+}
+
+export interface NmeaGsvSatellite {
+  satNumber: NmeaSatNumber | null | undefined;
+  elevationDeg: number | null | undefined;
+  azimuthDeg: number | null | undefined;
+  cn0DbHz: number | null | undefined;
+}
+
+export interface NmeaGsv {
+  totalMessages: number;
+  messageNumber: number;
+  satellitesInView: number | null | undefined;
+  satellites: NmeaGsvSatellite[];
+  signal: NmeaSignal | null | undefined;
+}
+
+export interface NmeaGst {
+  time: NmeaTimeObject | null | undefined;
+  rmsRangeResidualM: number | null | undefined;
+  semiMajorErrorM: number | null | undefined;
+  semiMinorErrorM: number | null | undefined;
+  orientationDeg: number | null | undefined;
+  latitudeSigmaM: number | null | undefined;
+  longitudeSigmaM: number | null | undefined;
+  altitudeSigmaM: number | null | undefined;
+}
+
+export interface NmeaVtg {
+  courseTrueDeg: number | null | undefined;
+  courseMagneticDeg: number | null | undefined;
+  speedKn: number | null | undefined;
+  speedKmh: number | null | undefined;
+  faaMode: string | null | undefined;
+}
+
+export interface NmeaGll {
+  latitude: NmeaCoordinateObject | null | undefined;
+  longitude: NmeaCoordinateObject | null | undefined;
+  time: NmeaTimeObject | null | undefined;
+  status: string | null | undefined;
+  faaMode: string | null | undefined;
+}
+
+export interface NmeaZda {
+  time: NmeaTimeObject | null | undefined;
+  date: NmeaDateObject | null | undefined;
+  localZoneHours: number | null | undefined;
+  localZoneMinutes: number | null | undefined;
+}
+
+export type NmeaSentenceBody =
+  | { kind: "gga"; body: NmeaGga }
+  | { kind: "rmc"; body: NmeaRmc }
+  | { kind: "gsa"; body: NmeaGsa }
+  | { kind: "gsv"; body: NmeaGsv }
+  | { kind: "gst"; body: NmeaGst }
+  | { kind: "vtg"; body: NmeaVtg }
+  | { kind: "gll"; body: NmeaGll }
+  | { kind: "zda"; body: NmeaZda };
+
+export interface NmeaSentence {
+  talker: string;
+  body: NmeaSentenceBody;
+}
+
+export interface NmeaGsvGroup {
+  talker: string;
+  signal: NmeaSignal | undefined;
+  claimedInView: number | undefined;
+  satellites: NmeaGsvSatellite[];
+  complete: boolean;
+}
+
+/** The sentences of one epoch, with the values that they give together. */
+export interface NmeaEpochSnapshot {
+  timeOfDay: NmeaTimeObject | undefined;
+  date: NmeaDateObject | undefined;
+  position: { latDeg: number; lonDeg: number; heightM: number } | undefined;
+  instantUtcJ2000S: number | undefined;
+  pdop: number | undefined;
+  hdop: number | undefined;
+  vdop: number | undefined;
+  usedSatellites: NmeaSatNumber[];
+  satellitesInView: number;
+  sentenceCount: number;
+  diagnostics: NmeaDiagnostics;
+  gga: NmeaGga | undefined;
+  rmc: NmeaRmc | undefined;
+  gll: NmeaGll | undefined;
+  gst: NmeaGst | undefined;
+  vtg: NmeaVtg | undefined;
+  zda: NmeaZda | undefined;
+  gsa: Array<{ system: string | undefined; gsa: NmeaGsa }>;
+  gsv: NmeaGsvGroup[];
+}
+
+export interface NmeaAccumulatorOptions {
+  /** The UTC date of the first sentence. */
+  date?: NmeaDateObject | null;
+  maxSentencesPerEpoch?: number | null;
+}
+
+export interface NmeaGgaWriteRequest {
+  talker?: string | null;
+  timeSecondsOfDay: number;
+  latDeg: number;
+  lonDeg: number;
+  /** Decimals of the minutes. Defaults to 3. */
+  coordinateDecimals?: number | null;
+  quality?: number | null;
+  satellitesUsed?: number | null;
+  hdop?: number | null;
+  altitudeMslM?: number | null;
+  geoidSeparationM?: number | null;
+  differentialAgeS?: number | null;
+  differentialStationId?: number | null;
+}
+"#;
+
+#[wasm_bindgen(typescript_custom_section)]
 const NMEA_DIAGNOSTIC_TYPESCRIPT: &'static str = r#"
 export interface NmeaRecordRef {
   line: number | null | undefined;
@@ -67,8 +240,8 @@ export interface NmeaDiagnostics {
   warnings: NmeaWarningDiagnostic[];
 }
 export interface NmeaAccumulatorOutput {
-  sentences: any[];
-  epochs: any[];
+  sentences: NmeaSentence[];
+  epochs: NmeaEpochSnapshot[];
   diagnostics: NmeaDiagnostics;
   retainedLength: number;
 }
@@ -880,13 +1053,13 @@ impl NmeaParseResult {
         self.epochs.len()
     }
 
-    #[wasm_bindgen(getter)]
+    #[wasm_bindgen(getter, unchecked_return_type = "NmeaSentence[]")]
     pub fn sentences(&self) -> Result<JsValue, JsValue> {
         let sentences: Vec<_> = self.log.sentences.iter().map(sentence_js).collect();
         to_value(&sentences)
     }
 
-    #[wasm_bindgen(getter)]
+    #[wasm_bindgen(getter, unchecked_return_type = "NmeaEpochSnapshot[]")]
     pub fn epochs(&self) -> Result<JsValue, JsValue> {
         let epochs: Vec<_> = self.epochs.iter().map(epoch_js).collect();
         to_value(&epochs)
@@ -911,7 +1084,7 @@ pub fn parse_nmea(bytes: &[u8]) -> NmeaParseResult {
 }
 
 /// Parse bytes and return grouped epoch snapshots directly.
-#[wasm_bindgen(js_name = nmeaEpochs)]
+#[wasm_bindgen(js_name = nmeaEpochs, unchecked_return_type = "NmeaEpochSnapshot[]")]
 pub fn nmea_epochs(bytes: &[u8]) -> Result<JsValue, JsValue> {
     let parsed = parse_nmea(bytes);
     parsed.epochs()
@@ -956,7 +1129,10 @@ pub struct NmeaAccumulator {
 #[wasm_bindgen]
 impl NmeaAccumulator {
     #[wasm_bindgen(constructor)]
-    pub fn new(options: JsValue) -> Result<NmeaAccumulator, JsValue> {
+    pub fn new(
+        #[wasm_bindgen(unchecked_optional_param_type = "NmeaAccumulatorOptions | null")]
+        options: JsValue,
+    ) -> Result<NmeaAccumulator, JsValue> {
         let options: AccumulatorOptions = if options.is_null() || options.is_undefined() {
             AccumulatorOptions::default()
         } else {
@@ -1046,7 +1222,9 @@ fn quality(value: u8) -> GgaQuality {
 
 /// Write a GGA sentence from a JS object.
 #[wasm_bindgen(js_name = nmeaWriteGga)]
-pub fn nmea_write_gga(request: JsValue) -> Result<String, JsValue> {
+pub fn nmea_write_gga(
+    #[wasm_bindgen(unchecked_param_type = "NmeaGgaWriteRequest")] request: JsValue,
+) -> Result<String, JsValue> {
     let input: GgaInput = crate::decode::from_value(request)
         .map_err(|e| type_error(&format!("invalid GGA request: {e}")))?;
     let decimals = input.coordinate_decimals.unwrap_or(3);
@@ -2125,14 +2303,14 @@ export interface NmeaProprietarySentence {
 }
 
 export type NmeaMessageBody =
-  | { kind: "gga"; body: any }
-  | { kind: "rmc"; body: any }
-  | { kind: "gsa"; body: any }
-  | { kind: "gsv"; body: any }
-  | { kind: "gst"; body: any }
-  | { kind: "vtg"; body: any }
-  | { kind: "gll"; body: any }
-  | { kind: "zda"; body: any }
+  | { kind: "gga"; body: NmeaGga }
+  | { kind: "rmc"; body: NmeaRmc }
+  | { kind: "gsa"; body: NmeaGsa }
+  | { kind: "gsv"; body: NmeaGsv }
+  | { kind: "gst"; body: NmeaGst }
+  | { kind: "vtg"; body: NmeaVtg }
+  | { kind: "gll"; body: NmeaGll }
+  | { kind: "zda"; body: NmeaZda }
   | { kind: "gns"; body: NmeaGns }
   | { kind: "hdt"; body: NmeaHdt }
   | { kind: "ths"; body: NmeaThs }

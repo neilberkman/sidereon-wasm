@@ -20,6 +20,30 @@ use crate::error::{engine_error, stated, type_error};
 use crate::gnss::GnssSystem;
 use crate::rinex_nav::BroadcastEphemeris;
 
+#[wasm_bindgen(typescript_custom_section)]
+const SIDEREAL_TYPES: &str = r#"
+export interface SiderealFilterOptions {
+  sampleIntervalS?: number | null;
+  priorPeriods?: number | null;
+  minCoverage?: number | null;
+  /** Defaults to `"mean"`. */
+  templateMethod?:
+    | "mean"
+    | "robustMad"
+    | "robust_mad"
+    | { method: "mean" | "robustMad" | "robust_mad" }
+    | { method: "ewma"; alpha: number }
+    | null;
+}
+
+export interface SiderealFilterOutput {
+  filtered: number[];
+  template: number[];
+  coverage: number[];
+  underCovered: boolean[];
+}
+"#;
+
 fn to_js<T: Serialize>(value: &T) -> Result<JsValue, JsValue> {
     value
         .serialize(&serde_wasm_bindgen::Serializer::json_compatible())
@@ -159,10 +183,11 @@ pub fn orbit_repeat_lag(
 /// a series with a filtered sample beyond the double range. The template of `"mean"`
 /// and `"robustMad"` is the sum over the count, or the exact mean rounded once where
 /// that sum is beyond the double range.
-#[wasm_bindgen(js_name = siderealFilter)]
+#[wasm_bindgen(js_name = siderealFilter, unchecked_return_type = "SiderealFilterOutput")]
 pub fn sidereal_filter(
-    series: JsValue,
+    #[wasm_bindgen(unchecked_param_type = "NumberArray")] series: JsValue,
     period_s: f64,
+    #[wasm_bindgen(unchecked_optional_param_type = "SiderealFilterOptions | null")]
     options: JsValue,
 ) -> Result<JsValue, JsValue> {
     let series: Vec<f64> = crate::decode::from_value(series)
@@ -193,10 +218,10 @@ pub fn sidereal_filter(
 /// defaults to one second. The result is an array of `{ periodS, strength }`.
 /// Every finite series has a score, also where a sum on the way to it is beyond the
 /// double range. A period of `2^32` sample intervals or more throws an `Error`.
-#[wasm_bindgen(js_name = periodicityStrength)]
+#[wasm_bindgen(js_name = periodicityStrength, unchecked_return_type = "Array<{ periodS: number; strength: number }>")]
 pub fn periodicity_strength(
-    series: JsValue,
-    candidate_periods_s: JsValue,
+    #[wasm_bindgen(unchecked_param_type = "NumberArray")] series: JsValue,
+    #[wasm_bindgen(unchecked_param_type = "NumberArray")] candidate_periods_s: JsValue,
     sample_interval_s: Option<f64>,
 ) -> Result<JsValue, JsValue> {
     let series: Vec<f64> = crate::decode::from_value(series)

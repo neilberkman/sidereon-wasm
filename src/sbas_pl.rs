@@ -20,6 +20,31 @@ use crate::araim::parse_geometry;
 use crate::error::{engine_error, range_error, type_error};
 use crate::sbas::SbasCorrectionStore;
 
+#[wasm_bindgen(typescript_custom_section)]
+const SBAS_ERROR_ROW_TYPES: &str = r#"
+/**
+ * The range error of one satellite: `sigmaM` as the total, or its components.
+ * Further properties are ignored, and so is a misspelled optional one.
+ */
+export type SbasSisErrorInput =
+  | {
+      id: string;
+      sigmaM: number;
+      sigmaFltM?: null;
+      sigmaUireM?: null;
+      sigmaAirM?: null;
+      sigmaTropoM?: null;
+    }
+  | {
+      id: string;
+      sigmaM?: null;
+      sigmaFltM: number;
+      sigmaUireM?: number | null;
+      sigmaAirM?: number | null;
+      sigmaTropoM?: number | null;
+    };
+"#;
+
 fn valid_positive_finite(value: f64) -> bool {
     value.is_finite() && value > 0.0
 }
@@ -351,13 +376,13 @@ impl SbasSisError {
     }
 
     /// Sum-of-squares range variance, square metres, or `null` if invalid.
-    #[wasm_bindgen(js_name = varianceM2)]
+    #[wasm_bindgen(js_name = varianceM2, unchecked_return_type = "number | null")]
     pub fn variance_m2(&self) -> JsValue {
         option_f64(self.inner.variance_m2())
     }
 
     /// Total one-sigma range error, metres, or `null` if invalid.
-    #[wasm_bindgen(js_name = sigmaM)]
+    #[wasm_bindgen(js_name = sigmaM, unchecked_return_type = "number | null")]
     pub fn sigma_m(&self) -> JsValue {
         option_f64(self.inner.sigma_m())
     }
@@ -378,7 +403,9 @@ impl SbasErrorModel {
     /// sigmaTropoM? }` objects. As a shorthand, a row may provide only
     /// `{ id, sigmaM }`, which is stored as the total one-sigma range term.
     #[wasm_bindgen(constructor)]
-    pub fn new(rows: JsValue) -> Result<SbasErrorModel, JsValue> {
+    pub fn new(
+        #[wasm_bindgen(unchecked_param_type = "readonly SbasSisErrorInput[]")] rows: JsValue,
+    ) -> Result<SbasErrorModel, JsValue> {
         let rows: Vec<SbasSisErrorInput> = crate::decode::from_value(rows)
             .map_err(|e| type_error(&format!("invalid SBAS error rows: {e}")))?;
         let rows = rows
@@ -399,7 +426,7 @@ impl SbasErrorModel {
     pub fn from_store(
         store: &SbasCorrectionStore,
         geo: &str,
-        geometry: JsValue,
+        #[wasm_bindgen(unchecked_param_type = "AraimGeometry")] geometry: JsValue,
         airborne: Option<AirborneModel>,
         epoch_j2000_s: f64,
         degradation: Option<DegradationParams>,
@@ -434,7 +461,10 @@ impl SbasErrorModel {
     }
 
     /// Error-model rows as plain objects.
-    #[wasm_bindgen(getter)]
+    #[wasm_bindgen(
+        getter,
+        unchecked_return_type = "Array<{ id: string; sigmaFltM: number; sigmaUireM: number; sigmaAirM: number; sigmaTropoM: number; sigmaM: number | null; varianceM2: number | null }>"
+    )]
     pub fn rows(&self) -> Result<JsValue, JsValue> {
         let rows = self
             .inner
@@ -492,7 +522,7 @@ impl AirborneModel {
     }
 
     /// Airborne receiver, divergence, and multipath sigma, metres, or `null`.
-    #[wasm_bindgen(js_name = sigmaAirM)]
+    #[wasm_bindgen(js_name = sigmaAirM, unchecked_return_type = "number | null")]
     pub fn sigma_air_m(&self, elevation_rad: f64) -> JsValue {
         option_f64(self.inner.sigma_air_m(elevation_rad))
     }
@@ -609,7 +639,7 @@ impl DegradationParams {
 /// supplies the fixed SBAS multipliers.
 #[wasm_bindgen(js_name = sbasProtectionLevels)]
 pub fn sbas_protection_levels(
-    geometry: JsValue,
+    #[wasm_bindgen(unchecked_param_type = "AraimGeometry")] geometry: JsValue,
     model: &SbasErrorModel,
     k: &SbasKMultipliers,
 ) -> Result<SbasProtection, JsValue> {

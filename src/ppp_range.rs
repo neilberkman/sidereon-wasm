@@ -104,7 +104,7 @@ impl PppReceiverAntennaFrequency {
     pub fn pco_m(&self) -> Vec<f64> {
         self.inner.pco_m.to_vec()
     }
-    #[wasm_bindgen(getter, js_name = pcvSamples)]
+    #[wasm_bindgen(getter, js_name = pcvSamples, unchecked_return_type = "PppPcvSample[]")]
     pub fn pcv_samples(&self) -> Array {
         self.inner
             .pcv_samples
@@ -160,7 +160,7 @@ impl PppReceiverAntennaOptions {
     pub fn freq2_hz(&self) -> f64 {
         self.inner.freq2_hz
     }
-    #[wasm_bindgen(getter)]
+    #[wasm_bindgen(getter, unchecked_return_type = "PppReceiverAntennaFrequency[]")]
     pub fn frequencies(&self) -> Array {
         self.inner
             .frequencies
@@ -185,7 +185,12 @@ pub struct PppSatelliteClockCorrections {
 impl PppSatelliteClockCorrections {
     /// Construct from `{ G01: [[gpsSeconds, clockBiasSeconds], ...] }` or omit for the core default.
     #[wasm_bindgen(constructor)]
-    pub fn new(series: Option<JsValue>) -> Result<Self, JsValue> {
+    pub fn new(
+        #[wasm_bindgen(
+            unchecked_optional_param_type = "Record<string, ReadonlyArray<readonly [number, number]>>"
+        )]
+        series: Option<JsValue>,
+    ) -> Result<Self, JsValue> {
         let Some(series) = series else {
             return Ok(Self {
                 inner: SatelliteClockCorrections::default(),
@@ -209,7 +214,10 @@ impl PppSatelliteClockCorrections {
             inner: SatelliteClockCorrections { series: out },
         })
     }
-    #[wasm_bindgen(getter)]
+    #[wasm_bindgen(
+        getter,
+        unchecked_return_type = "Record<string, Array<[number, number]>>"
+    )]
     pub fn series(&self) -> JsValue {
         let rows: BTreeMap<String, &Vec<(f64, f64)>> = self
             .inner
@@ -394,7 +402,7 @@ impl PppCorrectionLookup {
             degraded: None,
         })
     }
-    #[wasm_bindgen(getter)]
+    #[wasm_bindgen(getter, unchecked_return_type = "PppCorrectionEpochVector[]")]
     pub fn tide(&self) -> JsValue {
         to_js(
             &self
@@ -408,7 +416,7 @@ impl PppCorrectionLookup {
                 .collect::<Vec<_>>(),
         )
     }
-    #[wasm_bindgen(getter, js_name = poleTide)]
+    #[wasm_bindgen(getter, js_name = poleTide, unchecked_return_type = "PppCorrectionEpochVector[]")]
     pub fn pole_tide(&self) -> JsValue {
         to_js(
             &self
@@ -422,7 +430,7 @@ impl PppCorrectionLookup {
                 .collect::<Vec<_>>(),
         )
     }
-    #[wasm_bindgen(getter, js_name = oceanLoading)]
+    #[wasm_bindgen(getter, js_name = oceanLoading, unchecked_return_type = "PppCorrectionEpochVector[]")]
     pub fn ocean_loading(&self) -> JsValue {
         to_js(
             &self
@@ -436,7 +444,7 @@ impl PppCorrectionLookup {
                 .collect::<Vec<_>>(),
         )
     }
-    #[wasm_bindgen(getter, js_name = windupM)]
+    #[wasm_bindgen(getter, js_name = windupM, unchecked_return_type = "Array<{ satelliteId: string; epochIndex: number; valueM: number }>")]
     pub fn windup_m(&self) -> JsValue {
         to_js(
             &self
@@ -451,7 +459,7 @@ impl PppCorrectionLookup {
                 .collect::<Vec<_>>(),
         )
     }
-    #[wasm_bindgen(getter, js_name = satPcoEcef)]
+    #[wasm_bindgen(getter, js_name = satPcoEcef, unchecked_return_type = "Array<{ satelliteId: string; epochIndex: number; vectorM: [number, number, number] }>")]
     pub fn sat_pco_ecef(&self) -> JsValue {
         to_js(
             &self
@@ -466,7 +474,7 @@ impl PppCorrectionLookup {
                 .collect::<Vec<_>>(),
         )
     }
-    #[wasm_bindgen(getter, js_name = satPcvM)]
+    #[wasm_bindgen(getter, js_name = satPcvM, unchecked_return_type = "Array<{ satelliteId: string; epochIndex: number; valueM: number }>")]
     pub fn sat_pcv_m(&self) -> JsValue {
         to_js(
             &self
@@ -481,7 +489,7 @@ impl PppCorrectionLookup {
                 .collect::<Vec<_>>(),
         )
     }
-    #[wasm_bindgen(getter, js_name = codeBiasM)]
+    #[wasm_bindgen(getter, js_name = codeBiasM, unchecked_return_type = "Array<{ satelliteId: string; epochIndex: number; valueM: number }>")]
     pub fn code_bias_m(&self) -> JsValue {
         to_js(
             &self

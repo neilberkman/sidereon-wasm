@@ -20,6 +20,57 @@ use crate::araim::{
 };
 use crate::error::{engine_error, type_error};
 
+#[wasm_bindgen(typescript_custom_section)]
+const RELIABILITY_TYPES: &str = r#"
+export interface RangeReliabilityRow {
+  id: string;
+  designRow: NumberArray;
+  sigmaM: number;
+}
+
+/** At most one of `power` and `beta`, and at most one of `lambda0` and `lambda0Override`. */
+export interface ReliabilityOptions {
+  alpha?: number | null;
+  power?: number | null;
+  /** Missed-detection probability, `1 - power`. */
+  beta?: number | null;
+  lambda0?: number | null;
+  lambda0Override?: number | null;
+  minRedundancy?: number | null;
+}
+
+export interface ObservationReliability {
+  id: string;
+  redundancy: number;
+  mdbM: number | null;
+  externalEnuM: [number, number, number] | null;
+  biasToNoise: number | null;
+  uncheckable: boolean;
+}
+
+export interface ReliabilityReport {
+  perObservation: ObservationReliability[];
+  summary: {
+    nObs: number;
+    nParams: number;
+    dof: number;
+    sumRedundancy: number;
+    lambda0: number;
+    maxMdbM: { id: string; mdbM: number } | null;
+    minRedundancy: { id: string; redundancy: number };
+    nUncheckable: number;
+  };
+}
+
+export interface WtestNoncentrality {
+  alpha: number;
+  power: number;
+  beta: number;
+  delta0: number;
+  lambda0: number;
+}
+"#;
+
 fn serializer() -> serde_wasm_bindgen::Serializer {
     serde_wasm_bindgen::Serializer::new()
         .serialize_maps_as_objects(true)
@@ -204,7 +255,7 @@ fn parse_options(value: JsValue) -> Result<CoreReliabilityOptions, JsValue> {
 /// `alpha` is the two-sided false-alarm probability. `power` is detection power,
 /// so the core missed-detection probability is `1 - power`. The returned object
 /// contains the core-provided `delta0` and `lambda0` values.
-#[wasm_bindgen(js_name = wtestNoncentrality)]
+#[wasm_bindgen(js_name = wtestNoncentrality, unchecked_return_type = "WtestNoncentrality")]
 pub fn wtest_noncentrality(alpha: f64, power: f64) -> Result<JsValue, JsValue> {
     let beta = 1.0 - power;
     let components = core_wtest_noncentrality_components(alpha, beta)
@@ -224,8 +275,11 @@ pub fn wtest_noncentrality(alpha: f64, power: f64) -> Result<JsValue, JsValue> {
 /// `{ alpha?, power?, beta?, lambda0Override?, lambda0?, minRedundancy? }`.
 /// `power` is converted to the core missed-detection probability. Rows below
 /// `minRedundancy` return `null` for `mdbM`, `externalEnuM`, and `biasToNoise`.
-#[wasm_bindgen(js_name = reliabilityDesign)]
-pub fn reliability_design(rows: JsValue, options: JsValue) -> Result<JsValue, JsValue> {
+#[wasm_bindgen(js_name = reliabilityDesign, unchecked_return_type = "ReliabilityReport")]
+pub fn reliability_design(
+    #[wasm_bindgen(unchecked_param_type = "readonly RangeReliabilityRow[]")] rows: JsValue,
+    #[wasm_bindgen(unchecked_optional_param_type = "ReliabilityOptions | null")] options: JsValue,
+) -> Result<JsValue, JsValue> {
     let rows: Vec<RangeReliabilityRowInput> = crate::decode::from_value(rows)
         .map_err(|e| type_error(&format!("invalid reliability rows: {e}")))?;
     let rows = rows
@@ -254,11 +308,11 @@ pub fn reliability_design(rows: JsValue, options: JsValue) -> Result<JsValue, Js
 /// throws `Error` with `detail.kind = "insufficientGeometry"`. Unlike `araim`,
 /// `reliabilityAraim` does not check `bNomM`, `pSat`/`pConst`, or the `1e15`
 /// cross-row sigma-ratio limit.
-#[wasm_bindgen(js_name = reliabilityAraim)]
+#[wasm_bindgen(js_name = reliabilityAraim, unchecked_return_type = "ReliabilityReport")]
 pub fn reliability_araim(
-    geometry: JsValue,
-    ism: JsValue,
-    options: JsValue,
+    #[wasm_bindgen(unchecked_param_type = "AraimGeometry")] geometry: JsValue,
+    #[wasm_bindgen(unchecked_param_type = "AraimIsm")] ism: JsValue,
+    #[wasm_bindgen(unchecked_optional_param_type = "ReliabilityOptions | null")] options: JsValue,
 ) -> Result<JsValue, JsValue> {
     let geometry = parse_araim_geometry(geometry)?;
     let ism = parse_araim_ism(ism)?;

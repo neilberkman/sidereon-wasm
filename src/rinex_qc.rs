@@ -27,6 +27,106 @@ use crate::label::{upper_snake_variant, Label};
 use crate::rinex_nav::{BroadcastRecordJs, IonoCorrectionsJs};
 use crate::rinex_obs::{rinex_obs_write_error, RinexObs};
 
+#[wasm_bindgen(typescript_custom_section)]
+const OBSERVATION_QC_REPORT_TYPES: &str = r#"
+export interface ObservationDataGap {
+  startEpoch: RinexLintEpochTime;
+  endEpoch: RinexLintEpochTime;
+  nominalIntervalS: number;
+  observedDeltaS: number;
+  missingEpochs: number;
+}
+
+/** Counts of the RINEX signal-strength digits 0 to 9. */
+export interface SsiHistogram {
+  counts: number[];
+}
+
+export interface SnrStats {
+  n: number;
+  mean: number;
+  min: number;
+  max: number;
+  std: number | undefined;
+}
+
+export interface SatelliteSignalQc {
+  satellite: string;
+  code: string;
+  valueObservations: number;
+  ssi: SsiHistogram | undefined;
+  snr: SnrStats | undefined;
+}
+
+export interface SystemSignalQc {
+  system: RinexLintSystem;
+  code: string;
+  valueObservations: number;
+  ssi: SsiHistogram | undefined;
+  snr: SnrStats | undefined;
+}
+
+export interface CycleSlipQc {
+  observations: number;
+  totalSlips: number;
+  observationsPerSlip: number | undefined;
+  bySystem: Array<{
+    system: RinexLintSystem;
+    observations: number;
+    slips: number;
+    observationsPerSlip: number | undefined;
+  }>;
+}
+
+export interface MultipathStats {
+  n: number;
+  rmsM: number;
+}
+
+export interface MultipathReport {
+  satellites: Array<{
+    satellite: string;
+    mp1: MultipathStats | undefined;
+    mp2: MultipathStats | undefined;
+  }>;
+  systems: Array<{
+    system: RinexLintSystem;
+    mp1: MultipathStats | undefined;
+    mp2: MultipathStats | undefined;
+  }>;
+}
+
+export interface ObservationQcNote {
+  kind: "nonMonotonicEpoch" | "intervalUnresolved" | "eventHeaderRecordsUnread";
+  epochIndex: number | undefined;
+}
+"#;
+
+#[wasm_bindgen(typescript_custom_section)]
+const RINEX_REPAIR_TYPES: &str = r#"
+export interface RinexRepairOptions {
+  /** The program, run-by and date columns to write. A field left out is empty. */
+  fileStamp?: { program?: string | null; runBy?: string | null; date?: string | null } | null;
+  setInterval?: boolean | null;
+  setTimeOfLastObs?: boolean | null;
+  setObsCounts?: boolean | null;
+  dropEmptyRecords?: boolean | null;
+  sortRecords?: boolean | null;
+  dropUnsupported?: boolean | null;
+}
+
+export interface RinexRepairAction {
+  id: string;
+  message: string;
+}
+
+export interface ObservationQcOptions {
+  intervalOverrideS?: number | null;
+  gapFactor?: number | null;
+  clockJumpThresholdS?: number | null;
+}
+"#;
+
 fn to_value<T: Serialize>(value: &T) -> Result<JsValue, JsValue> {
     serde_wasm_bindgen::to_value(value).map_err(|e| type_error(&e.to_string()))
 }
@@ -549,7 +649,7 @@ impl RinexObsRepair {
         self.written().clone().map_err(rinex_obs_write_error)
     }
 
-    #[wasm_bindgen(getter)]
+    #[wasm_bindgen(getter, unchecked_return_type = "RinexRepairAction[]")]
     pub fn actions(&self) -> Result<JsValue, JsValue> {
         let actions: Vec<_> = self.inner.actions.iter().map(action_js).collect();
         to_value(&actions)
@@ -583,7 +683,10 @@ impl RinexObsRepair {
 /// happens in `repairedText` and `toCrinexString`, which throw the typed
 /// writer refusal.
 #[wasm_bindgen(js_name = repairRinexObs)]
-pub fn repair_rinex_obs(bytes: &[u8], options: JsValue) -> Result<RinexObsRepair, JsValue> {
+pub fn repair_rinex_obs(
+    bytes: &[u8],
+    #[wasm_bindgen(unchecked_optional_param_type = "RinexRepairOptions | null")] options: JsValue,
+) -> Result<RinexObsRepair, JsValue> {
     let text = utf8_text(bytes, "RINEX OBS source")?;
     let inner =
         sidereon::repair_rinex_obs(&text, &repair_options(options)?).map_err(engine_error)?;
@@ -617,7 +720,7 @@ impl RinexNavRepair {
         self.repaired_text.clone()
     }
 
-    #[wasm_bindgen(getter)]
+    #[wasm_bindgen(getter, unchecked_return_type = "RinexRepairAction[]")]
     pub fn actions(&self) -> Result<JsValue, JsValue> {
         let actions: Vec<_> = self.inner.actions.iter().map(action_js).collect();
         to_value(&actions)
@@ -641,7 +744,10 @@ impl RinexNavRepair {
 
 /// Repair RINEX navigation text.
 #[wasm_bindgen(js_name = repairRinexNav)]
-pub fn repair_rinex_nav(bytes: &[u8], options: JsValue) -> Result<RinexNavRepair, JsValue> {
+pub fn repair_rinex_nav(
+    bytes: &[u8],
+    #[wasm_bindgen(unchecked_optional_param_type = "RinexRepairOptions | null")] options: JsValue,
+) -> Result<RinexNavRepair, JsValue> {
     let text = utf8_text(bytes, "RINEX NAV source")?;
     let inner =
         sidereon::repair_rinex_nav(&text, &repair_options(options)?).map_err(engine_error)?;
@@ -1205,35 +1311,38 @@ impl ObservationQcReport {
         self.inner.missing_epochs
     }
 
-    #[wasm_bindgen(getter, js_name = dataGaps)]
+    #[wasm_bindgen(getter, js_name = dataGaps, unchecked_return_type = "ObservationDataGap[]")]
     pub fn data_gaps(&self) -> Result<JsValue, JsValue> {
         let gaps: Vec<_> = self.inner.data_gaps.iter().map(data_gap_js).collect();
         to_value(&gaps)
     }
 
-    #[wasm_bindgen(getter, js_name = clockJumps)]
+    #[wasm_bindgen(getter, js_name = clockJumps, unchecked_return_type = "Array<{ epochIndex: number; deltaS: number }>")]
     pub fn clock_jumps(&self) -> Result<JsValue, JsValue> {
         let jumps: Vec<_> = self.inner.clock_jumps.iter().map(clock_jump_js).collect();
         to_value(&jumps)
     }
 
-    #[wasm_bindgen(getter, js_name = cycleSlips)]
+    #[wasm_bindgen(getter, js_name = cycleSlips, unchecked_return_type = "CycleSlipQc")]
     pub fn cycle_slips(&self) -> Result<JsValue, JsValue> {
         to_value(&cycle_slip_qc_js(&self.inner.cycle_slips))
     }
 
-    #[wasm_bindgen(getter)]
+    #[wasm_bindgen(getter, unchecked_return_type = "MultipathReport")]
     pub fn multipath(&self) -> Result<JsValue, JsValue> {
         to_value(&multipath_report_js(&self.inner.multipath))
     }
 
-    #[wasm_bindgen(getter)]
+    #[wasm_bindgen(
+        getter,
+        unchecked_return_type = "Array<{ satellite: string; epochsWithObservations: number; valueObservations: number }>"
+    )]
     pub fn satellites(&self) -> Result<JsValue, JsValue> {
         let satellites: Vec<_> = self.inner.satellites.iter().map(satellite_qc_js).collect();
         to_value(&satellites)
     }
 
-    #[wasm_bindgen(getter, js_name = satelliteSignals)]
+    #[wasm_bindgen(getter, js_name = satelliteSignals, unchecked_return_type = "SatelliteSignalQc[]")]
     pub fn satellite_signals(&self) -> Result<JsValue, JsValue> {
         let signals: Vec<_> = self
             .inner
@@ -1244,7 +1353,7 @@ impl ObservationQcReport {
         to_value(&signals)
     }
 
-    #[wasm_bindgen(getter, js_name = systemSignals)]
+    #[wasm_bindgen(getter, js_name = systemSignals, unchecked_return_type = "SystemSignalQc[]")]
     pub fn system_signals(&self) -> Result<JsValue, JsValue> {
         let signals: Vec<_> = self
             .inner
@@ -1255,7 +1364,7 @@ impl ObservationQcReport {
         to_value(&signals)
     }
 
-    #[wasm_bindgen(getter, js_name = lintFindings)]
+    #[wasm_bindgen(getter, js_name = lintFindings, unchecked_return_type = "Array<{ code: string; severity: RinexLintFinding[\"severity\"]; specRef: string }>")]
     pub fn lint_findings(&self) -> Result<JsValue, JsValue> {
         let findings: Vec<_> = self
             .inner
@@ -1266,7 +1375,7 @@ impl ObservationQcReport {
         to_value(&findings)
     }
 
-    #[wasm_bindgen(getter)]
+    #[wasm_bindgen(getter, unchecked_return_type = "ObservationQcNote[]")]
     pub fn notes(&self) -> Result<JsValue, JsValue> {
         let notes: Vec<_> = self.inner.notes.iter().copied().map(note_js).collect();
         to_value(&notes)
@@ -1291,7 +1400,10 @@ impl ObservationQcReport {
 
 /// Aggregate observation QC for a parsed RINEX OBS product.
 #[wasm_bindgen(js_name = observationQc)]
-pub fn observation_qc(obs: &RinexObs, options: JsValue) -> Result<ObservationQcReport, JsValue> {
+pub fn observation_qc(
+    obs: &RinexObs,
+    #[wasm_bindgen(unchecked_optional_param_type = "ObservationQcOptions | null")] options: JsValue,
+) -> Result<ObservationQcReport, JsValue> {
     let inner = observation_qc_with_options(&obs.inner, observation_qc_options(options)?)
         .map_err(engine_error)?;
     Ok(ObservationQcReport { inner })

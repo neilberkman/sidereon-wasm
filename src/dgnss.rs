@@ -27,6 +27,21 @@ use crate::error::{engine_error, reject_unknown_keys, type_error};
 use crate::spp;
 
 #[wasm_bindgen(typescript_custom_section)]
+const DGNSS_CORRECTION_TYPES: &str = r#"
+/** Observations of a base station at a surveyed position. */
+export interface DgnssCorrectionsRequest {
+  basePositionM: Vec3;
+  baseObservations: SppObservation[];
+  tRxJ2000S: number;
+}
+
+export interface DgnssCorrection {
+  satelliteId: string;
+  correctionM: number;
+}
+"#;
+
+#[wasm_bindgen(typescript_custom_section)]
 const TS_DGNSS: &str = r#"
 /** Request for `Sp3.dgnssSolve`. */
 export interface DgnssSolveRequest {
@@ -216,7 +231,7 @@ pub struct AppliedCorrections {
 impl AppliedCorrections {
     /// Corrected rover observations as `{ satelliteId, pseudorangeM }[]`, in
     /// rover-observation order.
-    #[wasm_bindgen(getter)]
+    #[wasm_bindgen(getter, unchecked_return_type = "SppObservation[]")]
     pub fn corrected(&self) -> Result<JsValue, JsValue> {
         let out: Vec<CorrectedObs> = self
             .corrected
@@ -254,8 +269,8 @@ struct CorrectedObs {
 /// (`DGNSS_INVALID_INPUT`).
 #[wasm_bindgen(js_name = dgnssApply)]
 pub fn dgnss_apply(
-    rover_observations: JsValue,
-    corrections: JsValue,
+    #[wasm_bindgen(unchecked_param_type = "readonly SppObservation[]")] rover_observations: JsValue,
+    #[wasm_bindgen(unchecked_param_type = "readonly DgnssCorrection[]")] corrections: JsValue,
 ) -> Result<AppliedCorrections, JsValue> {
     let rover: Vec<CodeObsInput> = crate::decode::from_value(rover_observations)
         .map_err(|e| type_error(&format!("invalid rover observations: {e}")))?;

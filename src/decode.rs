@@ -17,7 +17,8 @@ use std::collections::HashMap;
 use js_sys::{Array, Object, Reflect};
 use serde::de::{self, DeserializeOwned, DeserializeSeed, Error as _, Visitor};
 use serde_wasm_bindgen::{Deserializer as Plain, Error};
-use wasm_bindgen::{JsCast, JsValue};
+use wasm_bindgen::prelude::*;
+use wasm_bindgen::JsCast;
 
 type Result<T> = std::result::Result<T, Error>;
 
@@ -119,6 +120,24 @@ macro_rules! decode_by_type {
     };
 }
 pub(crate) use decode_by_type;
+
+#[wasm_bindgen(typescript_custom_section)]
+const NUMBER_LIST_TYPES: &str = r#"
+/** Numbers as an array or as a typed array. */
+export type NumberArray =
+  | readonly number[]
+  | Float64Array
+  | Float32Array
+  | Int32Array
+  | Uint32Array
+  | Int16Array
+  | Uint16Array
+  | Int8Array
+  | Uint8Array;
+
+/** A matrix as an array of rows. */
+export type MatrixRows = ReadonlyArray<NumberArray>;
+"#;
 
 /// Refuse the first property of `object` that is not in `known`.
 pub(crate) fn unknown_key(object: &JsValue, known: &[&str]) -> Option<String> {

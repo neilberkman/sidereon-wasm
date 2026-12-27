@@ -25,6 +25,110 @@ use sidereon_core::clock_stability::{
 
 use crate::error::{engine_error, one_value, range_error, reject_unused, stated, type_error};
 
+#[wasm_bindgen(typescript_custom_section)]
+const CLOCK_STABILITY_TYPES: &str = r#"
+/** A clock record. `null` stands for a missing sample and needs a `WithGaps` kind. */
+export type AllanSeries =
+  | { kind: "phaseSeconds" | "fractionalFrequency"; values: NumberArray }
+  | {
+      kind: "phaseSecondsWithGaps" | "fractionalFrequencyWithGaps";
+      values: NumberArray | ReadonlyArray<number | null>;
+    };
+
+export interface AllanCurve {
+  tauS: number[];
+  deviation: number[];
+  n: number[];
+}
+
+export interface AllanCurveInput {
+  tauS: NumberArray;
+  deviation: NumberArray;
+  n: NumberArray;
+}
+
+export type AllanTauGrid =
+  | "octave"
+  | "all"
+  | { kind: "octave" | "all" }
+  | { kind?: "explicit" | null; averagingFactors: NumberArray }
+  | { kind?: "explicit" | null; explicit: NumberArray };
+
+export interface AllanOptions {
+  /** Defaults to `"standard"`. In an object a flag left out is `false`. */
+  estimators?:
+    | "standard"
+    | "all"
+    | "none"
+    | {
+        adev?: boolean | null;
+        overlappingAdev?: boolean | null;
+        mdev?: boolean | null;
+        hdev?: boolean | null;
+        tdev?: boolean | null;
+      }
+    | null;
+  /** Defaults to `"octave"`. */
+  tauGrid?: AllanTauGrid | null;
+  gapPolicy?: "reject" | "omitTerms" | null;
+}
+
+export interface AllanDeviationsInput {
+  series: AllanSeries;
+  tau0S: number;
+  options?: AllanOptions | null;
+}
+
+export interface AllanDeviationCurves {
+  adev: AllanCurve | null;
+  overlappingAdev: AllanCurve | null;
+  mdev: AllanCurve | null;
+  hdev: AllanCurve | null;
+  tdev: AllanCurve | null;
+}
+
+export type PowerLawNoiseLabel = "randomWalkFM" | "flickerFM" | "whiteFM" | "flickerPM" | "whitePM";
+
+export interface PowerLawOctave {
+  tauStartS: number;
+  tauEndS: number;
+  pointCount: number;
+  adevSlope: number | null;
+  mdevSlope: number | null;
+  slopeScatter: number | null;
+  dominance:
+    | { kind: "dominant"; noiseType: PowerLawNoiseLabel }
+    | { kind: "ambiguous" }
+    | { kind: "flagged"; flag: "underSampled" | "degenerateDeviation" | "missingModifiedAllan" };
+}
+
+export interface PowerLawNoiseRegion {
+  noiseType: PowerLawNoiseLabel;
+  tauStartS: number;
+  tauEndS: number;
+  octaveCount: number;
+  pointCount: number;
+  meanSlope: number;
+  coefficient: number;
+}
+
+export interface PowerLawNoiseFit {
+  dominantPerOctave: PowerLawOctave[];
+  coefficients: [number, number, number, number, number];
+  regions: PowerLawNoiseRegion[];
+}
+
+export interface PowerLawNoiseOptions {
+  minPointsPerOctave?: number | null;
+  slopeTolerance?: number | null;
+  scatterTolerance?: number | null;
+  /** Defaults to 1. */
+  basicTauS?: number | null;
+  /** Defaults to the Nyquist frequency of `basicTauS`. */
+  measurementBandwidthHz?: number | null;
+}
+"#;
+
 #[derive(Deserialize)]
 #[serde(rename(deserialize = "record"))]
 #[serde(rename_all = "camelCase")]
@@ -503,11 +607,11 @@ fn estimate_explicit(
 /// fractional-frequency samples. `tau0S` is the sample interval in seconds.
 /// `averagingFactors` is an array of positive integer `m` values. Returns
 /// `{ tauS, deviation, n }`.
-#[wasm_bindgen(js_name = allanDeviation)]
+#[wasm_bindgen(js_name = allanDeviation, unchecked_return_type = "AllanCurve")]
 pub fn allan_deviation(
-    series: JsValue,
+    #[wasm_bindgen(unchecked_param_type = "AllanSeries")] series: JsValue,
     tau0_s: f64,
-    averaging_factors: JsValue,
+    #[wasm_bindgen(unchecked_param_type = "NumberArray")] averaging_factors: JsValue,
 ) -> Result<JsValue, JsValue> {
     estimate_explicit(series, tau0_s, averaging_factors, core_allan_deviation)
 }
@@ -517,11 +621,11 @@ pub fn allan_deviation(
 /// `series` is `{ kind, values }`, `tau0S` is seconds, and
 /// `averagingFactors` contains positive integer `m` values. Returns
 /// `{ tauS, deviation, n }`.
-#[wasm_bindgen(js_name = overlappingAdev)]
+#[wasm_bindgen(js_name = overlappingAdev, unchecked_return_type = "AllanCurve")]
 pub fn overlapping_adev(
-    series: JsValue,
+    #[wasm_bindgen(unchecked_param_type = "AllanSeries")] series: JsValue,
     tau0_s: f64,
-    averaging_factors: JsValue,
+    #[wasm_bindgen(unchecked_param_type = "NumberArray")] averaging_factors: JsValue,
 ) -> Result<JsValue, JsValue> {
     estimate_explicit(series, tau0_s, averaging_factors, core_overlapping_adev)
 }
@@ -531,11 +635,11 @@ pub fn overlapping_adev(
 /// `series` is `{ kind, values }`, `tau0S` is seconds, and
 /// `averagingFactors` contains positive integer `m` values. Returns
 /// `{ tauS, deviation, n }`.
-#[wasm_bindgen(js_name = modifiedAdev)]
+#[wasm_bindgen(js_name = modifiedAdev, unchecked_return_type = "AllanCurve")]
 pub fn modified_adev(
-    series: JsValue,
+    #[wasm_bindgen(unchecked_param_type = "AllanSeries")] series: JsValue,
     tau0_s: f64,
-    averaging_factors: JsValue,
+    #[wasm_bindgen(unchecked_param_type = "NumberArray")] averaging_factors: JsValue,
 ) -> Result<JsValue, JsValue> {
     estimate_explicit(series, tau0_s, averaging_factors, core_modified_adev)
 }
@@ -545,11 +649,11 @@ pub fn modified_adev(
 /// `series` is `{ kind, values }`, `tau0S` is seconds, and
 /// `averagingFactors` contains positive integer `m` values. Returns
 /// `{ tauS, deviation, n }`.
-#[wasm_bindgen(js_name = hadamardDeviation)]
+#[wasm_bindgen(js_name = hadamardDeviation, unchecked_return_type = "AllanCurve")]
 pub fn hadamard_deviation(
-    series: JsValue,
+    #[wasm_bindgen(unchecked_param_type = "AllanSeries")] series: JsValue,
     tau0_s: f64,
-    averaging_factors: JsValue,
+    #[wasm_bindgen(unchecked_param_type = "NumberArray")] averaging_factors: JsValue,
 ) -> Result<JsValue, JsValue> {
     estimate_explicit(series, tau0_s, averaging_factors, core_hadamard_deviation)
 }
@@ -559,11 +663,11 @@ pub fn hadamard_deviation(
 /// `series` is `{ kind, values }`, `tau0S` is seconds, and
 /// `averagingFactors` contains positive integer `m` values. Returns
 /// `{ tauS, deviation, n }`.
-#[wasm_bindgen(js_name = timeDeviation)]
+#[wasm_bindgen(js_name = timeDeviation, unchecked_return_type = "AllanCurve")]
 pub fn time_deviation(
-    series: JsValue,
+    #[wasm_bindgen(unchecked_param_type = "AllanSeries")] series: JsValue,
     tau0_s: f64,
-    averaging_factors: JsValue,
+    #[wasm_bindgen(unchecked_param_type = "NumberArray")] averaging_factors: JsValue,
 ) -> Result<JsValue, JsValue> {
     estimate_explicit(series, tau0_s, averaging_factors, core_time_deviation)
 }
@@ -578,8 +682,10 @@ pub fn time_deviation(
 /// object. `options.tauGrid` is `"octave"`, `"all"`, or
 /// `{ kind: "explicit", averagingFactors }`. `tau0S` and all returned `tauS`
 /// values are seconds.
-#[wasm_bindgen(js_name = computeAllanDeviations)]
-pub fn compute_allan_deviations(input: JsValue) -> Result<JsValue, JsValue> {
+#[wasm_bindgen(js_name = computeAllanDeviations, unchecked_return_type = "AllanDeviationCurves")]
+pub fn compute_allan_deviations(
+    #[wasm_bindgen(unchecked_param_type = "AllanDeviationsInput")] input: JsValue,
+) -> Result<JsValue, JsValue> {
     let input: ComputeInput = crate::decode::from_value(input)
         .map_err(|e| type_error(&format!("invalid Allan input: {e}")))?;
     let opts = options(input.options)?;
@@ -617,11 +723,11 @@ pub fn allan_variance_power_law_tau_exponent(noise_type: PowerLawNoiseType) -> i
 /// from the Allan-family functions. `options` may set `basicTauS`,
 /// `measurementBandwidthHz`, `minPointsPerOctave`, `slopeTolerance`, and
 /// `scatterTolerance`.
-#[wasm_bindgen(js_name = fitPowerLawNoise)]
+#[wasm_bindgen(js_name = fitPowerLawNoise, unchecked_return_type = "PowerLawNoiseFit")]
 pub fn fit_power_law_noise(
-    adev: JsValue,
-    mdev: JsValue,
-    options: JsValue,
+    #[wasm_bindgen(unchecked_param_type = "AllanCurveInput")] adev: JsValue,
+    #[wasm_bindgen(unchecked_param_type = "AllanCurveInput")] mdev: JsValue,
+    #[wasm_bindgen(unchecked_optional_param_type = "PowerLawNoiseOptions | null")] options: JsValue,
 ) -> Result<JsValue, JsValue> {
     let adev: AllanResultInput = crate::decode::from_value(adev)
         .map_err(|e| type_error(&format!("invalid ADEV curve: {e}")))?;

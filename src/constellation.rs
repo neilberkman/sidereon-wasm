@@ -30,6 +30,67 @@ use sidereon_core::GnssSystem;
 use crate::error::{engine_error, index_arg, range_error, type_error};
 use crate::sat_metadata::{MetadataEpoch, SatelliteMetadata};
 
+#[wasm_bindgen(typescript_custom_section)]
+const CATALOG_TYPES: &str = r#"
+export interface NavcenStatus {
+  system: string;
+  prn: number;
+  svn?: number | null;
+  usable: boolean;
+  activeNanu: boolean;
+  nanuType?: string | null;
+  nanuSubject?: string | null;
+  plane?: string | null;
+  slot?: string | null;
+  blockType?: string | null;
+  clock?: string | null;
+}
+
+/** A NAVCEN status at one time. Times are Unix microseconds, UTC. */
+export interface NavcenAssessment {
+  status: NavcenStatus;
+  evaluatedAtUnixUs: bigint;
+  outageStart?: string | null;
+  timing: "parsed" | "unparseable" | "not_applicable";
+  effectiveStartUnixUs?: bigint | null;
+  effectiveEndUnixUs?: bigint | null;
+}
+
+export interface ConstellationSystemPrn {
+  system: string;
+  prn: number;
+}
+
+export interface ConstellationValidation {
+  missingSp3Ids: string[];
+  duplicatePrns: ConstellationSystemPrn[];
+  duplicateNoradIds: number[];
+  inactiveUnusablePrns: ConstellationSystemPrn[];
+  extraSp3Ids: string[];
+}
+
+export interface ConstellationFieldChange<Value> extends ConstellationSystemPrn {
+  from: Value;
+  to: Value;
+}
+
+export interface ConstellationDiff {
+  added: ConstellationRecord[];
+  removed: ConstellationRecord[];
+  noradReassigned: ConstellationFieldChange<number>[];
+  sp3IdChanged: ConstellationFieldChange<string>[];
+  svnChanged: ConstellationFieldChange<number | null | undefined>[];
+  fdmaChannelChanged: ConstellationFieldChange<number | null | undefined>[];
+  activityChanged: ConstellationFieldChange<boolean>[];
+  usabilityChanged: ConstellationFieldChange<boolean>[];
+}
+
+export interface ConstellationSkippedOmm {
+  objectName: string | undefined;
+  noradId: number | undefined;
+}
+"#;
+
 fn system_label(system: GnssSystem) -> &'static str {
     system.as_str()
 }
@@ -565,7 +626,7 @@ fn records_from_js(value: JsValue, label: &str) -> Result<Vec<Record>, JsValue> 
 /// derives normalized `Record` rows sorted by `(system, prn)`. Returns a
 /// `Record[]`. Throws an `Error` on a JSON parse failure or a CelesTrak object
 /// name with no PRN resolvable for `system`.
-#[wasm_bindgen(js_name = fromCelestrakJson)]
+#[wasm_bindgen(js_name = fromCelestrakJson, unchecked_return_type = "ConstellationRecord[]")]
 pub fn from_celestrak_json(json: &str, system: Option<String>) -> Result<JsValue, JsValue> {
     let system = match system {
         Some(label) => system_from_label(&label)?,
@@ -614,7 +675,7 @@ struct CatalogJs {
 /// published slot/SVID table), each carrying its `{ objectName?, noradId }` so the
 /// caller can triage. `system` defaults to `"gps"`. Throws an `Error` only on a
 /// JSON parse failure.
-#[wasm_bindgen(js_name = fromCelestrakJsonLenient)]
+#[wasm_bindgen(js_name = fromCelestrakJsonLenient, unchecked_return_type = "{ records: ConstellationRecord[]; skipped: ConstellationSkippedOmm[] }")]
 pub fn from_celestrak_json_lenient(json: &str, system: Option<String>) -> Result<JsValue, JsValue> {
     let system = match system {
         Some(label) => system_from_label(&label)?,
@@ -659,7 +720,7 @@ pub fn glonass_fdma_channel_js(slot: f64) -> Result<Option<i8>, JsValue> {
 ///
 /// Returns a `NavcenStatus[]` sorted by PRN. Throws an `Error` when the HTML
 /// carries no GPS rows or a required integer cell fails to parse.
-#[wasm_bindgen(js_name = parseNavcen)]
+#[wasm_bindgen(js_name = parseNavcen, unchecked_return_type = "NavcenStatus[]")]
 pub fn parse_navcen(html: &str) -> Result<JsValue, JsValue> {
     let statuses = core_parse_navcen(html.as_bytes()).map_err(const_error)?;
     let out: Vec<NavcenStatusJs> = statuses.iter().map(NavcenStatusJs::from).collect();
@@ -669,7 +730,7 @@ pub fn parse_navcen(html: &str) -> Result<JsValue, JsValue> {
 /// Parse NAVCEN status HTML and evaluate usability at explicit UTC Unix
 /// microseconds. Parsed intervals are half-open; ambiguous forecasts are
 /// retained without disabling the satellite.
-#[wasm_bindgen(js_name = parseNavcenAt)]
+#[wasm_bindgen(js_name = parseNavcenAt, unchecked_return_type = "NavcenAssessment[]")]
 pub fn parse_navcen_at(
     html: &str,
     evaluated_at_unix_us: js_sys::BigInt,
@@ -694,8 +755,11 @@ pub fn parse_navcen_at(
 /// `records` is a `Record[]` (from [`fromCelestrakJson`]); `statuses` is a
 /// `NavcenStatus[]` (from [`parseNavcen`]). Returns the merged `Record[]` sorted
 /// by PRN, filling SVN/usability and NAVCEN provenance on compatible matches.
-#[wasm_bindgen(js_name = mergeNavcen)]
-pub fn merge_navcen_js(records: JsValue, statuses: JsValue) -> Result<JsValue, JsValue> {
+#[wasm_bindgen(js_name = mergeNavcen, unchecked_return_type = "ConstellationRecord[]")]
+pub fn merge_navcen_js(
+    #[wasm_bindgen(unchecked_param_type = "readonly ConstellationRecord[]")] records: JsValue,
+    #[wasm_bindgen(unchecked_param_type = "readonly NavcenStatus[]")] statuses: JsValue,
+) -> Result<JsValue, JsValue> {
     let records = records_from_js(records, "records")?;
     let status_js: Vec<NavcenStatusJs> = crate::decode::from_value(statuses)
         .map_err(|e| type_error(&format!("invalid statuses: {e}")))?;
@@ -708,8 +772,11 @@ pub fn merge_navcen_js(records: JsValue, statuses: JsValue) -> Result<JsValue, J
 }
 
 /// Merge time-aware NAVCEN assessments into records by PRN.
-#[wasm_bindgen(js_name = mergeNavcenAt)]
-pub fn merge_navcen_at_js(records: JsValue, assessments: JsValue) -> Result<JsValue, JsValue> {
+#[wasm_bindgen(js_name = mergeNavcenAt, unchecked_return_type = "ConstellationRecord[]")]
+pub fn merge_navcen_at_js(
+    #[wasm_bindgen(unchecked_param_type = "readonly ConstellationRecord[]")] records: JsValue,
+    #[wasm_bindgen(unchecked_param_type = "readonly NavcenAssessment[]")] assessments: JsValue,
+) -> Result<JsValue, JsValue> {
     let records = records_from_js(records, "records")?;
     let assessment_js: Vec<NavcenAssessmentJs> = crate::decode::from_value(assessments)
         .map_err(|e| type_error(&format!("invalid assessments: {e}")))?;
@@ -725,7 +792,10 @@ pub fn merge_navcen_at_js(records: JsValue, assessments: JsValue) -> Result<JsVa
 /// `booleans` selects the `active` column rendering: `"lower"` (default) for
 /// `true`/`false`, `"title"` for `True`/`False`.
 #[wasm_bindgen(js_name = toCsv)]
-pub fn to_csv_js(records: JsValue, booleans: Option<String>) -> Result<String, JsValue> {
+pub fn to_csv_js(
+    #[wasm_bindgen(unchecked_param_type = "readonly ConstellationRecord[]")] records: JsValue,
+    booleans: Option<String>,
+) -> Result<String, JsValue> {
     let records = records_from_js(records, "records")?;
     let style = match booleans.as_deref() {
         None | Some("lower") => BoolStyle::Lower,
@@ -743,8 +813,10 @@ pub fn to_csv_js(records: JsValue, booleans: Option<String>) -> Result<String, J
 ///
 /// Returns a `Validation` reporting duplicate PRNs, duplicate NORAD ids, and
 /// inactive/unusable PRNs.
-#[wasm_bindgen(js_name = validate)]
-pub fn validate_js(records: JsValue) -> Result<JsValue, JsValue> {
+#[wasm_bindgen(js_name = validate, unchecked_return_type = "ConstellationValidation")]
+pub fn validate_js(
+    #[wasm_bindgen(unchecked_param_type = "readonly ConstellationRecord[]")] records: JsValue,
+) -> Result<JsValue, JsValue> {
     let records = records_from_js(records, "records")?;
     let report = core_validate(&records);
     serde_wasm_bindgen::to_value(&ValidationJs::from(&report))
@@ -755,8 +827,11 @@ pub fn validate_js(records: JsValue) -> Result<JsValue, JsValue> {
 ///
 /// Returns a `Validation` that additionally reports active+usable catalog ids
 /// missing from `ids` and GPS ids in `ids` absent from the active+usable catalog.
-#[wasm_bindgen(js_name = validateAgainstSp3Ids)]
-pub fn validate_against_sp3_ids_js(records: JsValue, ids: JsValue) -> Result<JsValue, JsValue> {
+#[wasm_bindgen(js_name = validateAgainstSp3Ids, unchecked_return_type = "ConstellationValidation")]
+pub fn validate_against_sp3_ids_js(
+    #[wasm_bindgen(unchecked_param_type = "readonly ConstellationRecord[]")] records: JsValue,
+    #[wasm_bindgen(unchecked_param_type = "readonly string[]")] ids: JsValue,
+) -> Result<JsValue, JsValue> {
     let records = records_from_js(records, "records")?;
     let id_strings: Vec<String> =
         crate::decode::from_value(ids).map_err(|e| type_error(&format!("invalid ids: {e}")))?;
@@ -768,7 +843,9 @@ pub fn validate_against_sp3_ids_js(records: JsValue, ids: JsValue) -> Result<JsV
 
 /// Returns `true` when a validation report has no findings.
 #[wasm_bindgen(js_name = isValid)]
-pub fn is_valid_js(validation: JsValue) -> Result<bool, JsValue> {
+pub fn is_valid_js(
+    #[wasm_bindgen(unchecked_param_type = "ConstellationValidation")] validation: JsValue,
+) -> Result<bool, JsValue> {
     let report: ValidationJs = crate::decode::from_value(validation)
         .map_err(|e| type_error(&format!("invalid validation: {e}")))?;
     Ok(core_is_valid(&validation_to_core(&report)?))
@@ -778,8 +855,11 @@ pub fn is_valid_js(validation: JsValue) -> Result<bool, JsValue> {
 ///
 /// `previous` and `current` are each a `Record[]`. Returns a `Diff` of added,
 /// removed, and per-field changes on held PRNs.
-#[wasm_bindgen(js_name = diff)]
-pub fn diff_js(previous: JsValue, current: JsValue) -> Result<JsValue, JsValue> {
+#[wasm_bindgen(js_name = diff, unchecked_return_type = "ConstellationDiff")]
+pub fn diff_js(
+    #[wasm_bindgen(unchecked_param_type = "readonly ConstellationRecord[]")] previous: JsValue,
+    #[wasm_bindgen(unchecked_param_type = "readonly ConstellationRecord[]")] current: JsValue,
+) -> Result<JsValue, JsValue> {
     let previous = records_from_js(previous, "previous records")?;
     let current = records_from_js(current, "current records")?;
     let report = core_diff(&previous, &current);
@@ -788,7 +868,9 @@ pub fn diff_js(previous: JsValue, current: JsValue) -> Result<JsValue, JsValue> 
 
 /// Returns `true` when a diff has any findings.
 #[wasm_bindgen(js_name = changed)]
-pub fn changed_js(diff: JsValue) -> Result<bool, JsValue> {
+pub fn changed_js(
+    #[wasm_bindgen(unchecked_param_type = "ConstellationDiff")] diff: JsValue,
+) -> Result<bool, JsValue> {
     let report: DiffJs =
         crate::decode::from_value(diff).map_err(|e| type_error(&format!("invalid diff: {e}")))?;
     Ok(core_changed(&diff_to_core(&report)?))

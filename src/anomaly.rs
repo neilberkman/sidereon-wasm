@@ -131,7 +131,7 @@ fn coe_to_js(coe: ClassicalElements) -> Result<JsValue, JsValue> {
 /// Input range: eccentricity in `[0, 1e6]`, elliptic mean anomaly up to `1e9`
 /// rad, and parabolic or hyperbolic mean anomaly up to `1e60` in magnitude.
 /// Anything else throws an `Error` with `detail.family` `"anomaly"`.
-#[wasm_bindgen(js_name = solveKepler)]
+#[wasm_bindgen(js_name = solveKepler, unchecked_return_type = "{ anomaly: number; iterations: number }")]
 pub fn solve_kepler(mean_anomaly_rad: f64, eccentricity: f64) -> Result<JsValue, JsValue> {
     let solution = core_solve_kepler(mean_anomaly_rad, eccentricity).map_err(anomaly_error)?;
     serde_wasm_bindgen::to_value(&KeplerSolutionJs {
@@ -238,8 +238,12 @@ pub fn true_to_mean(true_anomaly_rad: f64, eccentricity: f64) -> Result<f64, JsV
 /// refused. The mean anomaly swept by an ellipse must not exceed `1e9` rad, and
 /// that reached on an open orbit must not exceed `1e60`. Anything else throws
 /// an `Error` with `detail.family` `"anomaly"`.
-#[wasm_bindgen(js_name = propagateKepler)]
-pub fn propagate_kepler(coe: JsValue, mu_km3_s2: f64, dt_s: f64) -> Result<JsValue, JsValue> {
+#[wasm_bindgen(js_name = propagateKepler, unchecked_return_type = "ClassicalElements")]
+pub fn propagate_kepler(
+    #[wasm_bindgen(unchecked_param_type = "ClassicalElementsInput")] coe: JsValue,
+    mu_km3_s2: f64,
+    dt_s: f64,
+) -> Result<JsValue, JsValue> {
     let coe = coe_from_js(coe)?;
     let propagated = core_propagate_kepler(&coe, mu_km3_s2, dt_s).map_err(anomaly_error)?;
     coe_to_js(propagated)

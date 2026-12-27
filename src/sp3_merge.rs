@@ -108,8 +108,12 @@ fn parse_verify_continuity_js(value: JsValue) -> Result<Option<ContinuityOptions
 
     let tol_val = js_sys::Reflect::get(&value, &JsValue::from_str("residualToleranceM"))?;
     let follows_val = js_sys::Reflect::get(&value, &JsValue::from_str("orbitResidualTolerance"))?;
-    let residual_tolerance =
-        residual_tolerance_from_js("verifyContinuity.", &tol_val, follows_val)?;
+    let residual_tolerance = residual_tolerance_from_js(
+        "residualToleranceM",
+        "verifyContinuity.",
+        &tol_val,
+        follows_val,
+    )?;
 
     let gap_val = js_sys::Reflect::get(&value, &JsValue::from_str("gapThresholdFactor"))?;
     let gap_threshold_factor = if gap_val.is_undefined() || gap_val.is_null() {

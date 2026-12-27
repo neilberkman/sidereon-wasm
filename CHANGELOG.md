@@ -2,6 +2,23 @@
 
 ## [Unreleased]
 
+### Added
+
+- `orbitResidualTolerance` of `sp3OrbitEvents`: the hold-out tolerance that follows the orbit of the satellite, as in the continuity checks.
+- `UntestedReason.ToleranceAboveMaximum` and `UntestedReason.NoOrbitLimits`: spans in which `sp3OrbitEvents` could not judge the hold-out residual.
+- `totalTimeoutMs` of the product download defaults: the time after which the download of one address should be given up, with all its attempts, redirects and waits, even if data still arrives.
+
+### Changed
+
+- `sp3OrbitEvents` judges the hold-out residual by `orbitResidualTolerance`, no longer by a flat 1 m. A stated `holdOutToleranceM` is used as a flat tolerance instead, and `null` for either still leaves the check out. For the nearly circular GNSS orbits the tolerance is lower than 1 m, so smaller discontinuities are found, and an event can begin and end a few samples farther out. A satellite without built-in orbit limits, such as one of SBAS or NavIC, is listed as untested, until limits are stated in `orbitResidualTolerance` or a flat tolerance in `holdOutToleranceM`. At a spacing of 1800 s the interpolation error is too large for the check for most satellites, and those spans are listed as untested as well.
+- TypeScript declarations: every parameter that was `any` has its own type, and so have the results and properties whose shape is fixed. The compiler reports a misspelled property, a missing one or a value of the wrong type. The names, shapes and defaults that the functions accept are the same as before. Code that passed or read such a value under another type may need a change to compile.
+- TypeScript declarations: `FusionConfig`, `FusionState` and the other fusion interfaces list their properties and have no index signature. `ImuSampleInput` is a union of a rate sample and an increment sample.
+
+### Fixed
+
+- A value that is not a string in the place of a text, or in an array of texts, throws a `TypeError` that names the parameter, in every function. Such a call ended in `RuntimeError: memory access out of bounds` or in an error about ownership, or read another object as an empty list.
+- `sp3OrbitEvents`: in products with a spacing of 900 s, the Galileo satellites E14 and E18 had maneuvers that never took place. Their orbits have an eccentricity of 0.16, and the interpolation alone leaves up to 20 m there. These spans are now listed as untested.
+
 ## [4.13.1] - 2026-12-27
 
 ### Changed

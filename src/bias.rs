@@ -20,6 +20,43 @@ use sidereon_core::{GnssSatelliteId, GnssSystem};
 use crate::error::{engine_error, error_with_detail, to_plain_js, type_error};
 use crate::label::{lower_camel_variant, Label};
 
+#[wasm_bindgen(typescript_custom_section)]
+const BIAS_RECORD_TYPES: &str = r#"
+export interface BiasRecord {
+  kind: string;
+  target: string;
+  svn: string | undefined;
+  obs1: string;
+  obs2: string | undefined;
+  validFrom: string;
+  validUntil: string;
+  value: number;
+  sigma: number | undefined;
+  slope: number | undefined;
+  slopeSigma: number | undefined;
+  family: "code" | "phase" | "mixed";
+  unit: "ns" | "cyc";
+  isPhase: boolean;
+  line: number | undefined;
+}
+"#;
+
+#[wasm_bindgen(typescript_custom_section)]
+const CODE_DCB_TYPES: &str = r#"
+/** The observables and the month of a CODE DCB product whose title does not state them. */
+export interface CodeDcbOptions {
+  obs1: string;
+  obs2: string;
+  year: number;
+  month: number;
+  /** Defaults to `"gpst"`. */
+  timeScale?:
+    | "utc" | "tai" | "tt" | "tdb" | "gpst" | "gst" | "bdt" | "glonasst" | "qzsst" | "tcg" | "tcb"
+    | null;
+  receiverSystem?: "gps" | "glonass" | "galileo" | "beidou" | "qzss" | "navic" | "sbas" | null;
+}
+"#;
+
 /// Read a Bias-SINEX / CODE DCB read policy: `"strict"` (the default) refuses
 /// a departure from Bias-SINEX 1.00 by name; `"lenient"` reads it and reports
 /// each departure in `notices`.
@@ -492,7 +529,7 @@ impl BiasSet {
         self.inner.skipped_records()
     }
 
-    #[wasm_bindgen(getter)]
+    #[wasm_bindgen(getter, unchecked_return_type = "BiasRecord[]")]
     pub fn records(&self) -> Result<JsValue, JsValue> {
         let records: Vec<BiasRecordJs> = self.inner.records().iter().map(record_to_js).collect();
         serde_wasm_bindgen::to_value(&records).map_err(|e| type_error(&e.to_string()))
@@ -747,7 +784,7 @@ fn parse_dcb(bytes: &[u8], options: JsValue, policy: Option<String>) -> Result<B
 #[wasm_bindgen(js_name = loadCodeDcb)]
 pub fn load_code_dcb(
     bytes: &[u8],
-    options: JsValue,
+    #[wasm_bindgen(unchecked_param_type = "CodeDcbOptions | null | undefined")] options: JsValue,
     policy: Option<String>,
 ) -> Result<BiasSet, JsValue> {
     parse_dcb(bytes, options, policy)
@@ -757,7 +794,7 @@ pub fn load_code_dcb(
 #[wasm_bindgen(js_name = loadCodeDcbLossy)]
 pub fn load_code_dcb_lossy(
     bytes: &[u8],
-    options: JsValue,
+    #[wasm_bindgen(unchecked_param_type = "CodeDcbOptions | null | undefined")] options: JsValue,
     policy: Option<String>,
 ) -> Result<BiasSet, JsValue> {
     parse_dcb(bytes, options, policy)

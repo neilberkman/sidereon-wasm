@@ -246,6 +246,7 @@ test("the times of fetches and of the exact cache come from the engine", () => {
     maxAttempts: 32,
     retryWaitMs: 500,
     stallTimeoutMs: 30_000,
+    totalTimeoutMs: 15 * 60_000,
   });
   assert.equal(s.exactCacheDefaults().lockTimeoutMs, 30 * 60_000);
   assert.equal(s.exactCacheDefaults().waitTimeoutMs, 30 * 60_000);

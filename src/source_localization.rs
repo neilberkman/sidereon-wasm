@@ -26,6 +26,18 @@ use sidereon_core::source_localization::{
 use crate::error::{engine_error, range_error, stated, type_error};
 use crate::geometry_quality::GeometryQualityJs;
 
+#[wasm_bindgen(typescript_custom_section)]
+const SOURCE_DOP_TYPES: &str = r#"
+export interface SourceDop {
+  gdop: number;
+  pdop: number;
+  hdop: number;
+  vdop: number;
+  tdop: number;
+  systemTdops: Array<{ system: string; tdop: number }>;
+}
+"#;
+
 fn to_js<T: Serialize>(value: &T) -> Result<JsValue, JsValue> {
     value
         .serialize(&serde_wasm_bindgen::Serializer::json_compatible())
@@ -459,10 +471,10 @@ pub fn chan_ho_initial_guess(
 /// `sourcePositionM` is a 2D or 3D Cartesian metre vector in the same frame as
 /// the sensors. The returned DOP values multiply timing sigma in seconds to
 /// produce metres in the caller's Cartesian axes.
-#[wasm_bindgen(js_name = sourceDop)]
+#[wasm_bindgen(js_name = sourceDop, unchecked_return_type = "SourceDop")]
 pub fn source_dop(
-    sensors: JsValue,
-    source_position_m: JsValue,
+    #[wasm_bindgen(unchecked_param_type = "readonly SourceSensor[]")] sensors: JsValue,
+    #[wasm_bindgen(unchecked_param_type = "NumberArray")] source_position_m: JsValue,
     propagation_speed_m_s: f64,
 ) -> Result<JsValue, JsValue> {
     let sensors = parse_sensors(sensors)?;
@@ -476,10 +488,10 @@ pub fn source_dop(
 ///
 /// The covariance is `(H^T H)^-1 * timingSigmaS^2`; position blocks are square
 /// metres and origin-time variance is square seconds.
-#[wasm_bindgen(js_name = sourceCrlb)]
+#[wasm_bindgen(js_name = sourceCrlb, unchecked_return_type = "{ dop: SourceDop; covariance: SourceCovariance }")]
 pub fn source_crlb(
-    sensors: JsValue,
-    source_position_m: JsValue,
+    #[wasm_bindgen(unchecked_param_type = "readonly SourceSensor[]")] sensors: JsValue,
+    #[wasm_bindgen(unchecked_param_type = "NumberArray")] source_position_m: JsValue,
     propagation_speed_m_s: f64,
     timing_sigma_s: f64,
 ) -> Result<JsValue, JsValue> {

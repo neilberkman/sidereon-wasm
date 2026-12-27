@@ -35,6 +35,22 @@ use crate::error::{engine_error, error_with_detail, range_error, type_error};
 use crate::label::{lower_camel_variant, Label};
 use crate::rinex_nav::{BroadcastRecordJs, GlonassRecordJs};
 
+#[wasm_bindgen(typescript_custom_section)]
+const RTCM_LOCK_TYPES: &str = r#"
+/** Further properties are ignored, and so is a misspelled optional one. */
+export interface RtcmPreviousLock {
+  minLockTimeMs?: number | null;
+  elapsedMs: number | bigint;
+}
+
+export interface RtcmCellLli {
+  satelliteId: number;
+  signalId: number;
+  lli: number;
+  minLockTimeMs: number | undefined;
+}
+"#;
+
 /// Read an RTCM policy: `"strict"` (the default) refuses a departure from RTCM
 /// 3 by name; `"lenient"` reads or writes it and reports it.
 fn rtcm_policy(label: Option<String>) -> Result<RtcmPolicy, JsValue> {
@@ -2554,7 +2570,7 @@ struct LliBitsObject {
 }
 
 /// RINEX LLI bit constants used by the RTCM MSM LLI helpers.
-#[wasm_bindgen(js_name = rtcmLliBits)]
+#[wasm_bindgen(js_name = rtcmLliBits, unchecked_return_type = "{ lossOfLock: number; halfCycle: number }")]
 pub fn rtcm_lli_bits() -> Result<JsValue, JsValue> {
     LliBitsObject {
         loss_of_lock: LLI_LOSS_OF_LOCK,
@@ -2620,7 +2636,7 @@ fn optional_previous_lock(value: JsValue) -> Result<Option<PreviousLock>, JsValu
 ///
 /// `kind` is `"msm1"` through `"msm7"`. Kinds without a lock-time field and
 /// reserved or out-of-range indicators return `undefined`.
-#[wasm_bindgen(js_name = rtcmMinimumLockTimeMs)]
+#[wasm_bindgen(js_name = rtcmMinimumLockTimeMs, unchecked_return_type = "number | undefined")]
 pub fn rtcm_minimum_lock_time_ms(kind: &str, indicator: f64) -> Result<JsValue, JsValue> {
     let indicator = crate::error::u16_arg(indicator, "indicator")?;
 
@@ -2637,7 +2653,8 @@ pub fn rtcm_minimum_lock_time_ms(kind: &str, indicator: f64) -> Result<JsValue, 
 /// indicators.
 #[wasm_bindgen(js_name = rtcmDeriveLli)]
 pub fn rtcm_derive_lli(
-    previous: JsValue,
+    #[wasm_bindgen(unchecked_param_type = "RtcmPreviousLock | null | undefined")] previous: JsValue,
+    #[wasm_bindgen(unchecked_param_type = "number | null | undefined")]
     current_min_lock_time_ms: JsValue,
     half_cycle_ambiguity: bool,
 ) -> Result<u8, JsValue> {
@@ -2667,7 +2684,7 @@ pub fn rtcm_msm_epoch_dt_ms(
 
 /// RINEX 3 observation-code suffix for an MSM signal id, or `undefined` for
 /// reserved ids.
-#[wasm_bindgen(js_name = rtcmMsmSignalRinexCode)]
+#[wasm_bindgen(js_name = rtcmMsmSignalRinexCode, unchecked_return_type = "string | undefined")]
 pub fn rtcm_msm_signal_rinex_code(system: &str, signal_id: f64) -> Result<JsValue, JsValue> {
     let signal_id = crate::error::u8_arg(signal_id, "signalId")?;
 
@@ -2705,7 +2722,11 @@ impl RtcmLockTimeTracker {
     }
 
     /// Derive LLI rows for one decoded MSM message object and advance state.
-    pub fn observe(&mut self, message: JsValue) -> Result<JsValue, JsValue> {
+    #[wasm_bindgen(unchecked_return_type = "RtcmCellLli[]")]
+    pub fn observe(
+        &mut self,
+        #[wasm_bindgen(unchecked_param_type = "RtcmMsmMessageInput")] message: JsValue,
+    ) -> Result<JsValue, JsValue> {
         let message = message_from_value(message)?;
         let Message::Msm(msm) = message else {
             return Err(type_error(

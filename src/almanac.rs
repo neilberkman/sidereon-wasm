@@ -25,6 +25,43 @@ use crate::marshal::{carry_split_jd, utc_instant};
 use crate::spk::Spk;
 
 #[wasm_bindgen(typescript_custom_section)]
+const ALMANAC_EVENT_TYPES: &str = r#"
+export interface SeasonEvent {
+  timeUnixUs: number;
+  kind: AlmanacSeasonKind;
+}
+
+export interface MoonPhaseEvent {
+  timeUnixUs: number;
+  kind: AlmanacMoonPhaseKind;
+}
+
+export interface PlanetaryEvent {
+  timeUnixUs: number;
+  planet:
+    | "mercury"
+    | "venus"
+    | "mars"
+    | "jupiter"
+    | "saturn"
+    | "uranus"
+    | "neptune"
+    | (string & {});
+  kind: "conjunction" | "opposition" | (string & {});
+  elongationDeg: number;
+}
+
+export interface LunarSolarEclipseEvent {
+  timeMaximumUnixUs: number;
+  kind: AlmanacEclipseKind;
+  magnitude: number;
+  moonLatitudeDeg: number;
+  gamma: number;
+  uncertain: boolean;
+}
+"#;
+
+#[wasm_bindgen(typescript_custom_section)]
 const TS_ALMANAC_JD: &str = r#"
 export interface AlmanacSplitJd {
   jdWhole: number;
@@ -302,7 +339,7 @@ fn seasons_with_source(
     serde_wasm_bindgen::to_value(&out).map_err(|e| type_error(&e.to_string()))
 }
 
-#[wasm_bindgen(js_name = seasons)]
+#[wasm_bindgen(js_name = seasons, unchecked_return_type = "SeasonEvent[]")]
 pub fn seasons(
     start_unix_us: js_sys::BigInt,
     end_unix_us: js_sys::BigInt,
@@ -321,7 +358,7 @@ pub fn seasons(
     )
 }
 
-#[wasm_bindgen(js_name = seasonsSpk)]
+#[wasm_bindgen(js_name = seasonsSpk, unchecked_return_type = "SeasonEvent[]")]
 pub fn seasons_spk(
     spk: &Spk,
     start_unix_us: js_sys::BigInt,
@@ -366,7 +403,7 @@ fn moon_phases_with_source(
     serde_wasm_bindgen::to_value(&out).map_err(|e| type_error(&e.to_string()))
 }
 
-#[wasm_bindgen(js_name = moonPhases)]
+#[wasm_bindgen(js_name = moonPhases, unchecked_return_type = "MoonPhaseEvent[]")]
 pub fn moon_phases(
     start_unix_us: js_sys::BigInt,
     end_unix_us: js_sys::BigInt,
@@ -385,7 +422,7 @@ pub fn moon_phases(
     )
 }
 
-#[wasm_bindgen(js_name = moonPhasesSpk)]
+#[wasm_bindgen(js_name = moonPhasesSpk, unchecked_return_type = "MoonPhaseEvent[]")]
 pub fn moon_phases_spk(
     spk: &Spk,
     start_unix_us: js_sys::BigInt,
@@ -405,7 +442,7 @@ pub fn moon_phases_spk(
     )
 }
 
-#[wasm_bindgen(js_name = planetaryEvents)]
+#[wasm_bindgen(js_name = planetaryEvents, unchecked_return_type = "PlanetaryEvent[]")]
 pub fn planetary_events(
     spk: &Spk,
     planet: &str,
@@ -659,7 +696,7 @@ fn eclipses_with_source(
     serde_wasm_bindgen::to_value(&out).map_err(|e| type_error(&e.to_string()))
 }
 
-#[wasm_bindgen(js_name = lunarSolarEclipses)]
+#[wasm_bindgen(js_name = lunarSolarEclipses, unchecked_return_type = "LunarSolarEclipseEvent[]")]
 pub fn lunar_solar_eclipses(
     start_unix_us: js_sys::BigInt,
     end_unix_us: js_sys::BigInt,
@@ -678,7 +715,7 @@ pub fn lunar_solar_eclipses(
     )
 }
 
-#[wasm_bindgen(js_name = lunarSolarEclipsesSpk)]
+#[wasm_bindgen(js_name = lunarSolarEclipsesSpk, unchecked_return_type = "LunarSolarEclipseEvent[]")]
 pub fn lunar_solar_eclipses_spk(
     spk: &Spk,
     start_unix_us: js_sys::BigInt,

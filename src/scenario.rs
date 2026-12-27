@@ -17,6 +17,166 @@ use crate::domain_error::scenario_error;
 use crate::error::{engine_error, index_arg, type_error};
 use crate::rinex_obs::{rinex_obs_write_error, RinexObs};
 
+#[wasm_bindgen(typescript_custom_section)]
+const SCENARIO_TYPES: &str = r#"
+export type ScenarioSystem = "Gps" | "Glonass" | "Galileo" | "BeiDou" | "Qzss" | "Navic" | "Sbas";
+
+export interface ScenarioSatelliteId {
+  system: ScenarioSystem;
+  prn: number;
+}
+
+export interface ScenarioGeodeticPosition {
+  lat_rad: number;
+  lon_rad: number;
+  height_m: number;
+}
+
+export interface ScenarioExternalProduct {
+  kind: "sp3" | "broadcast" | "tle" | "ionex";
+  product_id: string;
+  content_digest: string;
+}
+
+export interface ScenarioClockModel {
+  enabled: boolean;
+  bias_s: number;
+  drift_s_s: number;
+  /** `[h_-2, h_-1, h_0, h_1, h_2]`. */
+  power_law_coefficients: [number, number, number, number, number];
+}
+
+/** A scenario of schema version 1, with the property names of its JSON form. */
+export interface Scenario {
+  schema_version: number;
+  seed: number | bigint;
+  epochs: { start_j2000_s: number; count: number; cadence_s: number };
+  receiver:
+    | { kind: "static_geodetic"; position: ScenarioGeodeticPosition }
+    | {
+        kind: "kinematic_waypoints";
+        waypoints: ReadonlyArray<{
+          offset_s: number;
+          position: ScenarioGeodeticPosition;
+          velocity_ecef_m_s?: Vec3 | null;
+        }>;
+      };
+  constellation:
+    | {
+        kind: "external_products";
+        source: ScenarioExternalProduct;
+        satellites: readonly ScenarioSatelliteId[];
+      }
+    | {
+        kind: "synthetic_keplerian";
+        satellites: ReadonlyArray<{
+          satellite_id: ScenarioSatelliteId;
+          semi_major_axis_m: number;
+          eccentricity: number;
+          inclination_rad: number;
+          raan_rad: number;
+          arg_perigee_rad: number;
+          mean_anomaly_rad: number;
+          epoch_j2000_s: number;
+          clock_bias_s: number;
+          clock_drift_s_s: number;
+        }>;
+      };
+  signals: ReadonlyArray<{
+    system: ScenarioSystem;
+    code_observable: string;
+    phase_observable: string;
+    doppler_observable: string;
+    carrier_hz: number;
+    carrier_phase_bias_cycles: number;
+  }>;
+  error_budget: {
+    receiver_clock: ScenarioClockModel;
+    satellite_clock: ScenarioClockModel;
+    ionosphere:
+      | { kind: "off" }
+      | { kind: "klobuchar"; alpha: Vec4; beta: Vec4 }
+      | { kind: "supplied_ionex"; source: ScenarioExternalProduct };
+    troposphere:
+      | { kind: "off" }
+      | {
+          kind: "saastamoinen_niell";
+          pressure_hpa: number;
+          temperature_k: number;
+          relative_humidity: number;
+        };
+    thermal_noise: {
+      enabled: boolean;
+      pseudorange_sigma_m: number;
+      carrier_phase_sigma_m: number;
+      doppler_sigma_hz: number;
+    };
+    multipath: {
+      enabled: boolean;
+      amplitude_m: number;
+      reflector_height_m: number;
+      phase_rad: number;
+    };
+    elevation_mask_deg: number;
+  };
+}
+
+/** The arrays of one simulation. The arrays of `observations` and of `truthTerms` have one entry for each observation. */
+export interface ScenarioObservationSet {
+  schemaVersion: number;
+  engineVersion: string;
+  seedHex: string;
+  receiverTruth: Array<{
+    tRxJ2000S: number;
+    positionEcefM: [number, number, number];
+    velocityEcefMS: [number, number, number];
+    clockM: number;
+    clockRateMS: number;
+  }>;
+  observations: {
+    epochOffsets: number[];
+    epochIndex: number[];
+    satelliteId: string[];
+    codeObservable: string[];
+    phaseObservable: string[];
+    dopplerObservable: string[];
+    carrierHz: number[];
+    pseudorangeM: number[];
+    carrierPhaseCycles: number[];
+    dopplerHz: number[];
+  };
+  truthTerms: {
+    geometricRangeM: number[];
+    satelliteClockM: number[];
+    receiverClockM: number[];
+    satelliteClockErrorM: number[];
+    ionosphereM: number[];
+    troposphereM: number[];
+    thermalNoiseM: number[];
+    multipathM: number[];
+    quantizationM: number[];
+    carrierPhaseGeometricCycles: number[];
+    carrierPhaseReceiverClockCycles: number[];
+    carrierPhaseSatelliteClockCycles: number[];
+    carrierPhaseSatelliteClockErrorCycles: number[];
+    carrierPhaseIonosphereCycles: number[];
+    carrierPhaseTroposphereCycles: number[];
+    carrierPhaseThermalNoiseCycles: number[];
+    carrierPhaseBiasCycles: number[];
+    carrierPhaseQuantizationCycles: number[];
+    dopplerSatelliteMotionHz: number[];
+    dopplerReceiverMotionHz: number[];
+    dopplerSatelliteClockHz: number[];
+    dopplerReceiverClockHz: number[];
+    dopplerSatelliteClockErrorHz: number[];
+    dopplerThermalNoiseHz: number[];
+    dopplerQuantizationHz: number[];
+  };
+  observationCount: number;
+  determinismFingerprintHex: string;
+}
+"#;
+
 fn to_js<T: Serialize>(value: &T) -> Result<JsValue, JsValue> {
     value
         .serialize(&serde_wasm_bindgen::Serializer::json_compatible())
@@ -81,20 +241,24 @@ pub fn default_scenario_seed_hex() -> String {
 }
 
 /// Simulate a scenario from a JS object or JSON string and return JS arrays.
-#[wasm_bindgen(js_name = simulateScenario)]
-pub fn simulate_scenario(value: JsValue) -> Result<JsValue, JsValue> {
+#[wasm_bindgen(js_name = simulateScenario, unchecked_return_type = "ScenarioObservationSet")]
+pub fn simulate_scenario(
+    #[wasm_bindgen(unchecked_param_type = "Scenario | string")] value: JsValue,
+) -> Result<JsValue, JsValue> {
     to_js(&simulate_value(value)?)
 }
 
 /// Simulate a scenario from JSON text and return JS arrays.
-#[wasm_bindgen(js_name = simulateScenarioJson)]
+#[wasm_bindgen(js_name = simulateScenarioJson, unchecked_return_type = "ScenarioObservationSet")]
 pub fn simulate_scenario_json(text: &str) -> Result<JsValue, JsValue> {
     to_js(&simulate_json_value(text)?)
 }
 
 /// Simulate a scenario from a JS object or JSON string and return deterministic JSON bytes.
 #[wasm_bindgen(js_name = simulateScenarioBytes)]
-pub fn simulate_scenario_bytes(value: JsValue) -> Result<Vec<u8>, JsValue> {
+pub fn simulate_scenario_bytes(
+    #[wasm_bindgen(unchecked_param_type = "Scenario | string")] value: JsValue,
+) -> Result<Vec<u8>, JsValue> {
     deterministic_bytes(&simulate_value(value)?)
 }
 
@@ -110,7 +274,7 @@ pub struct ScenarioSimulation {
 impl ScenarioSimulation {
     /// The arrays and term ledger `simulateScenario` returns for the same
     /// scenario.
-    #[wasm_bindgen(getter)]
+    #[wasm_bindgen(getter, unchecked_return_type = "ScenarioObservationSet")]
     pub fn arrays(&self) -> Result<JsValue, JsValue> {
         to_js(&ScenarioObservationSetJs::from(self.inner.clone()))
     }
@@ -167,7 +331,9 @@ impl ScenarioSimulation {
 /// Simulate a scenario from a JS object or JSON string and keep the
 /// observation set, for its RINEX and SPP exports.
 #[wasm_bindgen(js_name = simulateScenarioSet)]
-pub fn simulate_scenario_set(value: JsValue) -> Result<ScenarioSimulation, JsValue> {
+pub fn simulate_scenario_set(
+    #[wasm_bindgen(unchecked_param_type = "Scenario | string")] value: JsValue,
+) -> Result<ScenarioSimulation, JsValue> {
     let scenario = parse_scenario_value(value)?;
     let inner = simulate(&scenario)?;
     Ok(ScenarioSimulation { inner })

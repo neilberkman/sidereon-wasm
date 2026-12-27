@@ -139,10 +139,10 @@ fn result_to_js(result: CoreIlsResult) -> Result<JsValue, JsValue> {
 /// Returns an `IlsResult`. Throws a `TypeError` on a malformed shape, a
 /// `RangeError` on a non-finite or out-of-domain input, and an `Error` on a
 /// singular covariance or a non-converging search.
-#[wasm_bindgen(js_name = lambdaIlsSearch)]
+#[wasm_bindgen(js_name = lambdaIlsSearch, unchecked_return_type = "IlsResult")]
 pub fn lambda_ils_search_js(
     float_cycles: &[f64],
-    covariance: JsValue,
+    #[wasm_bindgen(unchecked_param_type = "MatrixRows")] covariance: JsValue,
     ratio_threshold: f64,
 ) -> Result<JsValue, JsValue> {
     let covariance = covariance_from_js(covariance)?;
@@ -164,7 +164,7 @@ pub fn max_lambda_search_iterations() -> usize {
 #[wasm_bindgen(js_name = lambdaIlsSearchWithOptions, unchecked_return_type = "IlsResult")]
 pub fn lambda_ils_search_with_options_js(
     float_cycles: &[f64],
-    #[wasm_bindgen(unchecked_param_type = "number[][]")] covariance: JsValue,
+    #[wasm_bindgen(unchecked_param_type = "MatrixRows")] covariance: JsValue,
     ratio_threshold: f64,
     #[wasm_bindgen(unchecked_optional_param_type = "LambdaSearchOptions | null")] options: JsValue,
 ) -> Result<JsValue, JsValue> {
@@ -196,10 +196,10 @@ pub fn lambda_ils_search_with_options_js(
 /// prefer `lambdaIlsSearch`. Returns an `IlsResult`. Throws a `TypeError` on a
 /// malformed shape, a `RangeError` on a non-finite or out-of-domain input, and an
 /// `Error` on a singular covariance or a lattice that exceeds `candidateLimit`.
-#[wasm_bindgen(js_name = boundedIlsSearch)]
+#[wasm_bindgen(js_name = boundedIlsSearch, unchecked_return_type = "IlsResult")]
 pub fn bounded_ils_search_js(
     float_cycles: &[f64],
-    covariance: JsValue,
+    #[wasm_bindgen(unchecked_param_type = "MatrixRows")] covariance: JsValue,
     radius: f64,
     candidate_limit: f64,
     ratio_threshold: f64,

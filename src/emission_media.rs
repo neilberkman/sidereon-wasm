@@ -420,7 +420,7 @@ impl EmissionMediaBatch {
     }
 
     /// Per-row typed status values, index-aligned with the numeric arrays.
-    #[wasm_bindgen(getter)]
+    #[wasm_bindgen(getter, unchecked_return_type = "EmissionMediaStatus[]")]
     pub fn statuses(&self) -> Vec<EmissionMediaStatus> {
         self.inner
             .statuses
@@ -440,7 +440,7 @@ impl EmissionMediaBatch {
     }
 
     /// Per-row success and error messages as `{ ok, error }[]`.
-    #[wasm_bindgen(getter, js_name = elementResults)]
+    #[wasm_bindgen(getter, js_name = elementResults, unchecked_return_type = "Array<{ ok: boolean; error: string | undefined }>")]
     pub fn element_results(&self) -> Result<JsValue, JsValue> {
         let rows = self
             .inner

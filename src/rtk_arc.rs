@@ -54,6 +54,129 @@ use crate::rinex_obs::RinexObs;
 use crate::rtk::{FixedOptionsInput, FloatOptionsInput, MeasModelInput, ResidualOptionsInput};
 use crate::sp3::Sp3;
 
+#[wasm_bindgen(typescript_custom_section)]
+const STATIC_REFERENCE_TYPES: &str = r#"
+export interface StaticReferenceCovariance {
+  positionEcefM2: [[number, number, number], [number, number, number], [number, number, number]];
+  positionEnuM2: [[number, number, number], [number, number, number], [number, number, number]];
+}
+
+export interface StaticReferenceEpochDiagnostic {
+  mode: StaticReferenceMode;
+  epochIndex: number;
+  usedSatellites: string[];
+  rejectedSatelliteCount: number;
+  codeResidualRmsM: number | undefined;
+  phaseResidualRmsM: number | undefined;
+  residualRmsM: number | undefined;
+}
+
+export type StaticReferenceMode = "codeDgnss" | "carrierFloat" | "carrierFixed";
+
+export interface StaticReferenceModeReport {
+  mode: StaticReferenceMode;
+  status: "solved" | "failed";
+  usedEpochs: number;
+  skippedEpochs: number;
+  usedMeasurements: number;
+  error:
+    | {
+        kind:
+          | "rinexAssembly"
+          | "noMatchedCodeEpochs"
+          | "codeDgnss"
+          | "staticSolve"
+          | "carrierArc"
+          | "carrierSolve"
+          | "frame"
+          | "correctedObservation"
+          | "invalidCorrectedSatelliteId"
+          | "ut1OutsideCoverage";
+        message: string;
+        side: string | undefined;
+        field: string | undefined;
+        reason: string | undefined;
+        satelliteId: string | undefined;
+      }
+    | undefined;
+}
+
+export interface StaticReferenceCodeSolution {
+  positionM: [number, number, number];
+  geodetic: { latRad: number; lonRad: number; heightM: number } | undefined;
+  covariance: StaticReferenceCovariance;
+  baselineVectorM: [number, number, number];
+  baselineM: number;
+  diagnostics: StaticReferenceEpochDiagnostic[];
+  ut1Degraded: Ut1DegradeReason | undefined;
+}
+
+export interface StaticReferenceCarrierSolution extends StaticReferenceCodeSolution {
+  integerStatus: "Fixed" | "NotFixed";
+  integerRatio: number | undefined;
+  rtkSolution: RtkStaticArcSolution;
+}
+
+export interface StaticReferenceStationSolution extends StaticReferenceCodeSolution {
+  mode: StaticReferenceMode;
+  fixStatus: StaticReferenceMode;
+  codeSolution: StaticReferenceCodeSolution | undefined;
+  carrierSolution: StaticReferenceCarrierSolution | undefined;
+  modeReports: StaticReferenceModeReport[];
+}
+"#;
+
+#[wasm_bindgen(typescript_custom_section)]
+const RINEX_BASELINE_TYPES: &str = r#"
+export interface RtkReferenceSelection {
+  mode?: "auto" | "satellite" | "perSystem" | null;
+  satellite?: string | null;
+  references?: Record<string, string> | null;
+}
+
+/** What the RINEX baseline solves read beside the position of the base. */
+export interface RtkRinexSolveOptions {
+  arcOptions?: RtkRinexArcOptions | null;
+  reference?: RtkReferenceSelection | null;
+  model?: RtkMeasModel | null;
+  initialBaselineM?: Vec3 | null;
+  baselinePriorSigmaM?: number | null;
+  ambiguityPriorSigmaM?: number | null;
+  updateOpts?: RtkUpdateOptions | null;
+  preprocessing?: RtkArcPreprocessing | null;
+  minAmbiguityEpochs?: number | null;
+  opts?: RtkValidatedFixedOptions | null;
+}
+
+export interface RtkRinexStaticBaselineConfig extends RtkRinexSolveOptions {
+  baseM: Vec3;
+}
+
+export interface RtkRinexWideLaneBaselineConfig extends Omit<RtkRinexSolveOptions, "arcOptions"> {
+  baseM: Vec3;
+  arcOptions?: RtkRinexDualArcOptions | null;
+  wideLaneOptions?: RtkWideLaneOptions | null;
+  cycleSlip?: RtkDualCycleSlipConfig | null;
+  /** Remove the modelled tropospheric delay of each baseline end. Defaults to true. */
+  applyTroposphere?: boolean | null;
+}
+
+export interface StaticReferenceStationRinexConfig {
+  referencePositionM: Vec3;
+  enableCodeDgnss?: boolean | null;
+  enableCarrierRtk?: boolean | null;
+  withGeodetic?: boolean | null;
+  maxPdop?: number | null;
+  maxGdop?: number | null;
+  minPlausibleRadiusM?: number | null;
+  maxPlausibleRadiusM?: number | null;
+  maxConvergedResidualRmsM?: number | null;
+  coarseSearchSeeds?: number | null;
+  validation?: SolutionValidationOptionsInput | null;
+  carrier?: RtkRinexSolveOptions | null;
+}
+"#;
+
 // --- input objects ----------------------------------------------------------
 
 fn default_measurement_model() -> MeasModel {
@@ -2552,12 +2675,12 @@ pub fn build_dual_frequency_rinex_rtk_arc_js(
 /// Optional `config.arcOptions` controls RINEX signal extraction; other fields
 /// mirror `RtkStaticArcConfig` but the wavelength and offset maps are filled by
 /// the RINEX builder.
-#[wasm_bindgen(js_name = solveStaticRinexRtkBaseline)]
+#[wasm_bindgen(js_name = solveStaticRinexRtkBaseline, unchecked_return_type = "RtkStaticArcSolution")]
 pub fn solve_static_rinex_rtk_baseline_js(
     ephemeris: &Sp3,
     base_obs: &RinexObs,
     rover_obs: &RinexObs,
-    config: JsValue,
+    #[wasm_bindgen(unchecked_param_type = "RtkRinexStaticBaselineConfig")] config: JsValue,
 ) -> Result<JsValue, JsValue> {
     let cfg: RinexStaticBaselineConfigInput = crate::decode::from_value(config)
         .map_err(|e| type_error(&format!("invalid static RINEX RTK config: {e}")))?;
@@ -2576,12 +2699,12 @@ pub fn solve_static_rinex_rtk_baseline_js(
 }
 
 /// Solve one static reference-station coordinate from paired RINEX OBS plus SP3.
-#[wasm_bindgen(js_name = solveStaticReferenceStationRinex)]
+#[wasm_bindgen(js_name = solveStaticReferenceStationRinex, unchecked_return_type = "StaticReferenceStationSolution")]
 pub fn solve_static_reference_station_rinex_js(
     ephemeris: &Sp3,
     reference_obs: &RinexObs,
     rover_obs: &RinexObs,
-    config: JsValue,
+    #[wasm_bindgen(unchecked_param_type = "StaticReferenceStationRinexConfig")] config: JsValue,
 ) -> Result<JsValue, JsValue> {
     crate::spp::validate_nested_validation_keys(&config)?;
     let cfg: StaticReferenceStationConfigInput = crate::decode::from_value(config)
@@ -2642,12 +2765,12 @@ pub fn solve_static_reference_station_rinex_js(
 /// The function builds the dual-frequency RINEX arc, fixes wide-lane
 /// ambiguities, prepares ionosphere-free narrow-lane records, then runs the
 /// static fixed baseline solver.
-#[wasm_bindgen(js_name = solveWideLaneFixedRinexRtkBaseline)]
+#[wasm_bindgen(js_name = solveWideLaneFixedRinexRtkBaseline, unchecked_return_type = "RtkWideLaneCombinedResult")]
 pub fn solve_wide_lane_fixed_rinex_rtk_baseline_js(
     ephemeris: &Sp3,
     base_obs: &RinexObs,
     rover_obs: &RinexObs,
-    config: JsValue,
+    #[wasm_bindgen(unchecked_param_type = "RtkRinexWideLaneBaselineConfig")] config: JsValue,
 ) -> Result<JsValue, JsValue> {
     let cfg: RinexWideLaneFixedBaselineConfigInput = crate::decode::from_value(config)
         .map_err(|e| type_error(&format!("invalid wide-lane fixed RINEX RTK config: {e}")))?;

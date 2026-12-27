@@ -28,6 +28,36 @@ use crate::frames::{time_scale_arg, TimeScale};
 use crate::sgp4::Tle;
 use crate::sp3::Sp3;
 
+#[wasm_bindgen(typescript_custom_section)]
+const REDUCED_ORBIT_INPUT_TYPES: &str = r#"
+/** An ECEF position in metres. Further properties are ignored. */
+export interface ReducedOrbitEcefSample {
+  epoch: ReducedOrbitCalendarEpoch;
+  xM: number;
+  yM: number;
+  zM: number;
+}
+
+/** How a product is sampled between two epochs, and the model to fit. */
+export interface ReducedOrbitSourceFitOptions {
+  t0: ReducedOrbitCalendarEpoch;
+  t1: ReducedOrbitCalendarEpoch;
+  cadenceS: number;
+  model: "circular_secular" | "eccentric_secular";
+}
+
+export interface PiecewiseOrbitSourceFitOptions extends ReducedOrbitSourceFitOptions {
+  segmentSeconds: number;
+}
+
+export interface ReducedOrbitSourceDriftOptions {
+  t0: ReducedOrbitCalendarEpoch;
+  t1: ReducedOrbitCalendarEpoch;
+  cadenceS: number;
+  thresholdM: number;
+}
+"#;
+
 /// A civil calendar epoch `{ year, month, day, hour, minute, second }`,
 /// interpreted in the model's time scale.
 #[derive(Deserialize, Serialize)]
@@ -390,7 +420,11 @@ impl ReducedOrbit {
 
     /// Evaluate the model position at `query` in `frame` (`"ecef"` or
     /// `"gcrs"`). Delegates to `sidereon_core::orbit::position`.
-    pub fn position(&self, query: JsValue, frame: &str) -> Result<Vec<f64>, JsValue> {
+    pub fn position(
+        &self,
+        #[wasm_bindgen(unchecked_param_type = "ReducedOrbitCalendarEpoch")] query: JsValue,
+        frame: &str,
+    ) -> Result<Vec<f64>, JsValue> {
         let query: CalendarEpochInput = crate::decode::from_value(query)
             .map_err(|e| type_error(&format!("invalid query epoch: {e}")))?;
         let frame = frame_from_str(frame)?;
@@ -404,7 +438,7 @@ impl ReducedOrbit {
     #[wasm_bindgen(js_name = positionVelocity)]
     pub fn position_velocity(
         &self,
-        query: JsValue,
+        #[wasm_bindgen(unchecked_param_type = "ReducedOrbitCalendarEpoch")] query: JsValue,
         frame: &str,
     ) -> Result<ReducedOrbitState, JsValue> {
         let query: CalendarEpochInput = crate::decode::from_value(query)
@@ -422,7 +456,11 @@ impl ReducedOrbit {
     /// Evaluate the model against `truth` ECEF samples, flagging the first epoch
     /// whose error exceeds `thresholdM`. Delegates to
     /// `sidereon_core::orbit::drift`.
-    pub fn drift(&self, truth: JsValue, threshold_m: f64) -> Result<ReducedOrbitDrift, JsValue> {
+    pub fn drift(
+        &self,
+        #[wasm_bindgen(unchecked_param_type = "readonly ReducedOrbitEcefSample[]")] truth: JsValue,
+        threshold_m: f64,
+    ) -> Result<ReducedOrbitDrift, JsValue> {
         let truth = decode_samples(truth)?;
         let report = orbit::drift(&self.inner.elements, &truth, self.scale, threshold_m)
             .map_err(reduced_orbit_error)?;
@@ -436,7 +474,7 @@ impl ReducedOrbit {
         &self,
         sp3: &Sp3,
         satellite: &str,
-        options: JsValue,
+        #[wasm_bindgen(unchecked_param_type = "ReducedOrbitSourceDriftOptions")] options: JsValue,
     ) -> Result<ReducedOrbitDrift, JsValue> {
         let options = decode_source_drift_options(options)?;
         let source = ReducedOrbitSource::Sp3 {
@@ -453,7 +491,11 @@ impl ReducedOrbit {
     /// positions. Delegates to
     /// `sidereon_core::orbit::drift_reduced_orbit_source`.
     #[wasm_bindgen(js_name = driftTle)]
-    pub fn drift_tle(&self, tle: &Tle, options: JsValue) -> Result<ReducedOrbitDrift, JsValue> {
+    pub fn drift_tle(
+        &self,
+        tle: &Tle,
+        #[wasm_bindgen(unchecked_param_type = "ReducedOrbitSourceDriftOptions")] options: JsValue,
+    ) -> Result<ReducedOrbitDrift, JsValue> {
         let options = decode_source_drift_options(options)?;
         let source = ReducedOrbitSource::Sgp4 {
             satellite: tle.core_satellite(),
@@ -472,7 +514,7 @@ impl ReducedOrbit {
 /// or `"eccentric_secular"`. Delegates to `sidereon_core::orbit::fit_with_model`.
 #[wasm_bindgen(js_name = fitReducedOrbit)]
 pub fn fit_reduced_orbit(
-    samples: JsValue,
+    #[wasm_bindgen(unchecked_param_type = "readonly ReducedOrbitEcefSample[]")] samples: JsValue,
     scale: TimeScale,
     model: &str,
 ) -> Result<ReducedOrbit, JsValue> {
@@ -542,7 +584,7 @@ fn fit_source(
 pub fn fit_reduced_orbit_sp3(
     sp3: &Sp3,
     satellite: &str,
-    options: JsValue,
+    #[wasm_bindgen(unchecked_param_type = "ReducedOrbitSourceFitOptions")] options: JsValue,
 ) -> Result<ReducedOrbitSourceFit, JsValue> {
     let options = decode_source_fit_options(options)?;
     let source = ReducedOrbitSource::Sp3 {
@@ -559,7 +601,7 @@ pub fn fit_reduced_orbit_sp3(
 #[wasm_bindgen(js_name = fitReducedOrbitTle)]
 pub fn fit_reduced_orbit_tle(
     tle: &Tle,
-    options: JsValue,
+    #[wasm_bindgen(unchecked_param_type = "ReducedOrbitSourceFitOptions")] options: JsValue,
 ) -> Result<ReducedOrbitSourceFit, JsValue> {
     let options = decode_source_fit_options(options)?;
     let source = ReducedOrbitSource::Sgp4 {
@@ -653,7 +695,10 @@ impl PiecewiseOrbit {
     /// `sidereon_core::orbit::select_piecewise_segment`. Throws an `Error` when
     /// the epoch is outside coverage.
     #[wasm_bindgen(js_name = segmentIndexAt)]
-    pub fn segment_index_at(&self, query: JsValue) -> Result<usize, JsValue> {
+    pub fn segment_index_at(
+        &self,
+        #[wasm_bindgen(unchecked_param_type = "ReducedOrbitCalendarEpoch")] query: JsValue,
+    ) -> Result<usize, JsValue> {
         let query: CalendarEpochInput = crate::decode::from_value(query)
             .map_err(|e| type_error(&format!("invalid query epoch: {e}")))?;
         let seg =
@@ -668,7 +713,11 @@ impl PiecewiseOrbit {
 
     /// Evaluate the piecewise model position at `query` in `frame` (`"ecef"` or
     /// `"gcrs"`). Delegates to `sidereon_core::orbit::piecewise_position`.
-    pub fn position(&self, query: JsValue, frame: &str) -> Result<Vec<f64>, JsValue> {
+    pub fn position(
+        &self,
+        #[wasm_bindgen(unchecked_param_type = "ReducedOrbitCalendarEpoch")] query: JsValue,
+        frame: &str,
+    ) -> Result<Vec<f64>, JsValue> {
         let query: CalendarEpochInput = crate::decode::from_value(query)
             .map_err(|e| type_error(&format!("invalid query epoch: {e}")))?;
         let frame = frame_from_str(frame)?;
@@ -682,7 +731,7 @@ impl PiecewiseOrbit {
     #[wasm_bindgen(js_name = positionVelocity)]
     pub fn position_velocity(
         &self,
-        query: JsValue,
+        #[wasm_bindgen(unchecked_param_type = "ReducedOrbitCalendarEpoch")] query: JsValue,
         frame: &str,
     ) -> Result<ReducedOrbitState, JsValue> {
         let query: CalendarEpochInput = crate::decode::from_value(query)
@@ -701,7 +750,11 @@ impl PiecewiseOrbit {
     /// first epoch whose error exceeds `thresholdM`. Truth samples outside the
     /// model span are skipped. Delegates to
     /// `sidereon_core::orbit::piecewise_drift`.
-    pub fn drift(&self, truth: JsValue, threshold_m: f64) -> Result<ReducedOrbitDrift, JsValue> {
+    pub fn drift(
+        &self,
+        #[wasm_bindgen(unchecked_param_type = "readonly ReducedOrbitEcefSample[]")] truth: JsValue,
+        threshold_m: f64,
+    ) -> Result<ReducedOrbitDrift, JsValue> {
         let truth = decode_samples(truth)?;
         let report = orbit::piecewise_drift(&self.inner, &truth, self.scale, threshold_m)
             .map_err(piecewise_err)?;
@@ -716,7 +769,7 @@ impl PiecewiseOrbit {
         &self,
         sp3: &Sp3,
         satellite: &str,
-        options: JsValue,
+        #[wasm_bindgen(unchecked_param_type = "ReducedOrbitSourceDriftOptions")] options: JsValue,
     ) -> Result<ReducedOrbitDrift, JsValue> {
         let options = decode_source_drift_options(options)?;
         let source = ReducedOrbitSource::Sp3 {
@@ -733,7 +786,11 @@ impl PiecewiseOrbit {
     /// those positions. Delegates to
     /// `sidereon_core::orbit::drift_piecewise_reduced_orbit_source`.
     #[wasm_bindgen(js_name = driftTle)]
-    pub fn drift_tle(&self, tle: &Tle, options: JsValue) -> Result<ReducedOrbitDrift, JsValue> {
+    pub fn drift_tle(
+        &self,
+        tle: &Tle,
+        #[wasm_bindgen(unchecked_param_type = "ReducedOrbitSourceDriftOptions")] options: JsValue,
+    ) -> Result<ReducedOrbitDrift, JsValue> {
         let options = decode_source_drift_options(options)?;
         let source = ReducedOrbitSource::Sgp4 {
             satellite: tle.core_satellite(),
@@ -755,11 +812,11 @@ impl PiecewiseOrbit {
 /// `sidereon_core::orbit::fit_piecewise`.
 #[wasm_bindgen(js_name = fitPiecewiseReducedOrbit)]
 pub fn fit_piecewise_reduced_orbit(
-    samples: JsValue,
+    #[wasm_bindgen(unchecked_param_type = "readonly ReducedOrbitEcefSample[]")] samples: JsValue,
     scale: TimeScale,
     model: &str,
-    t0: JsValue,
-    t1: JsValue,
+    #[wasm_bindgen(unchecked_param_type = "ReducedOrbitCalendarEpoch")] t0: JsValue,
+    #[wasm_bindgen(unchecked_param_type = "ReducedOrbitCalendarEpoch")] t1: JsValue,
     segment_seconds: f64,
 ) -> Result<PiecewiseOrbit, JsValue> {
     // `segmentSeconds` is exposed as a JS number; the core takes an `i64`. Guard
@@ -863,7 +920,7 @@ fn fit_piecewise_source(
 pub fn fit_piecewise_reduced_orbit_sp3(
     sp3: &Sp3,
     satellite: &str,
-    options: JsValue,
+    #[wasm_bindgen(unchecked_param_type = "PiecewiseOrbitSourceFitOptions")] options: JsValue,
 ) -> Result<PiecewiseOrbitSourceFit, JsValue> {
     let options = decode_piecewise_source_fit_options(options)?;
     let source = ReducedOrbitSource::Sp3 {
@@ -880,7 +937,7 @@ pub fn fit_piecewise_reduced_orbit_sp3(
 #[wasm_bindgen(js_name = fitPiecewiseReducedOrbitTle)]
 pub fn fit_piecewise_reduced_orbit_tle(
     tle: &Tle,
-    options: JsValue,
+    #[wasm_bindgen(unchecked_param_type = "PiecewiseOrbitSourceFitOptions")] options: JsValue,
 ) -> Result<PiecewiseOrbitSourceFit, JsValue> {
     let options = decode_piecewise_source_fit_options(options)?;
     let source = ReducedOrbitSource::Sgp4 {

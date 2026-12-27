@@ -297,8 +297,8 @@ impl PppKinematicState {
         position_m: &[f64],
         clock_m: f64,
         ztd_residual_m: f64,
-        ambiguities_m: JsValue,
-        covariance_m2: JsValue,
+        #[wasm_bindgen(unchecked_param_type = "Record<string, number>")] ambiguities_m: JsValue,
+        #[wasm_bindgen(unchecked_param_type = "MatrixRows")] covariance_m2: JsValue,
     ) -> Result<Self, JsValue> {
         Ok(Self {
             inner: KinematicState {
@@ -376,6 +376,9 @@ impl PppKinematicConfig {
         motion: Option<PppKinematicMotionModel>,
         process_noise: Option<PppKinematicProcessNoise>,
         new_ambiguity_variance_m2: Option<f64>,
+        #[wasm_bindgen(
+            unchecked_param_type = "{ weights?: PppWeights | null; tropo?: PppTroposphere | null } | null | undefined"
+        )]
         measurement: JsValue,
         corrections: Option<PppRangeCorrections>,
     ) -> Result<Self, JsValue> {
@@ -598,7 +601,7 @@ pub fn predict(
 pub fn correct(
     source: &Sp3,
     epoch_index: f64,
-    epoch: JsValue,
+    #[wasm_bindgen(unchecked_param_type = "PppEpoch")] epoch: JsValue,
     state: &mut PppKinematicState,
     config: &PppKinematicConfig,
 ) -> Result<PppKinematicUpdateSummary, JsValue> {
@@ -621,7 +624,7 @@ pub fn correct(
 #[wasm_bindgen(js_name=solveKinematicPpp)]
 pub fn solve(
     source: &Sp3,
-    epochs: JsValue,
+    #[wasm_bindgen(unchecked_param_type = "readonly PppEpoch[]")] epochs: JsValue,
     config: Option<PppKinematicConfig>,
 ) -> Result<Vec<PppKinematicEpochSolution>, JsValue> {
     core_solve(

@@ -18,6 +18,51 @@ use sidereon_core::navigation::lnav::{
 
 use crate::error::engine_error;
 
+#[wasm_bindgen(typescript_custom_section)]
+const LNAV_TYPES: &str = r#"
+/** The fields of subframes 1 to 3, in the units of the message. */
+export interface LnavParameters {
+  weekNumber: number;
+  l2Code: number;
+  l2PDataFlag: number;
+  uraIndex: number;
+  svHealth: number;
+  iodc: number;
+  tgd: number;
+  toc: number;
+  af0: number;
+  af1: number;
+  af2: number;
+  iode: number;
+  crs: number;
+  deltaN: number;
+  m0: number;
+  cuc: number;
+  eccentricity: number;
+  cus: number;
+  sqrtA: number;
+  toe: number;
+  fitIntervalFlag: number;
+  aodo: number;
+  cic: number;
+  omega0: number;
+  cis: number;
+  i0: number;
+  crc: number;
+  omega: number;
+  omegaDot: number;
+  idot: number;
+}
+
+export interface LnavEncodeOptions {
+  tow?: number | null;
+  alert?: number | null;
+  antiSpoof?: number | null;
+  integrity?: number | null;
+  tlmMessage?: number | null;
+}
+"#;
+
 /// Map the (non-`Display`) LNAV codec error onto a thrown JS `Error`.
 fn lnav_err(error: LnavError) -> JsValue {
     let message = match error {
@@ -413,7 +458,10 @@ pub fn lnav_parity_valid(word30: &[u8], d29_prev: f64, d30_prev: f64) -> Result<
 /// subframes. Throws an `Error` on an out-of-range field. Delegates to
 /// `sidereon_core::navigation::lnav::encode`.
 #[wasm_bindgen(js_name = lnavEncode)]
-pub fn lnav_encode(params: JsValue, options: JsValue) -> Result<LnavSubframes, JsValue> {
+pub fn lnav_encode(
+    #[wasm_bindgen(unchecked_param_type = "LnavParameters")] params: JsValue,
+    #[wasm_bindgen(unchecked_optional_param_type = "LnavEncodeOptions | null")] options: JsValue,
+) -> Result<LnavSubframes, JsValue> {
     let params: LnavParamsInput = crate::decode::from_value(params)
         .map_err(|e| crate::error::type_error(&format!("invalid LNAV params: {e}")))?;
     let options: LnavOptionsInput = if options.is_undefined() || options.is_null() {

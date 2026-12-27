@@ -426,8 +426,8 @@ type NodeNtripConfig = ConstructorParameters<typeof NodeBindings.NtripClientMach
 type WebTrackConfig = ConstructorParameters<typeof WebBindings.TrackFilterConfig>[0];
 type NodeTrackConfig = ConstructorParameters<typeof NodeBindings.TrackFilterConfig>[0];
 
-type _WebNtripDoesNotTakeFusionConfig = Assert<IsAny<WebNtripConfig>>;
-type _NodeNtripDoesNotTakeFusionConfig = Assert<IsAny<NodeNtripConfig>>;
+type _WebNtripConfigIsTyped = Assert<Equal<WebNtripConfig, WebBindings.NtripConfig>>;
+type _NodeNtripConfigIsTyped = Assert<Equal<NodeNtripConfig, NodeBindings.NtripConfig>>;
 type _WebTrackConfigIsTyped = Assert<Equal<WebTrackConfig, WebBindings.TrackFilterConfigInput>>;
 type _NodeTrackConfigIsTyped = Assert<Equal<NodeTrackConfig, NodeBindings.TrackFilterConfigInput>>;
 type _WebTrackFromPositionIsTyped = Assert<
@@ -976,8 +976,12 @@ void nodeTerrainDigestProvenance;
 void webPreciseDigestProvenance;
 void nodePreciseDigestProvenance;
 
-type _WebNmeaEpochsAreNotFusionEpochs = Assert<IsAny<WebBindings.NmeaParseResult["epochs"]>>;
-type _NodeNmeaEpochsAreNotFusionEpochs = Assert<IsAny<NodeBindings.NmeaParseResult["epochs"]>>;
+type _WebNmeaEpochsAreTyped = Assert<
+  Equal<WebBindings.NmeaParseResult["epochs"], WebBindings.NmeaEpochSnapshot[]>
+>;
+type _NodeNmeaEpochsAreTyped = Assert<
+  Equal<NodeBindings.NmeaParseResult["epochs"], NodeBindings.NmeaEpochSnapshot[]>
+>;
 type _WebTrackEpochsRemainTyped = Assert<
   Equal<WebBindings.TrackRtsHistory["epochs"], WebBindings.TrackRtsEpoch[]>
 >;
@@ -1020,127 +1024,50 @@ type _WebFinalRtsGainIsNullable = Assert<
   Equal<WebBindings.SmoothedTrackEpoch["rtsGainToNext"], number[][] | null>
 >;
 
-type _WebStaticResidualsAreNotPppResiduals = Assert<IsAny<WebBindings.StaticSolution["residuals"]>>;
-type _NodeStaticResidualsAreNotPppResiduals = Assert<
-  IsAny<NodeBindings.StaticSolution["residuals"]>
+type _WebStaticResidualsAreTyped = Assert<
+  Equal<WebBindings.StaticSolution["residuals"], WebBindings.StaticSolutionResidual[]>
 >;
-type _WebRtkAmbiguitiesRemainIndependent = Assert<
-  IsAny<WebBindings.RtkFloatSolution["ambiguitiesM"]>
+type _NodeStaticResidualsAreTyped = Assert<
+  Equal<NodeBindings.StaticSolution["residuals"], NodeBindings.StaticSolutionResidual[]>
 >;
-type _NodeRtkAmbiguitiesRemainIndependent = Assert<
-  IsAny<NodeBindings.RtkFloatSolution["ambiguitiesM"]>
+type _WebRtkAmbiguitiesAreTyped = Assert<
+  Equal<WebBindings.RtkFloatSolution["ambiguitiesM"], Record<string, number>>
 >;
-
-interface WebFusionConfigExtension extends WebBindings.FusionConfig {
-  extension: true;
-}
-interface WebFusionTimeSyncConfigExtension extends WebBindings.FusionTimeSyncConfig {
-  extension: true;
-}
-interface WebImuSampleInputExtension extends WebBindings.ImuSampleInput {
-  extension: true;
-}
-interface WebFusionLooseMeasurementExtension extends WebBindings.FusionLooseMeasurement {
-  extension: true;
-}
-interface WebFusionTightEpochExtension extends WebBindings.FusionTightEpoch {
-  extension: true;
-}
-interface WebFusionUpdateExtension extends WebBindings.FusionUpdate {
-  extension: true;
-}
-interface WebFusionStateExtension extends WebBindings.FusionState {
-  extension: true;
-}
-interface WebFusionTimeSyncStatusExtension extends WebBindings.FusionTimeSyncStatus {
-  extension: true;
-}
-interface WebFusionRtsEpochExtension extends WebBindings.FusionRtsEpoch {
-  extension: true;
-}
-
-interface NodeFusionConfigExtension extends NodeBindings.FusionConfig {
-  extension: true;
-}
-interface NodeFusionTimeSyncConfigExtension extends NodeBindings.FusionTimeSyncConfig {
-  extension: true;
-}
-interface NodeImuSampleInputExtension extends NodeBindings.ImuSampleInput {
-  extension: true;
-}
-interface NodeFusionLooseMeasurementExtension extends NodeBindings.FusionLooseMeasurement {
-  extension: true;
-}
-interface NodeFusionTightEpochExtension extends NodeBindings.FusionTightEpoch {
-  extension: true;
-}
-interface NodeFusionUpdateExtension extends NodeBindings.FusionUpdate {
-  extension: true;
-}
-interface NodeFusionStateExtension extends NodeBindings.FusionState {
-  extension: true;
-}
-interface NodeFusionTimeSyncStatusExtension extends NodeBindings.FusionTimeSyncStatus {
-  extension: true;
-}
-interface NodeFusionRtsEpochExtension extends NodeBindings.FusionRtsEpoch {
-  extension: true;
-}
-
-type _WebFusionConfigAllowsArbitraryProperties = Assert<
-  IsAny<WebBindings.FusionConfig["arbitraryProperty"]>
->;
-type _WebFusionTimeSyncConfigAllowsArbitraryProperties = Assert<
-  IsAny<WebBindings.FusionTimeSyncConfig["arbitraryProperty"]>
->;
-type _WebImuSampleInputAllowsArbitraryProperties = Assert<
-  IsAny<WebBindings.ImuSampleInput["arbitraryProperty"]>
->;
-type _WebFusionLooseMeasurementAllowsArbitraryProperties = Assert<
-  IsAny<WebBindings.FusionLooseMeasurement["arbitraryProperty"]>
->;
-type _WebFusionTightEpochAllowsArbitraryProperties = Assert<
-  IsAny<WebBindings.FusionTightEpoch["arbitraryProperty"]>
->;
-type _WebFusionUpdateAllowsArbitraryProperties = Assert<
-  IsAny<WebBindings.FusionUpdate["arbitraryProperty"]>
->;
-type _WebFusionStateAllowsArbitraryProperties = Assert<
-  IsAny<WebBindings.FusionState["arbitraryProperty"]>
->;
-type _WebFusionTimeSyncStatusAllowsArbitraryProperties = Assert<
-  IsAny<WebBindings.FusionTimeSyncStatus["arbitraryProperty"]>
->;
-type _WebFusionRtsEpochAllowsArbitraryProperties = Assert<
-  IsAny<WebBindings.FusionRtsEpoch["arbitraryProperty"]>
+type _NodeRtkAmbiguitiesAreTyped = Assert<
+  Equal<NodeBindings.RtkFloatSolution["ambiguitiesM"], Record<string, number>>
 >;
 
-type _NodeFusionConfigAllowsArbitraryProperties = Assert<
-  IsAny<NodeBindings.FusionConfig["arbitraryProperty"]>
+type _WebFusionShapesAreClosed = Assert<
+  Equal<
+    [
+      string extends keyof WebBindings.FusionConfig ? true : false,
+      string extends keyof WebBindings.FusionTimeSyncConfig ? true : false,
+      string extends keyof WebBindings.ImuSampleInput ? true : false,
+      string extends keyof WebBindings.FusionLooseMeasurement ? true : false,
+      string extends keyof WebBindings.FusionTightEpoch ? true : false,
+      string extends keyof WebBindings.FusionUpdate ? true : false,
+      string extends keyof WebBindings.FusionState ? true : false,
+      string extends keyof WebBindings.FusionTimeSyncStatus ? true : false,
+      string extends keyof WebBindings.FusionRtsEpoch ? true : false,
+    ],
+    [false, false, false, false, false, false, false, false, false]
+  >
 >;
-type _NodeFusionTimeSyncConfigAllowsArbitraryProperties = Assert<
-  IsAny<NodeBindings.FusionTimeSyncConfig["arbitraryProperty"]>
->;
-type _NodeImuSampleInputAllowsArbitraryProperties = Assert<
-  IsAny<NodeBindings.ImuSampleInput["arbitraryProperty"]>
->;
-type _NodeFusionLooseMeasurementAllowsArbitraryProperties = Assert<
-  IsAny<NodeBindings.FusionLooseMeasurement["arbitraryProperty"]>
->;
-type _NodeFusionTightEpochAllowsArbitraryProperties = Assert<
-  IsAny<NodeBindings.FusionTightEpoch["arbitraryProperty"]>
->;
-type _NodeFusionUpdateAllowsArbitraryProperties = Assert<
-  IsAny<NodeBindings.FusionUpdate["arbitraryProperty"]>
->;
-type _NodeFusionStateAllowsArbitraryProperties = Assert<
-  IsAny<NodeBindings.FusionState["arbitraryProperty"]>
->;
-type _NodeFusionTimeSyncStatusAllowsArbitraryProperties = Assert<
-  IsAny<NodeBindings.FusionTimeSyncStatus["arbitraryProperty"]>
->;
-type _NodeFusionRtsEpochAllowsArbitraryProperties = Assert<
-  IsAny<NodeBindings.FusionRtsEpoch["arbitraryProperty"]>
+type _NodeFusionShapesAreClosed = Assert<
+  Equal<
+    [
+      string extends keyof NodeBindings.FusionConfig ? true : false,
+      string extends keyof NodeBindings.FusionTimeSyncConfig ? true : false,
+      string extends keyof NodeBindings.ImuSampleInput ? true : false,
+      string extends keyof NodeBindings.FusionLooseMeasurement ? true : false,
+      string extends keyof NodeBindings.FusionTightEpoch ? true : false,
+      string extends keyof NodeBindings.FusionUpdate ? true : false,
+      string extends keyof NodeBindings.FusionState ? true : false,
+      string extends keyof NodeBindings.FusionTimeSyncStatus ? true : false,
+      string extends keyof NodeBindings.FusionRtsEpoch ? true : false,
+    ],
+    [false, false, false, false, false, false, false, false, false]
+  >
 >;
 type _WebFusionConstructorUsesConfig = Assert<
   Equal<ConstructorParameters<typeof WebBindings.GnssInsFilter>[0], WebBindings.FusionConfig>
@@ -1149,24 +1076,28 @@ type _NodeFusionConstructorUsesConfig = Assert<
   Equal<ConstructorParameters<typeof NodeBindings.GnssInsFilter>[0], NodeBindings.FusionConfig>
 >;
 type _WebFusionUkfOptionsAreTyped = Assert<
-  Equal<WebBindings.FusionConfig["ukf"], WebBindings.UkfUpdateOptions | undefined>
+  Equal<WebBindings.FusionConfig["ukf"], WebBindings.UkfUpdateOptions | null | undefined>
 >;
 type _NodeFusionUkfOptionsAreTyped = Assert<
-  Equal<NodeBindings.FusionConfig["ukf"], NodeBindings.UkfUpdateOptions | undefined>
+  Equal<NodeBindings.FusionConfig["ukf"], NodeBindings.UkfUpdateOptions | null | undefined>
 >;
-type _WebFusionStateAvoidsStaleOverlay = Assert<
-  IsAny<ReturnType<WebBindings.GnssInsFilter["state"]>>
+type _WebFusionStateIsTyped = Assert<
+  Equal<ReturnType<WebBindings.GnssInsFilter["state"]>, WebBindings.FusionState>
 >;
-type _NodeFusionStateAvoidsStaleOverlay = Assert<
-  IsAny<ReturnType<NodeBindings.GnssInsFilter["state"]>>
+type _NodeFusionStateIsTyped = Assert<
+  Equal<ReturnType<NodeBindings.GnssInsFilter["state"]>, NodeBindings.FusionState>
 >;
-type _WebFusionEpochsAvoidStaleOverlay = Assert<IsAny<WebBindings.FusionRtsHistory["epochs"]>>;
-type _NodeFusionEpochsAvoidStaleOverlay = Assert<IsAny<NodeBindings.FusionRtsHistory["epochs"]>>;
-type _WebSmoothedFusionEpochsAvoidStaleOverlay = Assert<
-  IsAny<WebBindings.SmoothedFusionTrajectory["epochs"]>
+type _WebFusionEpochsAreTyped = Assert<
+  Equal<WebBindings.FusionRtsHistory["epochs"], WebBindings.FusionRtsEpoch[]>
 >;
-type _NodeSmoothedFusionEpochsAvoidStaleOverlay = Assert<
-  IsAny<NodeBindings.SmoothedFusionTrajectory["epochs"]>
+type _NodeFusionEpochsAreTyped = Assert<
+  Equal<NodeBindings.FusionRtsHistory["epochs"], NodeBindings.FusionRtsEpoch[]>
+>;
+type _WebSmoothedFusionEpochsAreTyped = Assert<
+  Equal<WebBindings.SmoothedFusionTrajectory["epochs"], WebBindings.SmoothedFusionEpoch[]>
+>;
+type _NodeSmoothedFusionEpochsAreTyped = Assert<
+  Equal<NodeBindings.SmoothedFusionTrajectory["epochs"], NodeBindings.SmoothedFusionEpoch[]>
 >;
 type _WebPppResidualsRemainTyped = Assert<
   Equal<WebBindings.PppFloatSolution["residuals"], WebBindings.PppResidual[]>
@@ -4929,7 +4860,7 @@ function release460Contracts(
   using seOrbitRep: NodeBindings.SatelliteEventReport = NodeBindings.sp3OrbitEvents([sp3], {
     satellites: { kind: "system", system: NodeBindings.GnssSystem.Gps },
     productDisagreementBoundM: 10.0,
-    holdOutToleranceM: 1.0,
+    orbitResidualTolerance: { baseM: 0.2 },
     gapFit: {
       sideS: 21600,
       minSideSamples: 9,
@@ -6502,4 +6433,154 @@ export function inferredSppRequests(
   const widened = { ...inferred, troposphereModel: "rtklib" };
   // @ts-expect-error A model is one of the names of TroposphereModel.
   NodeBindings.solveWithExactEpoch(sp3, widened, epoch);
+}
+
+export function useWebObjectParameters(
+  sp3: WebBindings.Sp3,
+  obs: WebBindings.RinexObs,
+  sbas: WebBindings.SbasCorrectionStore,
+): void {
+  new WebBindings.NtripClientMachine({ host: "caster.example", port: null, version: "rev2" });
+  // @ts-expect-error The property is `mountpoint`.
+  new WebBindings.NtripClientMachine({ host: "caster.example", mountPoint: "MOUNT" });
+  // @ts-expect-error A version is "rev1" or "rev2".
+  new WebBindings.NtripClientMachine({ host: "caster.example", version: "2.0" });
+
+  const initialState: WebBindings.FusionInitialState = {
+    tJ2000S: 0,
+    positionEcefM: [6_378_137, 0, 0],
+    velocityEcefMps: Float64Array.of(0, 0, 0),
+    attitudeBodyToEcef: [1, 0, 0, 0, 1, 0, 0, 0, 1],
+  };
+  const filter = new WebBindings.GnssInsFilter({
+    initialState,
+    covarianceDiagonal: new Float64Array(15),
+    imuSpec: "tactical",
+    loose: { updateOptions: { innovationGate: { thresholdSigma: 5, minRows: 3 } } },
+  });
+  // @ts-expect-error The property is `filterKind`.
+  new WebBindings.GnssInsFilter({ initialState, covarianceDiagonal: [], filterkind: "ukf" });
+  filter.propagate({
+    tJ2000S: 1,
+    specificForceMps2: [0, 0, 9.8],
+    angularRateRps: Float64Array.of(0, 0, 0),
+  });
+  // @ts-expect-error An increment also states `dtS`.
+  filter.propagate({
+    kind: "increment",
+    tJ2000S: 1,
+    deltaVelocityMps: [0, 0, 0],
+    deltaThetaRad: [0, 0, 0],
+  });
+  const update = filter.updateLoose({
+    tJ2000S: 1,
+    positionEcefM: [6_378_137, 0, 0],
+    covariance: [
+      [1, 0, 0],
+      [0, 1, 0],
+      [0, 0, 1],
+    ],
+    satellitesUsed: 8,
+  });
+  const rows: number = update.ekf.acceptedRows;
+  // @ts-expect-error The property is `rejectedRows`.
+  void update.ekf.rejectedrows;
+  void rows;
+
+  WebBindings.siderealFilter([1, 2, 3], 86_164, { templateMethod: { method: "ewma", alpha: 0.2 } });
+  // @ts-expect-error The property is `sampleIntervalS`.
+  WebBindings.siderealFilter([1, 2, 3], 86_164, { sampleInterval: 30 });
+  WebBindings.selectSp3([sp3], 0, { maxStalenessDays: 1 });
+  // @ts-expect-error The property is `maxStalenessDays`.
+  WebBindings.selectSp3([sp3], 0, { maxStalenessdays: 1 });
+
+  const gap = WebBindings.observationQc(obs).dataGaps[0];
+  const missing: number | undefined = gap?.missingEpochs;
+  void missing;
+
+  const { message } = WebBindings.decodeSbasMessage(new Uint8Array(29), "body226");
+  if (message.kind === "fastCorrections") {
+    const corrections: number[] = message.prc;
+    void corrections;
+  }
+  // @ts-expect-error The payload is a union on `kind`.
+  void message.prc;
+  const grid: WebBindings.SbasIonoGridPlain | null = sbas.ionoGrid("S29");
+  void grid;
+}
+
+export function useNodeObjectParameters(
+  sp3: NodeBindings.Sp3,
+  obs: NodeBindings.RinexObs,
+  sbas: NodeBindings.SbasCorrectionStore,
+): void {
+  new NodeBindings.NtripClientMachine({ host: "caster.example", port: null, version: "rev2" });
+  // @ts-expect-error The property is `mountpoint`.
+  new NodeBindings.NtripClientMachine({ host: "caster.example", mountPoint: "MOUNT" });
+  // @ts-expect-error A version is "rev1" or "rev2".
+  new NodeBindings.NtripClientMachine({ host: "caster.example", version: "2.0" });
+
+  const initialState: NodeBindings.FusionInitialState = {
+    tJ2000S: 0,
+    positionEcefM: [6_378_137, 0, 0],
+    velocityEcefMps: Float64Array.of(0, 0, 0),
+    attitudeBodyToEcef: [1, 0, 0, 0, 1, 0, 0, 0, 1],
+  };
+  const filter = new NodeBindings.GnssInsFilter({
+    initialState,
+    covarianceDiagonal: new Float64Array(15),
+    imuSpec: "tactical",
+    loose: { updateOptions: { innovationGate: { thresholdSigma: 5, minRows: 3 } } },
+  });
+  // @ts-expect-error The property is `filterKind`.
+  new NodeBindings.GnssInsFilter({ initialState, covarianceDiagonal: [], filterkind: "ukf" });
+  filter.propagate({
+    tJ2000S: 1,
+    specificForceMps2: [0, 0, 9.8],
+    angularRateRps: Float64Array.of(0, 0, 0),
+  });
+  // @ts-expect-error An increment also states `dtS`.
+  filter.propagate({
+    kind: "increment",
+    tJ2000S: 1,
+    deltaVelocityMps: [0, 0, 0],
+    deltaThetaRad: [0, 0, 0],
+  });
+  const update = filter.updateLoose({
+    tJ2000S: 1,
+    positionEcefM: [6_378_137, 0, 0],
+    covariance: [
+      [1, 0, 0],
+      [0, 1, 0],
+      [0, 0, 1],
+    ],
+    satellitesUsed: 8,
+  });
+  const rows: number = update.ekf.acceptedRows;
+  // @ts-expect-error The property is `rejectedRows`.
+  void update.ekf.rejectedrows;
+  void rows;
+
+  NodeBindings.siderealFilter([1, 2, 3], 86_164, {
+    templateMethod: { method: "ewma", alpha: 0.2 },
+  });
+  // @ts-expect-error The property is `sampleIntervalS`.
+  NodeBindings.siderealFilter([1, 2, 3], 86_164, { sampleInterval: 30 });
+  NodeBindings.selectSp3([sp3], 0, { maxStalenessDays: 1 });
+  // @ts-expect-error The property is `maxStalenessDays`.
+  NodeBindings.selectSp3([sp3], 0, { maxStalenessdays: 1 });
+
+  const gap = NodeBindings.observationQc(obs).dataGaps[0];
+  const missing: number | undefined = gap?.missingEpochs;
+  void missing;
+
+  const { message } = NodeBindings.decodeSbasMessage(new Uint8Array(29), "body226");
+  if (message.kind === "fastCorrections") {
+    const corrections: number[] = message.prc;
+    void corrections;
+  }
+  // @ts-expect-error The payload is a union on `kind`.
+  void message.prc;
+  const grid: NodeBindings.SbasIonoGridPlain | null = sbas.ionoGrid("S29");
+  void grid;
 }

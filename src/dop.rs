@@ -28,6 +28,36 @@ use crate::error::{engine_error, range_error, stated, steps_fit, type_error};
 use crate::marshal::{rows3, same_len, vec3_finite};
 use crate::sp3::Sp3;
 
+#[wasm_bindgen(typescript_custom_section)]
+const DOP_OPTION_TYPES: &str = r#"
+/** A constellation by RINEX letter or name, in any case. */
+export type GnssSystemLabel =
+  | "G" | "GPS" | "gps"
+  | "R" | "GLO" | "GLONASS" | "glonass"
+  | "E" | "GAL" | "GALILEO" | "Galileo" | "galileo"
+  | "C" | "BDS" | "BEIDOU" | "BeiDou" | "beidou"
+  | "J" | "QZSS" | "qzss"
+  | "I" | "IRNSS" | "NAVIC" | "NavIC" | "navic"
+  | "S" | "SBAS" | "sbas"
+  | (string & {});
+
+export interface GnssVisibilityOptions {
+  /** Defaults to 5. */
+  elevationMaskDeg?: number | null;
+  /** Without it every constellation of the product counts. */
+  systems?: readonly GnssSystemLabel[] | null;
+}
+
+export interface GnssDopOptions extends GnssVisibilityOptions {
+  /** Satellite tokens. Without it every satellite of the product counts. */
+  satellites?: readonly string[] | null;
+  /** Defaults to `"unit"`. */
+  weighting?: "unit" | "elevation" | null;
+  /** Defaults to `false`. */
+  lightTime?: boolean | null;
+}
+"#;
+
 /// Read a positive integer sampling step from a JS number. Exposing the param as
 /// `u64` makes wasm-bindgen marshal it as a JS `BigInt`, so an ordinary numeric
 /// `stepSeconds` argument throws in the ABI before reaching Rust validation.
@@ -639,7 +669,7 @@ pub fn gnss_dop_series(
     sp3: &Sp3,
     station_ecef_m: &[f64],
     j2000_seconds: &[f64],
-    options: JsValue,
+    #[wasm_bindgen(unchecked_optional_param_type = "GnssDopOptions | null")] options: JsValue,
 ) -> Result<DopSeries, JsValue> {
     let opts = parse_dop_series_options(options)?;
 
@@ -771,7 +801,7 @@ pub fn gnss_dop_at_epoch(
     sp3: &Sp3,
     station_ecef_m: &[f64],
     j2000_seconds: f64,
-    options: JsValue,
+    #[wasm_bindgen(unchecked_optional_param_type = "GnssDopOptions | null")] options: JsValue,
 ) -> Result<DopGeometry, JsValue> {
     let station = vec3_finite("stationEcefM", station_ecef_m)?;
     if !j2000_seconds.is_finite() {
@@ -859,7 +889,7 @@ pub fn gnss_dop_series_window(
     start_j2000_s: f64,
     end_j2000_s: f64,
     step_seconds: f64,
-    options: JsValue,
+    #[wasm_bindgen(unchecked_optional_param_type = "GnssDopOptions | null")] options: JsValue,
 ) -> Result<Vec<DopSeriesSample>, JsValue> {
     let station = vec3_finite("stationEcefM", station_ecef_m)?;
     if !start_j2000_s.is_finite() || !end_j2000_s.is_finite() {
@@ -1003,6 +1033,7 @@ pub fn gnss_visible(
     sp3: &Sp3,
     station_ecef_m: &[f64],
     j2000_seconds: f64,
+    #[wasm_bindgen(unchecked_optional_param_type = "GnssVisibilityOptions | null")]
     options: JsValue,
 ) -> Result<Vec<GnssVisibleSatellite>, JsValue> {
     let station = vec3_finite("stationEcefM", station_ecef_m)?;
@@ -1062,6 +1093,7 @@ pub fn gnss_visibility_series(
     start_j2000_s: f64,
     end_j2000_s: f64,
     step_seconds: f64,
+    #[wasm_bindgen(unchecked_optional_param_type = "GnssVisibilityOptions | null")]
     options: JsValue,
 ) -> Result<Vec<GnssVisibilityCount>, JsValue> {
     let station = vec3_finite("stationEcefM", station_ecef_m)?;
@@ -1151,6 +1183,7 @@ pub fn gnss_passes(
     start_j2000_s: f64,
     end_j2000_s: f64,
     step_seconds: f64,
+    #[wasm_bindgen(unchecked_optional_param_type = "GnssVisibilityOptions | null")]
     options: JsValue,
 ) -> Result<Vec<GnssPass>, JsValue> {
     let station = vec3_finite("stationEcefM", station_ecef_m)?;

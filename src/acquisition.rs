@@ -13,7 +13,7 @@ use sidereon_core::acquisition::{
     ProductRequestRefusal, ProductRequestTarget, ProductSourceAction, ProductSourceOutcome,
     ProductSourceSummary, TransportFailureKind, DEFAULT_EXACT_CACHE_LOCK_TIMEOUT,
     DEFAULT_PRODUCT_REQUEST_ATTEMPTS, DEFAULT_PRODUCT_RETRY_WAIT, DEFAULT_PRODUCT_STALL_TIMEOUT,
-    MAX_PRODUCT_REDIRECTS, MAX_PRODUCT_REQUEST_ATTEMPTS,
+    DEFAULT_PRODUCT_TOTAL_TIMEOUT, MAX_PRODUCT_REDIRECTS, MAX_PRODUCT_REQUEST_ATTEMPTS,
 };
 use sidereon_core::data::{ProductDate, UltraIssue};
 use sidereon_core::exact_cache::ExactCacheSingleFlightOptions;
@@ -35,6 +35,8 @@ export interface ProductRequestDefaults {
   retryWaitMs: number;
   /** Time without data after which a request is given up. */
   stallTimeoutMs: number;
+  /** Time after which the download of one address is given up, with all attempts, redirects and waits. */
+  totalTimeoutMs: number;
 }
 
 /** Times of the exact product cache, in milliseconds. */
@@ -265,6 +267,7 @@ struct ProductRequestDefaultsJs {
     max_attempts: u8,
     retry_wait_ms: f64,
     stall_timeout_ms: f64,
+    total_timeout_ms: f64,
 }
 
 /// Attempts, waits and the time limit to use for product requests.
@@ -275,6 +278,7 @@ pub fn product_request_defaults() -> Result<JsValue, JsValue> {
         max_attempts: MAX_PRODUCT_REQUEST_ATTEMPTS,
         retry_wait_ms: milliseconds(DEFAULT_PRODUCT_RETRY_WAIT),
         stall_timeout_ms: milliseconds(DEFAULT_PRODUCT_STALL_TIMEOUT),
+        total_timeout_ms: milliseconds(DEFAULT_PRODUCT_TOTAL_TIMEOUT),
     };
     to_plain_js(&defaults, "product request defaults")
 }

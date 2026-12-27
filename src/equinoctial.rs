@@ -13,6 +13,29 @@ use crate::domain_error::equinoctial_error;
 use crate::error::type_error;
 use crate::marshal::vec3_finite;
 
+#[wasm_bindgen(typescript_custom_section)]
+const EQUINOCTIAL_TYPES: &str = r#"
+export interface EquinoctialElements {
+  a: number;
+  h: number;
+  k: number;
+  p: number;
+  q: number;
+  lambda: number;
+  retrograde: "prograde" | "retrograde";
+}
+
+export interface ModifiedEquinoctialElements {
+  p: number;
+  f: number;
+  g: number;
+  h: number;
+  k: number;
+  l: number;
+  retrograde: "prograde" | "retrograde";
+}
+"#;
+
 #[wasm_bindgen]
 #[derive(Clone, Copy)]
 pub enum RetrogradeFactor {
@@ -274,8 +297,11 @@ fn state_to_js(r: [f64; 3], v: [f64; 3]) -> Result<JsValue, JsValue> {
 ///
 /// The elements may have further properties: a misspelled optional one is
 /// ignored.
-#[wasm_bindgen(js_name = coe2eq)]
-pub fn coe2eq(coe: JsValue, factor: Option<RetrogradeFactor>) -> Result<JsValue, JsValue> {
+#[wasm_bindgen(js_name = coe2eq, unchecked_return_type = "EquinoctialElements")]
+pub fn coe2eq(
+    #[wasm_bindgen(unchecked_param_type = "ClassicalElementsInput")] coe: JsValue,
+    factor: Option<RetrogradeFactor>,
+) -> Result<JsValue, JsValue> {
     let coe = coe_from_js(coe)?;
     eq_to_js(core_coe2eq(&coe, factor_or_default(factor)).map_err(equinoctial_error)?)
 }
@@ -290,8 +316,10 @@ pub fn coe2eq(coe: JsValue, factor: Option<RetrogradeFactor>) -> Result<JsValue,
 /// `detail.cause.kind` `"parabolicEquinoctial"`, and an inclination within
 /// `1e-10` rad of the pole of the retrograde factor with `"retrogradePole"`.
 /// Refusals throw an `Error` with `detail.family` `"equinoctial"`.
-#[wasm_bindgen(js_name = eq2coe)]
-pub fn eq2coe(eq: JsValue) -> Result<JsValue, JsValue> {
+#[wasm_bindgen(js_name = eq2coe, unchecked_return_type = "ClassicalElements")]
+pub fn eq2coe(
+    #[wasm_bindgen(unchecked_param_type = "EquinoctialElements")] eq: JsValue,
+) -> Result<JsValue, JsValue> {
     coe_to_js(core_eq2coe(&eq_from_js(eq)?).map_err(equinoctial_error)?)
 }
 
@@ -311,8 +339,11 @@ pub fn eq2coe(eq: JsValue) -> Result<JsValue, JsValue> {
 ///
 /// The elements may have further properties: a misspelled optional one is
 /// ignored.
-#[wasm_bindgen(js_name = coe2mee)]
-pub fn coe2mee(coe: JsValue, factor: Option<RetrogradeFactor>) -> Result<JsValue, JsValue> {
+#[wasm_bindgen(js_name = coe2mee, unchecked_return_type = "ModifiedEquinoctialElements")]
+pub fn coe2mee(
+    #[wasm_bindgen(unchecked_param_type = "ClassicalElementsInput")] coe: JsValue,
+    factor: Option<RetrogradeFactor>,
+) -> Result<JsValue, JsValue> {
     let coe = coe_from_js(coe)?;
     mee_to_js(core_coe2mee(&coe, factor_or_default(factor)).map_err(equinoctial_error)?)
 }
@@ -327,8 +358,10 @@ pub fn coe2mee(coe: JsValue, factor: Option<RetrogradeFactor>) -> Result<JsValue
 /// pole of the retrograde factor is refused with `detail.cause.kind`
 /// `"retrogradePole"`. Refusals throw an `Error` with `detail.family`
 /// `"equinoctial"`.
-#[wasm_bindgen(js_name = mee2coe)]
-pub fn mee2coe(mee: JsValue) -> Result<JsValue, JsValue> {
+#[wasm_bindgen(js_name = mee2coe, unchecked_return_type = "ClassicalElements")]
+pub fn mee2coe(
+    #[wasm_bindgen(unchecked_param_type = "ModifiedEquinoctialElements")] mee: JsValue,
+) -> Result<JsValue, JsValue> {
     coe_to_js(core_mee2coe(&mee_from_js(mee)?).map_err(equinoctial_error)?)
 }
 
@@ -340,7 +373,7 @@ pub fn mee2coe(mee: JsValue) -> Result<JsValue, JsValue> {
 /// `detail.cause.kind` `"parabolicEquinoctial"`, and an inclination within
 /// `1e-10` rad of the pole of the retrograde factor with `"retrogradePole"`.
 /// Refusals throw an `Error` with `detail.family` `"equinoctial"`.
-#[wasm_bindgen(js_name = rv2eq)]
+#[wasm_bindgen(js_name = rv2eq, unchecked_return_type = "EquinoctialElements")]
 pub fn rv2eq(
     r: &[f64],
     v: &[f64],
@@ -363,8 +396,11 @@ pub fn rv2eq(
 /// `"parabolicEquinoctial"`, and an inclination within `1e-10` rad of the pole
 /// of the retrograde factor with `"retrogradePole"`. Refusals throw an `Error`
 /// with `detail.family` `"equinoctial"`.
-#[wasm_bindgen(js_name = eq2rv)]
-pub fn eq2rv(eq: JsValue, mu_km3_s2: f64) -> Result<JsValue, JsValue> {
+#[wasm_bindgen(js_name = eq2rv, unchecked_return_type = "{ positionKm: [number, number, number]; velocityKmS: [number, number, number] }")]
+pub fn eq2rv(
+    #[wasm_bindgen(unchecked_param_type = "EquinoctialElements")] eq: JsValue,
+    mu_km3_s2: f64,
+) -> Result<JsValue, JsValue> {
     let (r, v) = core_eq2rv(&eq_from_js(eq)?, mu_km3_s2).map_err(equinoctial_error)?;
     state_to_js(r, v)
 }
@@ -378,7 +414,7 @@ pub fn eq2rv(eq: JsValue, mu_km3_s2: f64) -> Result<JsValue, JsValue> {
 /// the retrograde factor is refused with `detail.cause.kind`
 /// `"retrogradePole"`. Refusals throw an `Error` with `detail.family`
 /// `"equinoctial"`.
-#[wasm_bindgen(js_name = rv2mee)]
+#[wasm_bindgen(js_name = rv2mee, unchecked_return_type = "ModifiedEquinoctialElements")]
 pub fn rv2mee(
     r: &[f64],
     v: &[f64],
@@ -402,8 +438,11 @@ pub fn rv2mee(
 /// of the pole of the retrograde factor is refused with `detail.cause.kind`
 /// `"retrogradePole"`. Refusals throw an `Error` with `detail.family`
 /// `"equinoctial"`.
-#[wasm_bindgen(js_name = mee2rv)]
-pub fn mee2rv(mee: JsValue, mu_km3_s2: f64) -> Result<JsValue, JsValue> {
+#[wasm_bindgen(js_name = mee2rv, unchecked_return_type = "{ positionKm: [number, number, number]; velocityKmS: [number, number, number] }")]
+pub fn mee2rv(
+    #[wasm_bindgen(unchecked_param_type = "ModifiedEquinoctialElements")] mee: JsValue,
+    mu_km3_s2: f64,
+) -> Result<JsValue, JsValue> {
     let (r, v) = core_mee2rv(&mee_from_js(mee)?, mu_km3_s2).map_err(equinoctial_error)?;
     state_to_js(r, v)
 }

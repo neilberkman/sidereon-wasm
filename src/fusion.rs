@@ -690,20 +690,23 @@ impl GnssInsFilter {
     }
 
     /// Current INS state, covariance, and last body-rate diagnostic.
-    #[wasm_bindgen]
+    #[wasm_bindgen(unchecked_return_type = "FusionState")]
     pub fn state(&self) -> Result<JsValue, JsValue> {
         to_js(&filter_state_js(&self.inner)?)
     }
 
     /// Current tight-coupling receiver-clock state.
-    #[wasm_bindgen(js_name = tightClockState)]
+    #[wasm_bindgen(js_name = tightClockState, unchecked_return_type = "FusionTightClockState")]
     pub fn tight_clock_state(&self) -> Result<JsValue, JsValue> {
         to_js(&clock_state_js(&self.inner)?)
     }
 
     /// Propagate the filter with one IMU rate or increment sample.
-    #[wasm_bindgen]
-    pub fn propagate(&mut self, sample: JsValue) -> Result<JsValue, JsValue> {
+    #[wasm_bindgen(unchecked_return_type = "FusionState")]
+    pub fn propagate(
+        &mut self,
+        #[wasm_bindgen(unchecked_param_type = "ImuSampleInput")] sample: JsValue,
+    ) -> Result<JsValue, JsValue> {
         self.inner
             .propagate(parse_imu_sample(sample)?)
             .map_err(fusion_error)?;
@@ -711,10 +714,10 @@ impl GnssInsFilter {
     }
 
     /// Propagate and record the transition for later fusion RTS smoothing.
-    #[wasm_bindgen(js_name = propagateRecorded)]
+    #[wasm_bindgen(js_name = propagateRecorded, unchecked_return_type = "FusionState")]
     pub fn propagate_recorded(
         &mut self,
-        sample: JsValue,
+        #[wasm_bindgen(unchecked_param_type = "ImuSampleInput")] sample: JsValue,
         history: &mut FusionRtsHistoryBuilder,
     ) -> Result<JsValue, JsValue> {
         self.inner
@@ -724,8 +727,11 @@ impl GnssInsFilter {
     }
 
     /// Propagate the filter with a JS array of IMU samples.
-    #[wasm_bindgen(js_name = propagateBatch)]
-    pub fn propagate_batch(&mut self, samples: JsValue) -> Result<JsValue, JsValue> {
+    #[wasm_bindgen(js_name = propagateBatch, unchecked_return_type = "FusionState")]
+    pub fn propagate_batch(
+        &mut self,
+        #[wasm_bindgen(unchecked_param_type = "readonly ImuSampleInput[]")] samples: JsValue,
+    ) -> Result<JsValue, JsValue> {
         let samples: Vec<ImuSampleInput> = crate::decode::from_value(samples)
             .map_err(|e| type_error(&format!("invalid IMU sample array: {e}")))?;
         for sample in samples {
@@ -740,8 +746,11 @@ impl GnssInsFilter {
     ///
     /// The measurement may have further properties: a misspelled optional one
     /// is ignored.
-    #[wasm_bindgen(js_name = updateLoose)]
-    pub fn update_loose(&mut self, measurement: JsValue) -> Result<JsValue, JsValue> {
+    #[wasm_bindgen(js_name = updateLoose, unchecked_return_type = "FusionUpdate")]
+    pub fn update_loose(
+        &mut self,
+        #[wasm_bindgen(unchecked_param_type = "FusionLooseMeasurement")] measurement: JsValue,
+    ) -> Result<JsValue, JsValue> {
         let update = self
             .inner
             .update_loose(&parse_loose_measurement(measurement)?)
@@ -750,10 +759,10 @@ impl GnssInsFilter {
     }
 
     /// Apply a loose GNSS fix and record checkpoints for fusion RTS smoothing.
-    #[wasm_bindgen(js_name = updateLooseRecorded)]
+    #[wasm_bindgen(js_name = updateLooseRecorded, unchecked_return_type = "FusionUpdate")]
     pub fn update_loose_recorded(
         &mut self,
-        measurement: JsValue,
+        #[wasm_bindgen(unchecked_param_type = "FusionLooseMeasurement")] measurement: JsValue,
         history: &mut FusionRtsHistoryBuilder,
     ) -> Result<JsValue, JsValue> {
         let update = self
@@ -764,8 +773,11 @@ impl GnssInsFilter {
     }
 
     /// Apply a loose GNSS fix, replaying retained IMU checkpoints when it is late.
-    #[wasm_bindgen(js_name = updateLooseTimeSync)]
-    pub fn update_loose_time_sync(&mut self, measurement: JsValue) -> Result<JsValue, JsValue> {
+    #[wasm_bindgen(js_name = updateLooseTimeSync, unchecked_return_type = "FusionTimeSyncUpdate")]
+    pub fn update_loose_time_sync(
+        &mut self,
+        #[wasm_bindgen(unchecked_param_type = "FusionLooseMeasurement")] measurement: JsValue,
+    ) -> Result<JsValue, JsValue> {
         let update = self
             .inner
             .update_loose_time_sync(&parse_loose_measurement(measurement)?)
@@ -774,14 +786,14 @@ impl GnssInsFilter {
     }
 
     /// Apply a gated zero-velocity and zero-angular-rate update.
-    #[wasm_bindgen(js_name = updateStationary)]
+    #[wasm_bindgen(js_name = updateStationary, unchecked_return_type = "FusionUpdate | null")]
     pub fn update_stationary(&mut self) -> Result<JsValue, JsValue> {
         let update = self.inner.update_stationary().map_err(fusion_error)?;
         to_js(&update.map(update_js))
     }
 
     /// Apply a stationary update and record checkpoints when an update applies.
-    #[wasm_bindgen(js_name = updateStationaryRecorded)]
+    #[wasm_bindgen(js_name = updateStationaryRecorded, unchecked_return_type = "FusionUpdate | null")]
     pub fn update_stationary_recorded(
         &mut self,
         history: &mut FusionRtsHistoryBuilder,
@@ -794,14 +806,14 @@ impl GnssInsFilter {
     }
 
     /// Apply a gated wheeled-vehicle non-holonomic constraint update.
-    #[wasm_bindgen(js_name = updateNonHolonomic)]
+    #[wasm_bindgen(js_name = updateNonHolonomic, unchecked_return_type = "FusionUpdate | null")]
     pub fn update_non_holonomic(&mut self) -> Result<JsValue, JsValue> {
         let update = self.inner.update_non_holonomic().map_err(fusion_error)?;
         to_js(&update.map(update_js))
     }
 
     /// Apply a non-holonomic constraint and record checkpoints when an update applies.
-    #[wasm_bindgen(js_name = updateNonHolonomicRecorded)]
+    #[wasm_bindgen(js_name = updateNonHolonomicRecorded, unchecked_return_type = "FusionUpdate | null")]
     pub fn update_non_holonomic_recorded(
         &mut self,
         history: &mut FusionRtsHistoryBuilder,
@@ -817,8 +829,12 @@ impl GnssInsFilter {
     ///
     /// The measurement may have further properties: a misspelled optional one
     /// is ignored.
-    #[wasm_bindgen(js_name = updateTightSp3)]
-    pub fn update_tight_sp3(&mut self, sp3: &Sp3, epoch: JsValue) -> Result<JsValue, JsValue> {
+    #[wasm_bindgen(js_name = updateTightSp3, unchecked_return_type = "FusionUpdate")]
+    pub fn update_tight_sp3(
+        &mut self,
+        sp3: &Sp3,
+        #[wasm_bindgen(unchecked_param_type = "FusionTightEpoch")] epoch: JsValue,
+    ) -> Result<JsValue, JsValue> {
         let update = self
             .inner
             .update_tight(&sp3.inner, &parse_tight_epoch(epoch)?)
@@ -827,11 +843,11 @@ impl GnssInsFilter {
     }
 
     /// Apply a tight SP3 update and record checkpoints for fusion RTS smoothing.
-    #[wasm_bindgen(js_name = updateTightSp3Recorded)]
+    #[wasm_bindgen(js_name = updateTightSp3Recorded, unchecked_return_type = "FusionUpdate")]
     pub fn update_tight_sp3_recorded(
         &mut self,
         sp3: &Sp3,
-        epoch: JsValue,
+        #[wasm_bindgen(unchecked_param_type = "FusionTightEpoch")] epoch: JsValue,
         history: &mut FusionRtsHistoryBuilder,
     ) -> Result<JsValue, JsValue> {
         let update = self
@@ -845,11 +861,11 @@ impl GnssInsFilter {
     ///
     /// The measurement may have further properties: a misspelled optional one
     /// is ignored.
-    #[wasm_bindgen(js_name = updateTightBroadcast)]
+    #[wasm_bindgen(js_name = updateTightBroadcast, unchecked_return_type = "FusionUpdate")]
     pub fn update_tight_broadcast(
         &mut self,
         broadcast: &BroadcastEphemeris,
-        epoch: JsValue,
+        #[wasm_bindgen(unchecked_param_type = "FusionTightEpoch")] epoch: JsValue,
     ) -> Result<JsValue, JsValue> {
         let update = self
             .inner
@@ -859,11 +875,11 @@ impl GnssInsFilter {
     }
 
     /// Apply a tight broadcast update and record checkpoints for fusion RTS smoothing.
-    #[wasm_bindgen(js_name = updateTightBroadcastRecorded)]
+    #[wasm_bindgen(js_name = updateTightBroadcastRecorded, unchecked_return_type = "FusionUpdate")]
     pub fn update_tight_broadcast_recorded(
         &mut self,
         broadcast: &BroadcastEphemeris,
-        epoch: JsValue,
+        #[wasm_bindgen(unchecked_param_type = "FusionTightEpoch")] epoch: JsValue,
         history: &mut FusionRtsHistoryBuilder,
     ) -> Result<JsValue, JsValue> {
         let update = self
@@ -878,11 +894,11 @@ impl GnssInsFilter {
     }
 
     /// Apply a tight SP3 update, replaying retained IMU checkpoints when it is late.
-    #[wasm_bindgen(js_name = updateTightSp3TimeSync)]
+    #[wasm_bindgen(js_name = updateTightSp3TimeSync, unchecked_return_type = "FusionTimeSyncUpdate")]
     pub fn update_tight_sp3_time_sync(
         &mut self,
         sp3: &Sp3,
-        epoch: JsValue,
+        #[wasm_bindgen(unchecked_param_type = "FusionTightEpoch")] epoch: JsValue,
     ) -> Result<JsValue, JsValue> {
         let update = self
             .inner
@@ -892,11 +908,11 @@ impl GnssInsFilter {
     }
 
     /// Apply a tight broadcast update, replaying retained IMU checkpoints when it is late.
-    #[wasm_bindgen(js_name = updateTightBroadcastTimeSync)]
+    #[wasm_bindgen(js_name = updateTightBroadcastTimeSync, unchecked_return_type = "FusionTimeSyncUpdate")]
     pub fn update_tight_broadcast_time_sync(
         &mut self,
         broadcast: &BroadcastEphemeris,
-        epoch: JsValue,
+        #[wasm_bindgen(unchecked_param_type = "FusionTightEpoch")] epoch: JsValue,
     ) -> Result<JsValue, JsValue> {
         let update = self
             .inner
@@ -907,7 +923,10 @@ impl GnssInsFilter {
 
     /// Replace retained-history capacities for later time-sync replay.
     #[wasm_bindgen(js_name = configureTimeSync)]
-    pub fn configure_time_sync(&mut self, config: JsValue) -> Result<(), JsValue> {
+    pub fn configure_time_sync(
+        &mut self,
+        #[wasm_bindgen(unchecked_param_type = "FusionTimeSyncConfig")] config: JsValue,
+    ) -> Result<(), JsValue> {
         let config: TimeSyncHistoryConfigInput = crate::decode::from_value(config)
             .map_err(|e| type_error(&format!("invalid time-sync config: {e}")))?;
         self.inner
@@ -916,7 +935,7 @@ impl GnssInsFilter {
     }
 
     /// Current retained-history capacity and occupancy.
-    #[wasm_bindgen(js_name = timeSyncStatus)]
+    #[wasm_bindgen(js_name = timeSyncStatus, unchecked_return_type = "FusionTimeSyncStatus")]
     pub fn time_sync_status(&self) -> Result<JsValue, JsValue> {
         to_js(&TimeSyncHistoryStatusJs::from(
             self.inner.time_sync_history_status(),
@@ -986,7 +1005,7 @@ pub struct FusionRtsHistory {
 #[wasm_bindgen]
 impl FusionRtsHistory {
     /// Recorded epochs in forward time order.
-    #[wasm_bindgen(getter)]
+    #[wasm_bindgen(getter, unchecked_return_type = "FusionRtsEpoch[]")]
     pub fn epochs(&self) -> Result<JsValue, JsValue> {
         let epochs = self
             .inner
@@ -1014,7 +1033,7 @@ pub struct SmoothedFusionTrajectory {
 #[wasm_bindgen]
 impl SmoothedFusionTrajectory {
     /// Smoothed epochs in the same order as the recorded history.
-    #[wasm_bindgen(getter)]
+    #[wasm_bindgen(getter, unchecked_return_type = "SmoothedFusionEpoch[]")]
     pub fn epochs(&self) -> Result<JsValue, JsValue> {
         let epochs = self
             .inner
@@ -1040,11 +1059,11 @@ pub fn smooth_fusion_rts(history: &FusionRtsHistory) -> Result<SmoothedFusionTra
 }
 
 /// Blend a first good post-outage fix back over an outage span.
-#[wasm_bindgen(js_name = velocityMatchOutage)]
+#[wasm_bindgen(js_name = velocityMatchOutage, unchecked_return_type = "VelocityMatchedTrajectory")]
 pub fn velocity_match_outage(
-    states: JsValue,
-    first_good_fix: JsValue,
-    config: JsValue,
+    #[wasm_bindgen(unchecked_param_type = "readonly VelocityMatchStateInput[]")] states: JsValue,
+    #[wasm_bindgen(unchecked_param_type = "FusionLooseMeasurement")] first_good_fix: JsValue,
+    #[wasm_bindgen(unchecked_param_type = "{ maxOutageDurationS: number }")] config: JsValue,
 ) -> Result<JsValue, JsValue> {
     let states: Vec<VelocityMatchStateInput> = crate::decode::from_value(states)
         .map_err(|e| type_error(&format!("invalid velocity-match states: {e}")))?;
@@ -1268,6 +1287,293 @@ struct UnscentedTransformInput {
 
 #[wasm_bindgen(typescript_custom_section)]
 const FUSION_INPUT_TYPES: &'static str = r#"
+/** Limits on the innovations of one update. */
+export interface FusionUpdateOptions {
+  innovationGate?: { thresholdSigma: number; minRows: number } | null;
+  jointInnovationGateProbability?: number | null;
+}
+
+/** The state that a filter starts from. The attitude has 9 numbers, row-major. */
+export interface FusionInitialState {
+  tJ2000S: number;
+  positionEcefM: NumberArray;
+  velocityEcefMps: NumberArray;
+  attitudeBodyToEcef: NumberArray;
+  accelBiasMps2?: NumberArray | null;
+  gyroBiasRps?: NumberArray | null;
+}
+
+export type FusionImuGrade =
+  | "mems"
+  | "Mems"
+  | "MEMS"
+  | "tactical"
+  | "Tactical"
+  | "navigation"
+  | "Navigation";
+
+/** A grade, or the data sheet of a sensor. */
+export type FusionImuSpec =
+  | FusionImuGrade
+  | { preset: FusionImuGrade }
+  | {
+      preset?: null;
+      accelVrwMpsSqrtS: number;
+      gyroArwRadSqrtS: number;
+      accelBiasInstabMps2: number;
+      gyroBiasInstabRps: number;
+      accelBiasTauS: number;
+      gyroBiasTauS: number;
+      accelScaleInstabPpm?: number | null;
+      gyroScaleInstabPpm?: number | null;
+    };
+
+export interface FusionLooseConfig {
+  leverArmBodyM?: NumberArray | null;
+  updateOptions?: FusionUpdateOptions | null;
+  fixStatusWeighting?: {
+    singleSigmaMultiplier?: number | null;
+    floatSigmaMultiplier?: number | null;
+    fixedSigmaMultiplier?: number | null;
+  } | null;
+  measurementReweighting?: { k0Sigma?: number | null; k1Sigma?: number | null } | null;
+  predictionAdaptation?: {
+    threshold?: number | null;
+    outlierGateProbability?: number | null;
+  } | null;
+  stationaryUpdates?: {
+    detector: {
+      windowLen: number;
+      maxSpecificForceNormErrorMps2: number;
+      maxBodyRateWrtEcefNormRps: number;
+    };
+    zeroVelocitySigmaMps: number;
+    zeroAngularRateSigmaRps: number;
+  } | null;
+  nonHolonomic?: {
+    lateralVelocitySigmaMps: number;
+    verticalVelocitySigmaMps: number;
+    minSpeedMps: number;
+    maxBodyRateWrtEcefNormRps: number;
+  } | null;
+}
+
+export interface FusionTightConfig {
+  leverArmBodyM?: NumberArray | null;
+  lightTime?: boolean | null;
+  sagnac?: boolean | null;
+  initialClockBiasVarianceM2?: number | null;
+  initialClockDriftVarianceM2S2?: number | null;
+  clockBiasRandomWalkM2S?: number | null;
+  clockDriftRandomWalkM2S3?: number | null;
+  updateOptions?: FusionUpdateOptions | null;
+}
+
+export interface FusionTimeSyncConfig {
+  imuCapacity: number;
+  checkpointCapacity: number;
+}
+
+/**
+ * The configuration of a `GnssInsFilter`. Exactly one of `covarianceDiagonal`
+ * and `covariance` has to be given.
+ */
+export interface FusionConfig {
+  initialState: FusionInitialState;
+  /** The number of error states. Defaults to `"fifteen"`. */
+  layout?: "fifteen" | "15" | "twentyOne" | "twenty_one" | "21" | null;
+  covarianceDiagonal?: NumberArray | null;
+  covariance?: MatrixRows | null;
+  /** Defaults to `"mems"`. */
+  imuSpec?: FusionImuSpec | null;
+  /** Defaults to `"ekf"`. */
+  filterKind?: "ekf" | "EKF" | "ukf" | "UKF" | null;
+  imuModel?: {
+    bias?: { accelMps2: NumberArray; gyroRps: NumberArray } | null;
+    /** Each matrix has 9 numbers, row-major. */
+    calibration?: {
+      accelScaleMisalignment: NumberArray;
+      gyroScaleMisalignment: NumberArray;
+    } | null;
+  } | null;
+  /** 9 numbers, row-major. */
+  imuToBodyDcm?: NumberArray | null;
+  mechanization?: { coningCorrection?: "off" | "Off" | null } | null;
+  loose?: FusionLooseConfig | null;
+  tight?: FusionTightConfig | null;
+  ukf?: UkfUpdateOptions | null;
+  timeSync?: FusionTimeSyncConfig | null;
+}
+
+/** Further properties are ignored, and so is a misspelled optional one. */
+export type ImuSampleInput =
+  | {
+      kind?: "rate" | "Rate" | null;
+      tJ2000S: number;
+      specificForceMps2: NumberArray;
+      angularRateRps: NumberArray;
+    }
+  | {
+      kind: "increment" | "Increment";
+      tJ2000S: number;
+      deltaVelocityMps: NumberArray;
+      deltaThetaRad: NumberArray;
+      dtS: number;
+    };
+
+/** A GNSS fix. Further properties are ignored, and so is a misspelled optional one. */
+export interface FusionLooseMeasurement {
+  tJ2000S: number;
+  positionEcefM: NumberArray;
+  velocityEcefMps?: NumberArray | null;
+  /** 3 rows of 3 numbers, or 6 rows of 6 with a velocity. */
+  covariance: MatrixRows;
+  satellitesUsed: number;
+  /** Defaults to `true`. */
+  solutionValid?: boolean | null;
+  fixStatus?: "single" | "Single" | "float" | "Float" | "fixed" | "Fixed" | null;
+}
+
+/** Further properties are ignored, and so is a misspelled optional one. */
+export interface FusionTightObservation {
+  satelliteId: string;
+  pseudorangeM: number;
+  pseudorangeSigmaM: number;
+  rangeRate?: {
+    measuredRangeRateMS: number;
+    sigmaMS: number;
+    satelliteClockDriftMS?: number | null;
+  } | null;
+  carrierPhase?: { phaseRangeM: number; sigmaM: number; floatAmbiguityM: number } | null;
+  ionosphereDelayM?: number | null;
+  troposphereDelayM?: number | null;
+}
+
+export interface FusionTightEpoch {
+  tJ2000S: number;
+  observations: readonly FusionTightObservation[];
+}
+
+export interface JointInnovationGateReport {
+  statistic: number;
+  degreesOfFreedom: number;
+  threshold: number;
+  falseAlarmProbability: number;
+  accepted: boolean;
+}
+
+export interface InnovationGateReport {
+  thresholdSigma: number;
+  minRows: number;
+  inputRows: number;
+  acceptedRows: number;
+  rejectedRows: number;
+  maxAbsNormalizedInnovation: number | null;
+  maxRejectedAbsNormalizedInnovation: number | null;
+  coasted: boolean;
+}
+
+export interface FusionUpdate {
+  applied: boolean;
+  nis: number;
+  rows: number;
+  acceptedRows: number;
+  rejectedRows: number;
+  ekf: {
+    applied: boolean;
+    normalizedInnovationSquared: number;
+    acceptedRows: number;
+    rejectedRows: number;
+    innovationGate: InnovationGateReport | null;
+    jointInnovationGate: JointInnovationGateReport | null;
+    innovationCovariance: number[][];
+    kalmanGain: number[][];
+    dx: number[];
+  };
+}
+
+export interface FusionTimeSyncUpdate {
+  update: FusionUpdate;
+  lateMeasurement: boolean;
+  replayedImuSegments: number;
+  restoredCheckpointEpochJ2000S: number;
+  currentEpochJ2000S: number;
+}
+
+export interface FusionState {
+  tJ2000S: number;
+  positionEcefM: [number, number, number];
+  velocityEcefMps: [number, number, number];
+  /** 9 numbers, row-major. */
+  attitudeBodyToEcef: number[];
+  /** w, x, y, z. */
+  attitudeQuaternionBodyToEcef: [number, number, number, number];
+  attitudeYawPitchRollRad: [number, number, number];
+  accelBiasMps2: [number, number, number];
+  gyroBiasRps: [number, number, number];
+  layout: "fifteen" | "twentyOne";
+  errorState: number[];
+  covariance: number[][];
+  accelScaleFactor: [number, number, number];
+  gyroScaleFactor: [number, number, number];
+  lastBodyRateWrtEcefRps: [number, number, number];
+}
+
+export interface FusionTightClockState {
+  biasM: number;
+  driftMS: number;
+  /** 4 numbers, row-major. */
+  covariance: number[];
+}
+
+export interface FusionSnapshot {
+  state: FusionState;
+  tight: { clockBiasM: number; clockDriftMS: number; augmentedCovariance: number[][] };
+}
+
+export interface FusionTimeSyncStatus {
+  imuCapacity: number;
+  imuLen: number;
+  checkpointCapacity: number;
+  checkpointLen: number;
+  oldestImuEpochJ2000S: number | null;
+  newestImuEpochJ2000S: number | null;
+  oldestCheckpointEpochJ2000S: number | null;
+  newestCheckpointEpochJ2000S: number | null;
+}
+
+export interface FusionRtsEpoch {
+  tJ2000S: number;
+  predicted: FusionSnapshot;
+  updated: FusionSnapshot;
+  transitionFromPrevious: number[][] | null;
+}
+
+export interface SmoothedFusionEpoch {
+  tJ2000S: number;
+  snapshot: FusionSnapshot;
+  errorStateCorrection: number[];
+  covariance: number[][];
+  rtsGainToNext: number[][] | null;
+}
+
+/** Further properties are ignored. */
+export interface VelocityMatchStateInput {
+  tJ2000S: number;
+  positionEcefM: NumberArray;
+  velocityEcefMps: NumberArray;
+}
+
+export interface VelocityMatchedTrajectory {
+  states: Array<{
+    tJ2000S: number;
+    positionEcefM: [number, number, number];
+    velocityEcefMps: [number, number, number];
+  }>;
+  endpointPositionCorrectionEcefM: [number, number, number];
+  endpointVelocityCorrectionEcefMps: [number, number, number];
+}
+
 export interface UnscentedTransformOptions {
   alpha?: number;
   beta?: number;
