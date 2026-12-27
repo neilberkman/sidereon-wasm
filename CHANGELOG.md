@@ -2,6 +2,15 @@
 
 ## [Unreleased]
 
+### Changed
+
+- `fitTle` accepts a fraction of any sign and size in an epoch. It refused a fraction outside `[0, 1)`.
+
+### Fixed
+
+- `fitTle`: the epoch in the fitted TLE could be up to 12 hours off without an error. It was wrong when the whole part of the split Julian date of the fit epoch was neither a midnight (`.5`) nor a noon (`.0`): 6 hours early with `2461208.25`, 6 hours late with `2461208.75`, close to 12 hours just beside a midnight. The fit epoch is the time of a sample or `epochJd` of the options. `TleFit.omm` and the other elements were right, so SGP4 with that TLE gave positions for the wrong time. An affected fit shows it: `stats.tle_rms_position_km` was thousands of kilometers for a low orbit. The epoch is now right for every split.
+- `temeToGcrsPositionCovariance` and the conjunction functions take a time less than a rounding error before a midnight, such as `(2461209.0, 0.49999999999999994)`, as that midnight. They refused it as out of range.
+
 ## [4.13.0] - 2026-12-26
 
 ### Changed
