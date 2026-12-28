@@ -288,24 +288,28 @@ test("SGP4 decay and batch failures retain cause, exact epoch, and satellite ind
 
   const latch = new DecayLatch();
   try {
-    const propagationFailure = thrown(() =>
-      tle.propagateWithDecayLatch(BigInt64Array.of(decay), latch),
-    );
-    assert.equal(propagationFailure.detail.family, "decayLatched");
-    assert.deepEqual(propagationFailure.detail.cause, {
+    const failure = (time) => {
+      const states = tle.propagateWithDecayLatch(BigInt64Array.of(time), latch);
+      try {
+        assert.ok([...states.positionKm, ...states.velocityKmS].every(Number.isNaN));
+        return states.errors[0];
+      } finally {
+        states.free();
+      }
+    };
+    const propagationFailure = failure(decay);
+    assert.equal(typeof propagationFailure.message, "string");
+    assert.deepEqual(propagationFailure.cause, {
       kind: "decayed",
       firstFailingEpochMinutes: exactFloatDetail(coreMinutesSinceTleEpoch(decay, tleEpochSplit)),
       requestedEpochMinutes: exactFloatDetail(coreMinutesSinceTleEpoch(decay, tleEpochSplit)),
     });
-    const latchedFailure = thrown(() =>
-      tle.propagateWithDecayLatch(BigInt64Array.of(later), latch),
-    );
-    assert.deepEqual(latchedFailure.detail.cause, {
+    const latchedFailure = failure(later);
+    assert.deepEqual(latchedFailure.cause, {
       kind: "decayed",
       firstFailingEpochMinutes: exactFloatDetail(coreMinutesSinceTleEpoch(decay, tleEpochSplit)),
       requestedEpochMinutes: exactFloatDetail(coreMinutesSinceTleEpoch(later, tleEpochSplit)),
     });
-    const retained = structuredClone(latchedFailure.detail);
     latch.clear();
     const afterClear = tle.propagate(BigInt64Array.of(early));
     try {
@@ -313,7 +317,6 @@ test("SGP4 decay and batch failures retain cause, exact epoch, and satellite ind
     } finally {
       afterClear.free();
     }
-    assert.deepEqual(latchedFailure.detail, retained);
   } finally {
     latch.free();
     tle.free();

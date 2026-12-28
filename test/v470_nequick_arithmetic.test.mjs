@@ -318,12 +318,18 @@ test("the RINEX solve takes the arithmetic with its NeQuick-G model", () => {
     assert.deepEqual(run(choice), golden.solves[name].rinex, JSON.stringify(choice));
   }
   // GPS Klobuchar does not evaluate NeQuick-G.
-  for (const galileoIonosphere of ["gpsKlobuchar", undefined]) {
-    assert.throws(() => run({ galileoIonosphere, nequickGArithmetic: "fast" }), {
-      name: "TypeError",
-      message: /nequickGArithmetic has no effect/,
-    });
-    run({ galileoIonosphere, nequickGArithmetic: "exact" });
+  assert.throws(() => run({ galileoIonosphere: "gpsKlobuchar", nequickGArithmetic: "fast" }), {
+    name: "TypeError",
+    message: /nequickGArithmetic has no effect/,
+  });
+  run({ galileoIonosphere: "gpsKlobuchar", nequickGArithmetic: "exact" });
+  // The model left out takes the coefficients of the product.
+  for (const [choice, name] of CHOICES) {
+    assert.deepEqual(
+      run({ galileoIonosphere: undefined, ...choice }),
+      golden.solves[name].rinex,
+      JSON.stringify(choice),
+    );
   }
   for (const nequickGArithmetic of UNKNOWN) {
     assert.throws(() => run({ nequickGArithmetic }), TypeError);

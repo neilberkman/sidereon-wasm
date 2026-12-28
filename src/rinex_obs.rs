@@ -983,13 +983,23 @@ impl SignalPolicy {
         }
     }
 
-    /// Return a copy with one constellation's preference list set. An empty
-    /// list leaves the constellation out.
+    /// Return a copy with the codes of one constellation, in order of preference.
+    /// The other constellations keep theirs. Throws a `RangeError` for an empty list,
+    /// a repeated code and what is no pseudorange code of the constellation. To leave
+    /// constellations out, name the others over `new SignalPolicy()`.
     #[wasm_bindgen(js_name = withSystem)]
-    pub fn with_system(&self, system: GnssSystem, codes: Vec<String>) -> SignalPolicy {
-        SignalPolicy {
-            inner: self.inner.clone().with_override(system.into(), codes),
-        }
+    pub fn with_system(
+        &self,
+        system: GnssSystem,
+        codes: Vec<String>,
+    ) -> Result<SignalPolicy, JsValue> {
+        Ok(SignalPolicy {
+            inner: self
+                .inner
+                .clone()
+                .with_codes([(system.into(), codes)])
+                .map_err(|error| range_error(&format!("codes is no signal policy: {error}")))?,
+        })
     }
 }
 

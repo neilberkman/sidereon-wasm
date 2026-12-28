@@ -111,7 +111,7 @@ test("eclipse_season geometry, limits, seasons, shadow passes, turns, and conste
   using sample0 = traj0.sample(start);
   assert.notEqual(sample0, undefined);
 
-  const geom = seasonGeometry(sample0, { earth: sphere, shadowPasses: false });
+  const geom = seasonGeometry(sample0, { earth: sphere });
   eqBits(geom.betaRad, ref.geometry.betaRad, "geom.betaRad");
   eqBits(geom.penumbraFunctionRad, ref.geometry.penumbraFunctionRad, "geom.penumbraFunctionRad");
   eqBits(geom.umbraFunctionRad, ref.geometry.umbraFunctionRad, "geom.umbraFunctionRad");
@@ -124,8 +124,11 @@ test("eclipse_season geometry, limits, seasons, shadow passes, turns, and conste
 
   const geomOblate = seasonGeometry(sample0, {
     earth: EarthShadowModel.Wgs84Oblate,
-    shadowPasses: false,
   });
+  assert.throws(
+    () => seasonGeometry(sample0, { earth: sphere, shadowPasses: false }),
+    (err) => err.name === "SeasonError" && err.detail.field === "shadow_passes",
+  );
   eqBits(
     geomOblate.penumbraClearanceRad,
     ref.geometry.oblatePenumbraClearanceRad,
@@ -187,19 +190,23 @@ test("eclipse_season geometry, limits, seasons, shadow passes, turns, and conste
   eqBits(limitsBds2.lowBeta.limit.enterRad, ref.limitsBds2LowBeta.enterRad, "bds2.enterRad");
   eqBits(limitsBds2.lowBeta.limit.exitRad, ref.limitsBds2LowBeta.exitRad, "bds2.exitRad");
 
-  const turnsIif = gnssTurnSeasons(lawIif, traj0, start, end200d, {
-    earth: sphere,
-    shadowPasses: false,
-  });
+  const turnsIif = gnssTurnSeasons(lawIif, traj0, start, end200d);
+  for (const [field, options] of [
+    ["limit", { limit: "umbra" }],
+    ["earth", { earth: sphere }],
+    ["shadow_passes", { shadowPasses: false }],
+  ]) {
+    assert.throws(
+      () => gnssTurnSeasons(lawIif, traj0, start, end200d, options),
+      (err) => err.name === "SeasonError" && err.detail.field === field,
+    );
+  }
   assert.equal(turnsIif.noon.length, ref.turnsIif.noonCount);
   assert.equal(turnsIif.midnight.length, ref.turnsIif.midnightCount);
   assertSpanMatches(turnsIif.noon[0].span, ref.turnsIif.noonFirst, "turnsIif.noon[0]");
   assertSpanMatches(turnsIif.midnight[0].span, ref.turnsIif.midnightFirst, "turnsIif.midnight[0]");
 
-  const turnsBds2 = gnssTurnSeasons(lawBds2, traj0, start, end200d, {
-    earth: sphere,
-    shadowPasses: false,
-  });
+  const turnsBds2 = gnssTurnSeasons(lawBds2, traj0, start, end200d, {});
   assert.equal(turnsBds2.lowBeta.length, ref.turnsBds2.lowBetaCount);
   assertSpanMatches(turnsBds2.lowBeta[0].span, ref.turnsBds2.lowBetaFirst, "turnsBds2.lowBeta[0]");
 

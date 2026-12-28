@@ -201,9 +201,17 @@ test("016 SGP4 decay latch: raw propagation stays stateless after latch trips", 
   const rawEarly = tle.propagate(BigInt64Array.from([tEarly]));
   const rawLater = tle.propagate(BigInt64Array.from([tLater]));
   assert.throws(() => tle.propagate(BigInt64Array.from([tDecay])), Error);
-  assert.throws(() => tle.propagateWithDecayLatch(BigInt64Array.from([tDecay]), latch), Error);
+  const decayed = tle.propagateWithDecayLatch(BigInt64Array.from([tEarly, tDecay, tLater]), latch);
   assert.equal(latch.firstFailingEpochMinutes, 1440);
-  assert.throws(() => tle.propagateWithDecayLatch(BigInt64Array.from([tLater]), latch), Error);
+  assert.equal(decayed.epochCount, 3);
+  assertArrayBitsEqual(decayed.positionKm.slice(0, 3), rawEarly.positionKm, "early position");
+  assertArrayBitsEqual(decayed.velocityKmS.slice(0, 3), rawEarly.velocityKmS, "early velocity");
+  assert.ok([...decayed.positionKm.slice(3), ...decayed.velocityKmS.slice(3)].every(Number.isNaN));
+  assert.deepEqual(
+    decayed.errors.map((error) => error && Number(error.cause.requestedEpochMinutes.decimal)),
+    [null, 1440, 1450],
+  );
+  assert.ok(tle.propagateWithDecayLatch(BigInt64Array.from([tLater]), latch).errors[0]);
 
   const rawLaterAfterLatch = tle.propagate(BigInt64Array.from([tLater]));
   assertArrayBitsEqual(rawLaterAfterLatch.positionKm, rawLater.positionKm, "raw later position");

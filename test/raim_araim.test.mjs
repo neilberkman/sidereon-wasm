@@ -65,8 +65,16 @@ test("raw RAIM reports typed variance errors and accepts all explicit weight mod
   assert.equal(result.normalizedResiduals.G05, 9.0);
   assert.equal(raim(input, { weightsMode: "unit" }).faultDetected, true);
   assert.equal(raim(input, { weights: "unit" }).faultDetected, true);
-  assert.equal(raim(input, { weights: "bySatellite" }).faultDetected, true);
-  assert.equal(raim(input, { weights: {} }).faultDetected, true);
+  for (const options of [
+    { weights: "bySatellite" },
+    { weightsMode: "bySatellite" },
+    { weights: {} },
+    { weightEntries: [] },
+  ]) {
+    const empty = thrownBy(() => raim(input, options));
+    assert.ok(empty instanceof TypeError, JSON.stringify(options));
+    assert.match(empty.message, /weight for every used satellite/);
+  }
   assert.equal(raim({ ...input, variancesM2: [1, 1, 1, 1, 1, 1] }).testable, true);
   assert.equal(
     raim({ ...input, variancesM2: [1, 1, 1, 1, 1, 1] }, { weights: "solution" }).testable,
@@ -100,10 +108,14 @@ test("direct raim builds weights from elevation and cn0 entries", () => {
   assert.ok(result.normalizedResiduals.G05 > input.residualsM[4]);
 
   const weighted = raim(input, {
-    weights: RaimWeights.bySatellite(["G05"], Float64Array.from([4.0])),
+    weights: RaimWeights.bySatellite(input.usedSats, Float64Array.of(1, 1, 1, 1, 4, 1)),
   });
   close(weighted.testStatistic, 16.22, 1e-12, "class weight statistic");
   assert.equal(weighted.normalizedResiduals.G05, 4.0);
+  assert.throws(
+    () => raim(input, { weights: RaimWeights.bySatellite(["G05"], Float64Array.of(4)) }),
+    (error) => error.detail.kind === "INVALID_WEIGHT",
+  );
   const solutionMode = RaimWeights.solution();
   assert.equal(solutionMode.isSolution, true);
   const solutionWeighted = raim(
@@ -147,7 +159,7 @@ test("raimForSolution runs over a real SPP solution", () => {
   assert.equal(f64Bits(result.testStatistic), BigInt(ref.testStatistic));
   assert.equal(raimForSolution(solution, { weights: RaimWeights.unit() }).testable, true);
   assert.equal(raimForSolution(solution, { weightsMode: "unit" }).testable, true);
-  assert.equal(raimForSolution(solution, { weightsMode: "bySatellite" }).testable, true);
+  assert.throws(() => raimForSolution(solution, { weightsMode: "bySatellite" }), TypeError);
   assert.equal(raimForSolution(solution).testable, true);
 });
 

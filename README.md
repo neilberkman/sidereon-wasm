@@ -136,7 +136,7 @@ const solution = sp3.solveSpp({
   withGeodetic: true,
 });
 
-console.log(solution.positionM); // ECEF m ~ [4484128, 550582, 4487561]
+console.log(solution.positionM); // ECEF m ~ [4484140, 550577, 4487571]
 console.log(solution.rxClockS);  // receiver clock bias, seconds
 ```
 

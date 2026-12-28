@@ -2,7 +2,44 @@
 
 ## [Unreleased]
 
+### Added
+
+- `metadata.ionosphereModels` of a position solution: the ionosphere model that corrected each system. The last solution of an unresolved fault has it as well.
+- `residualRmsM` of a position solution: the root mean square of its residuals.
+- `klobucharGps20040101()`: the GPS coefficients that RTKLIB takes where it has none.
+- `visibleFromSatellitesOutcomes` and `visibleOutcomes` of a `Constellation`: one outcome per satellite, with the error of one that has no state.
+- `stationCoverage` of a `CoverageGrid`: for each station the visible satellites, the largest elevation, and the satellites without a look angle with their errors.
+- `validateSolution` checks a finished `SppSolution` against the limits of a solve, and `validateSolutionValues` the position, the residuals and the dilution of precision of a solution of another origin.
+- `validateSp3MergeOptions` checks the options of `mergeSp3` without products.
+- `SignalPolicy.rtcmDefault()`: the codes that `sppInputsFromRtcmMsm` takes without a policy.
+- `referenceRangeKm` of `satelliteVisualMagnitude` can be left out: 1000 km, the range of a standard magnitude.
+
 ### Changed
+
+- Every solve of single-frequency rows gives another position than before where `corrections` is left out: it corrects the ionosphere and the troposphere, as the solves of observation files do. It corrected neither. This holds for `Sp3.solveSpp`, `solveBroadcast`, `solveSppBatch`, `solveWithExactEpoch`, `solveWithFallback`, `solveSppSbas`, `solveSppWithSsrExactEpoch`, `solveStatic`, `fde`, `sppRobustFdeDriver`, `solveRtklib`, `solveSppWithPlacementPseudoranges` and `solveSppWithDopplerVelocity`, and not for `dgnssSolve`. Over an `Sp3`, which has no ionosphere coefficients, such a request without `klobuchar` throws. Mean difference of single-frequency positions at three stations: 19.8 m, 20.2 m and 14.1 m. State `corrections: { ionosphere: false, troposphere: false }` for the old result. A request with `pseudorangeCode: "ionosphereFree"` has to state `ionosphere: false`: its codes hold no ionosphere delay, and the solve refuses to subtract one.
+- Without `klobuchar`, or with eight zeros in it, a solve takes the GPS coefficients of the broadcast product it goes over. It took RTKLIB's coefficients of 2004-01-01, by about 6 m in position by day. Without coefficients in either place, as over an `Sp3` product, a solve with the ionosphere corrected throws, unless every observed system has its own. This holds for `solveRtklib` and for rows assembled from files too. State `klobuchar: klobucharGps20040101()` for the old result.
+- Without `galileoNequick`, Galileo satellites are corrected with NeQuick-G where the broadcast product has Galileo coefficients, in solves of rows and of files: `galileoIonosphere` is `"broadcast"` by default. They took the GPS coefficients. Positions of a station with GPS and Galileo move by 0.5 m on average at night. The solve takes longer, about 4 ms more for an epoch with 7 Galileo satellites. State `galileoNequick: "gpsKlobuchar"` in a request or `galileoIonosphere: "gpsKlobuchar"` for files for the old result.
+- BeiDou satellites take the BeiDou coefficients of the broadcast product also where `beidouKlobuchar` has eight zeros, and those of GPS if the product has none. A solve took RTKLIB's coefficients of 2004-01-01 for the zeros. State `beidouKlobuchar: klobucharGps20040101()` for these. Every solve except `solveRtklib` puts the BeiDou coefficients into the model of the BeiDou interface document, with its own geometry and the delay on B1I. It put them into the GPS form of the model. Positions from BeiDou alone move by 0.6 m to 2 m on average by day. No option gives the old form.
+- QZSS and NavIC satellites take the QZSS and NavIC coefficients of the broadcast product inside the area these are for. They took those of GPS, which still correct them elsewhere. A solve of these satellites needs no GPS coefficients inside the area. The set of a QZSS `LNAV` frame of RINEX 4.02 states no area and is not used.
+- The precise solve of `solveWithFallback` takes the ionosphere coefficients of the broadcast product of the call where the request states none, as its broadcast solve does.
+- `signalPolicy` of `RinexSppOptions` replaces the codes of the systems it names and keeps the default codes of the others. It left the systems out that it did not name. Malformed and repeated codes, a system without a code and one that is there twice throw. Use `satellites` to leave a system out.
+- `withSystem` of a `SignalPolicy` throws a `RangeError` for an empty list, a repeated code and what is no pseudorange code of the system. An empty list left the system out, and other codes matched nothing. To leave systems out, name the others over `new SignalPolicy()`.
+- `seasonGeometry` refuses `limit`, `scanStepS`, `timeToleranceS` and `shadowPasses`, and `predictionContinuity` refuses `sisreWeights`, unless they have their default. Neither reads them. `gnssTurnSeasons` refuses `limit`, `earth` and `shadowPasses` in the same way.
+- A weight is needed for every used satellite where `raim`, `raimForSolution` and `fde` take weights by satellite. One without had the weight 1. `"bySatellite"` without weights and an empty list or map throw a `TypeError`; in `fde` an empty list meant unit weights. State `weightsMode: "unit"` for equal weights.
+- A GLONASS slot that is twice in `glonassChannels` throws. The last entry applied.
+- A limit that is stated both in the request and in `validation` is accepted if both are the same value. It threw.
+- `baseSatellitePositionsM` and `roverSatellitePositionsM` of an RTK epoch that are stated as an empty map throw. They were read as left out. The epochs of returned arcs leave them out where `satellitePositionsM` holds for both receivers; they had empty maps.
+- The weights of the PPP solves are `codeSigmaM` and `phaseSigmaM`, standard deviations in metres, or `codeWeight` and `phaseWeight`, their inverses. Stating both for the code or the phase throws. They were `code` and `phase`, which held the inverses. Write `codeWeight` and `phaseWeight` for these; the defaults, 1 and 100, stay.
+- `propagateWithDecayLatch` returns a `DecayLatchPropagation` with one result per epoch: `NaN` and an entry in `errors` for an epoch at or after the decay, and the states of the others. It threw at the first failure and gave none. Look at `errors` where the exception was caught.
+- `screenTcaCatalog` lists a satellite whose TLE lines cannot be read in `errors`, with its index and the reason, and screens the others. It threw for the whole catalog.
+- `visibleFromSatellites`, `visible` of a `Constellation`, and `tryVisibleMask`, `tryAccessCounts` and `maxElevationDeg` of a `CoverageGrid`, with their variants, throw the error of a satellite without a state. They left it out as if it were below the elevation. Use the new `visibleFromSatellitesOutcomes`, `visibleOutcomes` and `stationCoverage` to keep the others.
+- A `GnssInsFilter` needs `imuSpec`. Without it the filter took the noise of a MEMS sensor. State `"mems"` for that.
+- The step and the tolerance of the season, Moon phase, eclipse, transit and planetary event searches can be left out: a step of 1 day, or 1800 s for transits, and a tolerance of 1 s. So can `imuCapacity` and `checkpointCapacity`, 256 and 64, and both tolerances of `outlierReject`, 0.5 m and 5 ns; one without the other throws. All were required.
+- The threshold of the integer ratio test is 0, which turns the test off, or at least 1. Values between them throw: the ratio is never under 1, so they accepted every result. State 0 for that. The RTK solves refused 0.
+- `repairRinexObs` reads `sortRecords`: with `false` the epochs keep the order of the file, and an epoch that is there twice becomes one, where it is first. It sorted them in both cases. Files with event or cycle slip records are put in order and joined too, between two such records.
+- `repairRinexNav` refuses the options that are for observation files: `fileStamp`, `setInterval`, `setTimeOfLastObs`, `setObsCounts` and `dropEmptyRecords`. It ignored them.
+- `dgnssApply` and the differential solve match corrections by satellite: a rover row `G5` takes the correction of `G05`. It was dropped.
+- `galileoNequickDelay` converts its civil time from the stated `TimeScale` to Galileo System Time. The numbers went into the model as they were, in every scale. Pass `TimeScale.Gst` with the same numbers for the delay as before; for a time in UTC the delay changes by at most about 0.06 %.
 
 ## [4.15.0] - 2026-12-28
 

@@ -51,9 +51,11 @@ const floatSolution = () => {
     return Object.fromEntries(Object.entries(value).map(([key, part]) => [name(key), camel(part)]));
   };
   const { epochs, initialState, config, sp3File } = camel(JSON.parse(fixture("ppp_esbc.json")));
-  const { opts, ...others } = config;
+  const { opts, weights, ...others } = config;
+  const { code: codeWeight, phase: phaseWeight, elevationWeighting } = weights;
   return s.solvePppFloat(s.loadSp3(fixture(`sp3/${sp3File}`)), epochs, initialState, {
     ...others,
+    weights: { codeWeight, phaseWeight, elevationWeighting },
     options: opts,
   });
 };
@@ -66,6 +68,7 @@ const insFilter = () =>
       attitudeBodyToEcef: [1, 0, 0, 0, 1, 0, 0, 0, 1],
     },
     covarianceDiagonal: Array(15).fill(1),
+    imuSpec: "mems",
   });
 const trackConfig = {
   frame: "ecef",

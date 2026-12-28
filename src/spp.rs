@@ -45,7 +45,7 @@ use crate::dop::Dop;
 use crate::ephemeris_source::EphemerisSource as JsEphemerisSource;
 use crate::error::{
     engine_error, enum_arg, fits_memory, index_arg, range_error, reject_unknown_keys,
-    reject_unused, stated, type_error, typed_error, u8_arg, Stated,
+    reject_unused, stated, type_error, typed_error, u8_arg,
 };
 use crate::frames::{ExactEpochValue, RtklibEpoch, TimeScale};
 use crate::geometry_quality::GeometryQuality;

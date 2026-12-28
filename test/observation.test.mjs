@@ -38,6 +38,10 @@ test("parallacticAngleDeg is zero on the meridian", () => {
 
 test("satelliteVisualMagnitude at the reference range and zero phase is the standard magnitude", () => {
   assert.ok(Math.abs(satelliteVisualMagnitude(1000, 0, 5.0, 1000) - 5.0) < 1e-12);
+  assert.equal(
+    satelliteVisualMagnitude(1500, 40, 5.0),
+    satelliteVisualMagnitude(1500, 40, 5.0, 1000),
+  );
 });
 
 test("satelliteVisualMagnitude dims with range (5 log10 distance term)", () => {

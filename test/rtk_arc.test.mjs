@@ -312,6 +312,23 @@ test("solveRtkArc reports one solution per epoch and carries the filter state", 
   assert.equal(sol.finalState.baselineM.length, 3);
 });
 
+test("positions of one receiver that are stated as an empty map are refused", () => {
+  for (const name of ["baseSatellitePositionsM", "roverSatellitePositionsM"]) {
+    const [first, ...others] = arcEpochs;
+    assert.throws(
+      () => solveRtkArc([{ ...first, [name]: {} }, ...others], config),
+      (error) => error instanceof TypeError && error.message.includes(name),
+    );
+  }
+});
+
+test("an RTK solve takes no ratio between 0 and 1", () => {
+  const solve = (ratioThreshold) =>
+    solveRtkArc(arcEpochs, { ...config, updateOpts: { ratioThreshold } });
+  assert.throws(() => solve(0.5), /ratio/);
+  for (const ratio of [0, 1]) assert.equal(solve(ratio).epochs.length, arcEpochs.length);
+});
+
 test("RTK arc input accepts lossless exact prediction epochs", () => {
   const with_exact_epochs = arcEpochs.map((epoch, index) => ({
     ...epoch,

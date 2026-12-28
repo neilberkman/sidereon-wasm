@@ -952,6 +952,7 @@ export type PredictionSisreWeightsInput =
 export interface PredictionQualityOptions {
     triad?: TriadVelocity | "inertial" | "earthFixed" | "earth_fixed" | null;
     velocityHalfStepS?: number | null;
+    /** Read by `assessPrediction` only; `predictionContinuity` refuses other weights than the default. */
     sisreWeights?: PredictionSisreWeightsInput | null;
     clockDatum?: ClockDatum | "epochSystemMedian" | "epoch_system_median" | "unadjusted" | null;
     grid?: ReceiverGrid | null;

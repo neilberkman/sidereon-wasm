@@ -401,7 +401,7 @@ impl PppKinematicConfig {
         }
         let measurement = if measurement.is_null() || measurement.is_undefined() {
             to_js(
-                &serde_json::json!({"weights":{"code":1.0,"phase":100.0,"elevationWeighting":false},"tropo":{"enabled":false,"estimateZtd":false,"estimateTropoGradients":false,"vmf1":[]}}),
+                &serde_json::json!({"weights":{"codeWeight":inner.weights.code,"phaseWeight":inner.weights.phase,"elevationWeighting":inner.weights.elevation_weighting},"tropo":{"enabled":false,"estimateZtd":false,"estimateTropoGradients":false,"vmf1":[]}}),
             )
         } else {
             measurement
@@ -409,7 +409,7 @@ impl PppKinematicConfig {
         {
             let v: MeasurementInput = crate::decode::from_value(measurement.clone())
                 .map_err(|e| type_error(&format!("invalid kinematic measurement options: {e}")))?;
-            inner.weights = v.weights.to_core();
+            inner.weights = v.weights.to_core()?;
             inner.tropo = v.tropo.to_core()?
         }
         if let Some(v) = corrections {
@@ -648,7 +648,8 @@ const KINEMATIC_TYPES: &'static str = r#"
 export type PppKinematicEpochStatus = "updated" | "predictedOnly";
 export type PppKinematicPositionProcessNoiseKind = "randomWalk" | "whiteNoiseAcceleration";
 export type PppKinematicMotionModelKind = "hold" | "constantVelocity";
-export interface PppKinematicMeasurementWeights { code: number; phase: number; elevationWeighting: boolean; }
+/** The noise as it was stated: of code and phase either the standard deviation in metres or the weight, its inverse. */
+export interface PppKinematicMeasurementWeights { codeSigmaM?: number; phaseSigmaM?: number; codeWeight?: number; phaseWeight?: number; elevationWeighting?: boolean; }
 export interface PppKinematicVmfSample { mjd: number; ah: number; aw: number; }
 /** State all three weather values or none. Without them, the default, the filter takes the standard atmosphere at the height of the receiver. */
 export interface PppKinematicTroposphereOptions { enabled: boolean; estimateZtd: boolean; estimateTropoGradients: boolean; pressureHpa?: number; temperatureK?: number; relativeHumidity?: number; vmf1: PppKinematicVmfSample[]; }

@@ -45,8 +45,8 @@ const mapState = (fx) => ({
 });
 
 const mapWeights = (raw) => ({
-  code: raw.code,
-  phase: raw.phase,
+  codeWeight: raw.code,
+  phaseWeight: raw.phase,
   elevationWeighting: raw.elevation_weighting,
 });
 

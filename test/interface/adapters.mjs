@@ -7,6 +7,7 @@ import { messages } from "./messages.mjs";
 import {
   Refusal,
   SCALES,
+  SYSTEMS,
   gpsTime,
   calendar,
   groundStation,
@@ -43,6 +44,15 @@ const SOLUTION_OPTIONS = {
     saastamoinen_niell: "saastamoinenNiell",
   }),
   initial_position_m: (value) => ["initialGuess", [...value, 0]],
+};
+const LETTERS = {
+  GPS: "G",
+  GLONASS: "R",
+  Galileo: "E",
+  BeiDou: "C",
+  QZSS: "J",
+  NavIC: "I",
+  SBAS: "S",
 };
 const IONOSPHERE_MODELS = {
   gpsKlobuchar: "gps_klobuchar",
@@ -101,7 +111,7 @@ function solution(solved) {
     ionosphere_applied: ionosphereApplied,
     troposphere_applied: troposphereApplied,
     ionosphere_models: Object.fromEntries(
-      ionosphereModels.map(({ system, model }) => [system, IONOSPHERE_MODELS[model]]),
+      ionosphereModels.map(({ system, model }) => [LETTERS[system], IONOSPHERE_MODELS[model]]),
     ),
     redundancy: solved.redundancy,
   };
@@ -210,9 +220,18 @@ function solveDoppler(input, options, file) {
   };
 }
 
-function pseudoranges(input, _options, file) {
+function pseudoranges(input, { signals, ...options }, file) {
   only(input, "observations", "epoch_index");
-  const series = s.parseRinexObs(file(input.observations)).pseudoranges(input.epoch_index);
+  only(options);
+  const observations = s.parseRinexObs(file(input.observations));
+  const index = input.epoch_index;
+  const policy =
+    signals &&
+    Object.entries(signals).reduce(
+      (chosen, [letter, codes]) => chosen.withSystem(SYSTEMS[letter], codes),
+      s.SignalPolicy.defaultFor(observations.header.version),
+    );
+  const series = observations.pseudoranges(index, policy);
   return { satellites: series.satellites, pseudoranges_m: series.rangesM };
 }
 
@@ -228,7 +247,12 @@ function checkIntegrity(input, options) {
       residuals_m: "residualsM",
       variances_m2: "variancesM2",
     }),
-    rename(options, { p_fa: "pFa", weights: "weightsMode", system_count: "nSystems" }),
+    rename(options, {
+      p_fa: "pFa",
+      weights: "weightsMode",
+      satellite_weights: "weights",
+      system_count: "nSystems",
+    }),
   );
   return {
     fault_detected: result.faultDetected,
@@ -243,6 +267,17 @@ function checkIntegrity(input, options) {
 function chiSquareQuantile(input) {
   only(input, "probability", "degrees_of_freedom");
   return { quantile: s.chi2Inv(input.probability, input.degrees_of_freedom) };
+}
+
+function checkSolution(input, options) {
+  const values = rename(input, {
+    position_m: "positionM",
+    residuals_m: "residualsM",
+    pdop: "pdop",
+    gdop: "singleClockGdop",
+  });
+  s.validateSolutionValues(values, rename(options, LIMITS));
+  return { accepted: true };
 }
 
 // ---- products -------------------------------------------------------------------
@@ -579,6 +614,17 @@ function findPassesOfElements(input, options) {
   return passes(found.map((pass) => pass.toUtcPass()));
 }
 
+function findSeasons(input, options) {
+  only(input, "start", "end");
+  only(options, "step_s", "time_tolerance_s");
+  const window = [utcMicroseconds(input.start), utcMicroseconds(input.end)];
+  const found = s.seasons(...window, options.step_s, options.time_tolerance_s);
+  return {
+    kinds: found.map(({ kind }) => kind.replace(/[A-Z]/g, (letter) => `_${letter.toLowerCase()}`)),
+    times_unix_us: found.map(({ timeUnixUs }) => timeUnixUs),
+  };
+}
+
 const FORCE = { force_model: "forceModel", mu_km3_s2: "muKm3S2" };
 const STATE = {
   epoch_tdb_j2000_s: "epochS",
@@ -636,6 +682,8 @@ export const adapters = {
   "velocity.doppler_to_range_rate": rangeRate,
   "raim.check": checkIntegrity,
   "raim.chi2_inv": chiSquareQuantile,
+  "quality.check_solution": checkSolution,
+  "almanac.seasons": findSeasons,
   "rinex_obs.pseudoranges": pseudoranges,
   "rinex_clock.value": clockValue,
   "sp3.read": readSp3,
@@ -684,6 +732,8 @@ const FIELDS = {
   variancesM2: "variances_m2",
   gcrs_position_km: "position_km",
   "civil datetime": "time",
+  codes: "signals",
+  "outlierReject.clockToleranceS": "clock_tolerance_s",
 };
 
 /** Engine texts without a detail, and what they refuse. */
@@ -732,6 +782,7 @@ const FIELD_OF_KIND = {
   INVALID_OBSERVATION: "observations",
   EPOCH_REQUIRED: "utc_julian_date",
   INVALID_PRECISION: "fractional_digits",
+  INVALID_WEIGHT: "weights",
 };
 /** The errors of the readers of texts. The formatter of ISO 8601 shares the name of its reader. */
 const READERS = ["CdmError", "OemError", "OmmError", "OpmError", "Iso8601Error"];

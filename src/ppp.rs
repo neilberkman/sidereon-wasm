@@ -35,7 +35,7 @@ use sidereon_core::ssr::{
 use sidereon_core::GnssSatelliteId;
 
 use crate::ephemeris_source::{EphemerisSource as JsEphemerisSource, EphemerisSourceInner};
-use crate::error::{engine_error, stated, type_error};
+use crate::error::{engine_error, range_error, stated, type_error};
 use crate::label::{lower_camel_variant, Label};
 use crate::marshal::mat3_flat;
 use crate::ppp_range::PppRangeCorrections;
@@ -270,36 +270,54 @@ impl StateInput {
     }
 }
 
-/// PPP measurement weights.
-#[derive(Deserialize)]
+/// The noise of the code and phase rows of a PPP solve, for each either as a standard
+/// deviation in metres or as its inverse. The one left out is that of the engine.
+#[derive(Deserialize, Default)]
 #[serde(rename_all = "camelCase", default)]
 pub(crate) struct WeightsInput {
-    code: f64,
-    phase: f64,
-    elevation_weighting: bool,
+    code_sigma_m: Option<f64>,
+    phase_sigma_m: Option<f64>,
+    code_weight: Option<f64>,
+    phase_weight: Option<f64>,
+    elevation_weighting: Option<bool>,
     #[serde(default, rename = "nequickGArithmetic")]
     _nequick_g_arithmetic: crate::ionosphere::MisplacedNequickGArithmetic,
 }
 
-impl Default for WeightsInput {
-    fn default() -> Self {
-        let engine = sidereon_core::precise_positioning::KinematicConfig::default().weights;
-        Self {
-            code: engine.code,
-            phase: engine.phase,
-            elevation_weighting: engine.elevation_weighting,
-            _nequick_g_arithmetic: Default::default(),
-        }
-    }
-}
-
 impl WeightsInput {
-    pub(crate) fn to_core(&self) -> MeasurementWeights {
-        MeasurementWeights {
-            code: self.code,
-            phase: self.phase,
-            elevation_weighting: self.elevation_weighting,
+    pub(crate) fn to_core(&self) -> Result<MeasurementWeights, JsValue> {
+        let mut weights = sidereon_core::precise_positioning::KinematicConfig::default().weights;
+        for (kind, sigma_m, weight) in [
+            ("code", self.code_sigma_m, self.code_weight),
+            ("phase", self.phase_sigma_m, self.phase_weight),
+        ] {
+            if sigma_m.is_some() && weight.is_some() {
+                return Err(type_error(&format!(
+                    "weights has both {kind}SigmaM and {kind}Weight; state one of them"
+                )));
+            }
         }
+        // A weight of 1 stands in for the noise that has no sigma.
+        let of_sigmas = MeasurementWeights::from_sigmas(
+            self.code_sigma_m.unwrap_or(1.0),
+            self.phase_sigma_m.unwrap_or(1.0),
+            false,
+        )
+        .map_err(|_| {
+            range_error("weights.codeSigmaM and weights.phaseSigmaM must be finite and positive")
+        })?;
+        if self.code_sigma_m.is_some() {
+            weights.code = of_sigmas.code;
+        }
+        if self.phase_sigma_m.is_some() {
+            weights.phase = of_sigmas.phase;
+        }
+        weights.code = self.code_weight.unwrap_or(weights.code);
+        weights.phase = self.phase_weight.unwrap_or(weights.phase);
+        weights.elevation_weighting = self
+            .elevation_weighting
+            .unwrap_or(weights.elevation_weighting);
+        Ok(weights)
     }
 }
 
@@ -525,7 +543,7 @@ impl FloatConfigInput {
         corrections: RangeCorrections,
     ) -> Result<FloatSolveConfig, JsValue> {
         Ok(FloatSolveConfig::new(
-            self.weights.to_core(),
+            self.weights.to_core()?,
             self.tropo.to_core()?,
             corrections,
             self.options.to_core(),
@@ -590,7 +608,7 @@ impl FixedConfigInput {
         corrections: RangeCorrections,
     ) -> Result<FixedSolveConfig, JsValue> {
         Ok(FixedSolveConfig::new(
-            self.weights.to_core(),
+            self.weights.to_core()?,
             self.tropo.to_core()?,
             corrections,
             self.options.to_core(),

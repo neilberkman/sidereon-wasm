@@ -372,6 +372,12 @@ test("pseudorangeCode selects whether the broadcast group delay applies", () => 
     Array.from(precise.positionM, f64Bits),
   );
   assert.throws(() => nav.solveBroadcast({ ...request, pseudorangeCode: "dual" }), TypeError);
+  // An ionosphere-free code has no ionosphere delay to correct.
+  const corrections = { ionosphere: true, troposphere: true };
+  assert.throws(
+    () => nav.solveBroadcast({ ...request, corrections, pseudorangeCode: "ionosphereFree" }),
+    /corrections\.ionosphere/,
+  );
 });
 
 test("SPP requests expose the core QZSS-clock and troposphere choices", () => {

@@ -3233,7 +3233,7 @@ type _Sgp4InputErrorKinds = Assert<
 type _Sgp4ErrorFamilies = Assert<
   Equal<
     NodeBindings.Sgp4OperationErrorDetail["family"],
-    "sgp4" | "tle" | "decayLatched" | "lookAngle" | "pass" | "tleFit" | "sgp4Batch" | "passBatch"
+    "sgp4" | "tle" | "lookAngle" | "pass" | "tleFit" | "sgp4Batch" | "passBatch"
   >
 >;
 type _Sgp4FamilyPayloads = Assert<
@@ -3246,12 +3246,6 @@ type _Sgp4FamilyPayloads = Assert<
     Equal<
       Extract<NodeBindings.Sgp4OperationErrorDetail, { family: "tle" }>,
       NodeBindings.TleErrorDetail
-    >
-  > &
-  Assert<
-    Equal<
-      Extract<NodeBindings.Sgp4OperationErrorDetail, { family: "decayLatched" }>,
-      NodeBindings.DecayLatchedErrorDetail
     >
   > &
   Assert<
@@ -3289,13 +3283,16 @@ type _Sgp4FamilyCauses = Assert<
   Equal<NodeBindings.Sgp4ErrorDetail["cause"], NodeBindings.Sgp4ErrorCause>
 > &
   Assert<Equal<NodeBindings.TleErrorDetail["cause"], NodeBindings.TleErrorCause>> &
-  Assert<
-    Equal<NodeBindings.DecayLatchedErrorDetail["cause"], NodeBindings.DecayLatchedErrorCause>
-  > &
   Assert<Equal<NodeBindings.LookAngleErrorDetail["cause"], NodeBindings.LookAngleErrorCause>> &
   Assert<Equal<NodeBindings.PassErrorDetail["cause"], NodeBindings.PassErrorCause>> &
   Assert<Equal<NodeBindings.TleFitErrorDetail["cause"], NodeBindings.TleFitErrorCause>> &
   Assert<Equal<NodeBindings.Sgp4BatchErrorDetail["cause"], NodeBindings.Sgp4BatchErrorCause>>;
+type _DecayLatchPropagationErrors = Assert<
+  Equal<
+    NodeBindings.DecayLatchPropagation["errors"],
+    Array<{ message: string; cause: NodeBindings.DecayLatchedErrorCause } | null>
+  >
+>;
 type _Sgp4FitBestEffortRetained = Assert<
   Equal<
     Extract<NodeBindings.TleFitErrorCause, { kind: "didNotConverge" }>["bestEffortFit"],
@@ -6615,7 +6612,7 @@ export function useNodeObjectParameters(
         TakesNull<NodeBindings.RtkRinexArcOptions, "maxEpochs">,
         TakesNull<NodeBindings.PredictOptions, "sagnac">,
         TakesNull<NodeBindings.PppFloatConfig, "weights">,
-        TakesNull<NodeBindings.PppWeights, "code">,
+        TakesNull<NodeBindings.PppWeights, "codeSigmaM">,
         TakesNull<NodeBindings.UkfUpdateOptions, "transform">,
         TakesNull<NodeBindings.PppDualFrequencyObservation, "lli1">,
         TakesNull<NodeBindings.SourceSensor, "propagationSpeedMS">,

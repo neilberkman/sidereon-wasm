@@ -507,6 +507,70 @@ pub fn raim_for_solution(solution: &SppSolution, options: JsValue) -> Result<JsV
     to_js(&result_from_core(result, &input))
 }
 
+fn validation_policy(options: JsValue) -> Result<quality::SolutionValidationOptions, JsValue> {
+    let limits: Option<crate::spp::SolutionValidationInput> = crate::decode::from_value(options)
+        .map_err(|e| type_error(&format!("invalid solution limits: {e}")))?;
+    let policy = crate::spp::StatedPolicy::default().with_nested(limits.as_ref())?;
+    Ok(policy.to_core()?.validation)
+}
+
+/// Check a finished solution against `limits`, those of a solve where they are left
+/// out: `maxPdop`, `maxGdop`, `minPlausibleRadiusM`, `maxPlausibleRadiusM` and
+/// `maxConvergedResidualRmsM`. Returns nothing. Throws a `PositioningError` whose
+/// `detail.validation` names the limit the solution is outside of.
+#[wasm_bindgen(js_name = validateSolution)]
+pub fn validate_solution(
+    solution: &SppSolution,
+    #[wasm_bindgen(unchecked_optional_param_type = "SolutionValidationOptionsInput | null")]
+    limits: JsValue,
+) -> Result<(), JsValue> {
+    check_solution(&(&solution.inner).into(), limits)
+}
+
+/// The values of a solution of another origin.
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct SolutionValuesInput {
+    #[serde(deserialize_with = "crate::exact::vec3")]
+    position_m: [f64; 3],
+    residuals_m: Vec<f64>,
+    pdop: Option<f64>,
+    single_clock_gdop: Option<f64>,
+}
+
+/// `validateSolution` for the values of a solution. One without `pdop` counts as a
+/// solution whose geometry does not have full rank and is refused.
+#[wasm_bindgen(js_name = validateSolutionValues)]
+pub fn validate_solution_values(
+    #[wasm_bindgen(unchecked_param_type = "SolutionValues")] values: JsValue,
+    #[wasm_bindgen(unchecked_optional_param_type = "SolutionValidationOptionsInput | null")]
+    limits: JsValue,
+) -> Result<(), JsValue> {
+    let values: SolutionValuesInput = crate::decode::from_value(values)
+        .map_err(|e| type_error(&format!("invalid solution values: {e}")))?;
+    let values = quality::SolutionValues::new(values.position_m, &values.residuals_m, values.pdop)
+        .with_single_clock_gdop(values.single_clock_gdop);
+    check_solution(&values, limits)
+}
+
+fn check_solution(values: &quality::SolutionValues<'_>, limits: JsValue) -> Result<(), JsValue> {
+    quality::validate_solution_values(values, validation_policy(limits)?)
+        .map_err(|error| crate::positioning_error::solution_validation_error(&error))
+}
+
+#[wasm_bindgen(typescript_custom_section)]
+const SOLUTION_VALUES_TYPES: &str = r#"
+export interface SolutionValues {
+  /** Earth-fixed position, metres. */
+  positionM: NumberArray;
+  /** Post-fit residuals of the used satellites, metres. */
+  residualsM: NumberArray;
+  pdop?: number | null;
+  /** The GDOP of the geometry with one clock, which `maxGdop` limits. */
+  singleClockGdop?: number | null;
+}
+"#;
+
 /// One linearized range measurement: `{ id, residualM, designRow, weight }`.
 #[derive(Deserialize)]
 #[serde(rename(deserialize = "record"))]

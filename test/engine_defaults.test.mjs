@@ -120,13 +120,19 @@ test("data that a solve does not read are refused by name", () => {
     refused({ ...bare, sbasIono, beidouKlobuchar: coefficients }, "beidouKlobuchar");
     refused({ ...bare, sbasIono, galileoNequick: [120, 0.5, 0.01] }, "galileoNequick");
     refused({ ...bare, met, troposphereModel: "rtklib" }, "met");
-    refused({ ...bare, nequickGArithmetic: "fast" }, "nequickGArithmetic");
+    const gps = { klobuchar: coefficients, galileoNequick: "gpsKlobuchar" };
+    refused({ ...bare, ...gps, nequickGArithmetic: "fast" }, "nequickGArithmetic");
     // What the solve reads, what is not stated, and a correction that is off.
     const absent = { klobuchar: null, beidouKlobuchar: undefined, galileoNequick: null };
     solve({ ...bare, ...absent, sbasIono });
-    solve({ ...bare, met });
-    solve({ ...bare, nequickGArithmetic: "exact" });
-    solve({ ...bare, galileoNequick: [120, 0.5, 0.01], nequickGArithmetic: "fast" });
+    solve({ ...bare, ...gps, met });
+    solve({ ...bare, ...gps, nequickGArithmetic: "exact" });
+    solve({
+      ...bare,
+      klobuchar: coefficients,
+      galileoNequick: [120, 0.5, 0.01],
+      nequickGArithmetic: "fast",
+    });
     solve({
       ...bare,
       met,
@@ -233,8 +239,16 @@ test("a stated and empty selection is refused", () => {
   const ranges = (policy) => obs.pseudoranges(0, policy).satellites.length;
   assert.throws(() => ranges(new s.SignalPolicy()), empty("policy"));
   assert.ok(ranges(undefined) > 0);
-  // A system may still have an empty list, which leaves it out.
-  assert.equal(ranges(new s.SignalPolicy().withSystem(s.GnssSystem.Gps, [])), 0);
+  // Codes that are none, and those that no observation of the system can have.
+  const policy = () => s.SignalPolicy.defaultFor(obs.header.version);
+  for (const codes of [[], ["C1C", "C1C"], ["L1C"], ["C3X"]]) {
+    assert.throws(() => policy().withSystem(s.GnssSystem.Gps, codes), RangeError, `${codes}`);
+  }
+  const satellites = (codes) => obs.pseudoranges(0, codes).satellites;
+  const gpsOnly = new s.SignalPolicy().withSystem(s.GnssSystem.Gps, ["C1C"]);
+  assert.ok(satellites(gpsOnly).every((name) => name.startsWith("G")));
+  const kept = satellites(policy().withSystem(s.GnssSystem.Gps, ["C1C"]));
+  assert.deepEqual(kept, satellites(undefined));
 
   using sp3 = loadCod();
   const start = sp3.epochsJ2000Seconds()[0];
@@ -485,7 +499,7 @@ test("the code solutions that start a PPP solve have limits and the troposphere 
   );
 });
 
-test("an SBAS solve corrects the ionosphere where the store has a grid", () => {
+test("an SBAS solve takes the grid of the store, and the broadcast coefficients without one", () => {
   const fx = fixtureJson("v470_goldens.json").extendedSurface.sbasStoreHandle;
   const { nav, request } = solves();
   const bare = without(request, [...IONOSPHERE_DATA, "corrections"]);
@@ -500,12 +514,15 @@ test("an SBAS solve corrects the ionosphere where the store has a grid", () => {
       return error.message;
     }
   };
-  assert.deepEqual(solve(undefined), solve(false));
+  const broadcast = solve(undefined);
+  assert.deepEqual(broadcast, solve(true));
+  assert.notDeepEqual(broadcast, solve(false));
   for (const hex of fx.framesHex) {
     store.ingest(Buffer.from(hex, "hex"), "framed250", "S20", gps.week, gps.towS);
   }
   assert.deepEqual(solve(undefined), solve(true));
   assert.notDeepEqual(solve(undefined), solve(false));
+  assert.notDeepEqual(solve(undefined), broadcast);
   assert.equal(solve(false)[0].length > 4, true);
 });
 

@@ -331,8 +331,8 @@ test("a Klobuchar set of eight zeros in a navigation file counts as not transmit
   assert.ok(assembled.observations.some(({ satelliteId }) => satelliteId.startsWith("C")));
   assert.ok(!assembled.beidouKlobuchar);
 
-  // At 13:00 the delay depends on the coefficients. BeiDou takes those of GPS, unless
-  // the request states the zeros.
+  // At 13:00 the delay depends on the coefficients. BeiDou takes those of GPS,
+  // also where the request states zeros, unless it states a set.
   const receiver = [3_582_105.291, 532_589.731, 5_232_754.805];
   const tRxJ2000S = civilToJ2000Seconds(2020, 6, 25, 13, 0, 0);
   assert.equal(product.ionoCorrectionsAt(tRxJ2000S).beidou, undefined);
@@ -367,7 +367,9 @@ test("a Klobuchar set of eight zeros in a navigation file counts as not transmit
       }).positionM,
     );
   const none = [0, 0, 0, 0];
-  const stated = fix(product, { beidouKlobuchar: { alpha: none, beta: none } });
   assert.deepEqual(fix(product), fix(plain));
+  assert.deepEqual(fix(product, { beidouKlobuchar: { alpha: none, beta: none } }), fix(plain));
+  // The delay of the night at every hour.
+  const stated = fix(product, { beidouKlobuchar: { alpha: none, beta: [72_000, 0, 0, 0] } });
   assert.ok(Math.hypot(...stated.map((x, i) => x - fix(plain)[i])) > 0.01);
 });

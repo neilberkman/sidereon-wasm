@@ -119,7 +119,7 @@ test("solveSppBatch forwards QZSS clock and troposphere selectors", async () => 
   const reqs = requests(sp3, [48]).map((request) => ({
     ...request,
     qzssClock: "separate",
-    corrections: { troposphere: true },
+    corrections: { ionosphere: false, troposphere: true },
     troposphereModel: "saastamoinenNiell",
   }));
   const batch = sp3.solveSppBatch(reqs);
@@ -209,9 +209,11 @@ test("each batch epoch is solved with the options it states", async () => {
   assert.throws(() => sp3.solveSppBatch([{ ...first, maxPdop: 0 }]), RangeError);
   assert.throws(() => sp3.solveSppBatch([{ ...first, coarseSearchSeeds: 0 }]), RangeError);
   assert.throws(
-    () => sp3.solveSppBatch([{ ...first, maxPdop: 5, validation: { maxPdop: 5 } }]),
+    () => sp3.solveSppBatch([{ ...first, maxPdop: 5, validation: { maxPdop: 6 } }]),
     TypeError,
   );
+  const twice = { ...first, maxPdop: 5, validation: { maxPdop: 5 } };
+  assert.equal(sp3.solveSppBatch([twice]).isOk(0), true);
   assert.throws(() => sp3.solveSppBatch([{ ...first, validation: { bogus: 1 } }]), TypeError);
 });
 

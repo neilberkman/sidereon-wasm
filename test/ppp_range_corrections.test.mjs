@@ -39,8 +39,8 @@ const state = {
 };
 const config = {
   weights: {
-    code: fx.config.weights.code,
-    phase: fx.config.weights.phase,
+    codeWeight: fx.config.weights.code,
+    phaseWeight: fx.config.weights.phase,
     elevationWeighting: fx.config.weights.elevation_weighting,
   },
   tropo: {

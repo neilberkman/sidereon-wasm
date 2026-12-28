@@ -21,7 +21,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 
-import init, { loadSp3 } from "../pkg/sidereon.js";
+import init, { klobucharGps20040101, loadSp3 } from "../pkg/sidereon.js";
 import { coreGoldens, hexToF64 } from "./helpers.mjs";
 
 const here = (rel) => fileURLToPath(new URL(rel, import.meta.url));
@@ -143,6 +143,7 @@ function mixedScenario(sp3) {
       tRxSecondOfDayS: 43200,
       dayOfYear: 176,
       corrections: { ionosphere: true, troposphere: false },
+      klobuchar: klobucharGps20040101(),
       initialGuess: [...rx, 0],
       withGeodetic: true,
     },

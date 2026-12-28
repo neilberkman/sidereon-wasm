@@ -190,17 +190,24 @@ test("an out-of-range RAIM probability is rejected", async () => {
   }
 });
 
-test("FDE accepts the legacy empty weight list as explicit unit weights", async () => {
+test("FDE refuses weights by satellite that name no satellite", async () => {
   const sp3 = await loadFixtureSp3();
   const { request } = scenario(sp3);
-  const fde = sp3.fde({ ...request, weights: [] });
-  assert.equal(fde.raim.faultDetected, false);
-});
-
-test("FDE accepts an empty explicit BySatellite map", async () => {
-  const sp3 = await loadFixtureSp3();
-  const { request } = scenario(sp3);
-  const fde = sp3.fde({ ...request, weightsMode: "bySatellite", weights: [] });
+  for (const weights of [
+    { weights: [] },
+    { weights: {} },
+    { weightEntries: [] },
+    { weightsMode: "bySatellite", weights: [] },
+    { weightsMode: "bySatellite" },
+  ]) {
+    assert.throws(
+      () => sp3.fde({ ...request, ...weights }),
+      (error) =>
+        error instanceof TypeError && /weight for every used satellite/.test(error.message),
+      JSON.stringify(weights),
+    );
+  }
+  const fde = sp3.fde({ ...request, weightsMode: "unit" });
   assert.equal(fde.raim.faultDetected, false);
 });
 

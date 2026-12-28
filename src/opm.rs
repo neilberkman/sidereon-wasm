@@ -12,7 +12,7 @@ use sidereon_core::astro::opm::{
     OpmCovariance as CoreOpmCovariance, OpmKeplerian as CoreOpmKeplerian,
     OpmManeuver as CoreOpmManeuver, OpmMetadata as CoreOpmMetadata,
     OpmSpacecraft as CoreOpmSpacecraft, OpmState as CoreOpmState,
-    OpmUserDefined as CoreOpmUserDefined,
+    OpmUserDefined as CoreOpmUserDefined, DEFAULT_OPM_VERSION,
 };
 
 use crate::error::{range_error, reject_unknown_keys, to_plain_js, type_error};
@@ -556,7 +556,9 @@ impl Opm {
         let header = parse_header_meta(meta)?;
         Ok(Opm {
             inner: CoreOpm {
-                ccsds_opm_vers: header.ccsds_opm_vers.unwrap_or_else(|| "2.0".to_string()),
+                ccsds_opm_vers: header
+                    .ccsds_opm_vers
+                    .unwrap_or_else(|| DEFAULT_OPM_VERSION.to_string()),
                 comments: header.comments,
                 classification: header.classification,
                 creation_date: header.creation_date,

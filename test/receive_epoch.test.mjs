@@ -134,7 +134,7 @@ test("the PPP functions refuse a civil time that is another instant than tRxJ200
     ambiguitiesM: fx.initial_state.ambiguities_m,
   };
   const oneClock = { ...state, clocksM: state.clocksM.slice(0, 1) };
-  using ranges = new s.PppRangeCorrections();
+  using ranges = new s.PppRangeCorrections(undefined, false);
   using store = new s.SsrCorrectionStore();
   using bias = s.loadBiasSinex(fixture("bias/CODE.BIA"));
   using source = sp3.asEphemerisSource();

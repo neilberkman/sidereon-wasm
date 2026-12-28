@@ -190,15 +190,18 @@ test("solveSpp reproduces the engine reference solution", async () => {
   };
 
   const sol = sp3.solveSpp(request);
-  const requestWithOmittedCorrections = { ...request };
-  delete requestWithOmittedCorrections.corrections;
-  // The data of a correction are refused where the correction is not stated.
-  assert.throws(() => sp3.solveSpp(requestWithOmittedCorrections), /klobuchar has no effect/);
-  delete requestWithOmittedCorrections.klobuchar;
-  delete requestWithOmittedCorrections.met;
-  const omittedCorrections = sp3.solveSpp(requestWithOmittedCorrections);
-  assert.deepEqual(omittedCorrections.positionM, sol.positionM);
-  assert.equal(omittedCorrections.clockBiasM, sol.clockBiasM);
+  // Both corrections are on unless the request states otherwise.
+  const omitted = { ...request };
+  delete omitted.corrections;
+  const corrected = sp3.solveSpp(omitted);
+  const both = { ionosphere: true, troposphere: true };
+  assert.deepEqual(corrected.positionM, sp3.solveSpp({ ...request, corrections: both }).positionM);
+  assert.notDeepEqual(corrected.positionM, sol.positionM);
+  assert.deepEqual(corrected.metadata.ionosphereModels, [{ system: "GPS", model: "gpsKlobuchar" }]);
+  assert.equal(corrected.metadata.troposphereApplied, true);
+  // An SP3 product has no ionosphere coefficients.
+  delete omitted.klobuchar;
+  assert.throws(() => sp3.solveSpp(omitted), /klobuchar: missing/);
 
   // The trace's independent solve leaves out the precise-clock relativistic
   // term -2 r.v / c^2 that positioning applies (RTKLIB peph2pos), so its
@@ -214,7 +217,10 @@ test("solveSpp reproduces the engine reference solution", async () => {
   );
   assert.equal(f64Bits(sol.rxClockS), BigInt(ref.rxClockS));
   // How the solve ended, as the engine reports it for the same inputs.
-  assert.deepEqual(sol.metadata, ref.metadata);
+  assert.deepEqual(sol.metadata, { ...ref.metadata, ionosphereModels: [] });
+  const squares = sol.residualsM.reduce((sum, residual) => sum + residual * residual, 0);
+  const rms = Math.sqrt(squares / sol.residualsM.length);
+  assert.ok(Math.abs(sol.residualRmsM - rms) <= 1e-12 * rms);
   assert.equal(sol.metadata.status, "SelectionSettled");
   assert.equal(sol.metadata.converged, true);
 

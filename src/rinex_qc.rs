@@ -22,7 +22,7 @@ use sidereon_core::rinex::nav::encode_nav;
 use sidereon_core::rinex::observations::{ObsEpochTime, PgmRunByDate, RinexObsWriteError};
 use sidereon_core::GnssSystem;
 
-use crate::error::{engine_error, type_error, utf8_text};
+use crate::error::{engine_error, reject_unused, stated, type_error, utf8_text};
 use crate::label::{upper_snake_variant, Label};
 use crate::rinex_nav::{BroadcastRecordJs, IonoCorrectionsJs};
 use crate::rinex_obs::{rinex_obs_write_error, RinexObs};
@@ -749,8 +749,34 @@ pub fn repair_rinex_nav(
     #[wasm_bindgen(unchecked_optional_param_type = "RinexRepairOptions | null")] options: JsValue,
 ) -> Result<RinexNavRepair, JsValue> {
     let text = utf8_text(bytes, "RINEX NAV source")?;
-    let inner =
-        sidereon::repair_rinex_nav(&text, &repair_options(options)?).map_err(engine_error)?;
+    let options = repair_options(options)?;
+    let default = RepairOptions::default();
+    reject_unused(
+        "a navigation file",
+        &[
+            stated(
+                "setInterval",
+                Some(options.set_interval),
+                &[default.set_interval],
+            ),
+            stated(
+                "setTimeOfLastObs",
+                Some(options.set_time_of_last_obs),
+                &[default.set_time_of_last_obs],
+            ),
+            stated(
+                "setObsCounts",
+                Some(options.set_obs_counts),
+                &[default.set_obs_counts],
+            ),
+            stated(
+                "dropEmptyRecords",
+                Some(options.drop_empty_records),
+                &[default.drop_empty_records],
+            ),
+        ],
+    )?;
+    let inner = sidereon::repair_rinex_nav(&text, &options).map_err(engine_error)?;
     let repaired_text = encode_nav(&inner.records).map_err(engine_error)?;
     Ok(RinexNavRepair {
         inner,

@@ -113,7 +113,7 @@ pub(crate) fn tle_error(error: TleError) -> JsValue {
     detail("tle", &error.to_string(), tle_cause(&error))
 }
 
-fn decay_cause(error: &DecayLatchedError) -> serde_json::Value {
+pub(crate) fn decay_cause(error: &DecayLatchedError) -> serde_json::Value {
     match error {
         DecayLatchedError::Decayed {
             first_failing_epoch,
@@ -129,11 +129,7 @@ fn decay_cause(error: &DecayLatchedError) -> serde_json::Value {
     }
 }
 
-pub(crate) fn decay_latched_error(error: DecayLatchedError) -> JsValue {
-    detail("decayLatched", &error.to_string(), decay_cause(&error))
-}
-
-fn look_angle_cause(error: &LookAngleError) -> serde_json::Value {
+pub(crate) fn look_angle_cause(error: &LookAngleError) -> serde_json::Value {
     use LookAngleError as E;
     match error {
         E::InvalidInput { field, reason } => serde_json::json!({

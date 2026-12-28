@@ -680,6 +680,11 @@ fn solution_rejected(message: String, error: &SolutionValidationError) -> Positi
 }
 
 /// The detail of a [`SolvePolicyError`] (an SPP solve under a policy).
+/// The `PositioningError` of a finished solution outside its limits.
+pub(crate) fn solution_validation_error(error: &SolutionValidationError) -> JsValue {
+    positioning_error(&solution_rejected(error.to_string(), error))
+}
+
 pub(crate) fn solve_policy_detail(error: &SolvePolicyError) -> PositioningErrorDetail {
     match error {
         SolvePolicyError::Solve(inner) => spp_detail(inner).with_message(error.to_string()),
