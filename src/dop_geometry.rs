@@ -89,7 +89,9 @@ struct GeometryCofactorJs {
 pub fn geometry_cofactor(
     line_of_sight: &[f64],
     receiver: &Wgs84Geodetic,
-    weights: Option<Vec<f64>>,
+    #[wasm_bindgen(unchecked_optional_param_type = "Float64Array | null")] weights: Option<
+        Vec<f64>,
+    >,
     #[wasm_bindgen(
         unchecked_optional_param_type = "\"geodeticNormal\" | \"geocentricRadial\" | null"
     )]

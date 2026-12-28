@@ -206,8 +206,9 @@ pub fn classify_geometry_quality(
     condition_number: f64,
     gdop: f64,
     has_valid_prior: bool,
-    #[wasm_bindgen(unchecked_param_type = "GeometryQualityThresholdsInput | undefined | null")]
+    #[wasm_bindgen(unchecked_optional_param_type = "GeometryQualityThresholdsInput | null")]
     thresholds_input: JsValue,
+    #[wasm_bindgen(unchecked_optional_param_type = "GeometryQualityThresholds | null")]
     thresholds_handle: Option<GeometryQualityThresholds>,
 ) -> Result<GeometryQuality, JsValue> {
     let rank = index_arg(rank, "rank")?;

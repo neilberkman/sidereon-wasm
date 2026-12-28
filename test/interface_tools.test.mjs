@@ -5,6 +5,7 @@ import { coverageProblems, declaredNames } from "../scripts/check-interface.mjs"
 import { parseTable } from "../scripts/interface-files.mjs";
 import { errorOutcome } from "./interface/adapters.mjs";
 import { decodeInput, differences, judge, numberToBits, tracked } from "./interface/runner.mjs";
+import { writtenOutParameters } from "../scripts/check-declarations.mjs";
 
 const names = declaredNames(`
   export class Sp3 { private constructor(); free(): void; readonly epochCount: number; }
@@ -183,4 +184,22 @@ test("members that nobody reads are reported", () => {
   assert.deepEqual(unread(), ["input.time.scale"]);
   assert.equal(view.time.scale, "UTC");
   assert.deepEqual(unread(), []);
+});
+
+test("a parameter that takes undefined and ends the required ones is written out", () => {
+  const text = `
+    export function options(a: number, b: string | null | undefined): void;
+    export function middle(a: string | undefined, b?: number | null): void;
+    export function needed(a: string | null | undefined, b: number, c?: number | null): void;
+    export function left(a: number, b?: string | null): void;
+    export class Handle {
+      constructor(a: (string | undefined) | null, b?: number);
+      method(a: number, b: number | undefined): void;
+    }`;
+  assert.deepEqual(writtenOutParameters(text), [
+    "options(b)",
+    "middle(a)",
+    "Handle.new(a)",
+    "Handle.method(b)",
+  ]);
 });

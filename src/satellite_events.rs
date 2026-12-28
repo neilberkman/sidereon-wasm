@@ -1305,8 +1305,7 @@ impl PostEventSeed {
 #[wasm_bindgen(js_name = sp3OrbitEvents)]
 pub fn sp3_orbit_events(
     products: Vec<Sp3>,
-    #[wasm_bindgen(unchecked_param_type = "Sp3OrbitEventOptions | undefined | null")]
-    options: JsValue,
+    #[wasm_bindgen(unchecked_optional_param_type = "Sp3OrbitEventOptions | null")] options: JsValue,
 ) -> Result<SatelliteEventReport, JsValue> {
     let options = parse_sp3_orbit_options(options)?;
     let refs: Vec<&CoreSp3> = products.iter().map(|p| &p.inner).collect();
@@ -1318,7 +1317,7 @@ pub fn sp3_orbit_events(
 #[wasm_bindgen(js_name = sp3ClockEvents)]
 pub fn sp3_clock_events(
     products: Vec<Sp3>,
-    #[wasm_bindgen(unchecked_param_type = "ClockJumpOptions | undefined | null")] options: JsValue,
+    #[wasm_bindgen(unchecked_optional_param_type = "ClockJumpOptions | null")] options: JsValue,
 ) -> Result<SatelliteEventReport, JsValue> {
     let options = parse_clock_jump_options(options)?;
     let refs: Vec<&CoreSp3> = products.iter().map(|p| &p.inner).collect();
@@ -1331,7 +1330,7 @@ pub fn sp3_clock_events(
 pub fn clock_series_jumps(
     satellite: &str,
     #[wasm_bindgen(unchecked_param_type = "ClockSampleSeriesInput")] samples: JsValue,
-    #[wasm_bindgen(unchecked_param_type = "ClockJumpOptions | undefined | null")] options: JsValue,
+    #[wasm_bindgen(unchecked_optional_param_type = "ClockJumpOptions | null")] options: JsValue,
 ) -> Result<SatelliteTimeline, JsValue> {
     let sat = parse_satellite(satellite)?;
     let samples = parse_clock_samples(samples)?;
@@ -1345,7 +1344,7 @@ pub fn clock_series_jumps(
 #[wasm_bindgen(js_name = broadcastEvents)]
 pub fn broadcast_events(
     broadcast: &BroadcastEphemeris,
-    #[wasm_bindgen(unchecked_param_type = "BroadcastEventOptions | undefined | null")]
+    #[wasm_bindgen(unchecked_optional_param_type = "BroadcastEventOptions | null")]
     options: JsValue,
 ) -> Result<SatelliteEventReport, JsValue> {
     let options = parse_broadcast_options(options)?;
@@ -1360,8 +1359,8 @@ pub fn broadcast_events(
 pub fn post_event_broadcast_seed(
     broadcast: &BroadcastEphemeris,
     event: &SatelliteEvent,
-    epoch_j2000_s: Option<f64>,
-    #[wasm_bindgen(unchecked_param_type = "BroadcastEventOptions | undefined | null")]
+    #[wasm_bindgen(unchecked_optional_param_type = "number | null")] epoch_j2000_s: Option<f64>,
+    #[wasm_bindgen(unchecked_optional_param_type = "BroadcastEventOptions | null")]
     options: JsValue,
 ) -> Result<PostEventSeed, JsValue> {
     let options = parse_broadcast_options(options)?;

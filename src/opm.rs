@@ -551,7 +551,7 @@ impl Opm {
         spacecraft: Option<OpmSpacecraft>,
         covariance: Option<OpmCovariance>,
         maneuvers: Vec<OpmManeuver>,
-        #[wasm_bindgen(unchecked_param_type = "OpmMeta | undefined | null")] meta: JsValue,
+        #[wasm_bindgen(unchecked_optional_param_type = "OpmMeta | null")] meta: JsValue,
     ) -> Result<Opm, JsValue> {
         let header = parse_header_meta(meta)?;
         Ok(Opm {

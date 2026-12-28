@@ -376,9 +376,8 @@ pub fn find_moon_elevation_crossings_with_validity(
     altitude_km: f64,
     start_unix_us: js_sys::BigInt,
     end_unix_us: js_sys::BigInt,
-    #[wasm_bindgen(unchecked_param_type = "MoonElevationOptions | null | undefined")]
-    options: JsValue,
-    ut1: Option<String>,
+    #[wasm_bindgen(unchecked_optional_param_type = "MoonElevationOptions | null")] options: JsValue,
+    #[wasm_bindgen(unchecked_optional_param_type = "string | null")] ut1: Option<String>,
 ) -> Result<JsValue, JsValue> {
     let start_unix_us = crate::error::i64_arg(start_unix_us, "startUnixUs")?;
     let end_unix_us = crate::error::i64_arg(end_unix_us, "endUnixUs")?;
@@ -537,9 +536,8 @@ pub fn find_sun_elevation_crossings_with_validity(
     altitude_km: f64,
     start_unix_us: js_sys::BigInt,
     end_unix_us: js_sys::BigInt,
-    #[wasm_bindgen(unchecked_param_type = "SunElevationOptions | null | undefined")]
-    options: JsValue,
-    ut1: Option<String>,
+    #[wasm_bindgen(unchecked_optional_param_type = "SunElevationOptions | null")] options: JsValue,
+    #[wasm_bindgen(unchecked_optional_param_type = "string | null")] ut1: Option<String>,
 ) -> Result<JsValue, JsValue> {
     let start_unix_us = crate::error::i64_arg(start_unix_us, "startUnixUs")?;
     let end_unix_us = crate::error::i64_arg(end_unix_us, "endUnixUs")?;

@@ -776,7 +776,9 @@ impl SsrCorrectionStore {
     #[allow(non_snake_case)]
     #[wasm_bindgen(constructor)]
     pub fn new(
-        referencePointTag: Option<f64>,
+        #[wasm_bindgen(unchecked_optional_param_type = "number | null")] referencePointTag: Option<
+            f64,
+        >,
         #[wasm_bindgen(unchecked_optional_param_type = "SsrCorrectionStoreOptions | null")]
         options: JsValue,
     ) -> Result<SsrCorrectionStore, JsValue> {
@@ -1083,10 +1085,12 @@ pub fn ssr_corrected_state(
     store: &SsrCorrectionStore,
     sat: &str,
     t_j2000_s: f64,
-    fallback_to_broadcast: Option<bool>,
-    #[wasm_bindgen(unchecked_param_type = "number | null | undefined")]
+    #[wasm_bindgen(unchecked_optional_param_type = "boolean | null")] fallback_to_broadcast: Option<
+        bool,
+    >,
+    #[wasm_bindgen(unchecked_optional_param_type = "number | null")]
     allow_regional_provider: JsValue,
-    ut1_validity: Option<String>,
+    #[wasm_bindgen(unchecked_optional_param_type = "string | null")] ut1_validity: Option<String>,
 ) -> Result<JsValue, JsValue> {
     let allow_regional_provider =
         optional_regional_provider(allow_regional_provider, "allowRegionalProvider")?;
@@ -1149,10 +1153,12 @@ pub fn ssr_corrected_state_exact(
     sat: &str,
     epoch: &ExactEpochQueryValue,
     selection_epoch: &ExactEpochQueryValue,
-    fallback_to_broadcast: Option<bool>,
-    #[wasm_bindgen(unchecked_param_type = "number | null | undefined")]
+    #[wasm_bindgen(unchecked_optional_param_type = "boolean | null")] fallback_to_broadcast: Option<
+        bool,
+    >,
+    #[wasm_bindgen(unchecked_optional_param_type = "number | null")]
     allow_regional_provider: JsValue,
-    ut1_validity: Option<String>,
+    #[wasm_bindgen(unchecked_optional_param_type = "string | null")] ut1_validity: Option<String>,
 ) -> Result<JsValue, JsValue> {
     let allow_regional_provider =
         optional_regional_provider(allow_regional_provider, "allowRegionalProvider")?;
@@ -1249,10 +1255,11 @@ impl BroadcastEphemeris {
         satellite: &str,
         state_epoch: &ExactEpochQueryValue,
         selection_epoch: &ExactEpochQueryValue,
+        #[wasm_bindgen(unchecked_optional_param_type = "boolean | null")]
         fallback_to_broadcast: Option<bool>,
-        #[wasm_bindgen(unchecked_param_type = "number | null | undefined")]
+        #[wasm_bindgen(unchecked_optional_param_type = "number | null")]
         allow_regional_provider: JsValue,
-        validity: Option<String>,
+        #[wasm_bindgen(unchecked_optional_param_type = "string | null")] validity: Option<String>,
     ) -> Result<f64, JsValue> {
         let satellite = parse_sat(satellite)?;
         let source = exact_ssr_source(
@@ -1280,10 +1287,11 @@ impl BroadcastEphemeris {
         satellite: &str,
         state_epoch: &ExactEpochQueryValue,
         position_ecef_m: Vec<f64>,
+        #[wasm_bindgen(unchecked_optional_param_type = "boolean | null")]
         fallback_to_broadcast: Option<bool>,
-        #[wasm_bindgen(unchecked_param_type = "number | null | undefined")]
+        #[wasm_bindgen(unchecked_optional_param_type = "number | null")]
         allow_regional_provider: JsValue,
-        validity: Option<String>,
+        #[wasm_bindgen(unchecked_optional_param_type = "string | null")] validity: Option<String>,
     ) -> Result<JsValue, JsValue> {
         let satellite = parse_sat(satellite)?;
         let position_ecef_m: [f64; 3] = position_ecef_m
@@ -1309,10 +1317,11 @@ impl BroadcastEphemeris {
     pub fn ssr_query_time_scale(
         &self,
         store: &SsrCorrectionStore,
+        #[wasm_bindgen(unchecked_optional_param_type = "boolean | null")]
         fallback_to_broadcast: Option<bool>,
-        #[wasm_bindgen(unchecked_param_type = "number | null | undefined")]
+        #[wasm_bindgen(unchecked_optional_param_type = "number | null")]
         allow_regional_provider: JsValue,
-        validity: Option<String>,
+        #[wasm_bindgen(unchecked_optional_param_type = "string | null")] validity: Option<String>,
     ) -> Result<Option<crate::frames::TimeScale>, JsValue> {
         let source = exact_ssr_source(
             self,
@@ -1337,10 +1346,11 @@ impl BroadcastEphemeris {
         satellite: &str,
         t_j2000_s: f64,
         selection_j2000_s: f64,
+        #[wasm_bindgen(unchecked_optional_param_type = "boolean | null")]
         fallback_to_broadcast: Option<bool>,
-        #[wasm_bindgen(unchecked_param_type = "number | null | undefined")]
+        #[wasm_bindgen(unchecked_optional_param_type = "number | null")]
         allow_regional_provider: JsValue,
-        validity: Option<String>,
+        #[wasm_bindgen(unchecked_optional_param_type = "string | null")] validity: Option<String>,
     ) -> Result<JsValue, JsValue> {
         let satellite = parse_sat(satellite)?;
         let source = exact_ssr_source(
@@ -1368,10 +1378,11 @@ impl BroadcastEphemeris {
         satellite: &str,
         state_epoch: &ExactEpochQueryValue,
         selection_j2000_s: f64,
+        #[wasm_bindgen(unchecked_optional_param_type = "boolean | null")]
         fallback_to_broadcast: Option<bool>,
-        #[wasm_bindgen(unchecked_param_type = "number | null | undefined")]
+        #[wasm_bindgen(unchecked_optional_param_type = "number | null")]
         allow_regional_provider: JsValue,
-        validity: Option<String>,
+        #[wasm_bindgen(unchecked_optional_param_type = "string | null")] validity: Option<String>,
     ) -> Result<Vec<f64>, JsValue> {
         let satellite = parse_sat(satellite)?;
         let source = exact_ssr_source(
@@ -1478,7 +1489,7 @@ impl SsrCorrectedEphemeris {
     pub fn new(
         broadcast: &BroadcastEphemeris,
         store: &SsrCorrectionStore,
-        #[wasm_bindgen(unchecked_param_type = "SsrCorrectedEphemerisOptions | null | undefined")]
+        #[wasm_bindgen(unchecked_optional_param_type = "SsrCorrectedEphemerisOptions | null")]
         options: Option<JsValue>,
     ) -> Result<SsrCorrectedEphemeris, JsValue> {
         let options = options.unwrap_or(JsValue::UNDEFINED);

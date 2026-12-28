@@ -735,7 +735,7 @@ pub fn find_tca_candidates(
     #[wasm_bindgen(unchecked_param_type = "TcaSatelliteInput")] secondary: &JsValue,
     window_start_unix_micros: js_sys::BigInt,
     window_end_unix_micros: js_sys::BigInt,
-    #[wasm_bindgen(unchecked_param_type = "TcaFinderOptions | undefined | null")] options: JsValue,
+    #[wasm_bindgen(unchecked_optional_param_type = "TcaFinderOptions | null")] options: JsValue,
 ) -> Result<JsValue, JsValue> {
     let window = window(window_start_unix_micros, window_end_unix_micros)?;
     let options = parse_finder_options(options)?;
@@ -770,7 +770,7 @@ pub fn find_tca_conjunctions(
     window_start_unix_micros: js_sys::BigInt,
     window_end_unix_micros: js_sys::BigInt,
     #[wasm_bindgen(unchecked_param_type = "TcaPcOptions")] pc_options: JsValue,
-    #[wasm_bindgen(unchecked_param_type = "TcaFinderOptions | undefined | null")] options: JsValue,
+    #[wasm_bindgen(unchecked_optional_param_type = "TcaFinderOptions | null")] options: JsValue,
 ) -> Result<JsValue, JsValue> {
     let window = window(window_start_unix_micros, window_end_unix_micros)?;
     let options = parse_finder_options(options)?;
@@ -800,7 +800,7 @@ pub fn find_tca_conjunctions_with_propagated_covariance(
     window_start_unix_micros: js_sys::BigInt,
     window_end_unix_micros: js_sys::BigInt,
     #[wasm_bindgen(unchecked_param_type = "TcaPropagatedCovariancePcOptions")] pc_options: JsValue,
-    #[wasm_bindgen(unchecked_param_type = "TcaFinderOptions | undefined | null")] options: JsValue,
+    #[wasm_bindgen(unchecked_optional_param_type = "TcaFinderOptions | null")] options: JsValue,
 ) -> Result<JsValue, JsValue> {
     let window = window(window_start_unix_micros, window_end_unix_micros)?;
     let options = parse_finder_options(options)?;
@@ -842,7 +842,7 @@ pub fn screen_tca_candidates(
     window_start_unix_micros: js_sys::BigInt,
     window_end_unix_micros: js_sys::BigInt,
     miss_distance_threshold_km: f64,
-    #[wasm_bindgen(unchecked_param_type = "TcaFinderOptions | undefined | null")] options: JsValue,
+    #[wasm_bindgen(unchecked_optional_param_type = "TcaFinderOptions | null")] options: JsValue,
 ) -> Result<JsValue, JsValue> {
     let window = window(window_start_unix_micros, window_end_unix_micros)?;
     let options = parse_finder_options(options)?;
@@ -885,7 +885,7 @@ pub fn screen_tca_conjunctions(
     window_end_unix_micros: js_sys::BigInt,
     miss_distance_threshold_km: f64,
     #[wasm_bindgen(unchecked_param_type = "TcaPcOptions")] pc_options: JsValue,
-    #[wasm_bindgen(unchecked_param_type = "TcaFinderOptions | undefined | null")] options: JsValue,
+    #[wasm_bindgen(unchecked_optional_param_type = "TcaFinderOptions | null")] options: JsValue,
 ) -> Result<JsValue, JsValue> {
     let window = window(window_start_unix_micros, window_end_unix_micros)?;
     let options = parse_finder_options(options)?;
@@ -933,7 +933,7 @@ pub fn screen_tca_conjunctions_with_propagated_covariance(
     miss_distance_threshold_km: f64,
     #[wasm_bindgen(unchecked_param_type = "TcaPropagatedCovarianceScreeningOptions")]
     pc_options: JsValue,
-    #[wasm_bindgen(unchecked_param_type = "TcaFinderOptions | undefined | null")] options: JsValue,
+    #[wasm_bindgen(unchecked_optional_param_type = "TcaFinderOptions | null")] options: JsValue,
 ) -> Result<JsValue, JsValue> {
     let window = window(window_start_unix_micros, window_end_unix_micros)?;
     let options = parse_finder_options(options)?;

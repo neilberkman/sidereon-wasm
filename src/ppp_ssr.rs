@@ -780,7 +780,7 @@ impl PppCorrectionLookup {
         &self,
         source: &SsrCorrectedEphemeris,
         #[wasm_bindgen(unchecked_param_type = "readonly PppEpoch[]")] epochs: JsValue,
-        #[wasm_bindgen(unchecked_param_type = "PppSsrBiasOptions | null | undefined")]
+        #[wasm_bindgen(unchecked_optional_param_type = "PppSsrBiasOptions | null")]
         options: JsValue,
         #[wasm_bindgen(unchecked_optional_param_type = "PppPhaseContinuity | null")]
         continuity: Option<PppPhaseContinuity>,
@@ -840,7 +840,7 @@ impl PppCorrectionLookup {
     #[wasm_bindgen(js_name = withObservationBiases)]
     pub fn with_observation_biases(
         &self,
-        #[wasm_bindgen(unchecked_param_type = "readonly PppObservationBias[] | null | undefined")]
+        #[wasm_bindgen(unchecked_optional_param_type = "readonly PppObservationBias[] | null")]
         code_bias_m: JsValue,
         #[wasm_bindgen(unchecked_optional_param_type = "readonly PppObservationBias[] | null")]
         phase_bias_m: JsValue,

@@ -1456,7 +1456,7 @@ impl TleFit {
 #[wasm_bindgen(js_name = fitTle)]
 pub fn fit_tle(
     #[wasm_bindgen(unchecked_param_type = "TleFitSample[]")] samples: JsValue,
-    #[wasm_bindgen(unchecked_param_type = "TleFitConfig | null | undefined")] config: JsValue,
+    #[wasm_bindgen(unchecked_optional_param_type = "TleFitConfig | null")] config: JsValue,
 ) -> Result<TleFit, JsValue> {
     let sample_inputs: Vec<FitSampleInput> = crate::decode::from_value(samples)
         .map_err(|e| type_error(&format!("invalid TLE fit samples: {e}")))?;

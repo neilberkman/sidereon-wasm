@@ -16,6 +16,7 @@
     "pkg-node/sidereon.d.ts",
     "types/exact-cache.d.ts",
     "types/sidereon-extra.d.ts",
-    "type-test/declaration-contracts.ts"
+    "type-test/declaration-contracts.ts",
+    "type-test/optional-arguments.ts"
   ]
 }

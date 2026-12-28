@@ -538,8 +538,7 @@ pub fn fit_broadcast_ephemeris(
     source: &EphemerisSource,
     satellite: &str,
     toe: &GnssWeekTow,
-    #[wasm_bindgen(unchecked_param_type = "BroadcastFitOptions | undefined | null")]
-    options: JsValue,
+    #[wasm_bindgen(unchecked_optional_param_type = "BroadcastFitOptions | null")] options: JsValue,
 ) -> Result<BroadcastFit, JsValue> {
     let satellite = GnssSatelliteId::from_str(satellite)
         .map_err(|e| type_error(&format!("invalid satellite token {satellite:?}: {e}")))?;
@@ -560,8 +559,7 @@ pub fn fit_broadcast_ephemeris(
 pub fn broadcast_record_fit_accuracy(
     source: &EphemerisSource,
     record: &BroadcastRecordJs,
-    #[wasm_bindgen(unchecked_param_type = "BroadcastFitOptions | undefined | null")]
-    options: JsValue,
+    #[wasm_bindgen(unchecked_optional_param_type = "BroadcastFitOptions | null")] options: JsValue,
 ) -> Result<JsValue, JsValue> {
     let options = parse_options(options)?;
     let accuracy = source.with(|source| {

@@ -827,8 +827,8 @@ fn parse_dcb(bytes: &[u8], options: JsValue, policy: Option<String>) -> Result<B
 #[wasm_bindgen(js_name = loadCodeDcb)]
 pub fn load_code_dcb(
     bytes: &[u8],
-    #[wasm_bindgen(unchecked_param_type = "CodeDcbOptions | null | undefined")] options: JsValue,
-    policy: Option<String>,
+    #[wasm_bindgen(unchecked_optional_param_type = "CodeDcbOptions | null")] options: JsValue,
+    #[wasm_bindgen(unchecked_optional_param_type = "string | null")] policy: Option<String>,
 ) -> Result<BiasSet, JsValue> {
     parse_dcb(bytes, options, policy)
 }
@@ -837,8 +837,8 @@ pub fn load_code_dcb(
 #[wasm_bindgen(js_name = loadCodeDcbLossy)]
 pub fn load_code_dcb_lossy(
     bytes: &[u8],
-    #[wasm_bindgen(unchecked_param_type = "CodeDcbOptions | null | undefined")] options: JsValue,
-    policy: Option<String>,
+    #[wasm_bindgen(unchecked_optional_param_type = "CodeDcbOptions | null")] options: JsValue,
+    #[wasm_bindgen(unchecked_optional_param_type = "string | null")] policy: Option<String>,
 ) -> Result<BiasSet, JsValue> {
     parse_dcb(bytes, options, policy)
 }

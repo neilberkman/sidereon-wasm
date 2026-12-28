@@ -788,7 +788,7 @@ pub fn sp3_merge_input_identity(
 /// downloaded. Throws what `mergeSp3` would throw for the options.
 #[wasm_bindgen(js_name = validateSp3MergeOptions)]
 pub fn validate_sp3_merge_options(
-    #[wasm_bindgen(unchecked_param_type = "Sp3MergeOptions | null | undefined")] options: JsValue,
+    #[wasm_bindgen(unchecked_optional_param_type = "Sp3MergeOptions | null")] options: JsValue,
 ) -> Result<(), JsValue> {
     checked_merge_options(options).map(|_| ())
 }

@@ -1277,7 +1277,7 @@ impl TdmMetadata {
     #[wasm_bindgen(js_name = fromRawWithPolicy, unchecked_return_type = "TdmMetadataResult")]
     pub fn from_raw_with_policy(
         #[wasm_bindgen(unchecked_param_type = "TdmFieldInput[]")] fields: JsValue,
-        #[wasm_bindgen(unchecked_param_type = "TdmComment[] | null | undefined")] comments: JsValue,
+        #[wasm_bindgen(unchecked_optional_param_type = "TdmComment[] | null")] comments: JsValue,
         #[wasm_bindgen(unchecked_optional_param_type = "TdmWritePolicyLike")] policy: JsValue,
     ) -> Result<JsValue, JsValue> {
         let fields = fields_from_js(&fields)?;
@@ -1323,7 +1323,7 @@ impl TdmMetadata {
     pub fn replace_raw_with_policy(
         &mut self,
         #[wasm_bindgen(unchecked_param_type = "TdmFieldInput[]")] fields: JsValue,
-        #[wasm_bindgen(unchecked_param_type = "TdmComment[] | null | undefined")] comments: JsValue,
+        #[wasm_bindgen(unchecked_optional_param_type = "TdmComment[] | null")] comments: JsValue,
         #[wasm_bindgen(unchecked_optional_param_type = "TdmWritePolicyLike")] policy: JsValue,
     ) -> Result<JsValue, JsValue> {
         let fields = fields_from_js(&fields)?;

@@ -239,7 +239,7 @@ pub fn predict_range_rate_m_s(
 pub fn solve_velocity_least_squares(
     #[wasm_bindgen(unchecked_param_type = "PppVelocityObservation[]")] observations: JsValue,
     #[wasm_bindgen(unchecked_param_type = "number[] | Float64Array")] receiver_position_m: JsValue,
-    #[wasm_bindgen(unchecked_param_type = "PppVelocityConfig | null | undefined")] config: JsValue,
+    #[wasm_bindgen(unchecked_optional_param_type = "PppVelocityConfig | null")] config: JsValue,
 ) -> Result<JsValue, JsValue> {
     let observations: Vec<VelocityObservationInput> =
         from_js(observations, "velocity observations")?;

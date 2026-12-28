@@ -372,8 +372,8 @@ pub fn observe_with_validity(
     #[wasm_bindgen(unchecked_param_type = "ObserveStation")] station: JsValue,
     #[wasm_bindgen(unchecked_param_type = "EpochInput")] epoch: &JsValue,
     target: &str,
-    #[wasm_bindgen(unchecked_param_type = "ObserveOptions | undefined | null")] options: JsValue,
-    ut1: Option<String>,
+    #[wasm_bindgen(unchecked_optional_param_type = "ObserveOptions | null")] options: JsValue,
+    #[wasm_bindgen(unchecked_optional_param_type = "string | null")] ut1: Option<String>,
 ) -> Result<JsValue, JsValue> {
     let options = parse_analytic_options(options)?;
     validated(observed(
@@ -411,7 +411,7 @@ pub fn observe_spk_body_with_validity(
     #[wasm_bindgen(unchecked_param_type = "EpochInput")] epoch: &JsValue,
     spk: &Spk,
     naif_id: f64,
-    ut1: Option<String>,
+    #[wasm_bindgen(unchecked_optional_param_type = "string | null")] ut1: Option<String>,
     #[wasm_bindgen(unchecked_optional_param_type = "ObserveOptions | null")] options: JsValue,
 ) -> Result<JsValue, JsValue> {
     let options = parse_options(options)?;
@@ -452,7 +452,7 @@ pub fn observe_barycentric_state_with_validity(
     spk: &Spk,
     position_km: &[f64],
     velocity_km_s: &[f64],
-    ut1: Option<String>,
+    #[wasm_bindgen(unchecked_optional_param_type = "string | null")] ut1: Option<String>,
     #[wasm_bindgen(unchecked_optional_param_type = "ObserveOptions | null")] options: JsValue,
 ) -> Result<JsValue, JsValue> {
     let target = barycentric_target(spk, position_km, velocity_km_s)?;

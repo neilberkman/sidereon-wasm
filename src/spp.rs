@@ -1471,10 +1471,12 @@ pub fn solve_spp_with_ssr_exact_epoch_js(
     store: &SsrCorrectionStore,
     #[wasm_bindgen(unchecked_param_type = "SppRequestArgument")] request: JsValue,
     receive_epoch: &ExactEpochValue,
-    fallback_to_broadcast: Option<bool>,
-    #[wasm_bindgen(unchecked_param_type = "number | null | undefined")]
+    #[wasm_bindgen(unchecked_optional_param_type = "boolean | null")] fallback_to_broadcast: Option<
+        bool,
+    >,
+    #[wasm_bindgen(unchecked_optional_param_type = "number | null")]
     allow_regional_provider: JsValue,
-    validity: Option<String>,
+    #[wasm_bindgen(unchecked_optional_param_type = "string | null")] validity: Option<String>,
 ) -> Result<SppSolution, JsValue> {
     let allow_regional_provider =
         crate::ssr::optional_regional_provider(allow_regional_provider, "allowRegionalProvider")?;

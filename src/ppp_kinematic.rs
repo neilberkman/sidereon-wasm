@@ -374,14 +374,18 @@ pub struct PppKinematicConfig {
 impl PppKinematicConfig {
     #[wasm_bindgen(constructor)]
     pub fn new(
+        #[wasm_bindgen(unchecked_optional_param_type = "PppKinematicState | null")]
         initial_state: Option<PppKinematicState>,
+        #[wasm_bindgen(unchecked_optional_param_type = "PppKinematicMotionModel | null")]
         motion: Option<PppKinematicMotionModel>,
+        #[wasm_bindgen(unchecked_optional_param_type = "PppKinematicProcessNoise | null")]
         process_noise: Option<PppKinematicProcessNoise>,
-        new_ambiguity_variance_m2: Option<f64>,
+        #[wasm_bindgen(unchecked_optional_param_type = "number | null")] new_ambiguity_variance_m2: Option<f64>,
         #[wasm_bindgen(
-            unchecked_param_type = "{ weights?: PppWeights | null; tropo?: PppTroposphere | null } | null | undefined"
+            unchecked_optional_param_type = "{ weights?: PppWeights | null; tropo?: PppTroposphere | null } | null"
         )]
         measurement: JsValue,
+        #[wasm_bindgen(unchecked_optional_param_type = "PppRangeCorrections | null")]
         corrections: Option<PppRangeCorrections>,
     ) -> Result<Self, JsValue> {
         let mut inner = KinematicConfig::default();
