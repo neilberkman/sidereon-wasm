@@ -2239,8 +2239,8 @@ pub fn nmea_write_proprietary(
 #[wasm_bindgen(typescript_custom_section)]
 const NMEA_EXTENDED_TYPESCRIPT: &str = r#"
 export interface NmeaParseOptions {
-  allowProprietary?: boolean;
-  requireChecksum?: boolean;
+  allowProprietary?: boolean | null;
+  requireChecksum?: boolean | null;
 }
 
 export type NmeaChecksumState =

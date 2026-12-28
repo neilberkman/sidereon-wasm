@@ -397,19 +397,35 @@ pub fn slant_from_phase(value: f64, f1_hz: f64, f2_hz: f64) -> Result<f64, JsVal
     core_slant_from_phase(value, f1_hz, f2_hz).map_err(tec_error)
 }
 
+fn slant_estimate_to_js(estimate: serde_json::Value) -> Result<JsValue, JsValue> {
+    estimate
+        .serialize(&serde_wasm_bindgen::Serializer::new().serialize_maps_as_objects(true))
+        .map_err(|e| type_error(&e.to_string()))
+}
+
 #[wasm_bindgen(js_name = pppEstimateCodeSlantTec, unchecked_return_type = "PppCodeSlantTecEstimate")]
 pub fn estimate_code(
     #[wasm_bindgen(unchecked_param_type = "PppDualFrequencyObservation")] value: JsValue,
 ) -> Result<JsValue, JsValue> {
     let out = core_estimate_code(&observation(value)?).map_err(tec_error)?;
-    serde_wasm_bindgen::to_value(&serde_json::json!({"satelliteId": out.satellite_id, "ambiguityId": out.ambiguity_id, "codeGeometryFreeM": out.code_geometry_free_m, "slantTecTecu": out.slant_tec_tecu})).map_err(|e| type_error(&e.to_string()))
+    slant_estimate_to_js(serde_json::json!({
+        "satelliteId": out.satellite_id,
+        "ambiguityId": out.ambiguity_id,
+        "codeGeometryFreeM": out.code_geometry_free_m,
+        "slantTecTecu": out.slant_tec_tecu,
+    }))
 }
 #[wasm_bindgen(js_name = pppEstimatePhaseSlantTec, unchecked_return_type = "PppPhaseSlantTecEstimate")]
 pub fn estimate_phase(
     #[wasm_bindgen(unchecked_param_type = "PppDualFrequencyObservation")] value: JsValue,
 ) -> Result<JsValue, JsValue> {
     let out = core_estimate_phase(&observation(value)?).map_err(tec_error)?;
-    serde_wasm_bindgen::to_value(&serde_json::json!({"satelliteId": out.satellite_id, "ambiguityId": out.ambiguity_id, "phaseGeometryFreeM": out.phase_geometry_free_m, "slantTecTecu": out.slant_tec_tecu})).map_err(|e| type_error(&e.to_string()))
+    slant_estimate_to_js(serde_json::json!({
+        "satelliteId": out.satellite_id,
+        "ambiguityId": out.ambiguity_id,
+        "phaseGeometryFreeM": out.phase_geometry_free_m,
+        "slantTecTecu": out.slant_tec_tecu,
+    }))
 }
 #[wasm_bindgen(js_name = pppThinShellMappingFunction)]
 pub fn mapping(elevation_rad: f64, config: Option<PppTecConfig>) -> Result<f64, JsValue> {
@@ -471,7 +487,7 @@ pub fn pierce(
 
 #[wasm_bindgen(typescript_custom_section)]
 const TYPES: &'static str = r#"
-export interface PppDualFrequencyObservation { satelliteId: string; ambiguityId: string; p1M: number; p2M: number; phi1Cyc: number; phi2Cyc: number; f1Hz: number; f2Hz: number; lli1?: number; lli2?: number; }
+export interface PppDualFrequencyObservation { satelliteId: string; ambiguityId: string; p1M: number; p2M: number; phi1Cyc: number; phi2Cyc: number; f1Hz: number; f2Hz: number; lli1?: number | null; lli2?: number | null; }
 export interface PppTecObservation { observation: PppDualFrequencyObservation; elevationRad: number; azimuthRad: number; }
 export interface PppTecEpoch { timeS: number; receiverLatitudeRad: number; receiverLongitudeRad: number; observations: PppTecObservation[]; }
 export interface PppTecLevelingSample { codeSlantTecTecu: number; phaseSlantTecTecu: number; elevationRad: number; }

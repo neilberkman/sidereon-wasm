@@ -730,19 +730,19 @@ pub fn split(
 
 #[wasm_bindgen(typescript_custom_section)]
 const TYPES: &'static str = r#"
-export interface PppDualFrequencyEpoch { gapTimeS?: number; gapEpoch?: ExactEpoch | null; observations: PppDualFrequencyObservation[]; }
+export interface PppDualFrequencyEpoch { gapTimeS?: number | null; gapEpoch?: ExactEpoch | null; observations: PppDualFrequencyObservation[]; }
 export interface PppMelbourneWubbenaUpdate { melbourneWubbenaCycles: number; slip: boolean; }
 export interface PppGeometryFreeUpdate { geometryFreeM: number; slip: boolean; reset: boolean; }
 export type PppCycleSlipReason = "lli" | "dataGap" | "geometryFree" | "melbourneWubbena";
 export interface PppCycleSlipFlagObservation { satelliteId: string; slip: boolean; reasons: PppCycleSlipReason[]; }
-export interface PppCycleSlipOptions { gfThresholdM?: number; mwThresholdCycles?: number; minArcGapS?: number; }
+export interface PppCycleSlipOptions { gfThresholdM?: number | null; mwThresholdCycles?: number | null; minArcGapS?: number | null; }
 export type PppCycleSlipPolicy = "error" | "dropSatellite" | "splitArc";
 export interface PppPreparedFloatObservation { satelliteId: string; ambiguityId: string; codeM: number; phaseM: number; }
 export interface PppPreparedFloatEpoch { epochIndex: bigint; observations: PppPreparedFloatObservation[]; }
 export interface PppSplitArc { satelliteId: string; ambiguityId: string; startEpochIndex: bigint; endEpochIndex: bigint; nEpochs: bigint; }
 export interface PppWideLanePrepResultValue { epochs: PppPreparedFloatEpoch[]; wavelengthsM: Record<string, number>; offsetsM: Record<string, number>; wideLaneCycles: Record<string, bigint>; droppedSats: string[]; splitArcs: PppSplitArc[]; }
 export interface PppFloatCycleSlipObservation { satelliteId: string; ambiguityId: string; raw?: PppDualFrequencyObservation | null; }
-export interface PppFloatCycleSlipEpoch { gapTimeS?: number; gapEpoch?: ExactEpoch | null; observations: PppFloatCycleSlipObservation[]; }
+export interface PppFloatCycleSlipEpoch { gapTimeS?: number | null; gapEpoch?: ExactEpoch | null; observations: PppFloatCycleSlipObservation[]; }
 export interface PppFloatCycleSlipTaggedObservation { satelliteId: string; ambiguityId: string; }
 export interface PppFloatCycleSlipTaggedEpoch { observations: PppFloatCycleSlipTaggedObservation[]; }
 "#;

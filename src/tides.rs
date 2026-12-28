@@ -1323,9 +1323,9 @@ const TS_STATION_DISPLACEMENT: &str = r#"
 /** Request for station displacement in ECEF metres. Ocean grids are 3-by-11 BLQ values. */
 export type StationDisplacementRequest = {
   year: number; month: number; day: number; hour: number; minute: number; second: number;
-  xpArcsec?: number; ypArcsec?: number; solidEarthTide?: boolean; poleTide?: boolean;
-  oceanAmplitudeM?: number[][]; oceanPhaseDeg?: number[][];
-  constants?: StationTideConstants; validity?: "strict" | "permissive";
+  xpArcsec?: number | null; ypArcsec?: number | null; solidEarthTide?: boolean | null; poleTide?: boolean | null;
+  oceanAmplitudeM?: number[][] | null; oceanPhaseDeg?: number[][] | null;
+  constants?: StationTideConstants | null; validity?: "strict" | "permissive" | null;
 } & (
   | { stationEcefM: [number, number, number]; stationGeodetic?: never }
   | { stationEcefM?: never; stationGeodetic: { latitudeRad: number; longitudeRad: number; heightM: number } }
@@ -1338,9 +1338,9 @@ export interface StationDisplacementResult {
   degraded: "beforeCoverage" | "afterCoverage" | null;
 }
 export type StationDisplacementBatchRequest = {
-  epochs: Array<{ year: number; month: number; day: number; hour: number; minute: number; second: number; xpArcsec?: number; ypArcsec?: number }>;
-  solidEarthTide?: boolean; poleTide?: boolean; oceanAmplitudeM?: number[][]; oceanPhaseDeg?: number[][];
-  constants?: StationTideConstants; validity?: "strict" | "permissive";
+  epochs: Array<{ year: number; month: number; day: number; hour: number; minute: number; second: number; xpArcsec?: number | null; ypArcsec?: number | null }>;
+  solidEarthTide?: boolean | null; poleTide?: boolean | null; oceanAmplitudeM?: number[][] | null; oceanPhaseDeg?: number[][] | null;
+  constants?: StationTideConstants | null; validity?: "strict" | "permissive" | null;
 } & (
   | { stationEcefM: [number, number, number]; stationGeodetic?: never }
   | { stationEcefM?: never; stationGeodetic: { latitudeRad: number; longitudeRad: number; heightM: number } }

@@ -6,11 +6,16 @@ import {
   PppTecConfig,
   VMF_SITE_MAX_SAMPLES,
   VMF_SITE_SINGLE_SAMPLE_CLAMP_DAYS,
+  pppCodeGeometryFreeM,
+  pppEstimateCodeSlantTec,
+  pppEstimatePhaseSlantTec,
   pppEstimateTec,
   pppIonosphericPiercePoint,
   pppLevelSlantTecArc,
+  pppPhaseGeometryFreeM,
   pppRaimGlobalTest,
   pppSlantTecFromCodeGeometryFreeM,
+  pppSlantTecFromPhaseGeometryFreeM,
   pppTecGroupDelayCoefficient,
   pppThinShellMappingFunction,
 } from "../pkg-node/sidereon.js";
@@ -230,4 +235,32 @@ test("PPP protection levels distinguish unsupported noncentrality and degrees of
     (e) =>
       e.details.kind === "UNSUPPORTED_DOF" && e.details.dof === 100001 && e.details.max === 100000,
   );
+});
+
+test("the slant TEC of one observation is a plain object with the declared properties", () => {
+  const [f1Hz, f2Hz] = [1575.42e6, 1227.6e6];
+  const observation = {
+    satelliteId: "G01",
+    ambiguityId: "G01-1",
+    p1M: 2e7,
+    p2M: 2.0000005e7,
+    phi1Cyc: 1.05e8,
+    phi2Cyc: 8.2e7,
+    f1Hz,
+    f2Hz,
+  };
+  const codeGeometryFreeM = pppCodeGeometryFreeM(observation);
+  assert.deepStrictEqual(pppEstimateCodeSlantTec(observation), {
+    satelliteId: "G01",
+    ambiguityId: "G01-1",
+    codeGeometryFreeM,
+    slantTecTecu: pppSlantTecFromCodeGeometryFreeM(codeGeometryFreeM, f1Hz, f2Hz),
+  });
+  const phaseGeometryFreeM = pppPhaseGeometryFreeM(observation);
+  assert.deepStrictEqual(pppEstimatePhaseSlantTec({ ...observation, lli1: null }), {
+    satelliteId: "G01",
+    ambiguityId: "G01-1",
+    phaseGeometryFreeM,
+    slantTecTecu: pppSlantTecFromPhaseGeometryFreeM(phaseGeometryFreeM, f1Hz, f2Hz),
+  });
 });

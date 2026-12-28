@@ -948,14 +948,14 @@ export type HorizonEarthModelInput =
   | "wgs84Egm96OneDegree";
 
 export interface HorizonMaskOptions {
-  azimuthStepDeg?: number;
-  minRangeM?: number;
-  maxRangeM?: number;
-  rangeStepM?: number;
-  antennaHeightM?: number;
+  azimuthStepDeg?: number | null;
+  minRangeM?: number | null;
+  maxRangeM?: number | null;
+  rangeStepM?: number | null;
+  antennaHeightM?: number | null;
   earthModel?: HorizonEarthModelInput | null;
-  interpolation?: "bilinear" | "nearest" | "nearestPosting";
-  coverage?: HorizonCoveragePolicy | "requireComplete" | "allowPartial";
+  interpolation?: "bilinear" | "nearest" | "nearestPosting" | null;
+  coverage?: HorizonCoveragePolicy | "requireComplete" | "allowPartial" | null;
 }
 
 export interface HorizonLimitingPoint {

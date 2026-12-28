@@ -176,7 +176,7 @@ struct BroadcastFitOptionsJs {
 /// interval.
 #[wasm_bindgen(
     js_name = broadcastFitOptionsForMessage,
-    unchecked_return_type = "BroadcastFitOptions"
+    unchecked_return_type = "Stated<BroadcastFitOptions>"
 )]
 pub fn broadcast_fit_options_for_message(message: BroadcastFitMessage) -> Result<JsValue, JsValue> {
     let core = CoreBroadcastFitOptions::for_message(message.into());
@@ -600,15 +600,15 @@ export type BroadcastFitMessageInput =
     | "gps_cnav";
 
 export interface BroadcastFitOptions {
-    message?: BroadcastFitMessageInput;
-    fitIntervalS?: number;
-    sampleStepS?: number;
-    ftol?: number;
-    xtol?: number;
-    gtol?: number;
-    maxNfev?: number;
+    message?: BroadcastFitMessageInput | null;
+    fitIntervalS?: number | null;
+    sampleStepS?: number | null;
+    ftol?: number | null;
+    xtol?: number | null;
+    gtol?: number | null;
+    maxNfev?: number | null;
     /** Method of the trust-region step. Default "minpackLmpar". */
-    subproblem?: TrustRegionSubproblemLike;
+    subproblem?: TrustRegionSubproblemLike | null;
 }
 
 export interface BroadcastFitAccuracy {

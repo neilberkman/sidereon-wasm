@@ -309,7 +309,7 @@ export interface SppDopplerObservation {
   satelliteId: string;
   dopplerHz: number;
   carrierHz: number;
-  satClockDriftSS?: number;
+  satClockDriftSS?: number | null;
 }
 
 export interface DopplerVelocityOptions {
@@ -3262,11 +3262,11 @@ const RTKLIB_SPP_TYPES: &str = r#"
 /** Input request for `solveRtklib`, carrying only the fields the estimator reads. */
 export interface RtklibSppRequest {
     observations: SppObservation[];
-    initialPositionM?: Vec3;
-    corrections?: SppCorrections;
-    klobuchar?: { alpha?: Vec4; beta?: Vec4 };
+    initialPositionM?: Vec3 | null;
+    corrections?: SppCorrections | null;
+    klobuchar?: { alpha?: Vec4 | null; beta?: Vec4 | null } | null;
     /** Defaults to "singleFrequency"; any other code is refused with RtklibSppError("invalidInput"). */
-    pseudorangeCode?: PseudorangeCode;
+    pseudorangeCode?: PseudorangeCode | null;
 }
 
 /** Details returned by `RtklibSppError`. */

@@ -348,83 +348,83 @@ pub(crate) fn reject_force_model_property(parent: &JsValue, key: &str) -> Result
 const FORCE_MODEL_TYPES: &str = r#"
 export type TideSystem = "tideFree" | "zeroTide" | "meanTide";
 export type ZonalCoefficientsInput = {
-  j2?: number; j3?: number; j4?: number; j5?: number; j6?: number;
-  tideSystem?: TideSystem;
+  j2?: number | null; j3?: number | null; j4?: number | null; j5?: number | null; j6?: number | null;
+  tideSystem?: TideSystem | null;
 };
-export type SolidEarthTideGravityInput = { tideSystem?: TideSystem };
+export type SolidEarthTideGravityInput = { tideSystem?: TideSystem | null };
 
 /** Parameters and eclipse settings for cannonball solar radiation pressure. */
 export type SolarRadiationPressureInput = {
   cr: number;
-  pressureNM2?: number;
-  auKm?: number;
-  shadowFunction?: ShadowFunction;
-  earthShadowModel?: EarthShadowModel;
+  pressureNM2?: number | null;
+  auKm?: number | null;
+  shadowFunction?: ShadowFunction | null;
+  earthShadowModel?: EarthShadowModel | null;
   /**
    * Whether the Moon shadows the satellite too. Defaults to true, and to false
    * with `ShadowFunction.Conical`, which has no shadow of the Moon and refuses
    * true.
    */
-  moonEclipse?: boolean;
+  moonEclipse?: boolean | null;
 } & ({ areaToMassM2Kg: number } | { areaM2: number; massKg: number });
 
 /** Parameters for Earth albedo and thermal radiation pressure. */
 export interface EarthRadiationPressureInput {
   cr: number;
   areaToMassM2Kg: number;
-  moonEclipse?: boolean;
+  moonEclipse?: boolean | null;
 }
 
 /** Degree and order limits for the embedded EGM96 field. */
 export interface SphericalHarmonicInput {
-  model?: "earth" | "egm96" | "EGM96";
-  maxDegree?: number;
-  maxOrder?: number;
-  degree?: number;
-  order?: number;
+  model?: "earth" | "egm96" | "EGM96" | null;
+  maxDegree?: number | null;
+  maxOrder?: number | null;
+  degree?: number | null;
+  order?: number | null;
 }
 
 /** Options for the embedded zonal gravity model. */
 export interface ZonalGravityInput {
-  maxDegree?: number;
-  j2?: boolean;
-  j3?: boolean;
-  j4?: boolean;
-  j5?: boolean;
-  j6?: boolean;
-  muKm3S2?: number;
-  reKm?: number;
-  coefficients?: ZonalCoefficientsInput;
+  maxDegree?: number | null;
+  j2?: boolean | null;
+  j3?: boolean | null;
+  j4?: boolean | null;
+  j5?: boolean | null;
+  j6?: boolean | null;
+  muKm3S2?: number | null;
+  reKm?: number | null;
+  coefficients?: ZonalCoefficientsInput | null;
 }
 
 /** Built-in force configuration for numerical propagation and orbit fitting. */
 export type NumericalForceModel =
   | "two_body" | "two_body_j2" | "earth_phase_a" | "earthPhaseA" | "earth_phase_b" | "earthPhaseB" | "composite"
-  | { kind: "two_body"; muKm3S2?: number; twoBodyMuKm3S2?: number }
-  | { kind: "two_body_j2"; muKm3S2?: number; twoBodyMuKm3S2?: number; reKm?: number; j2?: number }
-  | { kind: "earth_phase_a" | "earthPhaseA"; solarRadiationPressure?: false | "none" | SolarRadiationPressureInput; srp?: false | "none" | SolarRadiationPressureInput }
-  | { kind: "earth_phase_b" | "earthPhaseB"; maxDegree?: number; maxOrder?: number; degree?: number; order?: number; solarRadiationPressure?: false | "none" | SolarRadiationPressureInput; srp?: false | "none" | SolarRadiationPressureInput }
+  | { kind: "two_body"; muKm3S2?: number | null; twoBodyMuKm3S2?: number | null }
+  | { kind: "two_body_j2"; muKm3S2?: number | null; twoBodyMuKm3S2?: number | null; reKm?: number | null; j2?: number | null }
+  | { kind: "earth_phase_a" | "earthPhaseA"; solarRadiationPressure?: false | "none" | SolarRadiationPressureInput | null; srp?: false | "none" | SolarRadiationPressureInput | null }
+  | { kind: "earth_phase_b" | "earthPhaseB"; maxDegree?: number | null; maxOrder?: number | null; degree?: number | null; order?: number | null; solarRadiationPressure?: false | "none" | SolarRadiationPressureInput | null; srp?: false | "none" | SolarRadiationPressureInput | null }
   | {
-      kind?: "composite";
-      twoBody?: boolean;
-      twoBodyMuKm3S2?: number;
-      muKm3S2?: number;
-      zonal?: boolean | "none" | "j2" | "J2" | "j2_j6" | "j2ThroughJ6" | "J2ThroughJ6" | ZonalGravityInput;
-      sphericalHarmonic?: boolean | "none" | "earth" | "egm96" | SphericalHarmonicInput;
-      geopotential?: boolean | "none" | "earth" | "egm96" | SphericalHarmonicInput;
-      thirdBody?: boolean | "none" | "sun" | "moon" | "sun_moon" | "sunMoon" | "sun_and_moon" | { sun?: boolean; moon?: boolean; gmSunKm3S2?: number; gmMoonKm3S2?: number };
-      solidEarthTide?: boolean | "none" | "default" | "solidEarthTide" | "solid_earth_tide" | SolidEarthTideGravityInput;
-      solidEarthPoleTide?: boolean | "none" | "default" | "solidEarthPoleTide" | "solid_earth_pole_tide" | Record<string, never>;
-      solarRadiationPressure?: false | "none" | SolarRadiationPressureInput;
-      srp?: false | "none" | SolarRadiationPressureInput;
-      earthRadiationPressure?: EarthRadiationPressureInput;
-      relativity?: boolean | "none" | "schwarzschild" | { muKm3S2?: number; cKmS?: number };
+      kind?: "composite" | null;
+      twoBody?: boolean | null;
+      twoBodyMuKm3S2?: number | null;
+      muKm3S2?: number | null;
+      zonal?: boolean | "none" | "j2" | "J2" | "j2_j6" | "j2ThroughJ6" | "J2ThroughJ6" | ZonalGravityInput | null;
+      sphericalHarmonic?: boolean | "none" | "earth" | "egm96" | SphericalHarmonicInput | null;
+      geopotential?: boolean | "none" | "earth" | "egm96" | SphericalHarmonicInput | null;
+      thirdBody?: boolean | "none" | "sun" | "moon" | "sun_moon" | "sunMoon" | "sun_and_moon" | { sun?: boolean | null; moon?: boolean | null; gmSunKm3S2?: number | null; gmMoonKm3S2?: number | null } | null;
+      solidEarthTide?: boolean | "none" | "default" | "solidEarthTide" | "solid_earth_tide" | SolidEarthTideGravityInput | null;
+      solidEarthPoleTide?: boolean | "none" | "default" | "solidEarthPoleTide" | "solid_earth_pole_tide" | Record<string, never> | null;
+      solarRadiationPressure?: false | "none" | SolarRadiationPressureInput | null;
+      srp?: false | "none" | SolarRadiationPressureInput | null;
+      earthRadiationPressure?: EarthRadiationPressureInput | null;
+      relativity?: boolean | "none" | "schwarzschild" | { muKm3S2?: number | null; cKmS?: number | null } | null;
     };
 
 /** Drag configuration with fixed space weather unless a table is supplied. */
 export type NumericalDragOptions = {
-  cutoffAltitudeKm?: number;
-  spaceWeather?: { f107?: number; f107a?: number; ap?: number };
+  cutoffAltitudeKm?: number | null;
+  spaceWeather?: { f107?: number | null; f107a?: number | null; ap?: number | null } | null;
 } & (
   | { bcFactorM2Kg: number }
   | { ballisticCoefficientKgM2: number }

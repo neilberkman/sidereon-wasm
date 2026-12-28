@@ -22,38 +22,38 @@ export interface SourceSensor {
     /** Sensor position in a caller-chosen 2D or 3D Cartesian frame, in metres. */
     positionM: number[] | Float64Array;
     /** Optional propagation-speed override for this sensor, in metres per second. */
-    propagationSpeedMS?: number;
+    propagationSpeedMS?: number | null;
 }
 
 export type SourceLocateMode = "toa" | "ToA" | "TOA" | "tdoa" | "TDOA";
 
 export interface SourceSolveModeObject {
-    mode?: SourceLocateMode;
-    referenceSensor?: number;
+    mode?: SourceLocateMode | null;
+    referenceSensor?: number | null;
 }
 
 export type SourceSolveMode = SourceLocateMode | SourceSolveModeObject;
 
 export interface SourceLocateOptions {
-    mode?: SourceLocateMode;
+    mode?: SourceLocateMode | null;
     /** Reference sensor index for TDOA mode; defaults to zero. */
-    referenceSensor?: number;
+    referenceSensor?: number | null;
     /** Timing standard deviation used for covariance, CRLB, and influence scores. */
-    timingSigmaS?: number;
+    timingSigmaS?: number | null;
     /**
      * Whether to compute per-sensor leave-one-out influence diagnostics.
      * Defaults to true. Set to false to skip one nonlinear re-solve per sensor;
      * perSensorInfluence is then empty and every other output is bit-identical.
      */
-    includeInfluence?: boolean;
-    loss?: "linear" | "softL1" | "soft_l1" | "huber" | "cauchy" | "arctan";
-    fScaleS?: number;
-    ftol?: number;
-    xtol?: number;
-    gtol?: number;
-    maxNfev?: number;
+    includeInfluence?: boolean | null;
+    loss?: "linear" | "softL1" | "soft_l1" | "huber" | "cauchy" | "arctan" | null;
+    fScaleS?: number | null;
+    ftol?: number | null;
+    xtol?: number | null;
+    gtol?: number | null;
+    maxNfev?: number | null;
     /** Method of the trust-region step. Default "minpackLmpar". */
-    subproblem?: TrustRegionSubproblemLike;
+    subproblem?: TrustRegionSubproblemLike | null;
 }
 
 export interface SourceInitialGuess {
@@ -154,12 +154,12 @@ export type Sp3ArtifactIdentity = Sp3ArtifactIdentityInput;
 
 export interface Sp3MergeIdentityOptions {
     /** Finite, non-negative position agreement tolerance in meters. */
-    positionToleranceM?: number;
+    positionToleranceM?: number | null;
     /** Finite, non-negative clock agreement tolerance in seconds. */
-    clockToleranceS?: number;
-    minAgree?: number;
-    clockMinCommon?: number;
-    combine?: "mean" | "median" | "precedence";
+    clockToleranceS?: number | null;
+    minAgree?: number | null;
+    clockMinCommon?: number | null;
+    combine?: "mean" | "median" | "precedence" | null;
     /**
      * mergeSp3 refuses "satellite_arc" unless combine is "precedence".
      *
@@ -169,12 +169,12 @@ export interface Sp3MergeIdentityOptions {
      * residuals. List the finer source first, which needs no setting, or state a
      * larger baseM in its orbitResidualTolerance.
      */
-    precedenceScope?: "cell" | "satellite_arc";
-    outlierReject?: { positionToleranceM: number; clockToleranceS: number };
-    targetEpochIntervalS?: number;
-    systems?: string[];
-    assertedFrameLabelSets?: string[][];
-    helmert?: boolean;
+    precedenceScope?: "cell" | "satellite_arc" | null;
+    outlierReject?: { positionToleranceM: number; clockToleranceS: number } | null;
+    targetEpochIntervalS?: number | null;
+    systems?: string[] | null;
+    assertedFrameLabelSets?: string[][] | null;
+    helmert?: boolean | null;
     verifyContinuity?: Sp3ContinuityOptions | null;
     /** Record per-epoch provenance; omitted or null records none. */
     provenance?: "summary" | "full" | null;
@@ -229,17 +229,17 @@ export interface Sp3OrbitResidualTolerance {
      * unattested, because the check does not judge the stretches that only the coarser
      * source covers; windows that do not rest on them can still be accepted.
      */
-    baseM?: number;
+    baseM?: number | null;
     /** Factor on the interpolation error bound; default 1. */
-    boundFactor?: number;
+    boundFactor?: number | null;
     /** The largest tolerance a sample passes with, in meters; default 1. At least baseM. */
-    maximumM?: number;
+    maximumM?: number | null;
     /** Limits by system, such as "G" or "gps". Both names of one system together are refused. */
-    systems?: Record<string, Sp3OrbitLimits>;
+    systems?: Record<string, Sp3OrbitLimits> | null;
     /** Limits by satellite, such as "G01"; used before those of the system. */
-    satellites?: Record<string, Sp3OrbitLimits>;
+    satellites?: Record<string, Sp3OrbitLimits> | null;
     /** Whether the limits of the GNSS constellations apply where none are stated; default true. */
-    builtInLimits?: boolean;
+    builtInLimits?: boolean | null;
 }
 
 export interface ContinuityDefect {
@@ -404,11 +404,14 @@ export interface SurfaceMetInput {
     relativeHumidity: number;
 }
 
+/** An options object with a value for every property, as the package returns it. */
+export type Stated<T> = { [K in keyof T]-?: NonNullable<T[K]> };
+
 export interface RobustOptions {
-    huberK?: number;
-    scaleFloorM?: number;
-    maxOuter?: number;
-    outerTolM?: number;
+    huberK?: number | null;
+    scaleFloorM?: number | null;
+    maxOuter?: number | null;
+    outerTolM?: number | null;
 }
 
 export interface SppObservation {
@@ -422,8 +425,8 @@ export interface SppObservation {
  * neither on nor stated as false, they are refused with a TypeError.
  */
 export interface SppCorrections {
-    ionosphere?: boolean;
-    troposphere?: boolean;
+    ionosphere?: boolean | null;
+    troposphere?: boolean | null;
 }
 
 export interface SbasIgpInput {
@@ -431,11 +434,11 @@ export interface SbasIgpInput {
     lonDeg: number;
     verticalDelayM: number;
     giveVarianceM2?: number | null;
-    t0J2000S?: number;
+    t0J2000S?: number | null;
 }
 
 export interface SbasIonoGridInput {
-    iodi?: number;
+    iodi?: number | null;
     igps: SbasIgpInput[];
     /** Defaults to "do229". */
     varianceModel?: SbasIonoVarianceModelLike | null;
@@ -454,36 +457,36 @@ export interface SppRequest {
     tRxSecondOfDayS: number;
     dayOfYear: number;
     /** solveBroadcast uses this exact civil label when it agrees with tRxJ2000S. */
-    epoch?: RinexSppEpochTime;
-    initialGuess?: Vec4;
-    corrections?: SppCorrections;
-    klobuchar?: { alpha?: Vec4; beta?: Vec4 };
-    beidouKlobuchar?: { alpha?: Vec4; beta?: Vec4 };
+    epoch?: RinexSppEpochTime | null;
+    initialGuess?: Vec4 | null;
+    corrections?: SppCorrections | null;
+    klobuchar?: { alpha?: Vec4 | null; beta?: Vec4 | null } | null;
+    beidouKlobuchar?: { alpha?: Vec4 | null; beta?: Vec4 | null } | null;
     /** Galileo broadcast [ai0, ai1, ai2]. Null or absent selects GPS Klobuchar. */
     galileoNequick?: Vec3 | null;
     /**
      * How the solve evaluates NeQuick-G where galileoNequick selects it. Defaults
      * to "exact". "fast" is refused where the solve does not evaluate NeQuick-G.
      */
-    nequickGArithmetic?: NequickGArithmetic;
+    nequickGArithmetic?: NequickGArithmetic | null;
     /** Optional SBAS ionospheric grid handle or plain object. Other ionosphere coefficients are refused beside it. */
     sbasIono?: SbasIonoGrid | SbasIonoGridInput | null;
-    met?: SurfaceMetInput;
-    glonassChannels?: Array<[number, number]>;
-    withGeodetic?: boolean;
-    robust?: RobustOptions;
-    coarseSearchSeeds?: number;
-    maxPdop?: number;
-    maxGdop?: number;
+    met?: SurfaceMetInput | null;
+    glonassChannels?: Array<[number, number]> | null;
+    withGeodetic?: boolean | null;
+    robust?: RobustOptions | null;
+    coarseSearchSeeds?: number | null;
+    maxPdop?: number | null;
+    maxGdop?: number | null;
     /** This limit and the next two are checked with the engine's values when left out. */
-    minPlausibleRadiusM?: number;
-    maxPlausibleRadiusM?: number;
-    maxConvergedResidualRmsM?: number;
-    validation?: SolutionValidationOptionsInput;
+    minPlausibleRadiusM?: number | null;
+    maxPlausibleRadiusM?: number | null;
+    maxConvergedResidualRmsM?: number | null;
+    validation?: SolutionValidationOptionsInput | null;
     /** Defaults to "singleFrequency"; the broadcast group delay applies to single-frequency code only. */
-    pseudorangeCode?: PseudorangeCode;
-    qzssClock?: QzssClock;
-    troposphereModel?: TroposphereModel;
+    pseudorangeCode?: PseudorangeCode | null;
+    qzssClock?: QzssClock | null;
+    troposphereModel?: TroposphereModel | null;
 }
 
 /**
@@ -520,7 +523,7 @@ export interface NequickGEval {
     satelliteLatDeg: number;
     satelliteHeightM: number;
     /** Defaults to "exact". */
-    nequickGArithmetic?: NequickGArithmetic;
+    nequickGArithmetic?: NequickGArithmetic | null;
 }
 
 export type PseudorangeCode = "singleFrequency" | "ionosphereFree";
@@ -536,31 +539,31 @@ export type TroposphereModel = "rtklib" | "saastamoinenNiell";
 export interface SolutionValidationOptionsInput {
     maxPdop?: number | null;
     maxGdop?: number | null;
-    minPlausibleRadiusM?: number;
-    maxPlausibleRadiusM?: number;
-    maxConvergedResidualRmsM?: number;
+    minPlausibleRadiusM?: number | null;
+    maxPlausibleRadiusM?: number | null;
+    maxConvergedResidualRmsM?: number | null;
 }
 
 export interface FdeRequest extends SppRequest {
     /** Not read. The solve takes its time from tRxJ2000S. */
-    epoch?: RinexSppEpochTime;
-    pFa?: number;
+    epoch?: RinexSppEpochTime | null;
+    pFa?: number | null;
     weights?: RaimWeightsInput | RaimWeights | RaimWeightsMode | {
         mode: "solution" | "unit" | "bySatellite";
-        satelliteIds?: string[];
-        weights?: number[] | Float64Array;
-        values?: number[] | Float64Array;
-    };
-    weightsMode?: RaimWeightsMode;
-    nSystems?: number;
-    weightEntries?: Array<{ satelliteId: string; elevationDeg: number; cn0Dbhz?: number }>;
-    varianceOptions?: { aM?: number; bM?: number; model?: "elevation" | "elevation_cn0"; cn0Dbhz?: number; cn0ScaleM2?: number };
-    maxExclusions?: number;
-    maxExclusionRmsM?: number;
-    minPlausibleRadiusM?: number;
-    maxPlausibleRadiusM?: number;
-    maxConvergedResidualRmsM?: number;
-    validation?: SolutionValidationOptionsInput;
+        satelliteIds?: string[] | null;
+        weights?: number[] | Float64Array | null;
+        values?: number[] | Float64Array | null;
+    } | null;
+    weightsMode?: RaimWeightsMode | null;
+    nSystems?: number | null;
+    weightEntries?: Array<{ satelliteId: string; elevationDeg: number; cn0Dbhz?: number | null }> | null;
+    varianceOptions?: { aM?: number | null; bM?: number | null; model?: "elevation" | "elevation_cn0" | null; cn0Dbhz?: number | null; cn0ScaleM2?: number | null } | null;
+    maxExclusions?: number | null;
+    maxExclusionRmsM?: number | null;
+    minPlausibleRadiusM?: number | null;
+    maxPlausibleRadiusM?: number | null;
+    maxConvergedResidualRmsM?: number | null;
+    validation?: SolutionValidationOptionsInput | null;
 }
 
 export type RinexSppAssemblySourceInput = BroadcastEphemeris | Sp3 | RinexSppSource;
@@ -595,9 +598,9 @@ export type SppRequestArgument = Omit<
     SppRequest,
     "initialGuess" | "klobuchar" | "beidouKlobuchar" | "galileoNequick"
 > & {
-    initialGuess?: Vec4 | number[];
-    klobuchar?: { alpha?: Vec4 | number[]; beta?: Vec4 | number[] };
-    beidouKlobuchar?: { alpha?: Vec4 | number[]; beta?: Vec4 | number[] };
+    initialGuess?: Vec4 | number[] | null;
+    klobuchar?: { alpha?: Vec4 | number[] | null; beta?: Vec4 | number[] | null } | null;
+    beidouKlobuchar?: { alpha?: Vec4 | number[] | null; beta?: Vec4 | number[] | null } | null;
     /** Galileo broadcast [ai0, ai1, ai2]. Null or absent selects GPS Klobuchar. */
     galileoNequick?: Vec3 | number[] | null;
 };
@@ -629,16 +632,16 @@ export type SppNoPolicyRequest = Omit<
  * long batches in a worker, or choose nequickGArithmetic: "fast".
  */
 export interface SppBatchOptions {
-    withGeodetic?: boolean;
-    coarseSearchSeeds?: number;
-    maxPdop?: number;
-    maxGdop?: number;
-    minPlausibleRadiusM?: number;
-    maxPlausibleRadiusM?: number;
-    maxConvergedResidualRmsM?: number;
-    validation?: SolutionValidationOptionsInput;
+    withGeodetic?: boolean | null;
+    coarseSearchSeeds?: number | null;
+    maxPdop?: number | null;
+    maxGdop?: number | null;
+    minPlausibleRadiusM?: number | null;
+    maxPlausibleRadiusM?: number | null;
+    maxConvergedResidualRmsM?: number | null;
+    validation?: SolutionValidationOptionsInput | null;
     /** Replaces the nequickGArithmetic of the epochs or of the RINEX options. */
-    nequickGArithmetic?: NequickGArithmetic;
+    nequickGArithmetic?: NequickGArithmetic | null;
 }
 
 export interface CoverageError extends Error {
@@ -664,26 +667,26 @@ export type GalileoIonosphereModel = "gpsKlobuchar" | "nequickG";
 
 export interface RinexSppOptions {
     /** Defaults to gpsKlobuchar. nequickG requires GAL coefficients for Galileo. */
-    galileoIonosphere?: GalileoIonosphereModel;
+    galileoIonosphere?: GalileoIonosphereModel | null;
     /**
      * How the solve evaluates NeQuick-G. Defaults to "exact". "fast" is refused
      * with gpsKlobuchar. Assembled rows do not carry it: set it again in the
      * request of the solve that takes a row.
      */
-    nequickGArithmetic?: NequickGArithmetic;
+    nequickGArithmetic?: NequickGArithmetic | null;
     /**
      * Codes of each system in order of preference. A system that is not named, or
      * named with an empty list, is left out. Without a policy the codes of
      * SignalPolicy.defaultFor hold.
      */
-    signalPolicy?: Record<string, string[]>;
-    corrections?: SppCorrections;
-    initialGuess?: Vec4;
-    satellites?: string[];
-    met?: SurfaceMetInput;
-    robust?: RobustOptions;
-    qzssClock?: QzssClock;
-    troposphereModel?: TroposphereModel;
+    signalPolicy?: Record<string, string[]> | null;
+    corrections?: SppCorrections | null;
+    initialGuess?: Vec4 | null;
+    satellites?: string[] | null;
+    met?: SurfaceMetInput | null;
+    robust?: RobustOptions | null;
+    qzssClock?: QzssClock | null;
+    troposphereModel?: TroposphereModel | null;
 }
 
 export type RinexSppSolveOptions = SppBatchOptions;
@@ -711,7 +714,7 @@ export interface RinexSppEpochInputs {
     tRxSecondOfDayS: number;
     dayOfYear: number;
     initialGuess: [number, number, number, number];
-    corrections: Required<SppCorrections>;
+    corrections: Stated<SppCorrections>;
     glonassChannels: Array<[number, number]>;
     galileoNequick?: [number, number, number] | null;
     klobuchar?: NonNullable<SppRequest["klobuchar"]>;
@@ -727,7 +730,8 @@ export interface AssembledSppEpochInputs extends RinexSppEpochInputs {
     klobuchar: { alpha: Vec4; beta: Vec4 };
     /** Left out where the options state no weather. */
     met?: SurfaceMetInput;
-    robust?: Required<RobustOptions>;
+    beidouKlobuchar?: { alpha: Vec4; beta: Vec4 };
+    robust?: Stated<RobustOptions>;
 }
 
 /**
@@ -747,22 +751,22 @@ export interface AssembledSppEpochInputs extends RinexSppEpochInputs {
  */
 export interface StaticSolveOptions {
     /** Start of the iteration. Without it the solve starts at the guess of the first epoch. */
-    initialPositionM?: [number, number, number];
-    withGeodetic?: boolean;
-    robust?: RobustOptions;
-    qzssClock?: QzssClock;
-    troposphereModel?: TroposphereModel;
-    nequickGArithmetic?: NequickGArithmetic;
-    maxPdop?: number;
-    maxGdop?: number;
+    initialPositionM?: [number, number, number] | null;
+    withGeodetic?: boolean | null;
+    robust?: RobustOptions | null;
+    qzssClock?: QzssClock | null;
+    troposphereModel?: TroposphereModel | null;
+    nequickGArithmetic?: NequickGArithmetic | null;
+    maxPdop?: number | null;
+    maxGdop?: number | null;
     /** This limit and the next two are checked with the engine's values when left out. */
-    minPlausibleRadiusM?: number;
-    maxPlausibleRadiusM?: number;
-    maxConvergedResidualRmsM?: number;
-    validation?: SolutionValidationOptionsInput;
-    coarseSearchSeeds?: number;
+    minPlausibleRadiusM?: number | null;
+    maxPlausibleRadiusM?: number | null;
+    maxConvergedResidualRmsM?: number | null;
+    validation?: SolutionValidationOptionsInput | null;
+    coarseSearchSeeds?: number | null;
     /** Method of the trust-region step. Default "minpackLmpar". */
-    subproblem?: TrustRegionSubproblemLike;
+    subproblem?: TrustRegionSubproblemLike | null;
 }
 
 export interface PppCodeBiasOption extends CodeBiasOptions {
@@ -770,11 +774,11 @@ export interface PppCodeBiasOption extends CodeBiasOptions {
 }
 
 export interface PppCorrectionOptions {
-    solidEarthTide?: boolean;
-    phaseWindup?: boolean;
-    ut1Validity?: "strict" | "permissive";
+    solidEarthTide?: boolean | null;
+    phaseWindup?: boolean | null;
+    ut1Validity?: "strict" | "permissive" | null;
     /** Refused with a TypeError unless solidEarthTide is stated. */
-    stationTideConstants?: StationTideConstants;
+    stationTideConstants?: StationTideConstants | null;
     satelliteAntenna?: {
         freq1Label: string;
         freq1Hz: number;
@@ -782,22 +786,25 @@ export interface PppCorrectionOptions {
         freq2Hz: number;
         antennas: Array<{
             sat: string;
-            validFrom?: PppCivil;
-            validUntil?: PppCivil;
+            validFrom?: PppCivil | null;
+            validUntil?: PppCivil | null;
             frequencies: Array<{
                 label: string;
                 pcoM: [number, number, number];
                 noaziPcvM: Array<[number, number]>;
             }>;
         }>;
-    };
-    poleTide?: { xpArcsec: number; ypArcsec: number };
-    oceanLoading?: { amplitudeM: number[][]; phaseDeg: number[][] };
+    } | null;
+    poleTide?: { xpArcsec: number; ypArcsec: number } | null;
+    oceanLoading?: { amplitudeM: number[][]; phaseDeg: number[][] } | null;
     codeBias?: PppCodeBiasOption | null;
 }
 
+/** Options of buildPppLookup and its variants. */
+export interface PppLookupBuildOptions extends Omit<PppCorrectionOptions, "ut1Validity" | "stationTideConstants"> {}
+
 export interface PppCorrectionLookupOptions extends PppCorrectionOptions {
-    codeBiasEnabled?: boolean;
+    codeBiasEnabled?: boolean | null;
 }
 
 export interface PppCorrectionEpochVector {
@@ -820,9 +827,9 @@ export interface PppCorrectionEpoch {
     observations: Array<{ satelliteId: string; freq1Hz: number; freq2Hz: number; glonassChannel?: number | null }>;
 }
 export interface CodeBiasOptions {
-    usedObservablesPerSat?: Array<{ sat: string; obs1: string; obs2: string }>;
-    usedObservablesDefault?: Array<{ system: string; obs1: string; obs2: string }>;
-    clockReference?: Array<{ system: string; obs1: string; obs2: string }>;
+    usedObservablesPerSat?: Array<{ sat: string; obs1: string; obs2: string }> | null;
+    usedObservablesDefault?: Array<{ system: string; obs1: string; obs2: string }> | null;
+    clockReference?: Array<{ system: string; obs1: string; obs2: string }> | null;
 }
 export interface PppCorrections {
     tide: PppCorrectionEpochVector[];
@@ -850,7 +857,7 @@ export type PppCorrectionsErrorDetail =
 export interface RaimInput {
     usedSats: string[];
     residualsM: number[] | Float64Array;
-    variancesM2?: number[] | Float64Array;
+    variancesM2?: number[] | Float64Array | null;
 }
 
 export type RaimWeightsInput =
@@ -860,15 +867,15 @@ export type RaimWeightsInput =
     | Array<{ satelliteId: string; weight: number }>
     | Record<string, number>
     | RaimWeightsMode
-    | { mode: RaimWeightsMode; satelliteIds?: string[]; weights?: number[] | Float64Array; values?: number[] | Float64Array };
+    | { mode: RaimWeightsMode; satelliteIds?: string[] | null; weights?: number[] | Float64Array | null; values?: number[] | Float64Array | null };
 
 export interface RaimOptions {
-    pFa?: number;
-    weights?: RaimWeightsInput | RaimWeights;
-    weightsMode?: RaimWeightsMode;
-    weightEntries?: Array<{ satelliteId: string; elevationDeg: number; cn0Dbhz?: number }>;
-    varianceOptions?: { aM?: number; bM?: number; model?: "elevation" | "elevation_cn0"; cn0Dbhz?: number; cn0ScaleM2?: number };
-    nSystems?: number;
+    pFa?: number | null;
+    weights?: RaimWeightsInput | RaimWeights | null;
+    weightsMode?: RaimWeightsMode | null;
+    weightEntries?: Array<{ satelliteId: string; elevationDeg: number; cn0Dbhz?: number | null }> | null;
+    varianceOptions?: { aM?: number | null; bM?: number | null; model?: "elevation" | "elevation_cn0" | null; cn0Dbhz?: number | null; cn0ScaleM2?: number | null } | null;
+    nSystems?: number | null;
 }
 
 export interface RaimResult {
@@ -891,10 +898,10 @@ export interface RangeFdeRow {
 }
 
 export interface RangeFdeOptions {
-    pFa?: number;
-    maxExclusions?: number;
-    minRedundancy?: number;
-    maxExclusionRmsM?: number;
+    pFa?: number | null;
+    maxExclusions?: number | null;
+    minRedundancy?: number | null;
+    maxExclusionRmsM?: number | null;
 }
 
 export interface RangeFdeResult {
@@ -921,7 +928,7 @@ export interface AraimReceiver {
 export interface AraimRow {
     id: string;
     lineOfSight: [number, number, number] | Float64Array;
-    system?: string;
+    system?: string | null;
     elevationRad: number;
 }
 
@@ -935,8 +942,8 @@ export interface AraimGeometry {
 export interface AraimSatelliteIsmModel {
     sigmaUraM: number;
     sigmaUreM: number;
-    effectiveSigmaIntM?: number;
-    effectiveSigmaAccM?: number;
+    effectiveSigmaIntM?: number | null;
+    effectiveSigmaAccM?: number | null;
     bNomM: number;
     pSat: number;
 }
@@ -953,7 +960,7 @@ export interface AraimSatelliteIsm extends AraimSatelliteIsmModel {
 
 export interface AraimIsm {
     constellations: AraimConstellationIsm[];
-    satellites?: AraimSatelliteIsm[];
+    satellites?: AraimSatelliteIsm[] | null;
 }
 
 export interface AraimAllocation {
@@ -963,7 +970,7 @@ export interface AraimAllocation {
     pfaVert: number;
     pfaHor: number;
     pThresholdUnmonitored: number;
-    pEmt?: number;
+    pEmt?: number | null;
     maxFaultOrder: number;
 }
 
@@ -1003,13 +1010,13 @@ export interface AraimResult {
 }
 
 export interface RtkSignalPair {
-    system?: string;
+    system?: string | null;
     codeObservable: string;
     phaseObservable: string;
 }
 
 export interface RtkDualSignalPair {
-    system?: string;
+    system?: string | null;
     code1Observable: string;
     phase1Observable: string;
     code2Observable: string;
@@ -1017,17 +1024,17 @@ export interface RtkDualSignalPair {
 }
 
 export interface RtkRinexArcOptions {
-    signalPairs?: RtkSignalPair[];
-    maxEpochs?: number;
-    minCommonSatellites?: number;
-    includePredictionTime?: boolean;
+    signalPairs?: RtkSignalPair[] | null;
+    maxEpochs?: number | null;
+    minCommonSatellites?: number | null;
+    includePredictionTime?: boolean | null;
 }
 
 export interface RtkRinexDualArcOptions {
-    signalPairs?: RtkDualSignalPair[];
-    maxEpochs?: number;
-    minCommonSatellites?: number;
-    includePredictionTime?: boolean;
+    signalPairs?: RtkDualSignalPair[] | null;
+    maxEpochs?: number | null;
+    minCommonSatellites?: number | null;
+    includePredictionTime?: boolean | null;
 }
 
 /** Further properties are ignored, and so is a misspelled optional one. */
@@ -1043,8 +1050,8 @@ export interface RtkArcEpoch {
     base: RtkArcObservation[];
     rover: RtkArcObservation[];
     satellitePositionsM: Record<string, Vec3>;
-    baseSatellitePositionsM?: Record<string, Vec3>;
-    roverSatellitePositionsM?: Record<string, Vec3>;
+    baseSatellitePositionsM?: Record<string, Vec3> | null;
+    roverSatellitePositionsM?: Record<string, Vec3> | null;
     velocityMps?: Vec3 | null;
     predictionTimeS?: number | null;
     predictionEpoch?: ExactEpoch | null;
@@ -1053,22 +1060,22 @@ export interface RtkArcEpoch {
 export interface RtkMeasModel {
     codeSigmaM: number;
     phaseSigmaM: number;
-    sagnac?: boolean;
-    stochastic?: "simple" | "rtklib";
-    elevationWeighting?: boolean;
+    sagnac?: boolean | null;
+    stochastic?: "simple" | "rtklib" | null;
+    elevationWeighting?: boolean | null;
 }
 
 export interface RtkArcConfig {
     baseM: Vec3;
-    reference?: { mode?: "auto" | "satellite" | "perSystem"; satellite?: string; references?: Record<string, string> };
+    reference?: { mode?: "auto" | "satellite" | "perSystem" | null; satellite?: string | null; references?: Record<string, string> | null } | null;
     model: RtkMeasModel;
     baselinePriorSigmaM: number;
     ambiguityPriorSigmaM: number;
-    initialBaselineM?: Vec3;
-    wavelengthsM?: Record<string, number>;
-    offsetsM?: Record<string, number>;
-    updateOpts?: RtkUpdateOptions;
-    preprocessing?: RtkArcPreprocessing;
+    initialBaselineM?: Vec3 | null;
+    wavelengthsM?: Record<string, number> | null;
+    offsetsM?: Record<string, number> | null;
+    updateOpts?: RtkUpdateOptions | null;
+    preprocessing?: RtkArcPreprocessing | null;
     /** Least number of epochs of a part that a slip or a gap has cut off from an arc under "splitArc"; the observations of a shorter part are left out unless an epoch or a constellation needs them. Defaults to 2; 1 keeps every part. */
     minAmbiguityEpochs?: number | null;
 }
@@ -1084,32 +1091,32 @@ export interface RtkArcPreprocessing {
 }
 
 export interface RtkFloatSolveOptions {
-    positionTolM?: number;
-    ambiguityTolM?: number;
-    maxIterations?: number;
+    positionTolM?: number | null;
+    ambiguityTolM?: number | null;
+    maxIterations?: number | null;
 }
 
 export interface RtkFixedSolveOptions extends RtkFloatSolveOptions {
-    ratioThreshold?: number;
-    partialAmbiguityResolution?: boolean;
-    partialMinAmbiguities?: number;
+    ratioThreshold?: number | null;
+    partialAmbiguityResolution?: boolean | null;
+    partialMinAmbiguities?: number | null;
 }
 
 export interface RtkResidualValidationOptions {
-    thresholdSigma?: number;
-    maxExclusions?: number;
+    thresholdSigma?: number | null;
+    maxExclusions?: number | null;
 }
 
 export interface RtkValidatedFixedOptions {
-    float?: RtkFloatSolveOptions;
-    fixed?: RtkFixedSolveOptions;
-    residual?: RtkResidualValidationOptions;
+    float?: RtkFloatSolveOptions | null;
+    fixed?: RtkFixedSolveOptions | null;
+    residual?: RtkResidualValidationOptions | null;
 }
 
 /** The two prior sigmas of arc are required by its type; a static solve does not use them. */
 export interface RtkStaticArcConfig {
     arc: RtkArcConfig;
-    opts?: RtkValidatedFixedOptions;
+    opts?: RtkValidatedFixedOptions | null;
 }
 
 /** RTK arc failure. An update failure includes the core update cause. */
@@ -1129,17 +1136,73 @@ export type RtkUpdateErrorDetail =
     | { kind: "receiverAntenna" | "ils"; cause: string };
 
 export interface RtkArcSolution {
-    epochs: RtkArcEpochSolution[];
-    finalState: Record<string, number | number[] | Record<string, number>>;
     references: Record<string, string>;
+    epochs: RtkArcEpochSolution[];
+    finalState: RtkArcFilterState;
+    droppedSats: string[];
+    splitCycleSlipArcs: RtkCycleSlipSplitArc[];
+    elevationMaskedSats: string[];
+    /** Row-major. */
+    measurementCovariance: number[];
+}
+
+/** State of the sequential filter after the last epoch. */
+export interface RtkArcFilterState {
+    version: number;
+    references: Record<string, string>;
+    sdAmbiguityIds: string[];
+    baselineM: Vec3;
+    sdAmbiguitiesM: number[];
+    /** Row-major. */
+    information: number[];
+    ambiguityPriorSigmaM: number;
+    epochCount: number;
+    fixedCycles: Record<string, number>;
+    fixedM: Record<string, number>;
+}
+
+/** Integer search of one update or solve. */
+export interface RtkIntegerSearch {
+    integerStatus: "Fixed" | "NotFixed";
+    integerMethod: string;
+    integerRatio: number | undefined;
+    integerCandidates: number;
+    integerBestScore: number | undefined;
+    integerSecondBestScore: number | undefined;
+    partialEnabled: boolean;
+    partialFixed: boolean;
+}
+
+export interface RtkArcResidual {
+    epochIndex: number;
+    satelliteId: string;
+    referenceSatelliteId: string;
+    ambiguityId: string;
+    codeM: number;
+    phaseM: number;
+    codeSigmaM: number;
+    phaseSigmaM: number;
+    codeNormalized: number;
+    phaseNormalized: number;
 }
 
 export interface RtkArcEpochSolution {
-    [key: string]: unknown;
+    reportedBaselineM: Vec3;
+    floatBaselineM: Vec3;
+    integerFixed: boolean;
+    integerRatio: number;
+    newlyFixed: string[];
+    fixedIds: string[];
+    sdAmbiguitiesM: Record<string, number>;
+    fixedDoubleDifferenceIds: string[];
+    usedSatelliteIds: string[];
     referenceSatelliteIds: string[];
     elevationMaskedSatelliteIds: string[];
     elevationMaskConverged: boolean;
     releasedHolds: Array<{ ambiguityId: string; reason: "unheldReference" | "incompatibleWavelengths" }>;
+    search: RtkIntegerSearch | undefined;
+    residuals: RtkArcResidual[];
+    geometryQuality: RtkGeometryQuality;
 }
 
 export interface RtkStaticArcSolution {
@@ -1165,9 +1228,64 @@ export interface RtkGeometryQuality {
     covarianceValidated: boolean;
 }
 
-export type RtkFloatArcSolution = Record<string, unknown>;
+export interface RtkFloatArcSolution {
+    baselineM: Vec3;
+    ambiguitiesM: Record<string, number>;
+    /** Row-major. */
+    ambiguityCovarianceM: number[];
+    /** Row-major. */
+    ambiguityCovarianceInverseM: number[];
+    residuals: RtkArcResidual[];
+    iterations: number;
+    converged: boolean;
+    status: "StateTolerance" | "MaxIterations";
+    codeRmsM: number;
+    phaseRmsM: number;
+    weightedRmsM: number;
+    nObservations: number;
+    geometryQuality: RtkGeometryQuality;
+}
 
-export type RtkValidatedFixedArcSolution = Record<string, unknown>;
+export interface RtkFixedArcSolution {
+    baselineM: Vec3;
+    freeAmbiguitiesM: Record<string, number>;
+    fixedAmbiguitiesCycles: Record<string, number>;
+    fixedAmbiguitiesM: Record<string, number>;
+    residuals: RtkArcResidual[];
+    search: RtkIntegerSearch;
+    iterations: number;
+    converged: boolean;
+    status: "StateTolerance" | "MaxIterations";
+    codeRmsM: number;
+    phaseRmsM: number;
+    weightedRmsM: number;
+    nObservations: number;
+}
+
+export interface RtkResidualValidation {
+    thresholdSigma: number;
+    maxExclusions: number;
+    excludedSats: string[];
+    exclusions: Array<{
+        epochIndex: number;
+        satelliteId: string;
+        referenceSatelliteId: string;
+        ambiguityId: string;
+        kind: "code" | "phase";
+        residualM: number;
+        sigmaM: number;
+        normalizedResidual: number;
+        thresholdSigma: number;
+    }>;
+}
+
+export interface RtkValidatedFixedArcSolution {
+    floatSolution: RtkFloatArcSolution;
+    fixedSolution: RtkFixedArcSolution;
+    residualValidation: RtkResidualValidation | undefined;
+    ambiguityIds: string[];
+    ambiguitySatellites: Record<string, string>;
+}
 
 export interface RtkCycleSlipSplitArc {
     receiver: "base" | "rover";
@@ -1176,6 +1294,89 @@ export interface RtkCycleSlipSplitArc {
     startEpochIndex: number;
     endEpochIndex: number;
     nEpochs: number;
+}
+
+/**
+ * An epoch of a returned arc; solveRtkArc and solveStaticRtkArc take it as it is.
+ * predictionEpoch is left out in the arcs of the wide-lane solutions.
+ */
+export interface RtkArcResultEpoch {
+    base: RtkArcResultObservation[];
+    rover: RtkArcResultObservation[];
+    satellitePositionsM: Record<string, Vec3>;
+    baseSatellitePositionsM: Record<string, Vec3>;
+    roverSatellitePositionsM: Record<string, Vec3>;
+    velocityMps?: Vec3;
+    predictionTimeS?: number;
+    predictionEpoch?: ExactEpoch | null;
+}
+
+export interface RtkArcResultObservation {
+    satelliteId: string;
+    ambiguityId: string;
+    codeM: number;
+    phaseM: number;
+    lli?: number;
+}
+
+/**
+ * An epoch of a returned dual-frequency arc; fixWideLaneRtkArc, prepareIonosphereFreeRtkArc
+ * and solveWideLaneFixedRtkArc take it as it is. gapEpoch and predictionEpoch are left out in
+ * the arcs of the wide-lane solutions.
+ */
+export interface RtkDualFrequencyArcResultEpoch {
+    jdWhole: number;
+    jdFraction: number;
+    epochSortKey?: string;
+    gapTimeS?: number;
+    observations: Array<{
+        satelliteId: string;
+        base: RtkDualFrequencyResultObservation;
+        rover: RtkDualFrequencyResultObservation;
+    }>;
+    satellitePositionsM: Record<string, Vec3>;
+    baseSatellitePositionsM: Record<string, Vec3>;
+    roverSatellitePositionsM: Record<string, Vec3>;
+    velocityMps?: Vec3;
+    predictionTimeS?: number;
+    gapEpoch?: ExactEpoch | null;
+    predictionEpoch?: ExactEpoch | null;
+}
+
+export interface RtkDualFrequencyResultObservation {
+    ambiguityId: string;
+    p1M: number;
+    p2M: number;
+    phi1Cycles: number;
+    phi2Cycles: number;
+    f1Hz: number;
+    f2Hz: number;
+    lli1?: number;
+    lli2?: number;
+}
+
+/** A phase observable without a carrier frequency; its satellite is left out of the epoch. */
+export interface RtkUnresolvedCarrier {
+    receiver: "base" | "rover";
+    epochIndex: number;
+    satelliteId: string;
+    observableCode: string;
+}
+
+/** Arc that buildRinexRtkArc returns. */
+export interface RtkRinexArc {
+    epochs: RtkArcResultEpoch[];
+    wavelengthsM: Record<string, number>;
+    offsetsM: Record<string, number>;
+    skippedEpochCount: number;
+    unresolvedCarriers: RtkUnresolvedCarrier[];
+}
+
+/** Arc that buildDualFrequencyRinexRtkArc returns. */
+export interface RtkRinexDualFrequencyArc {
+    epochs: RtkDualFrequencyArcResultEpoch[];
+    skippedEpochCount: number;
+    unresolvedCarriers: RtkUnresolvedCarrier[];
 }
 
 /** Further properties are ignored, and so is a misspelled optional one. */
@@ -1204,8 +1405,8 @@ export interface RtkDualFrequencyArcEpoch {
     gapTimeS?: number | null;
     observations: RtkDualFrequencySatelliteObservation[];
     satellitePositionsM: Record<string, Vec3>;
-    baseSatellitePositionsM?: Record<string, Vec3>;
-    roverSatellitePositionsM?: Record<string, Vec3>;
+    baseSatellitePositionsM?: Record<string, Vec3> | null;
+    roverSatellitePositionsM?: Record<string, Vec3> | null;
     velocityMps?: Vec3 | null;
     predictionTimeS?: number | null;
     gapEpoch?: ExactEpoch | null;
@@ -1214,7 +1415,7 @@ export interface RtkDualFrequencyArcEpoch {
 
 export interface RtkWideLaneArcConfig {
     baseM: Vec3;
-    reference?: { mode?: "auto" | "satellite" | "perSystem"; satellite?: string; references?: Record<string, string> };
+    reference?: { mode?: "auto" | "satellite" | "perSystem" | null; satellite?: string | null; references?: Record<string, string> | null } | null;
     options?: RtkWideLaneOptions | null;
     cycleSlip?: RtkDualCycleSlipConfig | null;
 }
@@ -1241,8 +1442,8 @@ export type RtkAziPcvSample = [number, number, number] | { azimuthDeg: number; z
 
 export interface RtkReceiverAntennaCalibration {
     pcoNeuM: Vec3;
-    noaziPcvM?: RtkNoAziPcvSample[];
-    aziPcvM?: RtkAziPcvSample[];
+    noaziPcvM?: RtkNoAziPcvSample[] | null;
+    aziPcvM?: RtkAziPcvSample[] | null;
 }
 
 export interface RtkReceiverAntennaCorrections {
@@ -1252,17 +1453,17 @@ export interface RtkReceiverAntennaCorrections {
 
 /** A static solve has no filter: it uses floatOnlySystems and receiverAntennaCorrections and refuses other values that differ from the defaults. */
 export interface RtkUpdateOptions {
-    holdSigmaM?: number;
-    positionTolM?: number;
-    ambiguityTolM?: number;
-    maxIterations?: number;
-    processNoiseBaselineSigmaM?: number;
-    dynamicsModel?: "constantPosition" | "velocityPropagated";
-    floatOnlySystems?: string[];
-    reportResiduals?: boolean;
+    holdSigmaM?: number | null;
+    positionTolM?: number | null;
+    ambiguityTolM?: number | null;
+    maxIterations?: number | null;
+    processNoiseBaselineSigmaM?: number | null;
+    dynamicsModel?: "constantPosition" | "velocityPropagated" | null;
+    floatOnlySystems?: string[] | null;
+    reportResiduals?: boolean | null;
     receiverAntennaCorrections?: RtkReceiverAntennaCorrections | null;
     arArmingSigmaM?: number | null;
-    ratioThreshold?: number;
+    ratioThreshold?: number | null;
 }
 
 export interface RtkWideLaneFixedArcStaticConfig {
@@ -1283,21 +1484,21 @@ export type RtkWideLaneFixedArcConfig =
 
 export interface RtkWideLaneCombinedConfig {
     baseM: Vec3;
-    reference?: { mode?: "auto" | "satellite" | "perSystem"; satellite?: string; references?: Record<string, string> };
-    model?: RtkMeasModel;
-    initialBaselineM?: Vec3;
-    baselinePriorSigmaM?: number;
-    ambiguityPriorSigmaM?: number;
+    reference?: { mode?: "auto" | "satellite" | "perSystem" | null; satellite?: string | null; references?: Record<string, string> | null } | null;
+    model?: RtkMeasModel | null;
+    initialBaselineM?: Vec3 | null;
+    baselinePriorSigmaM?: number | null;
+    ambiguityPriorSigmaM?: number | null;
     wideLaneOptions?: RtkWideLaneOptions | null;
     cycleSlip?: RtkDualCycleSlipConfig | null;
     /** Remove the modelled tropospheric delay of each baseline end. Defaults to true. */
-    applyTroposphere?: boolean;
-    updateOpts?: RtkUpdateOptions;
+    applyTroposphere?: boolean | null;
+    updateOpts?: RtkUpdateOptions | null;
     /** Preprocessing of the ionosphere-free arc. */
     preprocessing?: RtkArcPreprocessing | null;
     /** As in RtkArcConfig, for the ionosphere-free arc. */
     minAmbiguityEpochs?: number | null;
-    opts?: RtkValidatedFixedOptions;
+    opts?: RtkValidatedFixedOptions | null;
 }
 
 export interface RtkWideLaneCombinedMetadata {
@@ -1320,16 +1521,18 @@ export interface RtkWideLaneArcResult {
     geometryQuality: RtkGeometryQuality;
     references: Record<string, string>;
     wideLaneCycles: Record<string, number>;
-    epochs: RtkDualFrequencyArcEpoch[];
+    epochs: RtkDualFrequencyArcResultEpoch[];
     droppedSats: string[];
     splitCycleSlipArcs: RtkCycleSlipSplitArc[];
 }
+
+export type RtkWideLaneFixedResult = RtkWideLaneArcResult;
 
 /** A static combined wide-lane / ionosphere-free solution. */
 export interface RtkWideLaneCombinedResult {
     mode: "static";
     wideLane: RtkWideLaneArcResult;
-    ionosphereFree: RtkIonosphereFreeArcResult & { references: Record<string, string> };
+    ionosphereFree: RtkIonosphereFreeArcResult;
     solution: RtkStaticArcSolution;
     metadata: RtkWideLaneCombinedMetadata;
     floatBaselineM: Vec3;
@@ -1344,7 +1547,7 @@ export interface RtkWideLaneCombinedResult {
 export interface RtkWideLaneFixedSequentialArcResult {
     mode: "sequential";
     wideLane: RtkWideLaneArcResult;
-    ionosphereFree: RtkIonosphereFreeArcResult & { references: Record<string, string> };
+    ionosphereFree: RtkIonosphereFreeArcResult;
     solution: RtkArcSolution;
     metadata: RtkWideLaneSequentialMetadata;
     finalBaselineM: Vec3;
@@ -1356,22 +1559,17 @@ export type RtkWideLaneFixedArcResult =
     | RtkWideLaneCombinedResult
     | RtkWideLaneFixedSequentialArcResult;
 
-export interface RtkWideLaneFixedResult {
-    wideLaneCycles: Record<string, number>;
-    metadata: Record<string, number | string | boolean>;
-    solutions?: Array<Record<string, number | string | boolean | number[] | Record<string, number>>>;
-}
-
 export interface RtkIonosphereFreeArcConfig {
     baseM: Vec3;
-    initialBaselineM?: Vec3;
-    reference?: { mode?: "auto" | "satellite" | "perSystem"; satellite?: string; references?: Record<string, string> };
+    initialBaselineM?: Vec3 | null;
+    reference?: { mode?: "auto" | "satellite" | "perSystem" | null; satellite?: string | null; references?: Record<string, string> | null } | null;
     /** Remove the modelled tropospheric delay of each baseline end. Defaults to true. */
-    applyTroposphere?: boolean;
+    applyTroposphere?: boolean | null;
 }
 
 export interface RtkIonosphereFreeArcResult {
-    epochs: RtkArcEpoch[];
+    references: Record<string, string>;
+    epochs: RtkArcResultEpoch[];
     wavelengthsM: Record<string, number>;
     offsetsM: Record<string, number>;
 }
@@ -1391,11 +1589,11 @@ export interface PppObservation {
     ambiguityId: string;
     codeM: number;
     phaseM: number;
-    freq1Hz?: number;
-    freq2Hz?: number;
-    glonassChannel?: number;
+    freq1Hz?: number | null;
+    freq2Hz?: number | null;
+    glonassChannel?: number | null;
     /** RINEX 3.04 signal codes ("1C" or "C1C") of the two pseudoranges and two carrier phases. */
-    signals?: PppObservationSignals;
+    signals?: PppObservationSignals | null;
 }
 
 export interface PppObservationSignals {
@@ -1432,16 +1630,16 @@ export interface PppFloatState {
     positionM: Vec3;
     clocksM: number[];
     ambiguitiesM: Record<string, number>;
-    ztdM?: number;
-    tropoGradientNorthM?: number;
-    tropoGradientEastM?: number;
-    residualIonosphereM?: Record<string, number>;
+    ztdM?: number | null;
+    tropoGradientNorthM?: number | null;
+    tropoGradientEastM?: number | null;
+    residualIonosphereM?: Record<string, number> | null;
 }
 
 export interface PppWeights {
-    code?: number;
-    phase?: number;
-    elevationWeighting?: boolean;
+    code?: number | null;
+    phase?: number | null;
+    elevationWeighting?: boolean | null;
 }
 
 export interface PppTroposphere {
@@ -1449,83 +1647,83 @@ export interface PppTroposphere {
      * Off by default. The weather and vmf1 are refused with a TypeError unless
      * this is stated, as true to use them or as false to leave them unused.
      */
-    enabled?: boolean;
-    estimateZtd?: boolean;
-    estimateTropoGradients?: boolean;
+    enabled?: boolean | null;
+    estimateZtd?: boolean | null;
+    estimateTropoGradients?: boolean | null;
     /**
      * State all three weather values or none; a part of them and three zeros are
      * refused. Without them the solve takes the standard atmosphere at the height
      * of the receiver.
      */
-    pressureHpa?: number;
-    temperatureK?: number;
-    relativeHumidity?: number;
-    vmf1?: Array<{ mjd: number; ah: number; aw: number }>;
+    pressureHpa?: number | null;
+    temperatureK?: number | null;
+    relativeHumidity?: number | null;
+    vmf1?: Array<{ mjd: number; ah: number; aw: number }> | null;
 }
 
 export interface PppSolveOptions {
-    maxIterations?: number;
-    positionToleranceM?: number;
-    clockToleranceM?: number;
-    ambiguityToleranceM?: number;
-    ztdToleranceM?: number;
+    maxIterations?: number | null;
+    positionToleranceM?: number | null;
+    clockToleranceM?: number | null;
+    ambiguityToleranceM?: number | null;
+    ztdToleranceM?: number | null;
 }
 
 export interface PppFloatConfig {
-    weights?: PppWeights;
-    tropo?: PppTroposphere;
-    options?: PppSolveOptions;
-    elevationCutoffDeg?: number;
-    residualScreen?: boolean;
+    weights?: PppWeights | null;
+    tropo?: PppTroposphere | null;
+    options?: PppSolveOptions | null;
+    elevationCutoffDeg?: number | null;
+    residualScreen?: boolean | null;
     /**
      * Estimate one residual ionosphere delay per arc. The states sum to zero over
      * the arcs that common epochs connect, and the clocks hold their mean. An arc
      * whose satellite motion does not determine the position is refused.
      */
-    estimateResidualIonosphere?: boolean;
+    estimateResidualIonosphere?: boolean | null;
     rangeCorrections?: PppRangeCorrections | null;
 }
 
 export interface PppFixedAmbiguity {
     wavelengthsM: Record<string, number>;
     offsetsM: Record<string, number>;
-    ratioThreshold?: number;
+    ratioThreshold?: number | null;
 }
 
 export interface PppFixedConfig {
     ambiguity: PppFixedAmbiguity;
-    weights?: PppWeights;
-    tropo?: PppTroposphere;
-    options?: PppSolveOptions;
-    elevationCutoffDeg?: number;
+    weights?: PppWeights | null;
+    tropo?: PppTroposphere | null;
+    options?: PppSolveOptions | null;
+    elevationCutoffDeg?: number | null;
     /**
      * Only false: a fixed solve refuses true, and a float solution that estimated
      * these states, because the ambiguities are then not integers.
      */
-    estimateResidualIonosphere?: boolean;
+    estimateResidualIonosphere?: boolean | null;
     rangeCorrections?: PppRangeCorrections | null;
 }
 
 export interface PppAutoInitOptions {
-    initialGuess?: { positionM: Vec3; clockM: number };
-    sppInitialGuess?: Vec4;
+    initialGuess?: { positionM: Vec3; clockM: number } | null;
+    sppInitialGuess?: Vec4 | null;
     /**
      * Correct the troposphere in the SPP seed. When left out, the seed does what
      * the PPP solve does, with its weather. A stated true takes sppMet or, without
      * it, the standard atmosphere at the height of the receiver.
      */
-    sppTroposphere?: boolean;
+    sppTroposphere?: boolean | null;
     /** Refused with a TypeError unless sppTroposphere is stated. */
-    sppMet?: SurfaceMetInput;
+    sppMet?: SurfaceMetInput | null;
     /** Limits of the SPP seed solutions and their coarse search. */
     sppPolicy?: {
-        maxPdop?: number;
-        maxGdop?: number;
-        minPlausibleRadiusM?: number;
-        maxPlausibleRadiusM?: number;
-        maxConvergedResidualRmsM?: number;
-        coarseSearchSeeds?: number;
-    };
+        maxPdop?: number | null;
+        maxGdop?: number | null;
+        minPlausibleRadiusM?: number | null;
+        maxPlausibleRadiusM?: number | null;
+        maxConvergedResidualRmsM?: number | null;
+        coarseSearchSeeds?: number | null;
+    } | null;
 }
 
 export interface PppResidual {
@@ -1620,11 +1818,19 @@ export interface OmmSpacecraft {
     dragCoeff?: number | null;
 }
 
+export interface OmmSpacecraftInput extends Omit<OmmSpacecraft, "comments"> {
+    comments?: string[] | null;
+}
+
 export interface OmmCovariance {
     comments?: string[];
     covRefFrame?: string | null;
     /** The 21 lower-triangle values CX_X, CY_X, CY_Y, ... CZ_DOT_Z_DOT as read. */
     lowerTriangle: number[];
+}
+
+export interface OmmCovarianceInput extends Omit<OmmCovariance, "comments"> {
+    comments?: string[] | null;
 }
 
 export interface OmmUserDefined {
@@ -1640,34 +1846,42 @@ export interface OmmComments {
     userDefined?: string[];
 }
 
+export interface OmmCommentsInput {
+    header?: string[] | null;
+    metadata?: string[] | null;
+    meanElements?: string[] | null;
+    tleParameters?: string[] | null;
+    userDefined?: string[] | null;
+}
+
 export interface OmmMeta {
-    ccsdsOmmVers?: string;
-    classification?: string;
-    creationDate?: string;
-    originator?: string;
-    messageId?: string;
-    objectName?: string;
-    objectId?: string;
-    centerName?: string;
-    refFrame?: string;
-    refFrameEpoch?: string;
-    timeSystem?: string;
-    meanElementTheory?: string;
-    semiMajorAxisKm?: number;
-    gmKm3S2?: number;
-    spacecraft?: OmmSpacecraft;
-    ephemerisType?: number;
-    classificationType?: string;
-    elementSetNo?: number;
-    revAtEpoch?: number;
-    bstar?: number;
-    btermM2Kg?: number;
-    meanMotionDot?: number;
-    meanMotionDdot?: number;
-    agomM2Kg?: number;
-    covariance?: OmmCovariance;
-    userDefined?: OmmUserDefined[];
-    comments?: OmmComments;
+    ccsdsOmmVers?: string | null;
+    classification?: string | null;
+    creationDate?: string | null;
+    originator?: string | null;
+    messageId?: string | null;
+    objectName?: string | null;
+    objectId?: string | null;
+    centerName?: string | null;
+    refFrame?: string | null;
+    refFrameEpoch?: string | null;
+    timeSystem?: string | null;
+    meanElementTheory?: string | null;
+    semiMajorAxisKm?: number | null;
+    gmKm3S2?: number | null;
+    spacecraft?: OmmSpacecraftInput | null;
+    ephemerisType?: number | null;
+    classificationType?: string | null;
+    elementSetNo?: number | null;
+    revAtEpoch?: number | null;
+    bstar?: number | null;
+    btermM2Kg?: number | null;
+    meanMotionDot?: number | null;
+    meanMotionDdot?: number | null;
+    agomM2Kg?: number | null;
+    covariance?: OmmCovarianceInput | null;
+    userDefined?: OmmUserDefined[] | null;
+    comments?: OmmCommentsInput | null;
 }
 
 /**
@@ -1680,58 +1894,58 @@ export interface TleFitSample {
     /** TEME position in kilometres. */
     positionTemeKm: [number, number, number];
     /** TEME velocity in kilometres per second. */
-    velocityTemeKmS?: [number, number, number];
+    velocityTemeKmS?: [number, number, number] | null;
 }
 /** Options for fitting TLE elements to samples. */
 export interface TleFitConfig {
     /** Epoch selection. */
-    epoch?: "midpoint" | "first" | "last" | "sample";
+    epoch?: "midpoint" | "first" | "last" | "sample" | null;
     /** Index for sample epoch selection. */
-    epochSampleIndex?: number;
+    epochSampleIndex?: number | null;
     /** Explicit split Julian date. */
-    epochJd?: [number, number];
+    epochJd?: [number, number] | null;
     /** Estimate B*. */
-    fitBstar?: boolean;
+    fitBstar?: boolean | null;
     /** Initial B* value. */
-    bstarSeed?: number;
+    bstarSeed?: number | null;
     /** Include velocities in the fit. */
-    useVelocity?: boolean;
+    useVelocity?: boolean | null;
     /** Velocity residual weight in seconds. */
-    velocityWeightS?: number;
+    velocityWeightS?: number | null;
     /** Sample weights. */
-    weights?: number[];
+    weights?: number[] | null;
     /** SGP4 operations mode. */
-    opsMode?: string;
+    opsMode?: string | null;
     /** Cost convergence tolerance. */
-    ftol?: number;
+    ftol?: number | null;
     /** Step convergence tolerance. */
-    xtol?: number;
+    xtol?: number | null;
     /** Gradient convergence tolerance. */
-    gtol?: number;
+    gtol?: number | null;
     /** Maximum function evaluations. */
-    maxNfev?: number;
+    maxNfev?: number | null;
     /** Parameter scaling. */
-    xScale?: "unit" | "jac" | number[];
+    xScale?: "unit" | "jac" | number[] | null;
     /** Method of the trust-region step. Default "minpackLmpar". */
-    subproblem?: TrustRegionSubproblemLike;
+    subproblem?: TrustRegionSubproblemLike | null;
     /** Robust loss. */
-    loss?: string;
+    loss?: string | null;
     /** Loss scale. */
-    fScale?: number;
+    fScale?: number | null;
     /** Metadata for the fitted record. */
     metadata?: {
-        catalogNumber?: number;
-        classification?: string;
-        internationalDesignator?: string;
-        elementSetNumber?: number;
-        revAtEpoch?: number;
-        objectName?: string;
-    };
+        catalogNumber?: number | null;
+        classification?: string | null;
+        internationalDesignator?: string | null;
+        elementSetNumber?: number | null;
+        revAtEpoch?: number | null;
+        objectName?: string | null;
+    } | null;
     /** CCSDS creation date and originator for the fitted OMM. */
     ommHeader?: {
         creationDate: string;
         originator: string;
-    };
+    } | null;
 }
 /** CelesTrak GP endpoint metadata. */
 export interface CelestrakGpSourceEntry {
@@ -1847,32 +2061,32 @@ export interface OmmArray {
 }
 
 export interface OpmMeta {
-    ccsdsOpmVers?: string;
-    classification?: string;
-    creationDate?: string;
-    originator?: string;
-    messageId?: string;
-    comments?: string[];
-    userDefined?: OmmUserDefined[];
-    userDefinedComments?: string[];
+    ccsdsOpmVers?: string | null;
+    classification?: string | null;
+    creationDate?: string | null;
+    originator?: string | null;
+    messageId?: string | null;
+    comments?: string[] | null;
+    userDefined?: OmmUserDefined[] | null;
+    userDefinedComments?: string[] | null;
 }
 
 export interface OemMeta {
-    ccsdsOemVers?: string;
-    classification?: string;
-    creationDate?: string;
-    originator?: string;
-    messageId?: string;
-    comments?: string[];
+    ccsdsOemVers?: string | null;
+    classification?: string | null;
+    creationDate?: string | null;
+    originator?: string | null;
+    messageId?: string | null;
+    comments?: string[] | null;
 }
 
 export interface OemMetadataMeta {
-    refFrameEpoch?: string;
-    useableStartTime?: string;
-    useableStopTime?: string;
-    interpolation?: string;
-    interpolationDegree?: number;
-    comments?: string[];
+    refFrameEpoch?: string | null;
+    useableStartTime?: string | null;
+    useableStopTime?: string | null;
+    interpolation?: string | null;
+    interpolationDegree?: number | null;
+    comments?: string[] | null;
 }
 
 /** A comment placed after \`position\` state lines or covariance matrices of its segment. */
@@ -1907,6 +2121,10 @@ export interface CdmOdParameters {
     weightedRms?: number | null;
 }
 
+export interface CdmOdParametersInput extends Omit<CdmOdParameters, "comments"> {
+    comments?: string[] | null;
+}
+
 export interface CdmAdditionalParameters {
     comments?: string[];
     areaPcM2?: number | null;
@@ -1919,61 +2137,65 @@ export interface CdmAdditionalParameters {
     sedrWKg?: number | null;
 }
 
+export interface CdmAdditionalParametersInput extends Omit<CdmAdditionalParameters, "comments"> {
+    comments?: string[] | null;
+}
+
 export interface CdmObjectMeta {
-    objectDesignator?: string;
-    catalogName?: string;
-    objectName?: string;
-    internationalDesignator?: string;
-    objectType?: string;
-    operatorContactPosition?: string;
-    operatorOrganization?: string;
-    operatorPhone?: string;
-    operatorEmail?: string;
-    ephemerisName?: string;
-    covarianceMethod?: string;
-    maneuverable?: string;
-    orbitCenter?: string;
-    refFrame?: string;
-    gravityModel?: string;
-    atmosphericModel?: string;
-    nBodyPerturbations?: string;
-    solarRadPressure?: string;
-    earthTides?: string;
-    intrackThrust?: string;
-    velocityCovarianceRtn?: number[] | Float64Array;
-    dragCovarianceRtn?: number[] | Float64Array;
-    srpCovarianceRtn?: number[] | Float64Array;
-    thrustCovarianceRtn?: number[] | Float64Array;
-    metadataComments?: string[];
-    odParameters?: CdmOdParameters;
-    additionalParameters?: CdmAdditionalParameters;
-    stateComments?: string[];
-    covarianceComments?: string[];
+    objectDesignator?: string | null;
+    catalogName?: string | null;
+    objectName?: string | null;
+    internationalDesignator?: string | null;
+    objectType?: string | null;
+    operatorContactPosition?: string | null;
+    operatorOrganization?: string | null;
+    operatorPhone?: string | null;
+    operatorEmail?: string | null;
+    ephemerisName?: string | null;
+    covarianceMethod?: string | null;
+    maneuverable?: string | null;
+    orbitCenter?: string | null;
+    refFrame?: string | null;
+    gravityModel?: string | null;
+    atmosphericModel?: string | null;
+    nBodyPerturbations?: string | null;
+    solarRadPressure?: string | null;
+    earthTides?: string | null;
+    intrackThrust?: string | null;
+    velocityCovarianceRtn?: number[] | Float64Array | null;
+    dragCovarianceRtn?: number[] | Float64Array | null;
+    srpCovarianceRtn?: number[] | Float64Array | null;
+    thrustCovarianceRtn?: number[] | Float64Array | null;
+    metadataComments?: string[] | null;
+    odParameters?: CdmOdParametersInput | null;
+    additionalParameters?: CdmAdditionalParametersInput | null;
+    stateComments?: string[] | null;
+    covarianceComments?: string[] | null;
 }
 
 export interface CdmMeta {
-    ccsdsCdmVers?: string;
-    comments?: string[];
-    creationDate?: string;
-    originator?: string;
-    messageFor?: string;
-    messageId?: string;
-    relativeComments?: string[];
-    tca?: string;
-    missDistanceM?: number;
-    relativeSpeedMS?: number;
-    relativePositionRtnM?: [number | null, number | null, number | null];
-    relativeVelocityRtnMS?: [number | null, number | null, number | null];
-    startScreenPeriod?: string;
-    stopScreenPeriod?: string;
-    screenVolumeFrame?: string;
-    screenVolumeShape?: string;
-    screenVolumeM?: [number | null, number | null, number | null];
-    screenEntryTime?: string;
-    screenExitTime?: string;
-    collisionProbability?: number;
-    collisionProbabilityMethod?: string;
-    hardBodyRadiusM?: number;
+    ccsdsCdmVers?: string | null;
+    comments?: string[] | null;
+    creationDate?: string | null;
+    originator?: string | null;
+    messageFor?: string | null;
+    messageId?: string | null;
+    relativeComments?: string[] | null;
+    tca?: string | null;
+    missDistanceM?: number | null;
+    relativeSpeedMS?: number | null;
+    relativePositionRtnM?: [number | null, number | null, number | null] | null;
+    relativeVelocityRtnMS?: [number | null, number | null, number | null] | null;
+    startScreenPeriod?: string | null;
+    stopScreenPeriod?: string | null;
+    screenVolumeFrame?: string | null;
+    screenVolumeShape?: string | null;
+    screenVolumeM?: [number | null, number | null, number | null] | null;
+    screenEntryTime?: string | null;
+    screenExitTime?: string | null;
+    collisionProbability?: number | null;
+    collisionProbabilityMethod?: string | null;
+    hardBodyRadiusM?: number | null;
 }
 
 export interface BiasLookup {
@@ -2115,11 +2337,11 @@ export type SpaceWeatherPolicyInput =
     | "default"
     | "lenient"
     | {
-          allowInterpolated?: boolean;
-          allowNotObserved?: boolean;
-          allowDailyPredicted?: boolean;
-          allowMonthlyPredicted?: boolean;
-          requireGeomagnetic?: boolean;
+          allowInterpolated?: boolean | null;
+          allowNotObserved?: boolean | null;
+          allowDailyPredicted?: boolean | null;
+          allowMonthlyPredicted?: boolean | null;
+          requireGeomagnetic?: boolean | null;
       };
 
 /**
@@ -2129,7 +2351,7 @@ export type SpaceWeatherPolicyInput =
 export type SpaceWeatherSourceInput =
     | SpaceWeatherTable
     | { table: SpaceWeatherTable; policy?: SpaceWeatherPolicyInput | null }
-    | { f107?: number; f107a?: number; ap?: number };
+    | { f107?: number | null; f107a?: number | null; ap?: number | null };
 
 /** The seven-element NRLMSISE-00 Ap history at an epoch. */
 export interface SpaceWeatherApHistory {
@@ -2155,8 +2377,8 @@ export interface BiasLineCounts {
 
 /** Options of the SBAS log readers. */
 export interface SbasLogOptions {
-    policy?: "strict" | "lenient";
-    referenceWeek?: number;
+    policy?: "strict" | "lenient" | null;
+    referenceWeek?: number | null;
 }
 
 export type Ut1Validity = "strict" | "permissive";
@@ -2169,7 +2391,7 @@ export interface ObserveStation {
     latitudeDeg: number;
     longitudeDeg: number;
     /** Kilometres above the ellipsoid; 0 when omitted. */
-    altitudeKm?: number;
+    altitudeKm?: number | null;
 }
 
 /** Reduction options of observe; each omitted field takes the engine default. */
@@ -2452,7 +2674,7 @@ export interface MultipathEnvelopePoint {
 }
 
 export interface TerrainLookupOptions {
-    interpolation?: "bilinear" | "nearest" | "nearestPosting";
+    interpolation?: "bilinear" | "nearest" | "nearestPosting" | null;
 }
 
 export type TerrainPoint = [number, number] | { longitudeDeg: number; latitudeDeg: number };
@@ -2551,16 +2773,16 @@ const topLevelReplacements = [
     "export function loadSp3(bytes: Uint8Array, gapThresholdFactor?: number | null): Sp3;",
   ],
   [
-    "export function preciseEphemerisSamplesFromSamples(samples: Sp3PreciseEphemerisSample[], gap_threshold_factor?: number | null): PreciseEphemerisSampleSource;",
-    "export function preciseEphemerisSamplesFromSamples(samples: Sp3PreciseEphemerisSample[], gapThresholdFactor?: number | null): PreciseEphemerisSampleSource;",
+    "export function preciseEphemerisSamplesFromSamples(samples: Sp3PreciseEphemerisSampleInput[], gap_threshold_factor?: number | null): PreciseEphemerisSampleSource;",
+    "export function preciseEphemerisSamplesFromSamples(samples: Sp3PreciseEphemerisSampleInput[], gapThresholdFactor?: number | null): PreciseEphemerisSampleSource;",
   ],
   [
-    "export function preciseEphemerisSamplesFromCubicClockSamples(samples: Sp3PreciseEphemerisSample[], gap_threshold_factor?: number | null): PreciseEphemerisSampleSource;",
-    "export function preciseEphemerisSamplesFromCubicClockSamples(samples: Sp3PreciseEphemerisSample[], gapThresholdFactor?: number | null): PreciseEphemerisSampleSource;",
+    "export function preciseEphemerisSamplesFromCubicClockSamples(samples: Sp3PreciseEphemerisSampleInput[], gap_threshold_factor?: number | null): PreciseEphemerisSampleSource;",
+    "export function preciseEphemerisSamplesFromCubicClockSamples(samples: Sp3PreciseEphemerisSampleInput[], gapThresholdFactor?: number | null): PreciseEphemerisSampleSource;",
   ],
   [
-    "export function preciseEphemerisSamplesFromCubicClockSamplesWithAccuracy(samples: Sp3PreciseEphemerisSample[], accuracy: Sp3PreciseEphemerisAccuracySample[], gap_threshold_factor?: number | null): PreciseEphemerisSampleSource;",
-    "export function preciseEphemerisSamplesFromCubicClockSamplesWithAccuracy(samples: Sp3PreciseEphemerisSample[], accuracy: Sp3PreciseEphemerisAccuracySample[], gapThresholdFactor?: number | null): PreciseEphemerisSampleSource;",
+    "export function preciseEphemerisSamplesFromCubicClockSamplesWithAccuracy(samples: Sp3PreciseEphemerisSampleInput[], accuracy: Sp3PreciseEphemerisAccuracySample[], gap_threshold_factor?: number | null): PreciseEphemerisSampleSource;",
+    "export function preciseEphemerisSamplesFromCubicClockSamplesWithAccuracy(samples: Sp3PreciseEphemerisSampleInput[], accuracy: Sp3PreciseEphemerisAccuracySample[], gapThresholdFactor?: number | null): PreciseEphemerisSampleSource;",
   ],
   [
     "export function mergeSp3(sources: Sp3[], options: any): Sp3MergeResult;",
@@ -2580,7 +2802,7 @@ const topLevelReplacements = [
   ],
   [
     "export function araimLpv200Allocation(): any;",
-    "export function araimLpv200Allocation(): AraimAllocation;",
+    "export function araimLpv200Allocation(): Stated<AraimAllocation>;",
   ],
   [
     "export function raim(input: any, options: any): any;",
@@ -2624,11 +2846,11 @@ const topLevelReplacements = [
   ],
   [
     "export function buildRinexRtkArc(ephemeris: Sp3, base_obs: RinexObs, rover_obs: RinexObs, options?: any | null): any;",
-    "export function buildRinexRtkArc(ephemeris: Sp3, base_obs: RinexObs, rover_obs: RinexObs, options?: RtkRinexArcOptions | null): { epochs: RtkArcEpoch[]; wavelengthsM: Record<string, number>; offsetsM: Record<string, number> };",
+    "export function buildRinexRtkArc(ephemeris: Sp3, base_obs: RinexObs, rover_obs: RinexObs, options?: RtkRinexArcOptions | null): RtkRinexArc;",
   ],
   [
     "export function buildDualFrequencyRinexRtkArc(ephemeris: Sp3, base_obs: RinexObs, rover_obs: RinexObs, options?: any | null): any;",
-    "export function buildDualFrequencyRinexRtkArc(ephemeris: Sp3, base_obs: RinexObs, rover_obs: RinexObs, options?: RtkRinexDualArcOptions | null): { epochs: RtkDualFrequencyArcEpoch[] };",
+    "export function buildDualFrequencyRinexRtkArc(ephemeris: Sp3, base_obs: RinexObs, rover_obs: RinexObs, options?: RtkRinexDualArcOptions | null): RtkRinexDualFrequencyArc;",
   ],
   [
     "export function solveRtkArc(epochs: any, config: any): any;",
@@ -2646,7 +2868,7 @@ export function solveWideLaneFixedRtkArc(epochs: RtkDualFrequencyArcEpoch[], con
   ],
   [
     "export function fixWideLaneRtkArc(epochs: any, config: any): any;",
-    "export function fixWideLaneRtkArc(epochs: RtkDualFrequencyArcEpoch[], config: RtkWideLaneArcConfig): RtkWideLaneFixedResult;",
+    "export function fixWideLaneRtkArc(epochs: RtkDualFrequencyArcEpoch[], config: RtkWideLaneArcConfig): RtkWideLaneArcResult;",
   ],
   [
     "export function prepareIonosphereFreeRtkArc(epochs: any, wide_lane_cycles: any, config: any): any;",
@@ -2810,8 +3032,8 @@ const classMemberReplacements = [
         "static fromPreciseEphemerisSamples(source: PreciseEphemerisSampleSource, gapThresholdFactor?: number | null): PreciseEphemerisInterpolant;",
       ],
       [
-        "static fromSamples(samples: Sp3PreciseEphemerisSample[], gap_threshold_factor?: number | null): PreciseEphemerisInterpolant;",
-        "static fromSamples(samples: Sp3PreciseEphemerisSample[], gapThresholdFactor?: number | null): PreciseEphemerisInterpolant;",
+        "static fromSamples(samples: Sp3PreciseEphemerisSampleInput[], gap_threshold_factor?: number | null): PreciseEphemerisInterpolant;",
+        "static fromSamples(samples: Sp3PreciseEphemerisSampleInput[], gapThresholdFactor?: number | null): PreciseEphemerisInterpolant;",
       ],
       [
         "static fromSp3(sp3: Sp3, gap_threshold_factor?: number | null): PreciseEphemerisInterpolant;",

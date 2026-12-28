@@ -98,9 +98,9 @@ export type BodyObserveOptionsInput =
   | "astrometric"
   | "geometric"
   | {
-      lightTime?: boolean;
-      deflection?: boolean;
-      aberration?: boolean;
+      lightTime?: boolean | null;
+      deflection?: boolean | null;
+      aberration?: boolean | null;
     };
 
 export type BodyTargetInput =

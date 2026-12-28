@@ -631,7 +631,7 @@ impl PreciseEphemerisSampleSource {
 /// sample). Delegates to `sidereon_core::sp3::PreciseEphemerisSamples::from_samples`.
 #[wasm_bindgen(js_name = preciseEphemerisSamplesFromSamples)]
 pub fn precise_ephemeris_samples_from_samples(
-    #[wasm_bindgen(unchecked_param_type = "Sp3PreciseEphemerisSample[]")] samples: JsValue,
+    #[wasm_bindgen(unchecked_param_type = "Sp3PreciseEphemerisSampleInput[]")] samples: JsValue,
     gap_threshold_factor: Option<f64>,
 ) -> Result<PreciseEphemerisSampleSource, JsValue> {
     let core_samples = decode_core_samples(samples)?;
@@ -647,7 +647,7 @@ pub fn precise_ephemeris_samples_from_samples(
 /// Build a sample-backed source with identity-aligned SP3 accuracy sidecars.
 #[wasm_bindgen(js_name = preciseEphemerisSamplesFromSamplesWithAccuracy)]
 pub fn precise_ephemeris_samples_from_samples_with_accuracy(
-    #[wasm_bindgen(unchecked_param_type = "Sp3PreciseEphemerisSample[]")] samples: JsValue,
+    #[wasm_bindgen(unchecked_param_type = "Sp3PreciseEphemerisSampleInput[]")] samples: JsValue,
     #[wasm_bindgen(unchecked_param_type = "Sp3PreciseEphemerisAccuracySample[]")] accuracy: JsValue,
     gap_threshold_factor: Option<f64>,
 ) -> Result<PreciseEphemerisSampleSource, JsValue> {
@@ -675,7 +675,7 @@ pub fn precise_ephemeris_samples_from_samples_with_accuracy(
 /// `sidereon_core::sp3::PreciseEphemerisSamples::from_cubic_clock_samples`.
 #[wasm_bindgen(js_name = preciseEphemerisSamplesFromCubicClockSamples)]
 pub fn precise_ephemeris_samples_from_cubic_clock_samples(
-    #[wasm_bindgen(unchecked_param_type = "Sp3PreciseEphemerisSample[]")] samples: JsValue,
+    #[wasm_bindgen(unchecked_param_type = "Sp3PreciseEphemerisSampleInput[]")] samples: JsValue,
     gap_threshold_factor: Option<f64>,
 ) -> Result<PreciseEphemerisSampleSource, JsValue> {
     let core_samples = decode_core_samples(samples)?;
@@ -697,7 +697,7 @@ pub fn precise_ephemeris_samples_from_cubic_clock_samples(
 /// to `sidereon_core::sp3::PreciseEphemerisSamples::from_cubic_clock_samples_with_accuracy`.
 #[wasm_bindgen(js_name = preciseEphemerisSamplesFromCubicClockSamplesWithAccuracy)]
 pub fn precise_ephemeris_samples_from_cubic_clock_samples_with_accuracy(
-    #[wasm_bindgen(unchecked_param_type = "Sp3PreciseEphemerisSample[]")] samples: JsValue,
+    #[wasm_bindgen(unchecked_param_type = "Sp3PreciseEphemerisSampleInput[]")] samples: JsValue,
     #[wasm_bindgen(unchecked_param_type = "Sp3PreciseEphemerisAccuracySample[]")] accuracy: JsValue,
     gap_threshold_factor: Option<f64>,
 ) -> Result<PreciseEphemerisSampleSource, JsValue> {
@@ -757,7 +757,7 @@ impl PreciseEphemerisInterpolant {
     /// JS input and a `RangeError` for sample validation failures.
     #[wasm_bindgen(js_name = fromSamples)]
     pub fn from_samples(
-        #[wasm_bindgen(unchecked_param_type = "Sp3PreciseEphemerisSample[]")] samples: JsValue,
+        #[wasm_bindgen(unchecked_param_type = "Sp3PreciseEphemerisSampleInput[]")] samples: JsValue,
         gap_threshold_factor: Option<f64>,
     ) -> Result<PreciseEphemerisInterpolant, JsValue> {
         let core_samples = decode_core_samples(samples)?;
@@ -779,7 +779,7 @@ impl PreciseEphemerisInterpolant {
     /// Build a cached interpolant from samples and aligned accuracy sidecars.
     #[wasm_bindgen(js_name = fromSamplesWithAccuracy)]
     pub fn from_samples_with_accuracy(
-        #[wasm_bindgen(unchecked_param_type = "Sp3PreciseEphemerisSample[]")] samples: JsValue,
+        #[wasm_bindgen(unchecked_param_type = "Sp3PreciseEphemerisSampleInput[]")] samples: JsValue,
         #[wasm_bindgen(unchecked_param_type = "Sp3PreciseEphemerisAccuracySample[]")]
         accuracy: JsValue,
         gap_threshold_factor: Option<f64>,

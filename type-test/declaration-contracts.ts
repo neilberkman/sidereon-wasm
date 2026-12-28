@@ -2339,26 +2339,31 @@ type _FdeSolutionComplete = Assert<
 >;
 type _FdeAcceptedRaim = Assert<Equal<WebBindings.FdeSolution["raim"], WebBindings.FdeRaimResult>>;
 type _FdeRequestWeightsMode = Assert<
-  Equal<WebBindings.FdeRequest["weightsMode"], WebBindings.RaimWeightsMode | undefined>
+  Equal<WebBindings.FdeRequest["weightsMode"], WebBindings.RaimWeightsMode | null | undefined>
 >;
-type _FdeRequestBudget = Assert<Equal<WebBindings.FdeRequest["maxExclusions"], number | undefined>>;
-type _FdeRequestCap = Assert<Equal<WebBindings.FdeRequest["maxExclusionRmsM"], number | undefined>>;
+type _FdeRequestBudget = Assert<
+  Equal<WebBindings.FdeRequest["maxExclusions"], number | null | undefined>
+>;
+type _FdeRequestCap = Assert<
+  Equal<WebBindings.FdeRequest["maxExclusionRmsM"], number | null | undefined>
+>;
 type _FdeRequestWeightEntries = Assert<
   Equal<
     WebBindings.FdeRequest["weightEntries"],
-    Array<{ satelliteId: string; elevationDeg: number; cn0Dbhz?: number }> | undefined
+    Array<{ satelliteId: string; elevationDeg: number; cn0Dbhz?: number | null }> | null | undefined
   >
 >;
 type _FdeRequestVarianceOptions = Assert<
   Equal<
     WebBindings.FdeRequest["varianceOptions"],
     | {
-        aM?: number;
-        bM?: number;
-        model?: "elevation" | "elevation_cn0";
-        cn0Dbhz?: number;
-        cn0ScaleM2?: number;
+        aM?: number | null;
+        bM?: number | null;
+        model?: "elevation" | "elevation_cn0" | null;
+        cn0Dbhz?: number | null;
+        cn0ScaleM2?: number | null;
       }
+    | null
     | undefined
   >
 >;
@@ -2366,14 +2371,14 @@ type _FdeRequestRejectsOldBudget = Assert<
   Equal<"maxIterations" extends keyof WebBindings.FdeRequest ? true : false, false>
 >;
 type _RaimVariances = Assert<
-  Equal<WebBindings.RaimInput["variancesM2"], number[] | Float64Array | undefined>
+  Equal<WebBindings.RaimInput["variancesM2"], number[] | Float64Array | null | undefined>
 >;
 type _RaimWeightModes = Assert<
-  Equal<WebBindings.RaimOptions["weightsMode"], WebBindings.RaimWeightsMode | undefined>
+  Equal<WebBindings.RaimOptions["weightsMode"], WebBindings.RaimWeightsMode | null | undefined>
 >;
 type _RaimTestable = Assert<Equal<WebBindings.RaimResult["testable"], boolean>>;
 type _RangeFdeCap = Assert<
-  Equal<WebBindings.RangeFdeOptions["maxExclusionRmsM"], number | undefined>
+  Equal<WebBindings.RangeFdeOptions["maxExclusionRmsM"], number | null | undefined>
 >;
 type _QualityErrorKind = Assert<
   Equal<WebBindings.QualityError["detail"]["kind"], WebBindings.QualityErrorKind>
@@ -3520,10 +3525,16 @@ type _WebTcaFinderOptions = Assert<
 // Static RTK uses nested fixed-solve options and returns nine named fields.
 // Keep both generated declaration targets aligned with the serde boundary.
 type _WebStaticRtkOptions = Assert<
-  Equal<WebBindings.RtkStaticArcConfig["opts"], WebBindings.RtkValidatedFixedOptions | undefined>
+  Equal<
+    WebBindings.RtkStaticArcConfig["opts"],
+    WebBindings.RtkValidatedFixedOptions | null | undefined
+  >
 >;
 type _NodeStaticRtkOptions = Assert<
-  Equal<NodeBindings.RtkStaticArcConfig["opts"], NodeBindings.RtkValidatedFixedOptions | undefined>
+  Equal<
+    NodeBindings.RtkStaticArcConfig["opts"],
+    NodeBindings.RtkValidatedFixedOptions | null | undefined
+  >
 >;
 type ExpectedStaticRtkSolutionKeys =
   | "geometryQuality"
@@ -3614,7 +3625,7 @@ type _RtkHoldReleaseReasons = Assert<
   >
 >;
 type _JointGateProbability = Assert<
-  Equal<NodeBindings.UkfUpdateOptions["jointInnovationGateProbability"], number | undefined>
+  Equal<NodeBindings.UkfUpdateOptions["jointInnovationGateProbability"], number | null | undefined>
 >;
 
 type ExpectedCombinedMetadata = {
@@ -3630,16 +3641,16 @@ type _CombinedMetadata = Assert<
 type _CombinedUpdateDynamics = Assert<
   Equal<
     NonNullable<NodeBindings.RtkWideLaneCombinedConfig["updateOpts"]>["dynamicsModel"],
-    "constantPosition" | "velocityPropagated" | undefined
+    "constantPosition" | "velocityPropagated" | null | undefined
   >
 >;
 type _CombinedUpdateFloatSystems = Assert<
   Equal<
     NonNullable<NodeBindings.RtkWideLaneCombinedConfig["updateOpts"]>["floatOnlySystems"],
-    string[] | undefined
+    string[] | null | undefined
   >
 >;
-type _FdeHasGdop = Assert<Equal<NodeBindings.FdeRequest["maxGdop"], number | undefined>>;
+type _FdeHasGdop = Assert<Equal<NodeBindings.FdeRequest["maxGdop"], number | null | undefined>>;
 type _BatchEpochHasNoGdop = Assert<
   Equal<"maxGdop" extends keyof NodeBindings.SppInputRequest ? true : false, false>
 >;
@@ -3650,13 +3661,13 @@ type _WebCombinedMetadata = Assert<
 type _WebCombinedDynamics = Assert<
   Equal<
     NonNullable<WebBindings.RtkWideLaneCombinedConfig["updateOpts"]>["dynamicsModel"],
-    "constantPosition" | "velocityPropagated" | undefined
+    "constantPosition" | "velocityPropagated" | null | undefined
   >
 >;
 type _WebCombinedFloatSystems = Assert<
   Equal<
     NonNullable<WebBindings.RtkWideLaneCombinedConfig["updateOpts"]>["floatOnlySystems"],
-    string[] | undefined
+    string[] | null | undefined
   >
 >;
 
@@ -3667,21 +3678,21 @@ type _IonoFreeDoesNotInheritUpdateOpts = Assert<
   Equal<"updateOpts" extends keyof NodeBindings.RtkIonosphereFreeArcConfig ? true : false, false>
 >;
 type _FdeHasCoarseSearch = Assert<
-  Equal<NodeBindings.FdeRequest["coarseSearchSeeds"], number | undefined>
+  Equal<NodeBindings.FdeRequest["coarseSearchSeeds"], number | null | undefined>
 >;
 
 type ExpectedRtkUpdateOptions<Antenna> = {
-  holdSigmaM?: number;
-  positionTolM?: number;
-  ambiguityTolM?: number;
-  maxIterations?: number;
-  processNoiseBaselineSigmaM?: number;
-  dynamicsModel?: "constantPosition" | "velocityPropagated";
-  floatOnlySystems?: string[];
-  reportResiduals?: boolean;
+  holdSigmaM?: number | null;
+  positionTolM?: number | null;
+  ambiguityTolM?: number | null;
+  maxIterations?: number | null;
+  processNoiseBaselineSigmaM?: number | null;
+  dynamicsModel?: "constantPosition" | "velocityPropagated" | null;
+  floatOnlySystems?: string[] | null;
+  reportResiduals?: boolean | null;
   receiverAntennaCorrections?: Antenna | null;
   arArmingSigmaM?: number | null;
-  ratioThreshold?: number;
+  ratioThreshold?: number | null;
 };
 type _NodeCombinedUpdateOptions = Assert<
   Equal<
@@ -6297,14 +6308,14 @@ type _nequickGArithmeticOnRequests = Assert<
       NodeBindings.RinexSppOptions["nequickGArithmetic"],
     ],
     [
-      WebBindings.NequickGArithmetic | undefined,
-      WebBindings.NequickGArithmetic | undefined,
-      WebBindings.NequickGArithmetic | undefined,
-      WebBindings.NequickGArithmetic | undefined,
-      WebBindings.NequickGArithmetic | undefined,
-      WebBindings.NequickGArithmetic | undefined,
-      WebBindings.NequickGArithmetic | undefined,
-      WebBindings.NequickGArithmetic | undefined,
+      WebBindings.NequickGArithmetic | null | undefined,
+      WebBindings.NequickGArithmetic | null | undefined,
+      WebBindings.NequickGArithmetic | null | undefined,
+      WebBindings.NequickGArithmetic | null | undefined,
+      WebBindings.NequickGArithmetic | null | undefined,
+      WebBindings.NequickGArithmetic | null | undefined,
+      WebBindings.NequickGArithmetic | null | undefined,
+      WebBindings.NequickGArithmetic | null | undefined,
     ]
   >
 >;
@@ -6584,3 +6595,130 @@ export function useNodeObjectParameters(
   const grid: NodeBindings.SbasIonoGridPlain | null = sbas.ionoGrid("S29");
   void grid;
 }
+
+// `null` counts as not stated in the options and records that a function takes.
+{
+  type TakesNull<T, K extends keyof T> = null extends T[K] ? true : false;
+  type _InputsTakeNull = Assert<
+    Equal<
+      [
+        TakesNull<NodeBindings.NumericalDecayRequest, "integrator">,
+        TakesNull<NodeBindings.RtkFixedSolveOptions, "ratioThreshold">,
+        TakesNull<NodeBindings.RtkRinexArcOptions, "maxEpochs">,
+        TakesNull<NodeBindings.PredictOptions, "sagnac">,
+        TakesNull<NodeBindings.PppFloatConfig, "weights">,
+        TakesNull<NodeBindings.PppWeights, "code">,
+        TakesNull<NodeBindings.UkfUpdateOptions, "transform">,
+        TakesNull<NodeBindings.PppDualFrequencyObservation, "lli1">,
+        TakesNull<NodeBindings.SourceSensor, "propagationSpeedMS">,
+        TakesNull<NodeBindings.SppRequest, "met">,
+        TakesNull<NodeBindings.CdmOdParametersInput, "comments">,
+        TakesNull<NodeBindings.HasMt1MessageInput, "paddingBits">,
+        TakesNull<NodeBindings.Sp3PreciseEphemerisStateSampleInput, "clockEvent">,
+      ],
+      [true, true, true, true, true, true, true, true, true, true, true, true, true]
+    >
+  >;
+  // A result states exact types: a property that is never `null` is not declared as such.
+  type _ResultsAreExact = Assert<
+    Equal<
+      [
+        ReturnType<typeof NodeBindings.imuSpecPreset>["accelScaleInstabPpm"],
+        ReturnType<typeof NodeBindings.araimLpv200Allocation>["pEmt"],
+        ReturnType<typeof NodeBindings.broadcastFitOptionsForMessage>["maxNfev"],
+        ReturnType<typeof NodeBindings.RtklibRelpos.defaultOptions>["maxOutage"],
+        ReturnType<typeof NodeBindings.orbitFitOptionsTrustRegion>["minLedgerSamples"],
+        NodeBindings.InertialNavState["accelBiasMps2"],
+        NodeBindings.HasMt1Message["paddingBits"],
+        NodeBindings.OmmSpacecraft["comments"],
+      ],
+      [
+        number | undefined,
+        number,
+        number,
+        number,
+        number,
+        [number, number, number],
+        boolean[] | undefined,
+        string[] | undefined,
+      ]
+    >
+  >;
+}
+
+declare const sp3Product: NodeBindings.Sp3;
+declare const obsFile: NodeBindings.RinexObs;
+declare const cdm: NodeBindings.CdmObject;
+declare const omm: NodeBindings.Omm;
+declare const dualArcEpochs: NodeBindings.RtkDualFrequencyArcEpoch[];
+declare const wideLaneArcConfig: NodeBindings.RtkWideLaneArcConfig;
+declare const ionosphereFreeArcConfig: NodeBindings.RtkIonosphereFreeArcConfig;
+declare const arcConfig: NodeBindings.RtkArcConfig;
+declare const arcStationM: Float64Array;
+{
+  // What the package returns can be passed on.
+  const od: NodeBindings.CdmOdParametersInput = cdm.odParameters;
+  const comments: NodeBindings.OmmCommentsInput = omm.comments;
+  void od;
+  void comments;
+  NodeBindings.encodeHasMt1(NodeBindings.decodeHasMt1(new Uint8Array(4)));
+  NodeBindings.fitBroadcastEphemeris(sp3Product, "G01", { week: 1, towS: 0 } as never, {
+    ...NodeBindings.broadcastFitOptionsForMessage(NodeBindings.BroadcastFitMessage.GpsLnav),
+    ftol: null,
+  });
+
+  // Written by hand, a constellation record states the system; the rest has defaults.
+  const byHand: NodeBindings.ConstellationRecordInput = { system: "gps", prn: 7, sp3Id: "G07" };
+  const joined = NodeBindings.mergeNavcen([byHand], [{ system: "gps", prn: 7, usable: true }]);
+  NodeBindings.toCsv(joined);
+  NodeBindings.isValid(NodeBindings.validate(joined));
+  NodeBindings.isValid({ duplicateNoradIds: [1] });
+  NodeBindings.changed(NodeBindings.diff([byHand], joined));
+  NodeBindings.changed({ added: [byHand] });
+  NodeBindings.datedRecords([{ record: byHand }]);
+  const noradId: number | undefined = joined[0]?.noradId;
+  void noradId;
+  // @ts-expect-error A record states its system.
+  NodeBindings.validate([{ prn: 7 }]);
+
+  const wideLane = NodeBindings.fixWideLaneRtkArc(dualArcEpochs, wideLaneArcConfig);
+  const prepared = NodeBindings.prepareIonosphereFreeRtkArc(
+    wideLane.epochs,
+    wideLane.wideLaneCycles,
+    ionosphereFreeArcConfig,
+  );
+  const solved = NodeBindings.solveRtkArc(prepared.epochs, arcConfig);
+  const count: number = solved.finalState.epochCount;
+  const ratio: number | undefined = solved.epochs[0]?.search?.integerRatio;
+  const reference: string | undefined = prepared.references["G"];
+  void [count, ratio, reference];
+  // @ts-expect-error The property is `reportedBaselineM`.
+  void solved.epochs[0]?.baselineM;
+  const arc = NodeBindings.buildRinexRtkArc(sp3Product, obsFile, obsFile);
+  NodeBindings.solveRtkArc(arc.epochs, arcConfig);
+  const carrier: string | undefined = arc.unresolvedCarriers[0]?.observableCode;
+  void carrier;
+  const dual = NodeBindings.buildDualFrequencyRinexRtkArc(sp3Product, obsFile, obsFile);
+  NodeBindings.fixWideLaneRtkArc(dual.epochs, wideLaneArcConfig);
+
+  NodeBindings.pppCorrections(sp3Product, [], arcStationM, { ut1Validity: "permissive" });
+  NodeBindings.buildPppLookup(sp3Product, [], arcStationM, { solidEarthTide: true });
+  // @ts-expect-error The lookup does not take `ut1Validity` among its options.
+  NodeBindings.buildPppLookup(sp3Product, [], arcStationM, { ut1Validity: "permissive" });
+  const gravity: Float64Array = NodeBindings.gravityEcefMps2(arcStationM);
+  void gravity;
+}
+type _RecordAccuracy = Assert<
+  Equal<
+    [
+      NodeBindings.Sp3RecordAccuracy["v"],
+      NodeBindings.Sp3RawRecordAccuracy["v"],
+      NodeBindings.SsrCorrectedState["ut1Degraded"],
+    ],
+    [
+      NodeBindings.Sp3VelocityAccuracy | undefined,
+      NodeBindings.Sp3AccuracyCodeGroup | undefined,
+      NodeBindings.Ut1DegradeReason | undefined,
+    ]
+  >
+>;

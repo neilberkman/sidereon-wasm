@@ -67,6 +67,94 @@ function untypedParameters(path, text) {
   return found;
 }
 
+/**
+ * Optional input properties that do not take `null`, by interface and property, with the reason.
+ * Everywhere else `null` counts as not stated.
+ */
+const REFUSED_NULL = {
+  "refused by the function": [
+    "BroadcastEventOptions.clockStepBoundS",
+    "BroadcastEventOptions.maxExtrapolationS",
+    "BroadcastEventOptions.orbitStepBoundM",
+    "ClockJumpOptions.gapFactor",
+    "ClockJumpOptions.minDifferences",
+    "ClockJumpOptions.minStepS",
+    "ClockJumpOptions.thresholdSigmas",
+    "GapFitOptions.boundM",
+    "GapFitOptions.maxGapS",
+    "GapFitOptions.minSideSamples",
+    "GapFitOptions.sideS",
+    "GapFitOptions.validity",
+    "OrbitParameterFitInput.additionalForces",
+    "SampledPropagationRequest.additionalForces",
+    "StatePropagationOptions.additionalForces",
+  ],
+  "required for one kind of request and refused for the other": [
+    "LeastSquaresRequest.a",
+    "LeastSquaresRequest.b",
+    "LeastSquaresRequest.degree",
+    "LeastSquaresRequest.m",
+    "LeastSquaresRequest.n",
+    "LeastSquaresRequest.t",
+    "LeastSquaresRequest.y",
+  ],
+};
+const refusedNull = new Set(Object.values(REFUSED_NULL).flat());
+
+/** The optional properties without `null` that the arguments of the package can have. */
+function optionalInputsWithoutNull(path) {
+  const file = join(packageRoot, path);
+  const program = ts.createProgram([file], { target: ts.ScriptTarget.ESNext, strict: true });
+  const checker = program.getTypeChecker();
+  const source = program.getSourceFile(file);
+  const isOwn = (node) => !program.isSourceFileDefaultLibrary(node.getSourceFile());
+  const ownerOf = (node) => {
+    while (node.parent !== node.getSourceFile()) node = node.parent;
+    return node.name?.text;
+  };
+  const seen = new Set();
+  const found = new Set();
+  const visit = (type) => {
+    if (seen.has(type)) return;
+    seen.add(type);
+    if (type.isUnion()) return type.types.forEach(visit);
+    if (!(type.flags & (ts.TypeFlags.Object | ts.TypeFlags.Intersection))) return;
+    if (checker.isArrayType(type) || checker.isTupleType(type)) {
+      return checker.getTypeArguments(type).forEach(visit);
+    }
+    // What a callback returns is an input of the package.
+    for (const signature of type.getCallSignatures()) visit(signature.getReturnType());
+    if (type.symbol?.declarations?.some((node) => ts.isClassDeclaration(node))) return;
+    const index = type.getStringIndexType();
+    if (index) visit(index);
+    for (const property of checker.getPropertiesOfType(type)) {
+      const declaration = property.declarations?.find(
+        (node) => ts.isPropertySignature(node) && isOwn(node),
+      );
+      if (declaration === undefined) continue;
+      const propertyType = checker.getTypeOfSymbol(property);
+      visit(propertyType);
+      const parts = propertyType.isUnion() ? propertyType.types : [propertyType];
+      if (
+        property.flags & ts.SymbolFlags.Optional &&
+        !parts.some((part) => part.flags & (ts.TypeFlags.Null | ts.TypeFlags.Unknown)) &&
+        // `property?: never` marks a property that must be left out.
+        !parts.every((part) => part.flags & (ts.TypeFlags.Undefined | ts.TypeFlags.Never))
+      ) {
+        found.add(`${ownerOf(declaration)}.${property.name}`);
+      }
+    }
+  };
+  const visitParameters = (node) => {
+    for (const parameter of node.parameters ?? []) visit(checker.getTypeAtLocation(parameter));
+  };
+  for (const node of source.statements) {
+    if (ts.isFunctionDeclaration(node)) visitParameters(node);
+    if (ts.isClassDeclaration(node)) node.members.forEach(visitParameters);
+  }
+  return found;
+}
+
 try {
   const packOutput = execFileSync(
     "npm",
@@ -295,7 +383,7 @@ try {
     "stencilExtent(): { beforeS: number; afterS: number };",
     "readonly covers: NominalCoverage;",
     'compression: "none" | "gzip" | "unix_compress";',
-    "includeInfluence?: boolean;",
+    "includeInfluence?: boolean | null;",
     "* @deprecated Use `closedFormInitialGuess` instead.",
   ];
   const requiredLnavUnitDeclarations = [
@@ -328,6 +416,23 @@ try {
     if (untyped.length > 0) {
       throw new Error(`${path} has parameters of type any: ${untyped.join(", ")}`);
     }
+    const withoutNull = optionalInputsWithoutNull(path);
+    const undeclared = [...withoutNull].filter((property) => !refusedNull.has(property));
+    if (undeclared.length > 0) {
+      throw new Error(
+        `${path} has optional inputs that do not take null: ${undeclared.join(", ")}`,
+      );
+    }
+    const stale = [...refusedNull].filter((property) => !withoutNull.has(property));
+    if (stale.length > 0) {
+      throw new Error(`${path} takes null for the listed exceptions ${stale.join(", ")}`);
+    }
+  }
+  const cacheWithoutNull = optionalInputsWithoutNull("types/exact-cache.d.ts");
+  if (cacheWithoutNull.size > 0) {
+    throw new Error(
+      `types/exact-cache.d.ts has optional inputs that do not take null: ${[...cacheWithoutNull].join(", ")}`,
+    );
   }
 
   writeConsumer("package.json", JSON.stringify({ private: true, type: "module" }, null, 2) + "\n");

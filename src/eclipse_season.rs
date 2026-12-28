@@ -579,12 +579,12 @@ export type EclipseSeasonLimit =
     | { kind: "beta"; limitRad: number };
 
 export interface SeasonOptions {
-    limit?: EclipseSeasonLimit;
-    earth?: EarthShadowModel | "spherical" | "wgs84Oblate" | "wgs84_oblate";
+    limit?: EclipseSeasonLimit | null;
+    earth?: EarthShadowModel | "spherical" | "wgs84Oblate" | "wgs84_oblate" | null;
     scanStepS?: number | null;
-    timeToleranceS?: number;
-    shadowPasses?: boolean;
-    gmM3S2?: number;
+    timeToleranceS?: number | null;
+    shadowPasses?: boolean | null;
+    gmM3S2?: number | null;
 }
 
 export type BetaLimit =

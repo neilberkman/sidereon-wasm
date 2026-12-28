@@ -84,7 +84,7 @@ export interface RinexEarthOrientation {
 }
 
 export interface ModernNavWeekTowInput {
-  scale?: TimeScale;
+  scale?: TimeScale | null;
   week: number;
   towS: number;
 }

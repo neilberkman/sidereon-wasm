@@ -19,10 +19,10 @@ export interface LockedExactCache {
 }
 
 export interface ExactCacheSingleFlightOptions {
-  pollIntervalMs?: number;
-  heartbeatIntervalMs?: number;
-  livenessTimeoutMs?: number;
-  waitTimeoutMs?: number;
+  pollIntervalMs?: number | null;
+  heartbeatIntervalMs?: number | null;
+  livenessTimeoutMs?: number | null;
+  waitTimeoutMs?: number | null;
 }
 
 export class ExactCacheSingleFlightOptionsError extends TypeError {}
@@ -94,13 +94,13 @@ export interface ExactCachePruneReport {
 export class ExactCachePruneOptionsError extends TypeError {}
 
 export class BrowserExactProductCache {
-  static open(options?: { name?: string }): Promise<BrowserExactProductCache>;
+  static open(options?: { name?: string | null }): Promise<BrowserExactProductCache>;
   withLock<T>(
     identity: GnssProductIdentity,
     source: string,
     operation: (cache: LockedExactCache) => Promise<T> | T,
     /** The wait for the lock; 30 minutes when left out, as for another owner's download. */
-    options?: { timeoutMs?: number },
+    options?: { timeoutMs?: number | null },
   ): Promise<T>;
   read(identity: GnssProductIdentity, source: string): Promise<ExactCacheEntry | null>;
   openSingleFlight(

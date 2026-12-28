@@ -658,9 +658,9 @@ interface SampledPropagationRequest extends IntegratorOptions {
     velocityKmS: Vec3;
     timesS: number[] | Float64Array;
     /** `"dp54"` is Dormand–Prince 5(4). Without it the method is chosen automatically, Dormand–Prince 8(5,3). */
-    integrator?: "rk4" | "dp54";
-    drag?: NumericalDragOptions;
-    forceModel?: NumericalForceModel;
+    integrator?: "rk4" | "dp54" | null;
+    drag?: NumericalDragOptions | null;
+    forceModel?: NumericalForceModel | null;
     /**
      * Gravitational parameter in km^3/s^2 for `"two_body"`, `"two_body_j2"` and
      * the two-body gravity of a composite. The Earth Phase A and Earth Phase B
@@ -668,7 +668,7 @@ interface SampledPropagationRequest extends IntegratorOptions {
      * value here. In a composite the other components keep their own values. A
      * different value in the `forceModel` object is refused.
      */
-    muKm3S2?: number;
+    muKm3S2?: number | null;
     /** Forces summed after the configured gravity and drag, in array order. */
     additionalForces?: readonly ForceModel[];
 }
@@ -706,26 +706,26 @@ export interface StatePropagationOptions {
      * automatic choice, has no continuous solution: state
      * `method: IntegrationMethod.DormandPrince54` for one.
      */
-    denseOutput?: boolean;
+    denseOutput?: boolean | null;
     /** Forces summed after the configured gravity and drag, in array order. */
     additionalForces?: readonly ForceModel[];
 }
 
 /** Force and integration configuration for a numerical propagator. */
 export interface StatePropagatorOptions {
-    forceModel?: NumericalForceModel;
+    forceModel?: NumericalForceModel | null;
     /** `"dp54"` is Dormand–Prince 5(4). Without it the method is chosen automatically, Dormand–Prince 8(5,3). */
-    integrator?: "rk4" | "dp54";
-    integratorOptions?: IntegratorOptions;
-    drag?: NumericalDragOptions;
+    integrator?: "rk4" | "dp54" | null;
+    integratorOptions?: IntegratorOptions | null;
+    drag?: NumericalDragOptions | null;
     spaceWeather?: SpaceWeatherSourceInput | null;
 }
 
 /** Options for transporting an initial state covariance. */
 export interface CovarianceContextOptions {
-    covarianceFrame?: "inertial" | "rtn";
-    outputFrame?: "inertial" | "rtn";
-    processNoise?: { qRadialKm2S3?: number; qTransverseKm2S3?: number; qNormalKm2S3?: number };
+    covarianceFrame?: "inertial" | "rtn" | null;
+    outputFrame?: "inertial" | "rtn" | null;
+    processNoise?: { qRadialKm2S3?: number | null; qTransverseKm2S3?: number | null; qNormalKm2S3?: number | null } | null;
 }
 
 /** A propagated inertial state and its row-major 6-by-6 covariance. */

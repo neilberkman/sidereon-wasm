@@ -124,15 +124,15 @@ export interface TroposphereTimeModelErrorDetail extends TimeModelCoreErrorDetai
 
 /** Altitude clamp interval applied before evaluating an exponential ZWD wet profile. */
 export interface ZwdAltitudeClampInput {
-  minM?: number;
-  maxM?: number;
+  minM?: number | null;
+  maxM?: number | null;
 }
 
 /** Exponential zenith wet-delay profile for `TropoModel::ZwdAltitudeScaled` and ZWD helpers. */
 export interface ZwdProfileInput {
-  altitudeClamp?: ZwdAltitudeClampInput;
-  seaLevelZenithWetDelayM?: number;
-  wetScaleHeightM?: number;
+  altitudeClamp?: ZwdAltitudeClampInput | null;
+  seaLevelZenithWetDelayM?: number | null;
+  wetScaleHeightM?: number | null;
 }
 
 /** Zenith tropospheric delay model selector. Defaults to `"saastamoinen"`. */

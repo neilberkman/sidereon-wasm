@@ -889,7 +889,7 @@ impl OrbitParameterFitOptions {
 
     /// Integration step and tolerance controls. Automatic selection is represented
     /// by a null method because the estimator chooses its integrator.
-    #[wasm_bindgen(getter, js_name = integratorOptions, unchecked_return_type = "Required<Omit<IntegratorOptions, \"method\" | \"integrationSelector\">> & { method: IntegrationMethod | null }")]
+    #[wasm_bindgen(getter, js_name = integratorOptions, unchecked_return_type = "Stated<Omit<IntegratorOptions, \"method\" | \"integrationSelector\">> & { method: IntegrationMethod | null }")]
     pub fn integrator_options(&self) -> JsResult<JsValue> {
         let options = &self.inner.integrator_options;
         let method = options
@@ -1140,30 +1140,30 @@ pub fn fit_sp3_ecef_orbit_parameters_with_formal_covariance_and_validity(
 const PARAMETER_FIT_TYPES: &str = r#"
 /** Optional controls for normalized-driver Gauss-Newton QR estimation. */
 export interface NormalizedQrOptionsInput {
-    positionScaleM?: number;
+    positionScaleM?: number | null;
     positionToleranceM?: number | null;
-    qrThreshold?: number;
-    covarianceThreshold?: number;
-    maxEvaluations?: number;
-    forceParameterScales?: Record<string, number>;
+    qrThreshold?: number | null;
+    covarianceThreshold?: number | null;
+    maxEvaluations?: number | null;
+    forceParameterScales?: Record<string, number> | null;
 }
 
 /** Controls for a force-parameter fit. */
 export interface OrbitParameterFitInput {
-    forceModel?: NumericalForceModel;
+    forceModel?: NumericalForceModel | null;
     additionalForces?: readonly ForceModel[];
-    drag?: NumericalDragOptions;
+    drag?: NumericalDragOptions | null;
     spaceWeather?: SpaceWeatherSourceInput | null;
-    estimatedParameters?: string[];
+    estimatedParameters?: string[] | null;
     /** `"dp54"` is Dormand–Prince 5(4). Without it the method is that of the estimator: Dormand–Prince 8(5,3) for normalized QR, 5(4) for column-scaled. */
-    integrator?: "rk4" | "dp54";
-    integratorOptions?: IntegratorOptions;
-    observationSigmaM?: number;
-    maxIterations?: number;
-    convergenceThreshold?: number;
-    maxConditionNumber?: number;
-    minLedgerSamples?: number;
-    estimator?: OrbitParameterEstimator;
+    integrator?: "rk4" | "dp54" | null;
+    integratorOptions?: IntegratorOptions | null;
+    observationSigmaM?: number | null;
+    maxIterations?: number | null;
+    convergenceThreshold?: number | null;
+    maxConditionNumber?: number | null;
+    minLedgerSamples?: number | null;
+    estimator?: OrbitParameterEstimator | null;
 }
 
 /** Binary64 diagnostic value, including infinities. */

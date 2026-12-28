@@ -1006,15 +1006,15 @@ impl RaimWeights {
 const TS_CARRIER_PHASE_EPOCH: &str = r#"
 /** Further properties are ignored, and so is a misspelled optional one. */
 export interface CarrierPhaseArcEpoch {
-    phi1Cycles?: number;
-    phi2Cycles?: number;
-    p1M?: number;
-    p2M?: number;
-    lli1?: number;
-    lli2?: number;
-    f1Hz?: number;
-    f2Hz?: number;
-    gapTimeS?: number;
+    phi1Cycles?: number | null;
+    phi2Cycles?: number | null;
+    p1M?: number | null;
+    p2M?: number | null;
+    lli1?: number | null;
+    lli2?: number | null;
+    f1Hz?: number | null;
+    f2Hz?: number | null;
+    gapTimeS?: number | null;
     gapEpoch?: ExactEpoch | null;
 }
 "#;
@@ -1815,14 +1815,14 @@ pub fn predict_batch_broadcast(
 const TS_MEDIA_PREDICT: &str = r#"
 /** Options controlling geometric observable prediction. */
 export interface PredictOptions {
-    carrierHz?: number;
-    lightTime?: boolean;
-    sagnac?: boolean;
+    carrierHz?: number | null;
+    lightTime?: boolean | null;
+    sagnac?: boolean | null;
     /**
      * Take a precise product up to 900 s past the records of the satellite, where
      * its orbit error can reach decimetres. Without it such an epoch throws.
      */
-    extrapolate?: boolean;
+    extrapolate?: boolean | null;
 }
 
 /** Media delays applied to a predicted observable. */
@@ -1849,10 +1849,10 @@ export interface ObservableMediaOptionsInput {
 export interface MediaPredictOptionsInput {
     prediction?: PredictOptions | null;
     media?: ObservableMediaOptionsInput | null;
-    carrierHz?: number;
-    lightTime?: boolean;
-    sagnac?: boolean;
-    extrapolate?: boolean;
+    carrierHz?: number | null;
+    lightTime?: boolean | null;
+    sagnac?: boolean | null;
+    extrapolate?: boolean | null;
     troposphere?: boolean | EmissionMediaTroposphereOptions | null;
     ionosphere?: boolean | MediaPredictIonosphereOptions | null;
 }

@@ -3736,6 +3736,10 @@ export interface Sp3PreciseEphemerisSample {
   clockEvent: boolean;
 }
 
+export interface Sp3PreciseEphemerisSampleInput extends Omit<Sp3PreciseEphemerisSample, "instant"> {
+  instant?: Sp3SampleInstant | null;
+}
+
 export interface Sp3RoundingReport {
   /** Maps to core `position_x_m`; maximum absolute change in meters. */
   positionXMaxChangeM: number;
@@ -3844,6 +3848,13 @@ export interface Sp3PreciseEphemerisStateSample {
   clockEvent?: boolean;
 }
 
+/** Further properties are ignored, and so is a misspelled optional one. */
+export interface Sp3PreciseEphemerisStateSampleInput extends Omit<Sp3PreciseEphemerisStateSample, "epoch" | "instant" | "clockEvent"> {
+  epoch?: number | null;
+  instant?: Sp3SampleInstant | null;
+  clockEvent?: boolean | null;
+}
+
 export type Sp3AccuracyValue =
   | { kind: "known"; value: number }
   | { kind: "unknown" }
@@ -3852,15 +3863,15 @@ export type Sp3AccuracyValue =
   | { kind: "overflow" };
 
 export interface Sp3AccuracyCodeGroup {
-  axisExponents: [number | null, number | null, number | null];
-  clockExponent: number | null;
-  positionVelocityBase: number | null;
-  clockRateBase: number | null;
+  axisExponents: [number | undefined, number | undefined, number | undefined];
+  clockExponent: number | undefined;
+  positionVelocityBase: number | undefined;
+  clockRateBase: number | undefined;
 }
 
 export interface Sp3RawRecordAccuracy {
-  p: Sp3AccuracyCodeGroup | null;
-  v: Sp3AccuracyCodeGroup | null;
+  p: Sp3AccuracyCodeGroup | undefined;
+  v: Sp3AccuracyCodeGroup | undefined;
 }
 
 export interface Sp3PositionClockAccuracy {
@@ -3878,8 +3889,8 @@ export interface Sp3VelocityAccuracy {
 }
 
 export interface Sp3RecordAccuracy {
-  p: Sp3PositionClockAccuracy | null;
-  v: Sp3VelocityAccuracy | null;
+  p: Sp3PositionClockAccuracy | undefined;
+  v: Sp3VelocityAccuracy | undefined;
 }
 
 export type ExactSp3ValidationErrorDetail =

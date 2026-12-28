@@ -240,8 +240,8 @@ pub fn classify_geometry_quality(
 #[wasm_bindgen(typescript_custom_section)]
 const TS_GEOMETRY_QUALITY: &str = r#"
 export interface GeometryQualityThresholdsObject {
-    condCutoff?: number;
-    gdopCutoff?: number;
+    condCutoff?: number | null;
+    gdopCutoff?: number | null;
 }
 
 export type GeometryQualityThresholdsInput =
