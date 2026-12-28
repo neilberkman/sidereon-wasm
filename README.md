@@ -786,6 +786,10 @@ too few. This holds for rows and for files; `solveWithFallback` takes the grid f
 solve on broadcast only. Stated coefficients, or for files a `galileoIonosphere` other
 than `"broadcast"`, keep the models of the table. A row that
 `sppInputsFromRinexObs` assembled with the grid has it as `sbasIono`, a handle to free.
+With such a row as its request `solveWithFallback` takes the grid for the precise solve
+too: leave `sbasIono` out of the request and state the row as `broadcastRequest` for a
+precise solve without it. `solveRtklib` takes no grid; assemble its rows over the
+navigation product.
 
 `sppInputsFromRinexObs` and `solveSppFromRinexObs` accept
 `galileoIonosphere: "broadcast"` (default), `"gpsKlobuchar"` or `"nequickG"`.

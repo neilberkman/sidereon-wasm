@@ -364,7 +364,9 @@ struct ComparisonJs {
 /// The positions and clocks of a satellite in any ephemeris source less those of a
 /// reference, epoch by epoch.
 ///
-/// Throws at the first epoch for which the source has no state.
+/// Throws at the first epoch for which the source has no state. An epoch before the first or
+/// after the last record of the satellite is one, unless the source extrapolates, as after
+/// `withExtrapolate(true)`.
 #[wasm_bindgen(
     js_name = comparePositionSeries,
     unchecked_return_type = "PositionSeriesComparison"

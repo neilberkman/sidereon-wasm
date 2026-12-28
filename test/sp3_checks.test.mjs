@@ -129,6 +129,12 @@ test("the differences are those of the source less the reference", () => {
   assert.throws(() => s.comparePositionSeries(product, "G05", []), /reference must not be empty/);
   assert.throws(() => s.comparePositionSeries(product, "G05", [{ tJ2000S: 0, positionEcefM }]));
   assert.throws(() => s.comparePositionSeries("x", "G05", moved), /EphemerisSource/);
+
+  // An epoch before the first record is compared where the source extrapolates.
+  const early = [{ tJ2000S: product.epochsJ2000Seconds()[0] - 60, positionEcefM }];
+  assert.throws(() => s.comparePositionSeries(product, "G05", early), /epoch out of range/);
+  using extrapolating = product.withExtrapolate(true);
+  assert.equal(s.comparePositionSeries(extrapolating, "G05", early).epochs.length, 1);
 });
 
 test("loose samples are checked as those of a product", () => {

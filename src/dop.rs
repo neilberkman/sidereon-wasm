@@ -49,7 +49,7 @@ export interface GnssVisibilityOptions {
   systems?: readonly GnssSystemLabel[] | null;
   /**
    * Satellite tokens. Without it every satellite of the source counts. An empty
-   * list is refused. An `EphemerisFunctionSource` lists no satellites and requires it.
+   * list and one that names a satellite twice are refused. An `EphemerisFunctionSource` lists no satellites and requires it.
    */
   satellites?: readonly string[] | null;
 }
@@ -743,15 +743,17 @@ pub fn gnss_dop_series(
     let all_satellites = all_satellites(source, &explicit_satellites)?;
     source.with_observable(|source| {
         for (index, &epoch) in j2000_seconds.iter().enumerate() {
-            let Ok(geometry) = dop_at_epoch(
+            let geometry = match dop_at_epoch(
                 source,
                 &all_satellites,
                 explicit_satellites.as_deref(),
                 station,
                 epoch,
                 &dop_options,
-            ) else {
-                continue;
+            ) {
+                Ok(geometry) => geometry,
+                Err(error @ DopError::InvalidInput { .. }) => return Err(dop_err(error)),
+                Err(DopError::TooFewSatellites | DopError::Singular) => continue,
             };
             out.step_index.push(index as i32);
             out.j2000_seconds.push(epoch);

@@ -836,7 +836,10 @@ impl BroadcastEphemeris {
 /// layer selects among them at the request's receive epoch. `broadcast` is the
 /// ephemeris source, most often a `BroadcastEphemeris`, that is used when no precise product
 /// covers the epoch within `policy`. Over an `SbasCorrectedEphemeris` that solve takes the
-/// ionosphere grid of the GEO, as `solveSpp` does; the precise solve does not.
+/// ionosphere grid of the GEO, as `solveSpp` does; the precise solve does not. A row that
+/// was assembled over such a source states the grid in `sbasIono`, and then the precise
+/// solve takes it too. For a precise solve without it, state `request` without `sbasIono`
+/// and the assembled row as `broadcastRequest`.
 /// `request` is the SPP request object [`Sp3.solveSpp`] takes. Returns a
 /// [`SourcedSolution`]; throws a typed fallback `Error` if the chosen path's
 /// solve fails.
