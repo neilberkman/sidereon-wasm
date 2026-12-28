@@ -249,7 +249,7 @@ test("rinex_obs_spp_convenience: Sp3, RinexSppSource with broadcast context, and
   const obs = parseRinexObs(fixture("obs/ESBC00DNK_R_20201770000_01D_30S_MO_trim.rnx"));
   const nav = parseRinexNav(fixture("nav/ESBC00DNK_R_20201770000_01D_MN.rnx"));
   nav.setSelectionPolicy(BroadcastSelectionPolicy.RtklibNearestReference);
-  const sp3 = loadSp3(fixture("sp3/COD0MGXFIN_20201770000_01D_05M_ORB.SP3"));
+  const sp3 = loadSp3(fixture("sp3/made_up_day_20201770000_01D_05M.sp3"));
   const interp = PreciseEphemerisInterpolant.fromSp3(sp3);
   const opts = {
     corrections: { ionosphere: true, troposphere: true },
@@ -561,7 +561,7 @@ test("rtk_arc_sequential & rtk_arc_static: receiverAntennaCorrections match core
 
 test("wide_lane_rtk: structured solveWideLaneFixedRtkArc supports both Sequential and Static modes with custom WideLaneOptions", () => {
   const fx = fixtureJson("rtk_wtzr.json");
-  const sp3 = loadSp3(fixture("sp3/GBM0MGXRAP_20201770000_01D_05M_ORB_120epoch.sp3"));
+  const sp3 = loadSp3(fixture("sp3/made_up_day_20201770000_01D_05M.sp3"));
   const baseObs = parseRinexObs(fixture("obs/WTZR00DEU_R_20201770000_01D_30S_MO_120epoch.rnx"));
   const roverObs = parseRinexObs(fixture("obs/WTZZ00DEU_R_20201770000_01D_30S_MO_120epoch.rnx"));
   const dualArc = buildDualFrequencyRinexRtkArc(sp3, baseObs, roverObs, {

@@ -483,7 +483,7 @@ fn attitude_trajectories() -> Value {
     }
 
     let sp3 = Sp3::parse(include_bytes!(
-        "../../../fixtures/sp3/GBM0MGXRAP_20201770000_01D_05M_ORB_120epoch.sp3"
+        "../../../fixtures/sp3/made_up_day_20201770000_01D_05M.sp3"
     ))
     .unwrap();
     let mut nav = BroadcastEphemeris::from_nav(include_str!(

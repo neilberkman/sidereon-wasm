@@ -86,7 +86,7 @@ use sidereon_core::ephemeris::{
 };
 use sidereon_core::positioning::{
     solve_spp_from_rinex_obs_exact, spp_inputs_from_rinex_obs, Corrections, EphemerisSource,
-    RinexSppOptions, RinexSppSource, TroposphereModel,
+    GalileoIonosphereModel, KlobucharCoeffs, RinexSppOptions, RinexSppSource, TroposphereModel,
 };
 use sidereon_core::ppp_corrections::CivilDateTime;
 use sidereon_core::precise_positioning::{
@@ -935,7 +935,7 @@ fn broadcast_fit_section() -> Value {
 
     // Also test broadcast-fit on 2020 CODE SP3 via PreciseEphemerisInterpolant
     let sp3_2020 = Sp3::parse(
-        fixture_text("sp3/COD0MGXFIN_20201770000_01D_05M_ORB.SP3").as_bytes(),
+        fixture_text("sp3/made_up_day_20201770000_01D_05M.sp3").as_bytes(),
     )
     .expect("parse 2020 CODE SP3");
     let samples_2020 = PreciseEphemerisSamples::from_samples(sp3_2020.precise_ephemeris_samples())
@@ -943,7 +943,7 @@ fn broadcast_fit_section() -> Value {
     let interp_2020 = PreciseEphemerisInterpolant::from_precise_ephemeris_samples(&samples_2020);
     let toe_2020 = GnssWeekTow::new(TimeScale::Gpst, 2111, 345_600.0 + 14_400.0).expect("toe 2020");
     let fit_2020 = fit_broadcast_ephemeris(&interp_2020, g01, toe_2020, &lnav_opts)
-        .expect("fit 2020 CODE G01");
+        .expect("fit 2020 G01");
 
     json!({
         "constants": {
@@ -960,7 +960,7 @@ fn broadcast_fit_section() -> Value {
         "g01CnavTxAccuracy": encode_bf_accuracy(&acc_cnav_tx),
         "g01LnavQuantized": encode_bf_record(&q_lnav),
         "g01CnavQuantized": encode_bf_record(&q_cnav),
-        "code2020G01LnavFit": encode_bf_fit(&fit_2020),
+        "day2020G01LnavFit": encode_bf_fit(&fit_2020),
     })
 }
 
@@ -1026,10 +1026,10 @@ fn eclipse_season_section() -> Value {
 
     let sphere = SeasonOptions::default().with_earth(EarthShadowModel::Spherical);
     let opts_no_passes = sphere.with_shadow_passes(false);
-    let geom = season_geometry(&sample0, &opts_no_passes).expect("season geometry");
+    let geom = season_geometry(&sample0, &sphere).expect("season geometry");
     let geom_oblate = season_geometry(
         &sample0,
-        &opts_no_passes.with_earth(EarthShadowModel::Wgs84Oblate),
+        &sphere.with_earth(EarthShadowModel::Wgs84Oblate),
     )
     .expect("season geometry oblate");
 
@@ -1065,9 +1065,10 @@ fn eclipse_season_section() -> Value {
 
     let limits_iif = gnss_turn_limits(&law_iif).expect("limits iif");
     let limits_bds2 = gnss_turn_limits(&law_bds2).expect("limits bds2");
+    let turn_opts = SeasonOptions::default();
     let turns_iif =
-        gnss_turn_seasons(&law_iif, &traj0, start, end_200d, &opts_no_passes).expect("turns iif");
-    let turns_bds2 = gnss_turn_seasons(&law_bds2, &traj0, start, end_200d, &opts_no_passes)
+        gnss_turn_seasons(&law_iif, &traj0, start, end_200d, &turn_opts).expect("turns iif");
+    let turns_bds2 = gnss_turn_seasons(&law_bds2, &traj0, start, end_200d, &turn_opts)
         .expect("turns bds2");
 
     let laws = [Some(law_iif), Some(law_iii), None];
@@ -1347,25 +1348,31 @@ fn gaps_section() -> Value {
     let fde_sbas = fde_spp(&esbc_nav, &sbas_inputs, false, &fde_opts).expect("broadcast FDE sbas");
 
     // 3. RINEX OBS SPP convenience with Sp3, RinexSppSource::with_broadcast_context, and RinexSppSource::new(&interp)
-    let cod_sp3 = Sp3::parse(
-        fixture_text("sp3/COD0MGXFIN_20201770000_01D_05M_ORB.SP3").as_bytes(),
+    let day_sp3 = Sp3::parse(
+        fixture_text("sp3/made_up_day_20201770000_01D_05M.sp3").as_bytes(),
     )
-    .expect("parse COD SP3");
-    let cod_interp = PreciseEphemerisInterpolant::from_sp3(&cod_sp3);
+    .expect("parse SP3");
+    let day_interp = PreciseEphemerisInterpolant::from_sp3(&day_sp3);
     let mut rinex_opts_sp3 = RinexSppOptions::default_for(&esbc_obs).expect("default rinex opts");
     rinex_opts_sp3.troposphere_model = TroposphereModel::Rtklib;
+    rinex_opts_sp3.galileo_ionosphere = GalileoIonosphereModel::GpsKlobuchar;
     rinex_opts_sp3.corrections = Corrections {
         ionosphere: true,
         troposphere: true,
     };
     let sp3_inputs =
-        spp_inputs_from_rinex_obs(&esbc_obs, &cod_sp3, &rinex_opts_sp3).expect("sp3 inputs");
-    let sp3_batch =
-        solve_spp_from_rinex_obs_exact(&cod_sp3, &esbc_obs, &rinex_opts_sp3, true)
-            .expect("sp3 batch");
-    let sp3_sol = sp3_batch[0].solution.as_ref().expect("sp3 epoch0");
+        spp_inputs_from_rinex_obs(&esbc_obs, &day_sp3, &rinex_opts_sp3).expect("sp3 inputs");
+    // Coefficients that give the delay of the night at every hour; an SP3 file has none.
+    let mut night_inputs = sp3_inputs[0].inputs.clone();
+    night_inputs.klobuchar = KlobucharCoeffs {
+        alpha: [0.0; 4],
+        beta: [72_000.0, 0.0, 0.0, 0.0],
+    };
+    let policy = sidereon_core::positioning::SolvePolicy::default();
+    let sp3_sol =
+        sidereon::solve_spp(&day_sp3, &night_inputs, true, policy).expect("sp3 epoch0");
 
-    let composed = RinexSppSource::with_broadcast_context(&cod_sp3, &esbc_nav);
+    let composed = RinexSppSource::with_broadcast_context(&day_sp3, &esbc_nav);
     let composed_inputs =
         spp_inputs_from_rinex_obs(&esbc_obs, &composed, &rinex_opts_sp3).expect("composed inputs");
     let composed_batch =
@@ -1373,11 +1380,9 @@ fn gaps_section() -> Value {
             .expect("composed batch");
     let composed_sol = composed_batch[0].solution.as_ref().expect("composed epoch0");
 
-    let interp_source = RinexSppSource::new(&cod_interp);
-    let interp_batch =
-        solve_spp_from_rinex_obs_exact(&interp_source, &esbc_obs, &rinex_opts_sp3, true)
-            .expect("interp batch");
-    let interp_sol = interp_batch[0].solution.as_ref().expect("interp epoch0");
+    let interp_source = RinexSppSource::new(&day_interp);
+    let interp_sol =
+        sidereon::solve_spp(&interp_source, &night_inputs, true, policy).expect("interp epoch0");
 
     // 4. PPP auto-init float & fixed with non-SP3 ObservableEphemerisSource + RangeCorrections
     let ppp_fx: Value =

@@ -2,7 +2,7 @@
 // binding. The differencing, RAC decomposition, finite-difference velocity, and
 // the RMS/median/datum statistics are sidereon-core's `broadcast_comparison`;
 // this checks the binding marshals a real comparison of the committed day-177
-// MGEX broadcast nav against the GBM precise SP3.
+// MGEX broadcast nav against a precise orbit product.
 //
 // These mirror the Elixir binding's physical-truth gates and structural
 // invariants (there is no frozen golden; the comparison output is a
@@ -20,9 +20,7 @@ import { loadSp3, loadRinexNav } from "../pkg-node/sidereon.js";
 const here = (rel) => fileURLToPath(new URL(rel, import.meta.url));
 
 async function load() {
-  const sp3 = loadSp3(
-    await readFile(here("./fixtures/sp3/GBM0MGXRAP_20201770000_01D_05M_ORB_120epoch.sp3")),
-  );
+  const sp3 = loadSp3(await readFile(here("./fixtures/sp3/made_up_day_20201770000_01D_05M.sp3")));
   const nav = loadRinexNav(
     await readFile(here("./fixtures/nav/ESBC00DNK_R_20201770000_01D_MN.rnx")),
   );

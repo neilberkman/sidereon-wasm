@@ -21,7 +21,7 @@ import {
 } from "../pkg-node/sidereon.js";
 import { fixture, fixtureText, geodeticToEcef, synthSp3Pseudoranges } from "./helpers.mjs";
 
-const sp3 = loadSp3(fixture("sp3/GBM0MGXRAP_20201770000_01D_05M_ORB_120epoch.sp3"));
+const sp3 = loadSp3(fixture("sp3/made_up_day_20201770000_01D_05M.sp3"));
 const nav = loadRinexNav(fixture("nav/ESBC00DNK_R_20201770000_01D_MN.rnx"));
 const rx = geodeticToEcef(55.69, 12.43, 50.0);
 const tRx = sp3.epochsJ2000Seconds()[12];

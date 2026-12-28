@@ -47,7 +47,7 @@ test("samples, windows and replicas have a limit", () => {
 
 test("a comparison window has as many epochs as the caller allows", () => {
   using nav = s.loadRinexNav(fixture("nav/ESBC00DNK_R_20201770000_01D_MN.rnx"));
-  using fit = s.loadSp3(fixture("sp3/GBM0MGXRAP_20201770000_01D_05M_ORB_120epoch.sp3"));
+  using fit = s.loadSp3(fixture("sp3/made_up_day_20201770000_01D_05M.sp3"));
   const from = fit.epochsJ2000Seconds()[20];
   const window = [fit, ["G01"], from, from + 1200, 300, undefined];
   const { overall } = nav.compareWindowToSp3(...window);

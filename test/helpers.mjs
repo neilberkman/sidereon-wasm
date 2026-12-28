@@ -164,3 +164,18 @@ export function f64FromBits(bits) {
   buf.setBigUint64(0, BigInt(bits));
   return buf.getFloat64(0);
 }
+
+/**
+ * The bytes of `sp3/made_up_day_20201770000_01D_05M.sp3` up to a number of epochs, or with
+ * the records of some satellites.
+ */
+export function partOfTheDay({ epochs = Infinity, satellites }) {
+  let count = 0;
+  const day = fixture("sp3/made_up_day_20201770000_01D_05M.sp3").toString("latin1");
+  const kept = day.split("\n").filter((line) => {
+    if (line.startsWith("*")) count += 1;
+    if (count > epochs && /^[*PV]/.test(line)) return false;
+    return !satellites || !line.startsWith("P") || satellites.includes(line.slice(1, 4));
+  });
+  return Buffer.from(kept.join("\n"), "latin1");
+}

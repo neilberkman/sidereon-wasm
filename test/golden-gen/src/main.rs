@@ -47,7 +47,7 @@ use sidereon_core::{GnssSatelliteId, GnssSystem};
 const OMEGA_E: f64 = 7.2921151467e-5;
 const F_L1_HZ: f64 = 1_575_420_000.0;
 const GRG_SP3: &str = "GRG0MGXFIN_20201760000_01D_15M_ORB.SP3";
-const GBM_SP3: &str = "sp3/GBM0MGXRAP_20201770000_01D_05M_ORB_120epoch.sp3";
+const DAY_SP3: &str = "sp3/made_up_day_20201770000_01D_05M.sp3";
 
 fn fixture_path(rel: &str) -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR"))
@@ -525,7 +525,7 @@ fn spp_trace_section() -> Value {
 /// `raimForSolution` over an SPP solve of geometric ranges (no light time, no
 /// relativistic term) at a real receiver, as the RAIM test synthesizes them.
 fn raim_solution_section() -> Value {
-    let sp3 = load_sp3(GBM_SP3);
+    let sp3 = load_sp3(DAY_SP3);
     let t_rx = sp3.epochs_j2000_seconds()[12];
     let rx = [3_582_105.291, 532_589.731_3, 5_232_754.805_4];
     let observations: Vec<(GnssSatelliteId, f64)> = ["G05", "G07", "G08", "G10", "G13", "G15"]
@@ -1141,7 +1141,7 @@ fn rtk_static_reference_section() -> Value {
         StochasticModel, UpdateOpts, ValidatedFixedSolveOpts,
     };
 
-    let sp3 = load_sp3("sp3/GBM0MGXRAP_20201770000_01D_05M_ORB_120epoch.sp3");
+    let sp3 = load_sp3("sp3/made_up_day_20201770000_01D_05M.sp3");
     let base_obs = RinexObs::parse(&fixture_text(
         "obs/WTZR00DEU_R_20201770000_01D_30S_MO_120epoch.rnx",
     ))
@@ -1866,6 +1866,11 @@ fn esbc() -> Value {
         ppp_float_settings(&fx, false, None, corrections),
     )
     .unwrap();
+    let mut ztd_config = config();
+    ztd_config.tropo.estimate_ztd = true;
+    let ztd = solve_ppp_auto_init_float(&sp3, &epochs, init(), ztd_config.clone()).unwrap();
+    ztd_config.estimate_residual_ionosphere = true;
+    let ionosphere = solve_ppp_auto_init_float(&sp3, &epochs, init(), ztd_config).unwrap();
     fx["expected"] = json!({
         "position_m": float.position_m,
         "fixed_position_m": fixed.position_m,
@@ -1878,7 +1883,10 @@ fn esbc() -> Value {
         "auto_position_m": auto.position_m,
         "guess_position_m": seeded.position_m,
         "auto_fixed_position_m": auto_fixed.position_m,
-        "corrected_position_m": corrected.position_m
+        "corrected_position_m": corrected.position_m,
+        "auto_ztd_position_m": ztd.position_m,
+        "auto_residual_ionosphere_position_m": ionosphere.position_m,
+        "auto_residual_ionosphere_clock_m": ionosphere.epoch_clocks_m[0]
     });
     fx
 }

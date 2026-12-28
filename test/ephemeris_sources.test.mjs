@@ -10,10 +10,10 @@ import { fixture, geodeticToEcef } from "./helpers.mjs";
 const C_M_S = 299792458;
 const loadNav = () => s.parseRinexNav(fixture("nav/ESBC00DNK_R_20201770000_01D_MN.rnx"));
 const loadObs = () => s.parseRinexObs(fixture("obs/ESBC00DNK_R_20201770000_01D_30S_MO_trim.rnx"));
-const loadCod = () => s.loadSp3(fixture("sp3/COD0MGXFIN_20201770000_01D_05M_ORB.SP3"));
+const loadDay = () => s.loadSp3(fixture("sp3/made_up_day_20201770000_01D_05M.sp3"));
 
 const nav = loadNav();
-const sp3 = loadCod();
+const sp3 = loadDay();
 const obs = loadObs();
 /** The GPS rows of the first epochs, with the coefficients of the navigation file. */
 const requests = s.sppInputsFromRinexObs(nav, obs, {}).map((row) => ({
@@ -540,7 +540,7 @@ test("QZSS and NavIC need no GPS set in the area of their own", () => {
 
 test("a fallback takes every source and corrects the precise solve without its grid", () => {
   using source = gridSource();
-  using precise = s.solveWithFallback([loadCod()], source, request);
+  using precise = s.solveWithFallback([loadDay()], source, request);
   assert.equal(precise.source.kind, "precise");
   using handle = sp3.asEphemerisSource();
   using direct = sp3.solveSpp(request);

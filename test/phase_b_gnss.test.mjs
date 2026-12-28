@@ -253,7 +253,7 @@ test("PPP correction precompute applies code-bias options", () => {
 });
 
 test("source-agnostic ephemeris sampler covers precise and broadcast sources", () => {
-  const sp3 = loadSp3(fixture("sp3/GBM0MGXRAP_20201770000_01D_05M_ORB_120epoch.sp3"));
+  const sp3 = loadSp3(fixture("sp3/made_up_day_20201770000_01D_05M.sp3"));
   const epochs = sp3.epochsJ2000Seconds();
   const precise = sampleSp3Ephemeris(sp3, ["G01"], epochs[2], epochs[3], epochs[3] - epochs[2]);
   assert.equal(precise.length, 2);

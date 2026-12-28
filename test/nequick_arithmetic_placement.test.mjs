@@ -111,7 +111,7 @@ for (const [name, signatures] of callables()) {
 // --- one valid call each ----------------------------------------------------
 
 const nav = s.loadRinexNav(fixture("nav/ESBC00DNK_R_20201770000_01D_MN.rnx"));
-const sp3 = s.loadSp3(fixture("sp3/COD0MGXFIN_20201770000_01D_05M_ORB.SP3"));
+const sp3 = s.loadSp3(fixture("sp3/made_up_day_20201770000_01D_05M.sp3"));
 const obs = s.parseRinexObs(fixture("obs/ESBC00DNK_R_20201770000_01D_30S_MO_trim.rnx"));
 const [, request] = s.sppInputsFromRinexObs(nav, obs, {});
 delete request.epochIndex;

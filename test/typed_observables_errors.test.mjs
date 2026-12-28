@@ -29,7 +29,7 @@ import {
 
 import { fixture, hexToF64 } from "./helpers.mjs";
 
-const SP3_PATH = "sp3/GBM0MGXRAP_20201770000_01D_05M_ORB_120epoch.sp3";
+const SP3_PATH = "sp3/made_up_day_20201770000_01D_05M.sp3";
 const NAV_PATH = "nav/ESBC00DNK_R_20201770000_01D_MN.rnx";
 
 const fL1 = carrierFrequencyHz(GnssSystem.Gps, CarrierBand.L1);

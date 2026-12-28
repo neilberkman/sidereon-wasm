@@ -251,7 +251,7 @@ test("EmissionMediaBatchOptions exposes custom Met, VMF1, Klobuchar, GalileoNequ
 
 test("Sp3.dgnssSolve honors robust and qzssClock bit-for-bit against the engine", () => {
   const g = fx.dgnss;
-  const sp3 = s.loadSp3(fixture("sp3/COD0MGXFIN_20201770000_01D_05M_ORB.SP3"));
+  const sp3 = s.loadSp3(fixture("sp3/made_up_day_20201770000_01D_05M.sp3"));
   const tRx = hexToF64(g.tRxHex);
   const basePositionM = g.baseEcefHex.map(hexToF64);
   const roverGuess = [...g.roverEcefHex.map(hexToF64), 0.0];

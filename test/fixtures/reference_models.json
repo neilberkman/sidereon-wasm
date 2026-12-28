@@ -17,27 +17,27 @@
     },
     "sp3": {
       "positionM": [
-        "c16bda45703f14f6",
-        "417378a6fe5ba414",
-        "415e2ba654f03308"
+        "c16bda45666b7993",
+        "417378a705f97d93",
+        "415e2ba641e2da04"
       ],
       "velocityMS": [
-        "4068b4c426e80000",
-        "c0906a338bc60000",
-        "40a79f30b88d0000"
+        "4068b4d64f580000",
+        "c0906a3498540000",
+        "40a79f2f3826c000"
       ],
-      "clockS": "3ef0c7a2ad296495",
+      "clockS": "3ef0c7b5018e2efd",
       "clockRateSS": "0000000000000000",
       "txEpochParts": [
         "646322400",
-        "3fc6d17a1379281a"
+        "3fc6d17a12e778aa"
       ],
       "txPositionM": [
-        "c16bda4735ee9a89",
-        "417378abb414327c",
-        "415e2b701bfde17e"
+        "c16bda472c1c88dd",
+        "417378abbbb0bead",
+        "415e2b7008f3c36a"
       ],
-      "txClockS": "3ef0c7a2db87c4aa"
+      "txClockS": "3ef0c7b4f6e0435d"
     },
     "spp": {
       "observations": [
@@ -1158,15 +1158,15 @@
       "40026d3957aa810b"
     ],
     "hermiteInertialBin": {
-      "radialRms": "3feeee1baf0140ee",
-      "transverseRms": "3fdd28568bfbc002",
-      "normalRms": "3fda7101a0de6fe1",
+      "radialRms": "3feeee1badd9b5e3",
+      "transverseRms": "3fdd2856909b6df0",
+      "normalRms": "3fda7101a12c0628",
       "rms3d": "3ff2548eb9151e85"
     },
     "hermiteEfBin": {
-      "radialRms": "3feeee1baf0140ee",
-      "transverseRms": "3fd070ae28c89758",
-      "normalRms": "3fe1e1bd579a26d3"
+      "radialRms": "3feeee1badd9b5e4",
+      "transverseRms": "3fd070ae2fcdc5ef",
+      "normalRms": "3fe1e1bd57fc476b"
     }
   },
   "fitsAndReducedOrbit": {
@@ -1501,11 +1501,11 @@
       "sigmaXKm": "3f50624dd2f1a9fc"
     },
     "sp3Formal": {
-      "evaluations": 4,
-      "degreesOfFreedom": 66,
-      "varianceFactor": "40a73e45e818f9a5",
-      "sigmaXKm": "3f3a4baa563767e0",
-      "corrXY": "3fb52b286cbdadf3"
+      "evaluations": 5,
+      "degreesOfFreedom": 861,
+      "varianceFactor": "414a88062bebd610",
+      "sigmaXKm": "3f1131d810b5924f",
+      "corrXY": "bfa30b395a186a44"
     },
     "reducedOrbitGcrs": {
       "fitted": [

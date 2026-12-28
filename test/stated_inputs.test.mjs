@@ -10,7 +10,7 @@ import { fixture, fixtureJson } from "./helpers.mjs";
 const NAV = "nav/ESBC00DNK_R_20201770000_01D_MN.rnx";
 const loadNav = () => s.parseRinexNav(fixture(NAV));
 const loadObs = () => s.parseRinexObs(fixture("obs/ESBC00DNK_R_20201770000_01D_30S_MO_trim.rnx"));
-const loadCod = () => s.loadSp3(fixture("sp3/COD0MGXFIN_20201770000_01D_05M_ORB.SP3"));
+const loadDay = () => s.loadSp3(fixture("sp3/made_up_day_20201770000_01D_05M.sp3"));
 
 /** A request of one epoch without ionosphere coefficients. */
 function rowsOf(nav) {
@@ -42,7 +42,7 @@ test("a solve names the ionosphere model of each system", () => {
 
 test("the coefficients of a product that has none are asked for", () => {
   using nav = loadNav();
-  using sp3 = loadCod();
+  using sp3 = loadDay();
   const request = rowsOf(nav);
   const missing = (error) => {
     assert.equal(error.name, "PositioningError");

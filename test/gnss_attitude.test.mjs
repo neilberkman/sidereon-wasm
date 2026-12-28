@@ -39,7 +39,7 @@ function checkAttitude(name, trajectory) {
 }
 
 test("GNSS attitude on parsed SP3 and broadcast orbits with IERS and default orientation", () => {
-  const product = orbit.loadSp3(fixture("sp3/GBM0MGXRAP_20201770000_01D_05M_ORB_120epoch.sp3"));
+  const product = orbit.loadSp3(fixture("sp3/made_up_day_20201770000_01D_05M.sp3"));
   const nav = orbit.loadRinexNav(fixture("nav/ESBC00DNK_R_20201770000_01D_MN.rnx"));
   nav.setSelectionPolicy(orbit.BroadcastSelectionPolicy.RtklibNearestReference);
   using orientation = new orbit.Iers2010EarthOrientationProvider(
