@@ -4570,6 +4570,50 @@ RinexNavFile.fromModernEphemerides = function(records) {
 `;
   patched = adaptSourceParameters(patched, "RinexSppSource", "__toOwnedRinexSppSource");
   patched = adaptSourceParameters(patched, "EphemerisSource", "__toOwnedEphemerisSource");
+  // The other classes that calls take by value: a call gets a copy of the handle.
+  const copied = [
+    "AirborneModel",
+    "CartesianState",
+    "DegradationParams",
+    "ExactEpoch",
+    "ObservationFilter",
+    "OpmCovariance",
+    "OpmKeplerian",
+    "OpmSpacecraft",
+    "PppCorrectionLookup",
+    "PppCycleSlipConfig",
+    "PppKinematicConfig",
+    "PppKinematicMotionModel",
+    "PppKinematicPositionProcessNoise",
+    "PppKinematicProcessNoise",
+    "PppKinematicState",
+    "PppRaimConfig",
+    "PppRangeCorrections",
+    "PppReceiverAntennaOptions",
+    "PppSatelliteClockCorrections",
+    "PppTecConfig",
+    "SignalPolicy",
+  ];
+  const taken = new RegExp(
+    `(_assertClass\\((\\w+), (${copied.join("|")})\\);(?:(?!_assertClass)[\\s\\S]){0,160}?)\\2\\.__destroy_into_raw\\(\\)`,
+    "g",
+  );
+  const reached = new Set();
+  patched = patched.replace(taken, (_, before, name, className) => {
+    reached.add(className);
+    return `${before}__copyHandles.get(${className}).call(${name}).__destroy_into_raw()`;
+  });
+  const unreached = copied.filter((className) => !reached.has(className));
+  if (unreached.length > 0) {
+    throw new Error(`${path}: no call takes a ${unreached.join(", ")} by value`);
+  }
+  patched += `
+const __copyHandles = new Map([${copied.join(", ")}].map((handleClass) => {
+    const copy = handleClass.prototype.__copyHandle ?? handleClass.prototype.clone;
+    delete handleClass.prototype.__copyHandle;
+    return [handleClass, copy];
+}));
+`;
   return patched;
 }
 

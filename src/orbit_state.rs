@@ -7,6 +7,7 @@ use crate::marshal::vec3;
 
 /// Cartesian position and velocity at TDB seconds from J2000.
 #[wasm_bindgen]
+#[derive(Clone)]
 pub struct CartesianState(pub(crate) CoreState);
 
 #[wasm_bindgen]
