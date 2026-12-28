@@ -974,6 +974,15 @@ impl SignalPolicy {
         })
     }
 
+    /// The default pseudorange policy for observations from RTCM messages, which
+    /// `sppInputsFromRtcmMsm` takes without a `signalPolicy`.
+    #[wasm_bindgen(js_name = rtcmDefault)]
+    pub fn rtcm_default() -> SignalPolicy {
+        SignalPolicy {
+            inner: CoreSignalPolicy::rtcm_default(),
+        }
+    }
+
     /// Return a copy with one constellation's preference list set. An empty
     /// list leaves the constellation out.
     #[wasm_bindgen(js_name = withSystem)]

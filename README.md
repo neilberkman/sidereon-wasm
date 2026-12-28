@@ -430,8 +430,8 @@ console.log(integrity.faultDetected, integrity.testStatistic, integrity.worstSat
 default, and rejects a candidate whose residual RMS exceeds 100 m. Set
 `weightsMode` to `"unit"` or `"bySatellite"` to select other detection weights;
 `maxExclusions` and `maxExclusionRmsM` override the exclusion policy;
-`maxIterations` is rejected. An explicitly empty legacy `weights` list still
-means unit weights. The
+`maxIterations` is rejected. Weights by satellite name every used
+satellite; an empty list or map is refused. The
 accepted `FdeSolution.raim` is the core detection result for the retained
 solution. An unresolved fault throws a `PositioningError` with its reason, last
 solution, ordered exclusions, and complete RAIM result.
@@ -543,8 +543,7 @@ NeQuick-G. A value that states what happens anyway and the default of the option
 are accepted. The data and the model of a
 correction (`klobuchar`, `beidouKlobuchar`, `galileoNequick`, `sbasIono`,
 `nequickGArithmetic`, `met`, `troposphereModel`) may stay in a request that states
-`corrections.ionosphere` or `corrections.troposphere` as `false`; they are refused
-where the correction is off and not stated.
+`corrections.ionosphere` or `corrections.troposphere` as `false`.
 `OrbitFitOptions.integratorOptions` refuses `denseOutput`, in the orbit fits and
 in `gapFit.fit` of `sp3OrbitEvents`.
 The `condCutoff` and
@@ -722,11 +721,30 @@ returns two NaNs and `tryAzimuthElevationRtklib` throws a `RangeError`.
 system. `oceanTideLoading` uses HARDISP. `oceanTideLoadingArg2` evaluates
 the 11-constituent ARG2 model on the same BLQ coefficients.
 
+A single-point, static or fault-exclusion solve corrects the ionosphere and the
+troposphere unless `corrections` states a switch as `false`. The ionosphere
+coefficients come from the request, else from the broadcast product of the solve:
+
+| System | Model |
+|---|---|
+| GPS | Klobuchar with the GPS coefficients (`klobuchar`) |
+| BeiDou | the BeiDou model with the BeiDou coefficients (`beidouKlobuchar`), else as GPS |
+| Galileo | NeQuick-G with the Galileo coefficients (`galileoNequick`), else as GPS; `galileoNequick: "gpsKlobuchar"` states the latter |
+| QZSS, NavIC | Klobuchar with their own coefficients inside the area these are for, else as GPS |
+| others | as GPS |
+
+A solve over an SP3 product has no coefficients of its own, so its request states
+them or turns the ionosphere off. Without any, the solve throws a
+`PositioningError` for `klobuchar`. `klobucharGps20040101()` returns the
+coefficients RTKLIB takes in this case. `metadata.ionosphereModels` of a solution
+says which model corrected each system.
+
 `sppInputsFromRinexObs` and `solveSppFromRinexObs` accept
-`galileoIonosphere: "gpsKlobuchar"` (default) or `"nequickG"`. With ionosphere
-correction enabled, NeQuick-G needs GAL coefficients for each epoch with a
-Galileo pseudorange. A missing set raises `MISSING_GALILEO_NEQUICK_COEFFICIENTS`
-with the epoch index. Each epoch label is read in the header's `TIME OF FIRST
+`galileoIonosphere: "broadcast"` (default), `"gpsKlobuchar"` or `"nequickG"`.
+`"broadcast"` takes NeQuick-G where the product has Galileo coefficients for the
+epoch and the GPS coefficients elsewhere. `"nequickG"` needs them for each epoch
+with a Galileo pseudorange. A missing set raises
+`MISSING_GALILEO_NEQUICK_COEFFICIENTS` with the epoch index. Each epoch label is read in the header's `TIME OF FIRST
 OBS` time system (GPS time when blank; `GLO` is UTC) and converted to GPS time
 and the source's query scale (`queryTimeScale`, `rinexSppReceiveTimeScale`); a
 label without a target-scale epoch throws `PositioningError` with `detail.kind`
@@ -772,7 +790,7 @@ const batch = solveSppFromRinexObs(nav, obs, {
 A static solve has one arithmetic: that of its options or of the epochs that state
 one. Different stated values are refused.
 `"fast"` is refused where the solve does not evaluate NeQuick-G: with
-`"gpsKlobuchar"`, without `galileoNequick` or with an SBAS grid. With
+`"gpsKlobuchar"`, without Galileo coefficients or with an SBAS grid. With
 `corrections.ionosphere: false` it may stay. Assembled epochs do not carry it: set it again in the request, as
 `nav.solveBroadcast({ ...epoch, nequickGArithmetic: "fast" })`; otherwise the solve
 is exact.
@@ -804,7 +822,7 @@ of an ordinary minute, throws `PositioningError` with `detail.kind`
 `"OBSERVATION"` and `detail.cause.kind` `"INVALID_INPUT"`. A malformed field
 (a negative or non-finite second, hour 24, minute 60, a date the calendar
 lacks) or a non-finite `tRxJ2000S` throws `RangeError`.
-The same SPP options apply, with RINEX 3.03 signal order by default.
+The same SPP options apply, with the codes of `SignalPolicy.rtcmDefault()` by default.
 
 ```js
 // resolveReceiveTime is yours: return { epoch, tRxJ2000S } or null to skip.

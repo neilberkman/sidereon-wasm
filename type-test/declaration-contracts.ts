@@ -4440,7 +4440,7 @@ function checkRinexInputs(nav: NodeBindings.BroadcastEphemeris, obs: NodeBinding
     troposphereModel: "rtklib",
   };
   const [row] = NodeBindings.sppInputsFromRinexObs(nav, obs);
-  const coefficients: [number, number, number] | null = row.galileoNequick;
+  const coefficients: [number, number, number] | "gpsKlobuchar" | null = row.galileoNequick;
   const request: WebBindings.SppRequest = { ...legacy, galileoNequick: coefficients };
   return [nav.solveBroadcast(legacy), nav.solveBroadcast(row), nav.solveBroadcast(request)];
 }
@@ -4541,7 +4541,7 @@ function assembleMsm(
     resolve,
     { galileoIonosphere: "nequickG", nequickGArithmetic: "fast" },
   );
-  const coefficients: [number, number, number] | null = rows[0].galileoNequick;
+  const coefficients: [number, number, number] | "gpsKlobuchar" | null = rows[0].galileoNequick;
   return [coefficients, source.solveBroadcast(rows[0])];
 }
 void assembleMsm;

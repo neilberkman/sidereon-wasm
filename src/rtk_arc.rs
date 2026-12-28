@@ -697,6 +697,25 @@ impl ArcPreprocessingInput {
     }
 }
 
+/// The satellite positions of one receiver. Left out, they are the shared ones, which
+/// the engine takes for an empty map, so a stated map has to name a satellite.
+fn own_positions<'de, D: serde::Deserializer<'de>>(
+    deserializer: D,
+) -> Result<BTreeMap<String, [f64; 3]>, D::Error> {
+    struct Positions(BTreeMap<String, [f64; 3]>);
+    impl<'de> Deserialize<'de> for Positions {
+        fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+            crate::exact::map_vec3(deserializer).map(Self)
+        }
+    }
+    match Option::<Positions>::deserialize(deserializer)? {
+        Some(Positions(positions)) if positions.is_empty() => Err(serde::de::Error::custom(
+            "the satellite positions of a receiver must not be empty; leave them out to take satellitePositionsM",
+        )),
+        stated => Ok(stated.map_or_else(BTreeMap::new, |positions| positions.0)),
+    }
+}
+
 /// One raw RTK arc epoch: paired base/rover observations and the satellite
 /// positions needed to form double differences.
 #[derive(Deserialize)]
@@ -706,9 +725,9 @@ struct ArcEpochInput {
     rover: Vec<ArcObservationInput>,
     #[serde(deserialize_with = "crate::exact::map_vec3")]
     satellite_positions_m: BTreeMap<String, [f64; 3]>,
-    #[serde(default, deserialize_with = "crate::exact::map_vec3")]
+    #[serde(default, deserialize_with = "own_positions")]
     base_satellite_positions_m: BTreeMap<String, [f64; 3]>,
-    #[serde(default, deserialize_with = "crate::exact::map_vec3")]
+    #[serde(default, deserialize_with = "own_positions")]
     rover_satellite_positions_m: BTreeMap<String, [f64; 3]>,
     #[serde(default, deserialize_with = "crate::exact::option_vec3")]
     velocity_mps: Option<[f64; 3]>,
@@ -1210,9 +1229,9 @@ struct DualFrequencyArcEpochInput {
     observations: Vec<DualFrequencySatelliteObservationInput>,
     #[serde(deserialize_with = "crate::exact::map_vec3")]
     satellite_positions_m: BTreeMap<String, [f64; 3]>,
-    #[serde(default, deserialize_with = "crate::exact::map_vec3")]
+    #[serde(default, deserialize_with = "own_positions")]
     base_satellite_positions_m: BTreeMap<String, [f64; 3]>,
-    #[serde(default, deserialize_with = "crate::exact::map_vec3")]
+    #[serde(default, deserialize_with = "own_positions")]
     rover_satellite_positions_m: BTreeMap<String, [f64; 3]>,
     #[serde(default, deserialize_with = "crate::exact::option_vec3")]
     velocity_mps: Option<[f64; 3]>,
@@ -2222,14 +2241,20 @@ impl From<&RtkArcObservation> for ArcObservationObject {
     }
 }
 
+/// The satellite positions of one receiver, left out where the epoch has none of its
+/// own, so that the epoch can be given to a solve again.
+fn stated_positions(positions: &BTreeMap<String, [f64; 3]>) -> Option<BTreeMap<String, [f64; 3]>> {
+    (!positions.is_empty()).then(|| positions.clone())
+}
+
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 struct ArcEpochObject {
     base: Vec<ArcObservationObject>,
     rover: Vec<ArcObservationObject>,
     satellite_positions_m: BTreeMap<String, [f64; 3]>,
-    base_satellite_positions_m: BTreeMap<String, [f64; 3]>,
-    rover_satellite_positions_m: BTreeMap<String, [f64; 3]>,
+    base_satellite_positions_m: Option<BTreeMap<String, [f64; 3]>>,
+    rover_satellite_positions_m: Option<BTreeMap<String, [f64; 3]>>,
     velocity_mps: Option<[f64; 3]>,
     prediction_time_s: Option<f64>,
 }
@@ -2240,8 +2265,8 @@ impl From<&RtkArcEpoch> for ArcEpochObject {
             base: e.base.iter().map(ArcObservationObject::from).collect(),
             rover: e.rover.iter().map(ArcObservationObject::from).collect(),
             satellite_positions_m: e.satellite_positions_m.clone(),
-            base_satellite_positions_m: e.base_satellite_positions_m.clone(),
-            rover_satellite_positions_m: e.rover_satellite_positions_m.clone(),
+            base_satellite_positions_m: stated_positions(&e.base_satellite_positions_m),
+            rover_satellite_positions_m: stated_positions(&e.rover_satellite_positions_m),
             velocity_mps: e.velocity_mps,
             prediction_time_s: e.prediction_time_s,
         }
@@ -2359,8 +2384,8 @@ struct DualFrequencyArcEpochObject {
     gap_time_s: Option<f64>,
     observations: Vec<DualFrequencySatelliteObservationObject>,
     satellite_positions_m: BTreeMap<String, [f64; 3]>,
-    base_satellite_positions_m: BTreeMap<String, [f64; 3]>,
-    rover_satellite_positions_m: BTreeMap<String, [f64; 3]>,
+    base_satellite_positions_m: Option<BTreeMap<String, [f64; 3]>>,
+    rover_satellite_positions_m: Option<BTreeMap<String, [f64; 3]>>,
     velocity_mps: Option<[f64; 3]>,
     prediction_time_s: Option<f64>,
 }
@@ -2378,8 +2403,8 @@ impl From<&RtkDualFrequencyArcEpoch> for DualFrequencyArcEpochObject {
                 .map(DualFrequencySatelliteObservationObject::from)
                 .collect(),
             satellite_positions_m: e.satellite_positions_m.clone(),
-            base_satellite_positions_m: e.base_satellite_positions_m.clone(),
-            rover_satellite_positions_m: e.rover_satellite_positions_m.clone(),
+            base_satellite_positions_m: stated_positions(&e.base_satellite_positions_m),
+            rover_satellite_positions_m: stated_positions(&e.rover_satellite_positions_m),
             velocity_mps: e.velocity_mps,
             prediction_time_s: e.prediction_time_s,
         }

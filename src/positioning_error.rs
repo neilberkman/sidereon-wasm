@@ -797,6 +797,7 @@ pub(crate) struct FdeUnresolvedSolutionDetail {
     systems: Vec<String>,
     ionosphere_applied: bool,
     troposphere_applied: bool,
+    ionosphere_models: Vec<crate::spp::AppliedIonosphereJs>,
     ut1_degraded: Option<String>,
 }
 
@@ -859,6 +860,7 @@ impl From<&ReceiverSolution> for FdeUnresolvedSolutionDetail {
                 .collect(),
             ionosphere_applied: solution.metadata.ionosphere_applied,
             troposphere_applied: solution.metadata.troposphere_applied,
+            ionosphere_models: crate::spp::applied_ionosphere(solution),
             ut1_degraded: solution
                 .metadata
                 .ut1_degraded
@@ -1621,6 +1623,7 @@ export interface FdeUnresolvedSolution {
   usedCount: number;
   ionosphereApplied: boolean;
   troposphereApplied: boolean;
+  ionosphereModels: AppliedIonosphere[];
   ut1Degraded: "beforeCoverage" | "afterCoverage" | null;
 }
 
