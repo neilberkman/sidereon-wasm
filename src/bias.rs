@@ -13,7 +13,7 @@ use sidereon_core::bias::{
     write_bias_sinex, write_bias_sinex_bytes, write_code_dcb, write_code_dcb_bytes,
     BiasDeparture as CoreBiasDeparture, BiasError as CoreBiasError, BiasLookup, BiasMode,
     BiasNotice as CoreBiasNotice, BiasObservableFamily, BiasReadPolicy, BiasRecord,
-    BiasSet as CoreBiasSet, BiasUnit, CodeDcbOptions,
+    BiasSet as CoreBiasSet, BiasTarget, BiasUnit, CodeDcbOptions,
 };
 use sidereon_core::{GnssSatelliteId, GnssSystem};
 
@@ -24,6 +24,7 @@ use crate::label::{lower_camel_variant, Label};
 const BIAS_RECORD_TYPES: &str = r#"
 export interface BiasRecord {
   kind: string;
+  /** A satellite "G01", a system "GPS", or either at a station: "G01:ALGO", "GPS:ALGO". */
   target: string;
   svn: string | undefined;
   obs1: string;
@@ -271,10 +272,20 @@ struct BiasRecordJs {
     line: Option<usize>,
 }
 
+/// `"GPS"`, `"G01"`, `"GPS:STATION"` or `"G01:STATION"`.
+fn target_text(target: &BiasTarget) -> String {
+    match target {
+        BiasTarget::System(system) => system.as_str().to_string(),
+        BiasTarget::Satellite(sat) => sat.to_string(),
+        BiasTarget::Receiver { system, station } => format!("{}:{station}", system.as_str()),
+        BiasTarget::SatelliteReceiver { sat, station } => format!("{sat}:{station}"),
+    }
+}
+
 fn record_to_js(record: &BiasRecord) -> BiasRecordJs {
     BiasRecordJs {
         kind: format!("{:?}", record.kind).to_ascii_lowercase(),
-        target: format!("{:?}", record.target),
+        target: target_text(&record.target),
         svn: record.svn.clone(),
         obs1: record.obs1.clone(),
         obs2: record.obs2.clone(),
@@ -468,6 +479,16 @@ impl BiasSet {
     pub(crate) fn core(&self) -> CoreBiasSet {
         (*self.inner).clone()
     }
+
+    /// The scale a query epoch counts in: the stated one, else the product's.
+    fn query_scale(&self, stated: Option<String>) -> Result<TimeScale, JsValue> {
+        match stated {
+            Some(label) => parse_time_scale(Some(&label)),
+            None => self.inner.time_scale().ok_or_else(|| {
+                type_error("the bias product declares no usable time scale; state timeScale")
+            }),
+        }
+    }
 }
 
 impl Clone for BiasSet {
@@ -660,7 +681,8 @@ impl BiasSet {
         write_code_dcb(&self.inner).map_err(bias_error)
     }
 
-    /// Code observable-specific bias, seconds, as a `BiasLookup`.
+    /// Code observable-specific bias, seconds, as a `BiasLookup`. `epochJ2000S`
+    /// counts in `timeScale`, or without it in the time scale of the product.
     #[wasm_bindgen(js_name = codeOsbSeconds, unchecked_return_type = "BiasLookup")]
     pub fn code_osb_seconds(
         &self,
@@ -670,14 +692,15 @@ impl BiasSet {
         time_scale: Option<String>,
     ) -> Result<JsValue, JsValue> {
         let sat = parse_sat(sat)?;
-        let epoch = epoch_from_j2000(epoch_j2000_s, parse_time_scale(time_scale.as_deref())?)?;
+        let epoch = epoch_from_j2000(epoch_j2000_s, self.query_scale(time_scale)?)?;
         lookup_to_js(self.inner.code_osb_seconds(sat, obs, epoch))
     }
 
     /// Phase observable-specific bias, cycles, as a `BiasLookup`. `carrierHz`
     /// converts a phase bias stated in nanoseconds; without it such a lookup
     /// is `"carrierFrequencyRequired"`, since a GLONASS FDMA carrier depends on
-    /// the satellite's channel.
+    /// the satellite's channel. `epochJ2000S` counts in `timeScale`, or without
+    /// it in the time scale of the product.
     #[wasm_bindgen(js_name = phaseOsbCycles, unchecked_return_type = "BiasLookup")]
     pub fn phase_osb_cycles(
         &self,
@@ -688,11 +711,13 @@ impl BiasSet {
         carrier_hz: Option<f64>,
     ) -> Result<JsValue, JsValue> {
         let sat = parse_sat(sat)?;
-        let epoch = epoch_from_j2000(epoch_j2000_s, parse_time_scale(time_scale.as_deref())?)?;
+        let epoch = epoch_from_j2000(epoch_j2000_s, self.query_scale(time_scale)?)?;
         lookup_to_js(self.inner.phase_osb_cycles(sat, obs, epoch, carrier_hz))
     }
 
     /// Code differential bias `obs1 - obs2`, seconds, as a `BiasLookup`.
+    /// `epochJ2000S` counts in `timeScale`, or without it in the time scale of
+    /// the product.
     #[wasm_bindgen(js_name = codeDsbSeconds, unchecked_return_type = "BiasLookup")]
     pub fn code_dsb_seconds(
         &self,
@@ -703,11 +728,12 @@ impl BiasSet {
         time_scale: Option<String>,
     ) -> Result<JsValue, JsValue> {
         let sat = parse_sat(sat)?;
-        let epoch = epoch_from_j2000(epoch_j2000_s, parse_time_scale(time_scale.as_deref())?)?;
+        let epoch = epoch_from_j2000(epoch_j2000_s, self.query_scale(time_scale)?)?;
         lookup_to_js(self.inner.code_dsb_seconds(sat, obs1, obs2, epoch))
     }
 
-    /// Ionosphere-free code bias model, metres, as a `BiasLookup`.
+    /// Ionosphere-free code bias model, metres, as a `BiasLookup`. `epochJ2000S`
+    /// counts in `timeScale`, or without it in the time scale of the product.
     #[wasm_bindgen(js_name = codeBiasModelM, unchecked_return_type = "BiasLookup")]
     #[allow(clippy::too_many_arguments)]
     pub fn code_bias_model_m(
@@ -728,7 +754,7 @@ impl BiasSet {
             .transpose()?;
 
         let sat = parse_sat(sat)?;
-        let epoch = epoch_from_j2000(epoch_j2000_s, parse_time_scale(time_scale.as_deref())?)?;
+        let epoch = epoch_from_j2000(epoch_j2000_s, self.query_scale(time_scale)?)?;
         lookup_to_js(self.inner.code_bias_model_m(
             sat,
             (used_obs1, used_obs2),
