@@ -13,17 +13,17 @@ use serde::Deserialize;
 use wasm_bindgen::prelude::*;
 
 use sidereon_core::positioning::{
-    Corrections, EphemerisSource, GalileoNequickCoeffs, NequickGArithmeticSource, Observation,
-    ReceiverSolution, RobustConfig, SolveInputs, DEFAULT_HUBER_K, DEFAULT_ROBUST_MAX_OUTER,
-    DEFAULT_ROBUST_OUTER_TOL_M, DEFAULT_ROBUST_SCALE_FLOOR_M, DEFAULT_WITH_GEODETIC,
+    EphemerisSource, GalileoNequickCoeffs, NequickGArithmeticSource, Observation, ReceiverSolution,
+    SolveInputs, DEFAULT_WITH_GEODETIC,
 };
-use sidereon_core::quality::{
-    self, FdeError, FdeOptions, FdeSppError, FdeSppOptions, SolutionValidationOptions,
-};
+use sidereon_core::quality::{self, FdeError, FdeOptions, FdeSppError, FdeSppOptions};
 use sidereon_core::GnssSatelliteId;
 
-use crate::error::{range_error, type_error};
-use crate::spp::{CorrectionsInput, KlobucharInput, RinexSppEpochTimeObject, SurfaceMetInput};
+use crate::error::type_error;
+use crate::spp::{
+    CorrectionsInput, KlobucharInput, RinexSppEpochTimeObject, RobustInput,
+    SolutionValidationInput, StatedPolicy, SurfaceMetInput,
+};
 
 #[derive(Deserialize)]
 #[serde(rename(deserialize = "record"))]
@@ -66,8 +66,7 @@ struct FdeRequest {
     initial_guess: [f64; 4],
     #[serde(default)]
     corrections: CorrectionsInput,
-    #[serde(default)]
-    klobuchar: KlobucharInput,
+    klobuchar: Option<KlobucharInput>,
     beidou_klobuchar: Option<KlobucharInput>,
     #[serde(default, deserialize_with = "crate::spp::nequick_input")]
     galileo_nequick: Option<GalileoNequickCoeffs>,
@@ -111,64 +110,12 @@ struct FdeRequest {
     max_converged_residual_rms_m: Option<f64>,
     /// Coarse search of the solve of all satellites, as on `solveSpp`.
     coarse_search_seeds: Option<usize>,
-    /// Optional nested `SolutionValidationOptions` object; top-level fields
-    /// take precedence when both are supplied.
+    /// The limits as one object. A limit stated here and on its own has to be the
+    /// same value.
     #[serde(default)]
-    validation: Option<ValidationOptionsInput>,
+    validation: Option<SolutionValidationInput>,
     #[serde(default)]
     robust: Option<RobustInput>,
-}
-
-#[derive(Deserialize, Default)]
-#[serde(rename_all = "camelCase", default)]
-struct ValidationOptionsInput {
-    max_pdop: Option<f64>,
-    max_gdop: Option<f64>,
-    min_plausible_radius_m: Option<f64>,
-    max_plausible_radius_m: Option<f64>,
-    max_converged_residual_rms_m: Option<f64>,
-    #[serde(default, rename = "nequickGArithmetic")]
-    _nequick_g_arithmetic: crate::ionosphere::MisplacedNequickGArithmetic,
-}
-
-#[derive(Deserialize, Default)]
-#[serde(rename_all = "camelCase", default)]
-struct RobustInput {
-    huber_k: Option<f64>,
-    scale_floor_m: Option<f64>,
-    max_outer: Option<usize>,
-    outer_tol_m: Option<f64>,
-    #[serde(default, rename = "nequickGArithmetic")]
-    _nequick_g_arithmetic: crate::ionosphere::MisplacedNequickGArithmetic,
-}
-
-impl RobustInput {
-    fn to_config(&self) -> Result<RobustConfig, JsValue> {
-        let huber_k = self.huber_k.unwrap_or(DEFAULT_HUBER_K);
-        let scale_floor_m = self.scale_floor_m.unwrap_or(DEFAULT_ROBUST_SCALE_FLOOR_M);
-        let outer_tol_m = self.outer_tol_m.unwrap_or(DEFAULT_ROBUST_OUTER_TOL_M);
-        let max_outer = self.max_outer.unwrap_or(DEFAULT_ROBUST_MAX_OUTER);
-        if !(huber_k.is_finite() && huber_k > 0.0) {
-            return Err(range_error("robust.huberK must be finite and positive"));
-        }
-        if !(scale_floor_m.is_finite() && scale_floor_m > 0.0) {
-            return Err(range_error(
-                "robust.scaleFloorM must be finite and positive",
-            ));
-        }
-        if !(outer_tol_m.is_finite() && outer_tol_m > 0.0) {
-            return Err(range_error("robust.outerTolM must be finite and positive"));
-        }
-        if max_outer < 1 {
-            return Err(range_error("robust.maxOuter must be at least 1"));
-        }
-        let mut cfg = RobustConfig::default();
-        cfg.huber_k = huber_k;
-        cfg.scale_floor_m = scale_floor_m;
-        cfg.max_outer = max_outer;
-        cfg.outer_tol_m = outer_tol_m;
-        Ok(cfg)
-    }
 }
 
 /// A fault-detection-and-exclusion result: the surviving solution, the excluded
@@ -292,15 +239,12 @@ pub fn fde(eph: &dyn EphemerisSource, request: JsValue) -> Result<FdeSolution, J
         t_rx_second_of_day_s: req.t_rx_second_of_day_s,
         day_of_year: req.day_of_year,
         initial_guess: req.initial_guess,
-        corrections: Corrections {
-            ionosphere: req.corrections.ionosphere.unwrap_or(false),
-            troposphere: req.corrections.troposphere.unwrap_or(false),
-        },
-        klobuchar: req.klobuchar.into(),
+        corrections: req.corrections.to_core(),
+        klobuchar: crate::spp::gps_set(req.klobuchar),
         beidou_klobuchar: req.beidou_klobuchar.map(Into::into),
         galileo_nequick: req.galileo_nequick,
         sbas_iono,
-        glonass_channels: req.glonass_channels.iter().copied().collect(),
+        glonass_channels: crate::spp::glonass_channels(&req.glonass_channels)?,
         met: crate::spp::surface_met(
             "met",
             req.met.as_ref().map(Into::into),
@@ -311,10 +255,10 @@ pub fn fde(eph: &dyn EphemerisSource, request: JsValue) -> Result<FdeSolution, J
         qzss_clock: req.qzss_clock.into(),
         troposphere_model: req.troposphere_model.into(),
     };
-    req.corrections
-        .check_inputs(&inputs, req.nequick_g_arithmetic.into())?;
     crate::spp::reject_unread_data(&inputs)?;
-    if inputs.corrections.ionosphere && !crate::spp::evaluates_nequick(&inputs) {
+    if inputs.corrections.ionosphere
+        && !crate::spp::evaluates_nequick(&inputs, eph, inputs.t_rx_j2000_s)
+    {
         crate::spp::reject_unused_arithmetic(req.nequick_g_arithmetic.into())?;
     }
 
@@ -326,24 +270,18 @@ pub fn fde(eph: &dyn EphemerisSource, request: JsValue) -> Result<FdeSolution, J
     fde.max_exclusion_rms_m = req
         .max_exclusion_rms_m
         .unwrap_or(defaults.max_exclusion_rms_m);
-    let mut validation = SolutionValidationOptions::default();
-    let nested = req.validation.unwrap_or_default();
-    validation.max_pdop = req.max_pdop.or(nested.max_pdop);
-    validation.max_gdop = req.max_gdop.or(nested.max_gdop);
-    if let Some(v) = req.min_plausible_radius_m.or(nested.min_plausible_radius_m) {
-        validation.min_plausible_radius_m = v;
+    let policy = StatedPolicy {
+        max_pdop: req.max_pdop,
+        max_gdop: req.max_gdop,
+        min_plausible_radius_m: req.min_plausible_radius_m,
+        max_plausible_radius_m: req.max_plausible_radius_m,
+        max_converged_residual_rms_m: req.max_converged_residual_rms_m,
+        coarse_search_seeds: req.coarse_search_seeds,
     }
-    if let Some(v) = req.max_plausible_radius_m.or(nested.max_plausible_radius_m) {
-        validation.max_plausible_radius_m = v;
-    }
-    if let Some(v) = req
-        .max_converged_residual_rms_m
-        .or(nested.max_converged_residual_rms_m)
-    {
-        validation.max_converged_residual_rms_m = v;
-    }
-    let options =
-        FdeSppOptions::new(fde, validation).with_coarse_search_seeds(req.coarse_search_seeds);
+    .with_nested(req.validation.as_ref())?
+    .to_core()?;
+    let options = FdeSppOptions::new(fde, policy.validation)
+        .with_coarse_search_seeds(policy.coarse_search_seeds);
     let with_geodetic = req.with_geodetic.unwrap_or(DEFAULT_WITH_GEODETIC);
 
     let source = NequickGArithmeticSource::new(eph, req.nequick_g_arithmetic.into());

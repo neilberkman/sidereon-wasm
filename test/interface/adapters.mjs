@@ -44,11 +44,21 @@ const SOLUTION_OPTIONS = {
   }),
   initial_position_m: (value) => ["initialGuess", [...value, 0]],
 };
+const IONOSPHERE_MODELS = {
+  gpsKlobuchar: "gps_klobuchar",
+  beidouKlobuchar: "beidou_klobuchar",
+  nequickG: "nequick_g",
+  qzssWideAreaKlobuchar: "qzss_wide_area_klobuchar",
+  qzssJapanAreaKlobuchar: "qzss_japan_area_klobuchar",
+  navicKlobuchar: "navic_klobuchar",
+  sbasGrid: "sbas_grid",
+};
 const LIMITS = { max_pdop: "maxPdop", max_gdop: "maxGdop" };
 const RINEX_OPTIONS = {
   ...SOLUTION_OPTIONS,
   satellites: "satellites",
   galileo_ionosphere: word("galileoIonosphere", {
+    broadcast: "broadcast",
     gps_klobuchar: "gpsKlobuchar",
     nequick_g: "nequickG",
   }),
@@ -59,6 +69,7 @@ const ROW_OPTIONS = {
   klobuchar: "klobuchar",
   beidou_klobuchar: "beidouKlobuchar",
   galileo_nequick: "galileoNequick",
+  galileo_ionosphere: word("galileoNequick", { gps_klobuchar: "gpsKlobuchar" }),
   glonass_channels: (rows) => ["glonassChannels", rows.map(({ slot, channel }) => [slot, channel])],
 };
 
@@ -74,7 +85,7 @@ function solveOptions(options, names) {
 
 function solution(solved) {
   const [latitude, longitude, height] = solved.geodetic ?? [];
-  const { converged, ionosphereApplied, troposphereApplied } = solved.metadata;
+  const { converged, ionosphereApplied, troposphereApplied, ionosphereModels } = solved.metadata;
   return {
     position_m: solved.positionM,
     clock_s: solved.rxClockS,
@@ -83,12 +94,15 @@ function solution(solved) {
     used_satellites: solved.usedSats,
     rejected_satellites: solved.rejectedSats.map((row) => row.satelliteId),
     residuals_m: solved.residualsM,
-    residual_rms_m: undefined,
+    residual_rms_m: solved.residualRmsM,
     gdop: solved.dop?.gdop ?? null,
     pdop: solved.dop?.pdop ?? null,
     converged,
     ionosphere_applied: ionosphereApplied,
     troposphere_applied: troposphereApplied,
+    ionosphere_models: Object.fromEntries(
+      ionosphereModels.map(({ system, model }) => [system, IONOSPHERE_MODELS[model]]),
+    ),
     redundancy: solved.redundancy,
   };
 }

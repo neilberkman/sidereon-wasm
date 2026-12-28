@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+### Changed
+
 ## [4.15.0] - 2026-12-28
 
 ### Changed

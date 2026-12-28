@@ -16,7 +16,7 @@ use sidereon_core::positioning::{
     DEFAULT_ROBUST_MAX_OUTER, DEFAULT_ROBUST_OUTER_TOL_M, DEFAULT_ROBUST_SCALE_FLOOR_M,
 };
 use sidereon_core::positioning::{
-    EphemerisSource, NequickGArithmeticSource, StaticEpoch as CoreStaticEpoch,
+    EphemerisSource, NequickGArithmeticSource, SolveInputs, StaticEpoch as CoreStaticEpoch,
 };
 use sidereon_core::{GnssSystem, Wgs84Geodetic};
 
@@ -180,7 +180,7 @@ fn shared_setting<T: PartialEq + Copy>(
 
 fn static_options(
     options: JsValue,
-    initial_guess: Option<[f64; 4]>,
+    inputs: &[SolveInputs],
     epochs: &[spp::EpochSettings],
 ) -> Result<(CoreStaticSolveOptions, NequickGArithmetic), JsValue> {
     let mut input: StaticSolveOptionsInput = if options.is_undefined() || options.is_null() {
@@ -192,33 +192,18 @@ fn static_options(
     };
     let troposphere_model = input.troposphere_model.map(TroposphereModel::from);
     let arithmetic = input.nequick_g_arithmetic.map(NequickGArithmetic::from);
-    let corrections =
-        spp::CorrectionsInput::of_epochs(epochs.iter().map(|epoch| &epoch.corrections));
-    corrections.check_troposphere(
-        corrections.troposphere == Some(true),
-        &[stated(
-            "troposphereModel",
-            troposphere_model,
-            &[TroposphereModel::default()],
-        )],
-    )?;
-    corrections.check_ionosphere(
-        corrections.ionosphere == Some(true),
-        &[stated(
-            "nequickGArithmetic",
-            arithmetic,
-            &[NequickGArithmetic::default()],
-        )],
-    )?;
+    let ionosphere = epochs
+        .iter()
+        .any(|epoch| epoch.corrections.to_core().ionosphere);
 
     let mut options = CoreStaticSolveOptions::default();
     if let Some(subproblem) = crate::trls::parse_subproblem(input.subproblem.take())? {
         options.subproblem = subproblem;
     }
-    options.initial_position_m = input
-        .initial_position_m
-        .or(initial_guess.map(|[x, y, z, _]| [x, y, z]))
-        .unwrap_or([0.0; 3]);
+    options.initial_position_m = input.initial_position_m.unwrap_or_default();
+    if input.initial_position_m.is_none() {
+        options = options.with_start_of_first_epoch(inputs);
+    }
     options.with_geodetic = shared_setting("withGeodetic", input.with_geodetic, epochs, |epoch| {
         epoch.with_geodetic
     })?
@@ -263,7 +248,7 @@ fn static_options(
         epoch.nequick_g_arithmetic
     })?
     .unwrap_or_default();
-    if corrections.ionosphere == Some(true) && !epochs.iter().any(|epoch| epoch.evaluates_nequick) {
+    if ionosphere && !epochs.iter().any(|epoch| epoch.evaluates_nequick) {
         spp::reject_unused_arithmetic(arithmetic)?;
     }
     if options.troposphere_model == TroposphereModel::Rtklib {
@@ -279,17 +264,19 @@ where
     E: EphemerisSource,
 {
     let epoch_values = decode_epoch_array(epochs)?;
-    let mut core_epochs = Vec::with_capacity(epoch_values.len());
+    let mut inputs = Vec::with_capacity(epoch_values.len());
     let mut settings = Vec::with_capacity(epoch_values.len());
-    let mut initial_guess = None;
     for value in epoch_values {
-        let (inputs, epoch) = spp::build_static_epoch(value, eph.query_time_scale())?;
-        initial_guess = initial_guess.or(Some(inputs.initial_guess));
-        settings.push(epoch);
-        core_epochs.push(CoreStaticEpoch::from_solve_inputs(inputs));
+        let (epoch, stated) = spp::build_static_epoch(value, eph)?;
+        settings.push(stated);
+        inputs.push(epoch);
     }
 
-    let (options, nequick_g_arithmetic) = static_options(options, initial_guess, &settings)?;
+    let (options, nequick_g_arithmetic) = static_options(options, &inputs, &settings)?;
+    let core_epochs: Vec<_> = inputs
+        .into_iter()
+        .map(CoreStaticEpoch::from_solve_inputs)
+        .collect();
     let source = NequickGArithmeticSource::new(eph, nequick_g_arithmetic);
     let inner = core_solve_static(&source, &core_epochs, options)
         .map_err(|e| positioning_error(&static_detail(&e)))?;

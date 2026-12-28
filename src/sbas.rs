@@ -1887,7 +1887,7 @@ pub fn solve_spp_sbas(
         arithmetic,
         policy,
         ionosphere,
-    } = spp::solve_call(request, broadcast.inner.query_time_scale())?;
+    } = spp::solve_call(request, broadcast.inner.as_ref())?;
     let eph = CoreSbasCorrectedEphemeris::new(broadcast.inner.as_ref(), store.core(), geo)
         .with_mode(parse_mode(mode)?);
     if inputs.sbas_iono.is_none() {

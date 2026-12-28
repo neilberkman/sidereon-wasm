@@ -424,11 +424,12 @@ export interface SppObservation {
 }
 
 /**
- * Which corrections the solve applies. The data and the model of a correction
- * may stay in the request if its switch is stated as false. If the correction is
- * neither on nor stated as false, they are refused with a TypeError.
+ * Which corrections the solve applies. Both are on where they are left out. The
+ * data and the model of a correction may stay in a request that states its switch
+ * as false.
  */
 export interface SppCorrections {
+    /** State false with pseudorangeCode "ionosphereFree", whose codes hold no ionosphere delay. */
     ionosphere?: boolean | null;
     troposphere?: boolean | null;
 }
@@ -470,23 +471,33 @@ export interface SppRequest {
     epoch?: RinexSppEpochTime | null;
     initialGuess?: Vec4 | null;
     corrections?: SppCorrections | null;
+    /**
+     * GPS coefficients. Left out, or as eight zeros, a solve takes those of the broadcast
+     * product it goes over. With the ionosphere corrected and no coefficients in either
+     * place it is refused, unless every observed system has its own.
+     */
     klobuchar?: { alpha: Vec4; beta: Vec4 } | null;
     /**
-     * Coefficients for BeiDou satellites. Without them a solve over a broadcast product
-     * takes those of the product, and klobuchar if the product has none. Eight zeros
-     * in a product count as none.
+     * Coefficients for BeiDou satellites, for the model of the BeiDou interface document.
+     * Left out, or as eight zeros, a solve takes those of the broadcast product, and the
+     * GPS coefficients if the product has none.
      */
     beidouKlobuchar?: { alpha: Vec4; beta: Vec4 } | null;
-    /** Galileo broadcast [ai0, ai1, ai2]. Null or absent selects GPS Klobuchar. */
-    galileoNequick?: Vec3 | null;
     /**
-     * How the solve evaluates NeQuick-G where galileoNequick selects it. Defaults
-     * to "exact". "fast" is refused where the solve does not evaluate NeQuick-G.
+     * Galileo coefficients [ai0, ai1, ai2] for NeQuick-G. Left out, a solve takes those of
+     * the broadcast product, and the GPS coefficients if the product has none.
+     * "gpsKlobuchar" states the GPS coefficients for Galileo.
+     */
+    galileoNequick?: Vec3 | "gpsKlobuchar" | null;
+    /**
+     * How the solve evaluates NeQuick-G. Defaults to "exact". "fast" is refused where
+     * the solve does not evaluate NeQuick-G.
      */
     nequickGArithmetic?: NequickGArithmetic | null;
     /** Optional SBAS ionospheric grid handle or plain object. Other ionosphere coefficients are refused beside it. */
     sbasIono?: SbasIonoGrid | SbasIonoGridInput | null;
     met?: SurfaceMetInput | null;
+    /** Pairs of slot and channel. A slot that is there twice is refused. */
     glonassChannels?: Array<[number, number]> | null;
     withGeodetic?: boolean | null;
     robust?: RobustOptions | null;
@@ -616,8 +627,8 @@ export type SppRequestArgument = Omit<
     initialGuess?: Vec4 | number[] | null;
     klobuchar?: { alpha: Vec4 | number[]; beta: Vec4 | number[] } | null;
     beidouKlobuchar?: { alpha: Vec4 | number[]; beta: Vec4 | number[] } | null;
-    /** Galileo broadcast [ai0, ai1, ai2]. Null or absent selects GPS Klobuchar. */
-    galileoNequick?: Vec3 | number[] | null;
+    /** Galileo coefficients [ai0, ai1, ai2], or "gpsKlobuchar", as in SppRequest. */
+    galileoNequick?: Vec3 | number[] | "gpsKlobuchar" | null;
 };
 
 /** SppInputRequest with the vectors of SppRequestArgument. */
@@ -678,21 +689,27 @@ export interface RelposError extends Error {
     readonly detail: RelposErrorDetail;
 }
 
-export type GalileoIonosphereModel = "gpsKlobuchar" | "nequickG";
+/**
+ * What corrects Galileo satellites: "broadcast" takes NeQuick-G where the navigation
+ * product has Galileo coefficients and the GPS coefficients elsewhere, "nequickG"
+ * refuses an epoch without Galileo coefficients.
+ */
+export type GalileoIonosphereModel = "broadcast" | "gpsKlobuchar" | "nequickG";
 
 export interface RinexSppOptions {
-    /** Defaults to gpsKlobuchar. nequickG requires GAL coefficients for Galileo. */
+    /** Defaults to "broadcast". */
     galileoIonosphere?: GalileoIonosphereModel | null;
     /**
      * How the solve evaluates NeQuick-G. Defaults to "exact". "fast" is refused
-     * with gpsKlobuchar. Assembled rows do not carry it: set it again in the
+     * with "gpsKlobuchar". Assembled rows do not carry it: set it again in the
      * request of the solve that takes a row.
      */
     nequickGArithmetic?: NequickGArithmetic | null;
     /**
-     * Codes of each system in order of preference. A system that is not named, or
-     * named with an empty list, is left out. Without a policy the codes of
-     * SignalPolicy.defaultFor hold. A policy that names no system is refused.
+     * Codes of each system in order of preference. A system that is not named keeps
+     * the codes of SignalPolicy.defaultFor, or for RTCM observations of
+     * SignalPolicy.rtcmDefault. Malformed and repeated codes, a system without a code and a
+     * policy without a system are refused. satellites limits the systems of a solve.
      */
     signalPolicy?: Record<string, string[]> | null;
     corrections?: SppCorrections | null;
@@ -732,7 +749,7 @@ export interface RinexSppEpochInputs {
     initialGuess: [number, number, number, number];
     corrections: Stated<SppCorrections>;
     glonassChannels: Array<[number, number]>;
-    galileoNequick?: [number, number, number] | null;
+    galileoNequick?: [number, number, number] | "gpsKlobuchar" | null;
     klobuchar?: NonNullable<SppRequest["klobuchar"]>;
     beidouKlobuchar?: NonNullable<SppRequest["beidouKlobuchar"]>;
     met?: SurfaceMetInput;
@@ -742,7 +759,9 @@ export interface RinexSppEpochInputs {
 }
 
 export interface AssembledSppEpochInputs extends RinexSppEpochInputs {
-    galileoNequick: [number, number, number] | null;
+    /** "gpsKlobuchar" where the options select it, null where the product has no Galileo coefficients. */
+    galileoNequick: [number, number, number] | "gpsKlobuchar" | null;
+    /** Eight zeros where the product has none. */
     klobuchar: { alpha: Vec4; beta: Vec4 };
     /** Left out where the options state no weather. */
     met?: SurfaceMetInput;
@@ -888,6 +907,10 @@ export type RaimWeightsInput =
 
 export interface RaimOptions {
     pFa?: number | null;
+    /**
+     * Weights by satellite name every used satellite. One without a weight, and an empty
+     * list or map, are refused. "unit" weighs all alike.
+     */
     weights?: RaimWeightsInput | RaimWeights | null;
     weightsMode?: RaimWeightsMode | null;
     weightEntries?: Array<{ satelliteId: string; elevationDeg: number; cn0Dbhz?: number | null }> | null;
@@ -1321,8 +1344,9 @@ export interface RtkArcResultEpoch {
     base: RtkArcResultObservation[];
     rover: RtkArcResultObservation[];
     satellitePositionsM: Record<string, Vec3>;
-    baseSatellitePositionsM: Record<string, Vec3>;
-    roverSatellitePositionsM: Record<string, Vec3>;
+    /** Left out where the epoch has none of its own and satellitePositionsM holds for both receivers. */
+    baseSatellitePositionsM?: Record<string, Vec3>;
+    roverSatellitePositionsM?: Record<string, Vec3>;
     velocityMps?: Vec3;
     predictionTimeS?: number;
     predictionEpoch?: ExactEpoch | null;
@@ -1352,8 +1376,9 @@ export interface RtkDualFrequencyArcResultEpoch {
         rover: RtkDualFrequencyResultObservation;
     }>;
     satellitePositionsM: Record<string, Vec3>;
-    baseSatellitePositionsM: Record<string, Vec3>;
-    roverSatellitePositionsM: Record<string, Vec3>;
+    /** Left out where the epoch has none of its own and satellitePositionsM holds for both receivers. */
+    baseSatellitePositionsM?: Record<string, Vec3>;
+    roverSatellitePositionsM?: Record<string, Vec3>;
     velocityMps?: Vec3;
     predictionTimeS?: number;
     gapEpoch?: ExactEpoch | null;

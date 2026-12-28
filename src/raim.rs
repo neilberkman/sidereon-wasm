@@ -83,6 +83,9 @@ fn raim_weight_entries(input: &RaimOptionsInput) -> Result<Option<CoreRaimWeight
         )?;
         return Ok(None);
     };
+    if entries.is_empty() {
+        return Err(no_weights());
+    }
     let entries: Vec<CoreWeightEntry> = entries.iter().map(WeightEntryInput::to_core).collect();
     let variance_options = input
         .variance_options
@@ -96,23 +99,22 @@ fn raim_weight_entries(input: &RaimOptionsInput) -> Result<Option<CoreRaimWeight
     ))))
 }
 
+/// The refusal of weights by satellite that name no satellite.
+fn no_weights() -> JsValue {
+    type_error("RAIM weights by satellite need a weight for every used satellite; state them in weights or weightEntries, or state weightsMode \"unit\" for equal weights")
+}
+
 fn resolve_raim_weights(
     mode: Option<&str>,
     explicit: Option<CoreRaimWeights>,
     entries: Option<CoreRaimWeights>,
-    empty_weights_as_unit: bool,
-    empty_array: bool,
 ) -> Result<CoreRaimWeights, JsValue> {
     if explicit.is_some() && entries.is_some() {
         return Err(type_error("set either weights or weightEntries, not both"));
     }
     let supplied = explicit.or(entries);
     match mode {
-        None => Ok(if empty_weights_as_unit && empty_array {
-            CoreRaimWeights::Unit
-        } else {
-            supplied.unwrap_or_else(|| CoreRaimOptions::default().weights)
-        }),
+        None => Ok(supplied.unwrap_or_else(|| CoreRaimOptions::default().weights)),
         Some("solution") => match supplied {
             None | Some(CoreRaimWeights::Solution) => Ok(CoreRaimWeights::Solution),
             Some(_) => Err(type_error(
@@ -126,7 +128,7 @@ fn resolve_raim_weights(
             )),
         },
         Some("bySatellite") => match supplied {
-            None => Ok(CoreRaimWeights::BySatellite(BTreeMap::new())),
+            None => Err(no_weights()),
             Some(weights @ CoreRaimWeights::BySatellite(_)) => Ok(weights),
             Some(_) => Err(type_error(
                 "weightsMode bySatellite requires satellite weights",
@@ -138,18 +140,18 @@ fn resolve_raim_weights(
     }
 }
 
-/// Parse common raw-RAIM options for both `raim` and `raimForSolution`.
-/// An explicitly empty legacy array can retain the FDE API's Unit convention.
+/// The RAIM options of `raim` and `raimForSolution`, or with `beside_solve_inputs`
+/// those among the properties of an FDE request.
 pub(crate) fn options_from_js(
     options: &JsValue,
-    empty_weights_as_unit: bool,
+    beside_solve_inputs: bool,
 ) -> Result<CoreRaimOptions, JsValue> {
     let input: RaimOptionsInput = if options.is_undefined() || options.is_null() {
         RaimOptionsInput::default()
     } else {
         // An FDE request has these options beside its own properties, which its
         // reader checks.
-        let read = if empty_weights_as_unit {
+        let read = if beside_solve_inputs {
             crate::decode::part_from_value
         } else {
             crate::decode::from_value
@@ -162,18 +164,7 @@ pub(crate) fn options_from_js(
         parse_weights_option(options)?
     };
     let entries = raim_weight_entries(&input)?;
-    let empty_array = !options.is_undefined()
-        && !options.is_null()
-        && optional_property(options, "weights")?.is_some_and(|weights| {
-            js_sys::Array::is_array(&weights) && js_sys::Array::from(&weights).length() == 0
-        });
-    let weights = resolve_raim_weights(
-        input.weights_mode.as_deref(),
-        explicit,
-        entries,
-        empty_weights_as_unit,
-        empty_array,
-    )?;
+    let weights = resolve_raim_weights(input.weights_mode.as_deref(), explicit, entries)?;
 
     let defaults = CoreRaimOptions::default();
     let p_fa = input.p_fa.unwrap_or(defaults.p_fa);
@@ -222,7 +213,7 @@ fn parse_weights_value(value: JsValue) -> Result<CoreRaimWeights, JsValue> {
         return match mode.as_str() {
             "solution" => Ok(CoreRaimWeights::Solution),
             "unit" => Ok(CoreRaimWeights::Unit),
-            "bySatellite" => Ok(CoreRaimWeights::BySatellite(BTreeMap::new())),
+            "bySatellite" => Err(no_weights()),
             other => Err(type_error(&format!(
                 "invalid RAIM weights mode {other:?}: expected solution, unit, or bySatellite"
             ))),
@@ -263,7 +254,6 @@ fn parse_weights_value(value: JsValue) -> Result<CoreRaimWeights, JsValue> {
                     let weights: Vec<f64> = match weights {
                         Some(values) => crate::decode::from_value(values)
                             .map_err(|e| type_error(&format!("invalid RAIM weight values: {e}")))?,
-                        None if satellite_ids.is_empty() => Vec::new(),
                         None => return Err(type_error("weights must include weights values")),
                     };
                     weights_from_vectors(&satellite_ids, &weights)
@@ -343,6 +333,9 @@ where
             ));
         }
         map.insert(satellite_id, weight);
+    }
+    if map.is_empty() {
+        return Err(no_weights());
     }
     Ok(CoreRaimWeights::BySatellite(map))
 }
