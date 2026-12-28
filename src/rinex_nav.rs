@@ -9,10 +9,10 @@ use sidereon_core::ephemeris::{
     cnav_ura_ned_m as core_cnav_ura_ned_m, cnav_ura_nominal_m as core_cnav_ura_nominal_m,
     is_beidou_geo, satellite_position_ecef, satellite_state, satellite_state_cnav,
     BeidouSppSignal as CoreBeidouSppSignal, BroadcastEphemeris as CoreBroadcastStore,
-    BroadcastGroupDelayTerm, BroadcastGroupDelays, BroadcastRecord,
+    BroadcastGroupDelayTerm, BroadcastGroupDelays, BroadcastIssue, BroadcastRecord,
     BroadcastSelectionPolicy as CoreBroadcastSelectionPolicy, ClockPolynomial, CnavParameters,
     CnavRates, CnavSignal as CoreCnavSignal, GlonassRecord, IonoCorrections, KeplerianElements,
-    KlobucharAlphaBeta, SatelliteState,
+    KlobucharAlphaBeta, NavMessage as CoreNavMessage, SatelliteState,
 };
 use sidereon_core::positioning::RinexSppAssemblySource;
 use sidereon_core::prelude::EphemerisSource;
@@ -35,9 +35,10 @@ use sidereon_core::{
 use std::{str::FromStr, sync::Arc};
 
 use crate::core_error::core_error_js;
+use crate::ephemeris_source::parse_satellite;
 use crate::error::{
-    engine_error, enum_arg, i32_arg, index_arg, range_error, reject_unknown_keys, to_plain_js,
-    type_error, u16_arg, u32_arg, u8_arg, utf8_text,
+    engine_error, enum_arg, i32_arg, index_arg, range_error, reject_unknown_keys, require_finite,
+    to_plain_js, type_error, u16_arg, u32_arg, u8_arg, utf8_text,
 };
 use crate::frames::{time_scale_arg, ExactEpochQueryValue, RtklibEpoch, TimeScale};
 use crate::gnss::GnssSystem;
@@ -59,7 +60,10 @@ export interface RinexNavEpoch {
 }
 
 export interface RinexSystemTimeOffset {
-  satellite: string;
+  /** `null` where the frame states only the system. */
+  satellite: string | null;
+  /** The letter of the system. */
+  system: string;
   messageToken: string;
   referenceEpoch: RinexNavEpoch;
   offsetCode: string;
@@ -73,7 +77,10 @@ export interface RinexSystemTimeOffset {
 }
 
 export interface RinexEarthOrientation {
-  satellite: string;
+  /** `null` where the frame states only the system. */
+  satellite: string | null;
+  /** The letter of the system. */
+  system: string;
   messageToken: string;
   referenceEpoch: RinexNavEpoch;
   xp: [number | null, number | null, number | null];
@@ -714,6 +721,31 @@ pub(crate) fn map_nav_message(message: sidereon_core::ephemeris::NavMessage) -> 
     }
 }
 
+/// The core message that a `NavMessage` value names.
+fn nav_message_arg(value: f64) -> Result<CoreNavMessage, JsValue> {
+    use CoreNavMessage as Core;
+    const MESSAGES: &[CoreNavMessage] = &[
+        Core::GpsLnav,
+        Core::GpsCnav,
+        Core::GpsCnav2,
+        Core::QzssCnav,
+        Core::QzssCnav2,
+        Core::QzssLnav,
+        Core::GalileoInav,
+        Core::GalileoFnav,
+        Core::GalileoUnclassified,
+        Core::BeidouD1,
+        Core::BeidouD2,
+        Core::NavicLnav,
+    ];
+    let wanted = index_arg(value, "message")?;
+    MESSAGES
+        .iter()
+        .copied()
+        .find(|message| map_nav_message(*message) as usize == wanted)
+        .ok_or_else(|| range_error(&format!("invalid NavMessage value {wanted} for message")))
+}
+
 /// Stable lower-case selector for a NAV message, e.g. `"gps_lnav"`.
 #[wasm_bindgen(js_name = navMessageLabel)]
 pub fn nav_message_label(message: NavMessage) -> String {
@@ -875,6 +907,12 @@ impl BroadcastEvaluation {
     #[wasm_bindgen(getter, js_name = zM)]
     pub fn z_m(&self) -> f64 {
         self.inner.orbit.z_m
+    }
+
+    /// The orbit with the intermediate values of its evaluation.
+    #[wasm_bindgen(getter, unchecked_return_type = "BroadcastOrbitState")]
+    pub fn orbit(&self) -> Result<JsValue, JsValue> {
+        crate::broadcast_parameters::orbit_state_to_js(&self.inner.orbit)
     }
 
     /// Total satellite clock offset, seconds.
@@ -1284,7 +1322,7 @@ impl BroadcastRecordJs {
 /// J2000; position is PZ-90.11 ECEF metres, velocity m/s, acceleration m/s^2.
 #[wasm_bindgen]
 pub struct GlonassRecordJs {
-    inner: GlonassRecord,
+    pub(crate) inner: GlonassRecord,
 }
 
 impl GlonassRecordJs {
@@ -1458,7 +1496,7 @@ impl GlonassRecordJs {
 #[wasm_bindgen]
 #[derive(Clone, PartialEq)]
 pub struct SbasRecordJs {
-    inner: SbasRecord,
+    pub(crate) inner: SbasRecord,
 }
 
 impl SbasRecordJs {
@@ -1666,38 +1704,12 @@ impl IonoCorrectionsJs {
 pub struct BroadcastEphemeris {
     pub(crate) inner: Arc<CoreBroadcastStore>,
     leap_seconds: Option<f64>,
-    source_text: Option<String>,
-    selection_policy: CoreBroadcastSelectionPolicy,
-    message_preference: CoreNavMessagePreference,
-    beidou_spp_signals: (CoreBeidouSppSignal, CoreBeidouSppSignal),
-    added_modern_records: Vec<CoreModernBroadcastRecord>,
 }
 
 impl BroadcastEphemeris {
-    fn rebuild_or_mutate<R>(
-        &mut self,
-        mutate: impl FnOnce(&mut CoreBroadcastStore) -> Result<R, JsValue>,
-    ) -> Result<R, JsValue> {
-        if let Some(store) = Arc::get_mut(&mut self.inner) {
-            return mutate(store);
-        }
-        let mut rebuilt = match self.source_text.as_deref() {
-            Some(text) => CoreBroadcastStore::from_nav(text).map_err(engine_error)?,
-            None => CoreBroadcastStore::new(Vec::new()).map_err(engine_error)?,
-        };
-        rebuilt.set_selection_policy(self.selection_policy);
-        rebuilt.set_message_preference(self.message_preference);
-        rebuilt
-            .set_beidou_spp_signals(self.beidou_spp_signals.0, self.beidou_spp_signals.1)
-            .map_err(engine_error)?;
-        if !self.added_modern_records.is_empty() {
-            rebuilt
-                .extend_modern_records(self.added_modern_records.clone())
-                .map_err(|e| core_error_js(&e))?;
-        }
-        let out = mutate(&mut rebuilt)?;
-        self.inner = Arc::new(rebuilt);
-        Ok(out)
+    /// Change the store. A source or a copy that shares it keeps the store it has.
+    fn store_mut(&mut self) -> &mut CoreBroadcastStore {
+        Arc::make_mut(&mut self.inner)
     }
 }
 
@@ -1799,13 +1811,17 @@ const NAVIC_L1_PARAM_KEYS: &[&str] = &[
     "iscL1dSS",
 ];
 
-fn req_f64_prop(obj: &JsValue, key: &str, container: &str) -> Result<f64, JsValue> {
+pub(crate) fn req_f64_prop(obj: &JsValue, key: &str, container: &str) -> Result<f64, JsValue> {
     let val = js_sys::Reflect::get(obj, &JsValue::from_str(key))?;
     val.as_f64()
         .ok_or_else(|| type_error(&format!("{container}.{key} must be a number")))
 }
 
-fn opt_f64_prop(obj: &JsValue, key: &str, container: &str) -> Result<Option<f64>, JsValue> {
+pub(crate) fn opt_f64_prop(
+    obj: &JsValue,
+    key: &str,
+    container: &str,
+) -> Result<Option<f64>, JsValue> {
     let val = js_sys::Reflect::get(obj, &JsValue::from_str(key))?;
     if val.is_undefined() || val.is_null() {
         return Ok(None);
@@ -1896,7 +1912,10 @@ fn parse_week_tow_js(
     GnssWeekTow::new(scale, week, tow_s).map_err(crate::tropo::time_model_error)
 }
 
-fn parse_keplerian_js(val: &JsValue, container: &str) -> Result<KeplerianElements, JsValue> {
+pub(crate) fn parse_keplerian_js(
+    val: &JsValue,
+    container: &str,
+) -> Result<KeplerianElements, JsValue> {
     reject_unknown_keys(val, container, KEPLERIAN_KEYS)?;
     Ok(KeplerianElements {
         sqrt_a: req_f64_prop(val, "sqrtA", container)?,
@@ -1918,7 +1937,10 @@ fn parse_keplerian_js(val: &JsValue, container: &str) -> Result<KeplerianElement
     })
 }
 
-fn parse_clock_poly_js(val: &JsValue, container: &str) -> Result<ClockPolynomial, JsValue> {
+pub(crate) fn parse_clock_poly_js(
+    val: &JsValue,
+    container: &str,
+) -> Result<ClockPolynomial, JsValue> {
     reject_unknown_keys(val, container, CLOCK_POLY_KEYS)?;
     Ok(ClockPolynomial {
         af0: req_f64_prop(val, "af0", container)?,
@@ -2624,11 +2646,6 @@ impl BroadcastEphemeris {
         Self {
             inner: Arc::clone(&self.inner),
             leap_seconds: self.leap_seconds,
-            source_text: self.source_text.clone(),
-            selection_policy: self.selection_policy,
-            message_preference: self.message_preference,
-            beidou_spp_signals: self.beidou_spp_signals,
-            added_modern_records: self.added_modern_records.clone(),
         }
     }
 
@@ -2639,11 +2656,6 @@ impl BroadcastEphemeris {
         Ok(BroadcastEphemeris {
             inner,
             leap_seconds: None,
-            source_text: None,
-            selection_policy: CoreBroadcastSelectionPolicy::default(),
-            message_preference: CoreNavMessagePreference::default(),
-            beidou_spp_signals: (CoreBeidouSppSignal::B1i, CoreBeidouSppSignal::B3i),
-            added_modern_records: Vec::new(),
         })
     }
 
@@ -2661,11 +2673,7 @@ impl BroadcastEphemeris {
         #[wasm_bindgen(unchecked_param_type = "NavMessagePreference")] preference: f64,
     ) -> Result<(), JsValue> {
         let core_pref: CoreNavMessagePreference = parse_nav_message_preference(preference)?.into();
-        self.rebuild_or_mutate(|store| {
-            store.set_message_preference(core_pref);
-            Ok(())
-        })?;
-        self.message_preference = core_pref;
+        self.store_mut().set_message_preference(core_pref);
         Ok(())
     }
 
@@ -2692,15 +2700,9 @@ impl BroadcastEphemeris {
         &mut self,
         records: Vec<ModernBroadcastRecord>,
     ) -> Result<(), JsValue> {
-        let core_records: Vec<CoreModernBroadcastRecord> =
-            records.into_iter().map(|r| r.inner).collect();
-        self.rebuild_or_mutate(|store| {
-            store
-                .extend_modern_records(core_records.clone())
-                .map_err(|e| core_error_js(&e))
-        })?;
-        self.added_modern_records.extend(core_records);
-        Ok(())
+        self.store_mut()
+            .extend_modern_records(records.into_iter().map(|record| record.inner))
+            .map_err(|e| core_error_js(&e))
     }
 
     /// Selected BeiDou CNAV or NavIC L1 record at GPST J2000 seconds `tJ2000S`
@@ -2777,19 +2779,16 @@ impl BroadcastEphemeris {
         #[wasm_bindgen(unchecked_param_type = "BroadcastSelectionPolicy")] policy: f64,
     ) -> Result<(), JsValue> {
         let core_policy: CoreBroadcastSelectionPolicy = parse_selection_policy(policy)?.into();
-        self.rebuild_or_mutate(|store| {
-            store.set_selection_policy(core_policy);
-            Ok(())
-        })?;
-        self.selection_policy = core_policy;
+        self.store_mut().set_selection_policy(core_policy);
         Ok(())
     }
 
     /// Configured BeiDou SPP carrier pair `[first, second]` (defaults to `[B1i, B3i]`).
     #[wasm_bindgen(getter, js_name = beidouSppSignals, unchecked_return_type = "[BeidouSppSignal, BeidouSppSignal]")]
     pub fn beidou_spp_signals(&self) -> Result<JsValue, JsValue> {
-        let first = BeidouSppSignal::from(self.beidou_spp_signals.0) as u32;
-        let second = BeidouSppSignal::from(self.beidou_spp_signals.1) as u32;
+        let (first, second) = self.inner.beidou_spp_signals();
+        let first = BeidouSppSignal::from(first) as u32;
+        let second = BeidouSppSignal::from(second) as u32;
         to_plain_js(&[first, second], "[BeidouSppSignal, BeidouSppSignal]")
     }
 
@@ -2803,13 +2802,9 @@ impl BroadcastEphemeris {
     ) -> Result<(), JsValue> {
         let first_core: CoreBeidouSppSignal = parse_beidou_spp_signal(first, "first")?.into();
         let second_core: CoreBeidouSppSignal = parse_beidou_spp_signal(second, "second")?.into();
-        self.rebuild_or_mutate(|store| {
-            store
-                .set_beidou_spp_signals(first_core, second_core)
-                .map_err(engine_error)
-        })?;
-        self.beidou_spp_signals = (first_core, second_core);
-        Ok(())
+        self.store_mut()
+            .set_beidou_spp_signals(first_core, second_core)
+            .map_err(engine_error)
     }
 
     /// Bias-corrected ionosphere-free code (metres) from two raw BeiDou
@@ -2963,6 +2958,125 @@ impl BroadcastEphemeris {
             .collect()
     }
 
+    /// The FDMA frequency channel of each GLONASS slot, as the records state it.
+    #[wasm_bindgen(
+        getter,
+        js_name = glonassFrequencyChannels,
+        unchecked_return_type = "Record<string, number>"
+    )]
+    pub fn glonass_frequency_channels(&self) -> Result<JsValue, JsValue> {
+        let channels: std::collections::BTreeMap<String, i8> = self
+            .inner
+            .glonass_frequency_channels()
+            .into_iter()
+            .map(|(slot, channel)| (slot.to_string(), channel))
+            .collect();
+        to_plain_js(&channels, "glonassFrequencyChannels")
+    }
+
+    /// The GPS, QZSS, Galileo, BeiDou or NavIC record that `evaluate` takes for a satellite
+    /// at `tJ2000S`, GPS seconds past J2000, or `undefined` where there is none. The caller
+    /// frees it. `selectModernRecordAt` gives the messages without a plain record.
+    #[wasm_bindgen(js_name = selectRecordAt)]
+    pub fn select_record_at(
+        &self,
+        satellite: &str,
+        t_j2000_s: f64,
+    ) -> Result<Option<BroadcastRecordJs>, JsValue> {
+        let t_j2000_s = require_finite(t_j2000_s, "tJ2000S")?;
+        Ok(self
+            .inner
+            .select_record_at(parse_satellite(satellite)?, t_j2000_s)
+            .copied()
+            .map(BroadcastRecordJs::from_core))
+    }
+
+    /// The record of `message` with this issue of data that is valid at `tJ2000S`, GPS
+    /// seconds past J2000, or `undefined`. The issue is the IODE of GPS and QZSS, IODnav of
+    /// Galileo, AODE of BeiDou and IODEC of NavIC. The caller frees the record.
+    #[wasm_bindgen(js_name = selectByIssueAt)]
+    pub fn select_by_issue_at(
+        &self,
+        satellite: &str,
+        #[wasm_bindgen(unchecked_param_type = "NavMessage")] message: f64,
+        issue: f64,
+        t_j2000_s: f64,
+    ) -> Result<Option<BroadcastRecordJs>, JsValue> {
+        let t_j2000_s = require_finite(t_j2000_s, "tJ2000S")?;
+        let message = nav_message_arg(message)?;
+        let issue = BroadcastIssue {
+            issue: u32_arg(issue, "issue")?,
+            message,
+        };
+        Ok(self
+            .inner
+            .select_by_issue_at(parse_satellite(satellite)?, issue, message, t_j2000_s)
+            .copied()
+            .map(BroadcastRecordJs::from_core))
+    }
+
+    /// The position and clock of a GPS satellite from the LNAV record with this IODE at
+    /// `tJ2000S`, GPS seconds past J2000, or `undefined` where no valid record has it.
+    #[wasm_bindgen(js_name = stateByIodeAt)]
+    pub fn state_by_iode_at(
+        &self,
+        satellite: &str,
+        iode: f64,
+        t_j2000_s: f64,
+    ) -> Result<Option<BroadcastStoreEvaluation>, JsValue> {
+        let t_j2000_s = require_finite(t_j2000_s, "tJ2000S")?;
+        let satellite = parse_satellite(satellite)?;
+        Ok(self
+            .inner
+            .state_by_iode_at(satellite, u8_arg(iode, "iode")?, t_j2000_s)
+            .map(|(position_m, clock_s)| BroadcastStoreEvaluation {
+                satellite: satellite.to_string(),
+                t_j2000_s,
+                position_m,
+                clock_s,
+            }))
+    }
+
+    /// Keep the GPS, QZSS, Galileo, BeiDou and NavIC records for which `keep` returns
+    /// `true`. GLONASS, SBAS and modern records stay.
+    ///
+    /// `keep` frees the record it gets. It can also get Galileo records that `records` does
+    /// not list, which group delays are taken from. An exception it throws ends the call and
+    /// leaves the store as it was. An `EphemerisSource` made before keeps all records.
+    pub fn retain(
+        &mut self,
+        #[wasm_bindgen(unchecked_param_type = "(record: BroadcastRecordJs) => boolean")]
+        keep: &js_sys::Function,
+    ) -> Result<(), JsValue> {
+        let mut store = CoreBroadcastStore::clone(&self.inner);
+        let mut failure = None;
+        store.retain(|record| {
+            if failure.is_some() {
+                return true;
+            }
+            let record = JsValue::from(BroadcastRecordJs::from_core(*record));
+            keep.call1(&JsValue::UNDEFINED, &record)
+                .and_then(|answer| crate::error::kept(&answer))
+                .unwrap_or_else(|error| {
+                    failure = Some(error);
+                    true
+                })
+        });
+        if let Some(error) = failure {
+            return Err(error);
+        }
+        self.inner = Arc::new(store);
+        Ok(())
+    }
+
+    /// The header of the file that the store was read from, or `null`.
+    #[wasm_bindgen(getter, unchecked_return_type = "RinexNavHeader | null")]
+    pub fn header(&self) -> Result<JsValue, JsValue> {
+        self.inner
+            .header()
+            .map_or(Ok(JsValue::NULL), crate::nav_file::header_to_js)
+    }
+
     /// Broadcast ionosphere coefficients parsed from the NAV header.
     #[wasm_bindgen(getter, js_name = ionoCorrections)]
     pub fn iono_corrections(&self) -> IonoCorrectionsJs {
@@ -3075,11 +3189,6 @@ pub fn parse_rinex_nav(bytes: &[u8]) -> Result<BroadcastEphemeris, JsValue> {
     Ok(BroadcastEphemeris {
         inner,
         leap_seconds,
-        source_text: Some(text),
-        selection_policy: CoreBroadcastSelectionPolicy::default(),
-        message_preference: CoreNavMessagePreference::default(),
-        beidou_spp_signals: (CoreBeidouSppSignal::B1i, CoreBeidouSppSignal::B3i),
-        added_modern_records: Vec::new(),
     })
 }
 
@@ -3129,7 +3238,7 @@ pub fn encode_rinex_nav(records: Vec<BroadcastRecordJs>) -> Result<String, JsVal
 /// decoded or not, with its text and line number.
 #[wasm_bindgen]
 pub struct RinexNavFile {
-    inner: sidereon_core::rinex::nav::NavFile,
+    pub(crate) inner: NavFile,
 }
 
 #[wasm_bindgen]
@@ -3166,12 +3275,11 @@ impl RinexNavFile {
             .collect()
     }
 
-    /// Append a modern BeiDou CNAV or NavIC L1 ephemeris entry to this file.
+    /// Append a modern BeiDou CNAV or NavIC L1 ephemeris entry to this file. Throws where
+    /// the version of the file cannot hold it, as `pushRecord` does.
     #[wasm_bindgen(js_name = pushModernEphemeris)]
     pub fn push_modern_ephemeris(&mut self, record: &ModernBroadcastRecord) -> Result<(), JsValue> {
-        let entry = NavEntry::from_modern_ephemeris(&record.inner).map_err(engine_error)?;
-        self.inner.entries.push(entry);
-        Ok(())
+        self.push(NavEntry::from_modern_ephemeris(&record.inner).map_err(engine_error)?)
     }
 
     /// Construct a RINEX 4.02 navigation file containing `records`.
@@ -3201,7 +3309,8 @@ impl RinexNavFile {
             .iter()
             .filter_map(|entry| match &entry.item {
                 NavItem::SystemTimeOffset(sto) => Some(serde_json::json!({
-                    "satellite": sto.satellite_id.to_string(),
+                    "satellite": sto.satellite().map(|id| id.to_string()),
+                    "system": sto.satellite_id.system.letter().to_string(),
                     "messageToken": sto.message_token,
                     "referenceEpoch": {
                         "year": sto.reference_epoch.year,
@@ -3240,7 +3349,8 @@ impl RinexNavFile {
             .iter()
             .filter_map(|entry| match &entry.item {
                 NavItem::EarthOrientation(eop) => Some(serde_json::json!({
-                    "satellite": eop.satellite_id.to_string(),
+                    "satellite": eop.satellite().map(|id| id.to_string()),
+                    "system": eop.satellite_id.system.letter().to_string(),
                     "messageToken": eop.message_token,
                     "referenceEpoch": {
                         "year": eop.reference_epoch.year,

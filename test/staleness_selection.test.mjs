@@ -14,7 +14,12 @@ import { fileURLToPath } from "node:url";
 import {
   loadIonex,
   loadSp3,
+  ClockInstant,
   selectIonex,
+  selectIonexAtInstant,
+  selectIonexOverInstantRange,
+  selectIonexOverRange,
+  TimeScale,
   selectSp3,
   selectSp3OverRange,
 } from "../pkg-node/sidereon.js";
@@ -175,4 +180,32 @@ test("setting both policy fields is rejected as a malformed request", () => {
     () => selectSp3([sp3Day177()], epoch, { maxStalenessS: 100, maxStalenessDays: 1 }),
     TypeError,
   );
+});
+
+test("an IONEX product is selected at a fraction of a second and at an instant", () => {
+  const [first, last] = ionex().mapEpochsJ2000S;
+  const requested = first + 0.25;
+  const selection = selectIonex([ionex()], requested);
+  assert.equal(selection.metadata.kind, "exact");
+  assert.equal(selection.metadata.requestedEpochJ2000S, requested);
+  assert.throws(() => selectIonex([ionex()], first - 0.25), { name: "NoPriorProduct" });
+  assert.equal(selectIonexOverRange([ionex()], first, last - 0.5).metadata.kind, "exact");
+  assert.throws(() => selectIonexOverRange([ionex()], first, last + 0.5), {
+    name: "NoPriorProduct",
+  });
+
+  // GPS time is 18 s ahead of UTC on the day of the maps.
+  const gps = (utcJ2000S) =>
+    ClockInstant.fromSplitJulianDate(TimeScale.Gpst, 2451545, (utcJ2000S + 18) / DAY_S);
+  const inside = selectIonexAtInstant([ionex()], gps(first + 60));
+  assert.equal(inside.metadata.kind, "exact");
+  assert.ok(Math.abs(inside.metadata.requestedEpochJ2000S - first - 60) < 1e-3);
+  assert.throws(() => selectIonexAtInstant([ionex()], gps(first - 10)), {
+    name: "NoPriorProduct",
+  });
+  const range = selectIonexOverInstantRange([ionex()], gps(first + 1), gps(last - 1));
+  assert.equal(range.metadata.kind, "exact");
+  assert.throws(() => selectIonexOverInstantRange([ionex()], gps(last - 1), gps(first + 1)), {
+    name: "InvalidRange",
+  });
 });

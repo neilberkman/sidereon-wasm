@@ -806,7 +806,7 @@ fn parse_speed_bound_js(value: JsValue) -> Result<Option<Option<SpeedBound>>, Js
     ))
 }
 
-fn continuity_options(
+pub(crate) fn continuity_options(
     orbit_class: JsValue,
     residual_tolerance_m: JsValue,
     gap_threshold_factor: JsValue,
@@ -1602,6 +1602,7 @@ impl Sp3 {
         .map_err(continuity_options_error_js)?;
         continuity_verdict_to_js(
             assessment.verdict_for_window(window, stencil),
+            &[],
             &assessment.untested_influencing(window, stencil),
             ContinuityReportJs::new(&assessment.report, &assessment.untested),
         )
@@ -3590,6 +3591,7 @@ pub(crate) fn merge_continuity_verdict_to_js(
 ) -> Result<JsValue, JsValue> {
     continuity_verdict_to_js(
         report.verdict_for_window(window),
+        &report.violations_influencing(window),
         &report.untested_influencing(window),
         MergeContinuityReportJs::new(report),
     )
@@ -3601,6 +3603,7 @@ struct WindowContinuityVerdictJs<R> {
     decision: &'static str,
     accepted: bool,
     influencing_defects: Vec<ContinuityDefectJs>,
+    influencing_violations: Vec<MergeContinuityViolationJs>,
     influencing_splices: Vec<MergeContinuityViolationJs>,
     influencing_untested: Vec<UntestedContinuitySampleJs>,
     all_defects: Vec<ContinuityDefectJs>,
@@ -3610,6 +3613,7 @@ struct WindowContinuityVerdictJs<R> {
 
 fn continuity_verdict_to_js<R: Serialize>(
     verdict: WindowContinuityVerdict<'_>,
+    violations: &[&MergeContinuityViolation],
     untested: &[&UntestedContinuitySample],
     report: R,
 ) -> Result<JsValue, JsValue> {
@@ -3623,6 +3627,11 @@ fn continuity_verdict_to_js<R: Serialize>(
             .influencing_defects
             .into_iter()
             .map(ContinuityDefectJs::from)
+            .collect(),
+        influencing_violations: violations
+            .iter()
+            .copied()
+            .map(MergeContinuityViolationJs::from)
             .collect(),
         influencing_splices: verdict
             .influencing_splices
@@ -3655,7 +3664,7 @@ struct StencilExtentJs {
 /// Continuity verdict for one product.
 #[derive(serde::Serialize)]
 #[serde(rename_all = "camelCase")]
-struct ContinuityReportJs {
+pub(crate) struct ContinuityReportJs {
     attested: bool,
     defects: Vec<ContinuityDefectJs>,
     pairs_checked: usize,
@@ -3665,7 +3674,7 @@ struct ContinuityReportJs {
 }
 
 impl ContinuityReportJs {
-    fn new(report: &ContinuityReport, untested: &[UntestedContinuitySample]) -> Self {
+    pub(crate) fn new(report: &ContinuityReport, untested: &[UntestedContinuitySample]) -> Self {
         Self {
             attested: report.attested(),
             defects: report

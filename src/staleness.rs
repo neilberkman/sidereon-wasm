@@ -29,6 +29,7 @@
 use serde::{Deserialize, Serialize};
 use wasm_bindgen::prelude::*;
 
+use sidereon_core::astro::time::{Instant, TimeScale};
 use sidereon_core::atmosphere::IonexEpochError;
 use sidereon_core::ephemeris::Sp3 as CoreSp3;
 use sidereon_core::positioning::{
@@ -38,7 +39,7 @@ use sidereon_core::positioning::{
 };
 use sidereon_core::staleness::{
     select_ionex, select_ionex_over_range, select_sp3, select_sp3_over_range, DegradationKind,
-    SelectionError, StalenessMetadata, StalenessPolicy,
+    IonexSelection as CoreIonexSelection, SelectionError, StalenessMetadata, StalenessPolicy,
 };
 use sidereon_core::Error as CoreError;
 use sidereon_core::GnssSatelliteId;
@@ -48,6 +49,7 @@ use crate::ionex::{slant_delay_at_rtklib_epoch_deg, slant_delay_deg, Ionex};
 use crate::positioning_error::{
     fallback_detail, positioning_error, spp_detail, PositioningErrorDetail,
 };
+use crate::rinex_clock::ClockInstant;
 use crate::rinex_nav::BroadcastEphemeris;
 use crate::sp3::Sp3;
 use crate::spp::{self, SppSolution};
@@ -475,7 +477,7 @@ impl IonexSelection {
     }
 }
 
-/// Select an IONEX product usable at `requestedEpochJ2000S`, degrading to a
+/// Select an IONEX product usable at `requestedEpochJ2000S`, seconds past J2000 in UTC, degrading to a
 /// diurnal-shifted prior product within `policy`.
 ///
 /// `products` is a JS array of parsed [`Ionex`] handles (consumed). `policy` is
@@ -490,9 +492,50 @@ pub fn select_ionex_js(
     require_finite(requested_epoch_j2000_s, "requestedEpochJ2000S")?;
     let policy = parse_policy(policy)?;
     let core: Vec<_> = products.into_iter().map(|p| p.inner).collect();
-    let requested_epoch = crate::ionex::j2000_seconds_to_instant(requested_epoch_j2000_s)?;
-    let selection =
-        select_ionex(&core, requested_epoch, policy).map_err(|e| selection_error(&e))?;
+    let requested = utc_instant(requested_epoch_j2000_s)?;
+    ionex_selection(select_ionex(&core, requested, policy))
+}
+
+/// As [`selectIonex`], at an instant in any time scale.
+#[wasm_bindgen(js_name = selectIonexAtInstant)]
+pub fn select_ionex_at_instant(
+    products: Vec<Ionex>,
+    requested: &ClockInstant,
+    #[wasm_bindgen(unchecked_optional_param_type = "StalenessPolicyInput | null")] policy: JsValue,
+) -> Result<IonexSelection, JsValue> {
+    let policy = parse_policy(policy)?;
+    let core: Vec<_> = products.into_iter().map(|p| p.inner).collect();
+    ionex_selection(select_ionex(&core, requested.0, policy))
+}
+
+/// As [`selectIonexOverRange`], for instants in any time scale.
+#[wasm_bindgen(js_name = selectIonexOverInstantRange)]
+pub fn select_ionex_over_instant_range(
+    products: Vec<Ionex>,
+    start: &ClockInstant,
+    end: &ClockInstant,
+    #[wasm_bindgen(unchecked_optional_param_type = "StalenessPolicyInput | null")] policy: JsValue,
+) -> Result<IonexSelection, JsValue> {
+    let policy = parse_policy(policy)?;
+    let core: Vec<_> = products.into_iter().map(|p| p.inner).collect();
+    ionex_selection(select_ionex_over_range(&core, start.0, end.0, policy))
+}
+
+/// Seconds past J2000 in UTC, the scale of the maps, with their fraction.
+fn utc_instant(j2000_s: f64) -> Result<Instant, JsValue> {
+    if j2000_s.fract() == 0.0 {
+        return crate::ionex::j2000_seconds_to_instant(j2000_s);
+    }
+    Ok(Instant::from_julian_date(
+        TimeScale::Utc,
+        crate::precise_samples::j2000_to_split(j2000_s)?,
+    ))
+}
+
+fn ionex_selection(
+    selection: Result<CoreIonexSelection<'_>, SelectionError>,
+) -> Result<IonexSelection, JsValue> {
+    let selection = selection.map_err(|error| selection_error(&error))?;
     Ok(IonexSelection {
         inner: selection.ionex().clone(),
         metadata: selection.metadata(),
@@ -512,14 +555,9 @@ pub fn select_ionex_over_range_js(
     require_finite(end_epoch_j2000_s, "endEpochJ2000S")?;
     let policy = parse_policy(policy)?;
     let core: Vec<_> = products.into_iter().map(|p| p.inner).collect();
-    let start_epoch = crate::ionex::j2000_seconds_to_instant(start_epoch_j2000_s)?;
-    let end_epoch = crate::ionex::j2000_seconds_to_instant(end_epoch_j2000_s)?;
-    let selection = select_ionex_over_range(&core, start_epoch, end_epoch, policy)
-        .map_err(|e| selection_error(&e))?;
-    Ok(IonexSelection {
-        inner: selection.ionex().clone(),
-        metadata: selection.metadata(),
-    })
+    let start = utc_instant(start_epoch_j2000_s)?;
+    let end = utc_instant(end_epoch_j2000_s)?;
+    ionex_selection(select_ionex_over_range(&core, start, end, policy))
 }
 
 // --- SP3 selection ----------------------------------------------------------

@@ -1109,9 +1109,22 @@ pub fn sp3_precise_ephemeris_samples(sp3: &Sp3) -> Result<JsValue, JsValue> {
 /// the same `(sat, epoch)` order, and omits the same records.
 #[wasm_bindgen(js_name = sp3PreciseEphemerisAccuracySamples, unchecked_return_type = "Sp3PreciseEphemerisAccuracySample[]")]
 pub fn sp3_precise_ephemeris_accuracy_samples(sp3: &Sp3) -> Result<JsValue, JsValue> {
-    let samples: Vec<AccuracySampleJs> = sp3
-        .inner
-        .precise_ephemeris_accuracy_samples()
+    accuracy_samples_to_js(sp3.inner.precise_ephemeris_accuracy_samples())
+}
+
+/// The variances with which a position solve weights the satellites of a product, one for
+/// each sample of [`sp3PreciseEphemerisSamples`].
+///
+/// They differ from those of [`sp3PreciseEphemerisAccuracySamples`] where a code is zero or
+/// negative, which gives a variance of 0, and for the codes 99 and 999, which are taken as
+/// exponents.
+#[wasm_bindgen(js_name = sp3PreciseEphemerisPositioningAccuracySamples, unchecked_return_type = "Sp3PreciseEphemerisAccuracySample[]")]
+pub fn sp3_precise_ephemeris_positioning_accuracy_samples(sp3: &Sp3) -> Result<JsValue, JsValue> {
+    accuracy_samples_to_js(sp3.inner.precise_ephemeris_positioning_accuracy_samples())
+}
+
+fn accuracy_samples_to_js(samples: Vec<CoreAccuracySample>) -> Result<JsValue, JsValue> {
+    let samples: Vec<AccuracySampleJs> = samples
         .into_iter()
         .map(|sample| AccuracySampleJs {
             sat: sample.sat.to_string(),

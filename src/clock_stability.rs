@@ -14,9 +14,10 @@ use sidereon_core::clock_stability::{
     compute_allan_deviations as core_compute, fit_power_law_noise as core_fit_power_law_noise,
     hadamard_deviation as core_hadamard_deviation, modified_adev as core_modified_adev,
     modified_allan_deviation_power_law_slope as core_modified_allan_deviation_power_law_slope,
-    overlapping_adev as core_overlapping_adev, time_deviation as core_time_deviation,
-    AllanDeviationCurves, AllanEstimatorSet, AllanInput, AllanOptions, AllanResult, AllanSeries,
-    GapPolicy, PowerLawNoiseFit as CorePowerLawNoiseFit,
+    overlapping_adev as core_overlapping_adev,
+    receiver_clock_phase_deviations as core_receiver_clock_phase_deviations,
+    time_deviation as core_time_deviation, AllanDeviationCurves, AllanEstimatorSet, AllanInput,
+    AllanOptions, AllanResult, AllanSeries, GapPolicy, PowerLawNoiseFit as CorePowerLawNoiseFit,
     PowerLawNoiseOptions as CorePowerLawNoiseOptions,
     PowerLawNoiseRegion as CorePowerLawNoiseRegion, PowerLawNoiseType as CorePowerLawNoiseType,
     PowerLawOctave as CorePowerLawOctave, PowerLawOctaveDominance as CorePowerLawOctaveDominance,
@@ -24,6 +25,7 @@ use sidereon_core::clock_stability::{
 };
 
 use crate::error::{engine_error, one_value, range_error, reject_unused, stated, type_error};
+use crate::rinex_obs::RinexObs;
 
 #[wasm_bindgen(typescript_custom_section)]
 const CLOCK_STABILITY_TYPES: &str = r#"
@@ -742,4 +744,19 @@ pub fn fit_power_law_noise(
     let fit = core_fit_power_law_noise(&adev.into(), &mdev.into(), power_law_options(options))
         .map_err(allan_error)?;
     to_js(&PowerLawNoiseFitJs::from(fit))
+}
+
+/// The clock offsets of the receiver in an observation file as phases in seconds, one for
+/// each epoch, for the `values` of a `"phaseSecondsWithGaps"` series.
+///
+/// `null` stands for an epoch without an offset and for an event epoch.
+#[wasm_bindgen(
+    js_name = receiverClockPhaseDeviations,
+    unchecked_return_type = "Array<number | null>"
+)]
+pub fn receiver_clock_phase_deviations(observations: &RinexObs) -> Result<JsValue, JsValue> {
+    crate::error::to_plain_js(
+        &core_receiver_clock_phase_deviations(&observations.inner),
+        "receiver clock phases",
+    )
 }

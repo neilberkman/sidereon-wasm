@@ -73,6 +73,8 @@ test("window continuity maps inside-day, straddling, and stencil-boundary cases"
   assert.equal(straddling.influencingDefects[0].kind, "speed_bound");
   assert.deepEqual(straddling.influencingSplices[0].fromSources, [0]);
   assert.deepEqual(straddling.influencingSplices[0].toSources, [1]);
+  assert.deepEqual(straddling.influencingViolations, straddling.influencingSplices);
+  assert.deepEqual(insideOneDay.influencingViolations, []);
 
   // A merge verdict reads the nodes the window's interpolations select, as
   // RTKLIB pephpos selects them: the last node strictly before the query and

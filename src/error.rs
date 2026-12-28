@@ -31,6 +31,13 @@ pub(crate) fn refuse_empty(name: &str, empty: bool, left_out: &str) -> Result<()
     Ok(())
 }
 
+/// The answer of a function of the caller that says whether to keep something.
+pub(crate) fn kept(answer: &JsValue) -> Result<bool, JsValue> {
+    answer
+        .as_bool()
+        .ok_or_else(|| type_error("keep must return true or false"))
+}
+
 /// Caller passed an out-of-domain or non-finite numeric value.
 pub fn range_error(message: &str) -> JsValue {
     js_sys::RangeError::new(message).into()

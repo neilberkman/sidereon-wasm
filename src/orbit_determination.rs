@@ -782,6 +782,12 @@ impl StateSampleInputJs {
     }
 }
 
+pub(crate) fn state_sample(sample: JsValue) -> Result<CoreStateSample, JsValue> {
+    let sample: StateSampleInputJs = crate::decode::from_value(sample)
+        .map_err(|e| type_error(&format!("invalid state sample: {e}")))?;
+    sample.to_core()
+}
+
 /// ECEF SP3 position and velocity sample paired with its evaluated Earth orientation.
 #[wasm_bindgen]
 #[derive(Clone)]
@@ -798,11 +804,8 @@ impl OrientedPreciseEphemerisStateSample {
         sample: JsValue,
         orientation: &EarthOrientation,
     ) -> Result<OrientedPreciseEphemerisStateSample, JsValue> {
-        let parsed: StateSampleInputJs = crate::decode::from_value(sample)
-            .map_err(|e| type_error(&format!("invalid state sample: {e}")))?;
-        let sample = parsed.to_core()?;
         Ok(Self {
-            inner: CoreOrientedStateSample::new(sample, orientation.0),
+            inner: CoreOrientedStateSample::new(state_sample(sample)?, orientation.0),
         })
     }
 
