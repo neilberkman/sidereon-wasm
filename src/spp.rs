@@ -799,10 +799,6 @@ fn build_epoch_inputs(
     req: &SppRequest,
     sbas_iono: Option<SbasIonoGrid>,
 ) -> Result<(SolveInputs, bool), JsValue> {
-    if req.observations.is_empty() {
-        return Err(type_error("observations must contain at least one entry"));
-    }
-
     let observations = req
         .observations
         .iter()
