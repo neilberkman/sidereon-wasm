@@ -17,10 +17,14 @@ use wasm_bindgen::prelude::*;
 use sidereon_core::rtk_filter::{
     solve_moving_baseline as core_solve_moving_baseline, AmbiguityScale, AmbiguitySet, Epoch,
     MovingBaselineEpoch, MovingBaselineEpochSolution, MovingBaselineOpts, MovingBaselineStatus,
+    ValidatedFixedBaselineSolution,
 };
 
 use crate::error::{engine_error, type_error};
-use crate::rtk::{FixedOptionsInput, FloatOptionsInput, MeasModelInput, SatMeasInput};
+use crate::rtk::{
+    FixedOptionsInput, FloatOptionsInput, MeasModelInput, RtkFixedSolution, SatMeasInput,
+};
+use crate::rtk_arc::ReceiverAntennaCorrectionsInput;
 
 #[wasm_bindgen(typescript_custom_section)]
 const MOVING_BASELINE_TYPES: &str = r#"
@@ -42,6 +46,8 @@ export interface MovingBaselineConfig {
   initialBaselineM?: Vec3 | null;
   /** Start each epoch from the baseline of the one before. Defaults to `true`. */
   warmStart?: boolean | null;
+  /** Moves the observations of both receivers from the phase centers of their antennas to the reference points. */
+  receiverAntennaCorrections?: RtkReceiverAntennaCorrections | null;
 }
 "#;
 
@@ -91,6 +97,7 @@ struct MovingBaselineConfigInput {
     #[serde(default, deserialize_with = "crate::exact::vec3")]
     initial_baseline_m: [f64; 3],
     warm_start: Option<bool>,
+    receiver_antenna_corrections: Option<ReceiverAntennaCorrectionsInput>,
 }
 
 fn status_label(status: MovingBaselineStatus) -> String {
@@ -149,11 +156,20 @@ pub fn solve_moving_baseline(
         })
         .collect();
 
-    let solutions = core_solve_moving_baseline(&moving_epochs, opts, None).map_err(engine_error)?;
+    let antennas = cfg
+        .receiver_antenna_corrections
+        .as_ref()
+        .map(ReceiverAntennaCorrectionsInput::to_core);
+    let solutions = core_solve_moving_baseline(&moving_epochs, opts, antennas.as_ref())
+        .map_err(engine_error)?;
 
     Ok(solutions
         .into_iter()
-        .map(|inner| MovingBaselineSolution { inner })
+        .map(|inner| MovingBaselineSolution {
+            inner,
+            ambiguity_ids: cfg.ambiguity_ids.clone(),
+            ambiguity_satellites: cfg.ambiguity_satellites.clone(),
+        })
         .collect())
 }
 
@@ -161,6 +177,8 @@ pub fn solve_moving_baseline(
 #[wasm_bindgen]
 pub struct MovingBaselineSolution {
     inner: MovingBaselineEpochSolution,
+    ambiguity_ids: Vec<String>,
+    ambiguity_satellites: BTreeMap<String, String>,
 }
 
 #[wasm_bindgen]
@@ -188,6 +206,20 @@ impl MovingBaselineSolution {
     #[wasm_bindgen(getter)]
     pub fn status(&self) -> String {
         status_label(self.inner.status)
+    }
+
+    /// The fixed solution of the epoch with the float one under it, whether its integers
+    /// were accepted or not. The caller frees it.
+    pub fn solution(&self) -> RtkFixedSolution {
+        RtkFixedSolution {
+            inner: ValidatedFixedBaselineSolution {
+                float_solution: self.inner.float.clone(),
+                fixed_solution: self.inner.fixed.clone(),
+                residual_validation: None,
+                ambiguity_ids: self.ambiguity_ids.clone(),
+                ambiguity_satellites: self.ambiguity_satellites.clone(),
+            },
+        }
     }
 
     /// The float baseline this epoch reduced through, `[dx, dy, dz]`, metres.

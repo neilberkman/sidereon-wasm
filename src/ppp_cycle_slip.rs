@@ -396,7 +396,7 @@ pub fn update_gf(
     )
 }
 
-fn reason(v: SlipReason) -> &'static str {
+pub(crate) fn reason(v: SlipReason) -> &'static str {
     match v {
         SlipReason::Lli => "lli",
         SlipReason::DataGap => "dataGap",
