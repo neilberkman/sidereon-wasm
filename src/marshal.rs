@@ -34,6 +34,12 @@ pub fn carry_split_jd(whole: f64, fraction: f64) -> JulianDateSplit {
     })
 }
 
+/// Whether two counts of seconds since J2000 state one instant. The spacing of
+/// doubles is 1.2e-7 s there, and each count can be rounded. False for a NaN.
+pub(crate) fn same_second(a: f64, b: f64) -> bool {
+    (a - b).abs() <= 1.0e-6
+}
+
 /// Seconds since J2000 of an epoch in its own scale.
 ///
 /// A `:60` label has no second of its own on this axis. It gives the second

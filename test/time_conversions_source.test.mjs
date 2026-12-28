@@ -118,6 +118,7 @@ const ALLOWED = new Map(
       "let rounded = js_sys::Date::new(&JsValue::from_f64(round(milliseconds / 1_000.0) * 1_000.0));",
       "drops the milliseconds of a Date",
     ],
+    ["src/marshal.rs", "(a - b).abs() <= 1.0e-6", "tolerance of a comparison"],
     [
       "src/rinex_clock.rs",
       '#[serde(rename = "LEAP_SECONDS", rename_all = "camelCase")]',

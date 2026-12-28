@@ -7,6 +7,7 @@ use js_sys::{Array, Object, Reflect};
 use serde::{Deserialize, Serialize};
 use wasm_bindgen::prelude::*;
 
+use sidereon_core::positioning::EphemerisSource;
 use sidereon_core::ppp_corrections::{
     EpochVectorCorrection, PppCorrections, SatScalarCorrection, SatVectorCorrection,
 };
@@ -589,6 +590,7 @@ impl PppRangeCorrections {
 }
 
 fn inputs(
+    sp3: &Sp3,
     epochs: JsValue,
     options: JsValue,
     mode: PppOptionsMode,
@@ -599,7 +601,7 @@ fn inputs(
     ),
     JsValue,
 > {
-    let epochs = epochs_from_js(epochs)?;
+    let epochs = epochs_from_js(epochs, sp3.inner.query_time_scale())?;
     let parsed = parse_ppp_options(&options, mode)?;
     Ok((epochs, parsed.core))
 }
@@ -616,7 +618,7 @@ pub fn build_ppp_lookup(
     let receiver: [f64; 3] = receiver_ecef_m
         .try_into()
         .map_err(|_| type_error("receiverEcefM must contain exactly 3 numbers"))?;
-    let (epochs, options) = inputs(epochs, options, PppOptionsMode::BuildLookup)?;
+    let (epochs, options) = inputs(sp3, epochs, options, PppOptionsMode::BuildLookup)?;
     let inner = core_build_ppp_lookup(&sp3.inner, &epochs, receiver, &options).map_err(ppp_err)?;
     Ok(PppCorrectionLookup {
         inner,
@@ -637,7 +639,7 @@ pub fn build_ppp_lookup_with_validity(
     let receiver: [f64; 3] = receiver_ecef_m
         .try_into()
         .map_err(|_| type_error("receiverEcefM must contain exactly 3 numbers"))?;
-    let (epochs, options) = inputs(epochs, options, PppOptionsMode::BuildLookup)?;
+    let (epochs, options) = inputs(sp3, epochs, options, PppOptionsMode::BuildLookup)?;
     let validated = core_build_ppp_lookup_with_validity(
         &sp3.inner,
         &epochs,
@@ -667,6 +669,7 @@ pub fn build_ppp_lookup_with_code_bias(
         .try_into()
         .map_err(|_| type_error("receiverEcefM must contain exactly 3 numbers"))?;
     let (epochs, mut options) = inputs(
+        sp3,
         epochs,
         options,
         PppOptionsMode::BuildLookupWithExplicitCodeBias,
@@ -695,6 +698,7 @@ pub fn build_ppp_lookup_with_validity_and_code_bias(
         .try_into()
         .map_err(|_| type_error("receiverEcefM must contain exactly 3 numbers"))?;
     let (epochs, mut options) = inputs(
+        sp3,
         epochs,
         options,
         PppOptionsMode::BuildLookupWithExplicitCodeBias,

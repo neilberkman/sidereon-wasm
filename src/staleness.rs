@@ -33,7 +33,7 @@ use sidereon_core::atmosphere::IonexEpochError;
 use sidereon_core::ephemeris::Sp3 as CoreSp3;
 use sidereon_core::positioning::{
     solve_with_fallback_with_options as core_solve_with_fallback_with_options, BroadcastReason,
-    FallbackOptions, FallbackPolicyError, FixSource, NequickGArithmeticSource,
+    EphemerisSource, FallbackOptions, FallbackPolicyError, FixSource, NequickGArithmeticSource,
 };
 use sidereon_core::staleness::{
     select_ionex, select_ionex_over_range, select_sp3, select_sp3_over_range, DegradationKind,
@@ -808,7 +808,7 @@ pub fn solve_with_fallback_js(
     #[wasm_bindgen(unchecked_optional_param_type = "StalenessPolicyInput | null")] policy: JsValue,
 ) -> Result<SourcedSolution, JsValue> {
     let staleness = parse_policy(policy)?;
-    let call = spp::solve_call(request)?;
+    let call = spp::solve_call(request, broadcast.inner.query_time_scale())?;
     let core: Vec<_> = precise.into_iter().map(|p| p.inner).collect();
     let sourced = core_solve_with_fallback_with_options(
         &core,

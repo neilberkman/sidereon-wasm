@@ -9,7 +9,6 @@ use wasm_bindgen::prelude::*;
 use sidereon_core::astro::frames::orientation::TdbEarthOrientationProvider;
 use sidereon_core::astro::math::least_squares::{SolveOptions, TrustRegionSolve};
 use sidereon_core::astro::propagator::IntegratorOptions;
-use sidereon_core::astro::time::model::{Instant as CoreInstant, InstantRepr, TimeScale};
 use sidereon_core::ephemeris::{
     fit_all_sp3_ecef_precise_orbits as core_fit_all_sp3_ecef_precise_orbits,
     fit_precise_ephemeris_sample_orbit as core_fit_precise_ephemeris_sample_orbit,
@@ -39,9 +38,7 @@ use crate::force_model_input::{
 use crate::geometry_quality::GeometryQualityJs;
 use crate::marshal::instant_to_j2000_seconds;
 use crate::orbit_state::CartesianState;
-use crate::precise_samples::{
-    decode_core_samples, instant_from_js, instant_to_js, j2000_to_split, InstantJs,
-};
+use crate::precise_samples::{decode_core_samples, instant_to_js, sample_epoch, InstantJs};
 use crate::sp3::Sp3;
 
 /// Least-squares estimator for a state-only precise-orbit fit.
@@ -758,18 +755,7 @@ struct StateSampleInputJs {
 impl StateSampleInputJs {
     fn to_core(&self) -> Result<CoreStateSample, JsValue> {
         let sat = parse_satellite(&self.sat)?;
-        let epoch = match (&self.instant, self.epoch) {
-            (Some(inst), _) => instant_from_js(inst.clone())?,
-            (None, Some(t)) => CoreInstant {
-                scale: TimeScale::Gpst,
-                repr: InstantRepr::JulianDate(j2000_to_split(t)?),
-            },
-            (None, None) => {
-                return Err(type_error(
-                    "state sample must provide either epoch or instant",
-                ))
-            }
-        };
+        let epoch = sample_epoch(self.epoch, self.instant.clone(), "state sample")?;
         let mut sample = CoreStateSample::new(
             sat,
             epoch,

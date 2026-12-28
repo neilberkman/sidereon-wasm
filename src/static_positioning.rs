@@ -283,7 +283,7 @@ where
     let mut settings = Vec::with_capacity(epoch_values.len());
     let mut initial_guess = None;
     for value in epoch_values {
-        let (inputs, epoch) = spp::build_static_epoch(value)?;
+        let (inputs, epoch) = spp::build_static_epoch(value, eph.query_time_scale())?;
         initial_guess = initial_guess.or(Some(inputs.initial_guess));
         settings.push(epoch);
         core_epochs.push(CoreStaticEpoch::from_solve_inputs(inputs));

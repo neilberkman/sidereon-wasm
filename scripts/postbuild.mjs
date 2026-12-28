@@ -461,7 +461,12 @@ export interface SppRequest {
     tRxJ2000S: number;
     tRxSecondOfDayS: number;
     dayOfYear: number;
-    /** solveBroadcast uses this exact civil label when it agrees with tRxJ2000S. */
+    /**
+     * The receive time as a civil label. It has to be the instant of tRxJ2000S, in the
+     * time scale of the ephemeris or in GPS time, UTC, BeiDou time or TAI, as the
+     * label of an observation file. Another instant is refused. solveBroadcast takes
+     * the fraction of the second from it if it states tRxJ2000S itself.
+     */
     epoch?: RinexSppEpochTime | null;
     initialGuess?: Vec4 | null;
     corrections?: SppCorrections | null;
@@ -554,7 +559,7 @@ export interface SolutionValidationOptionsInput {
 }
 
 export interface FdeRequest extends SppRequest {
-    /** Not read. The solve takes its time from tRxJ2000S. */
+    /** Has to be the instant of tRxJ2000S, as in SppRequest. The solve takes its time from tRxJ2000S. */
     epoch?: RinexSppEpochTime | null;
     pFa?: number | null;
     weights?: RaimWeightsInput | RaimWeights | RaimWeightsMode | {
@@ -830,6 +835,7 @@ export interface PppCorrectionSatelliteVector {
     epochIndex: number;
     vectorM: [number, number, number];
 }
+/** The civil time has to be the instant of tRxJ2000S, as in PppEpoch. */
 export interface PppCorrectionEpoch {
     year: number; month: number; day: number; hour: number; minute: number;
     second: number; tRxJ2000S: number;
@@ -1629,6 +1635,11 @@ export interface PppObservationRef {
 export interface PppEpoch {
     civil: PppCivil;
     jdWhole: number;
+    /**
+     * The receive time as a civil label. It has to be the instant of tRxJ2000S, in the
+     * time scale of the ephemeris or in GPS time, UTC, BeiDou time or TAI. Another
+     * instant is refused with a RangeError.
+     */
     jdFraction: number;
     tRxJ2000S: number;
     observations: PppObservation[];

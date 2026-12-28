@@ -733,8 +733,10 @@ label without a target-scale epoch throws `PositioningError` with `detail.kind`
 `"UNDEFINED_RECEIVE_TIME"`, `epochIndex`, `observationScale` and `targetScale`.
 You can pass each assembled epoch directly to
 `nav.solveBroadcast(epoch)`. It carries the broadcast coefficients, surface
-meteorology and any robust weighting settings into the solve. The civil
-receive label preserves fractional seconds when it agrees with `tRxJ2000S`.
+meteorology and any robust weighting settings into the solve. `epoch`, the civil
+receive label, has to be the instant of `tRxJ2000S`, in the time system of the
+file or of the source; a solve refuses another instant with a `RangeError`. A
+label that states `tRxJ2000S` itself preserves its fractional seconds.
 
 NeQuick-G is exact by default: the exact value of the published equations for the
 given inputs, rounded once to the nearest double. One ray takes about 0.5 ms in

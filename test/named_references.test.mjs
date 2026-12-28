@@ -27,7 +27,7 @@ test("assembled Galileo MSM4 L1 pseudoranges match the RTKLIB decoder", () => {
     [message],
     () => ({
       epoch: { year: 2026, month: 9, day: 24, hour: 4, minute: 26, second: 0 },
-      tRxJ2000S: 843582360,
+      tRxJ2000S: 843495960,
     }),
     { signalPolicy: { E: ["C1C"] }, corrections: { ionosphere: false, troposphere: false } },
   );

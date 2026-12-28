@@ -4,6 +4,7 @@ use serde::{Deserialize, Serialize};
 use wasm_bindgen::prelude::*;
 
 use sidereon_core::geometry::{LineOfSight, Wgs84Geodetic};
+use sidereon_core::positioning::EphemerisSource;
 use sidereon_core::precise_positioning::raim::{
     fault_free_accuracy_bounds as core_accuracy_bounds, fde_float_epoch as core_fde,
     global_test as core_global_test, global_test_with_geometry as core_global_with_geometry,
@@ -494,7 +495,7 @@ fn fde(
     let config: FloatConfigInput = from_js(solve_config, "PPP float config")?;
     core_fde(
         &sp3.inner,
-        epoch.to_core()?,
+        epoch.to_core("epoch", sp3.inner.query_time_scale())?,
         state.to_core(),
         config.to_core()?,
         PppRaimConfig::core(raim_config),
