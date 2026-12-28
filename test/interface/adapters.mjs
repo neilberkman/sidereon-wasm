@@ -833,7 +833,7 @@ function kindOfDetail(detail) {
 
 /** What the glue of the module throws for a wrong or a freed object. */
 const GLUE =
-  /^expected instance of |null pointer passed to rust|recursive use of an object|ownership/;
+  / must be a live \w+ handle$|null pointer passed to rust|recursive use of an object|ownership/;
 
 /**
  * The kind and field of a refused call. An error of an adapter, a crash of the

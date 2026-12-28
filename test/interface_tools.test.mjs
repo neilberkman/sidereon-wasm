@@ -156,7 +156,7 @@ test("a crash and an error without a known text are no refusal", () => {
   for (const error of [
     new WebAssembly.RuntimeError("unreachable"),
     new Error("null pointer passed to rust"),
-    new Error("expected instance of Sp3"),
+    new TypeError("sp3 must be a live Sp3 handle"),
     new Error("something else"),
     new TypeError("Cannot read properties of undefined"),
   ]) {

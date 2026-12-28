@@ -491,7 +491,7 @@ test("several OMMs are written as one text and read back", () => {
   assert.equal(messages[0].clone().toJsonString(), messages[0].toJsonString());
   assert.throws(() => s.encodeOmmCsvArray([messages[0], tle()]), {
     name: "TypeError",
-    message: "omms[1] must be an Omm",
+    message: "omms[1] must be a live Omm handle",
   });
 });
 

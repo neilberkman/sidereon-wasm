@@ -3854,6 +3854,8 @@ function __liveHandles(values, name, handleClass) {
 }
 
 function __toOwnedEphemerisSource(source) {
+    // A freed handle is refused by name where the call checks its arguments.
+    if (!source?.__wbg_ptr) return undefined;
     if (source instanceof EphemerisSource) {
         return __cloneEphemerisSourceHandle.call(source);
     }
@@ -4114,7 +4116,7 @@ function __normalizePredictionQualityOptions(options, explicitGrid) {
       patched,
       signature,
       `${signature}
-    const concrete = [PredictedSp3, BroadcastOrbit, OrbitTrajectory].find(type => source instanceof type);
+    const concrete = [PredictedSp3, BroadcastOrbit, OrbitTrajectory].find(type => source instanceof type && source.__wbg_ptr);
     if (concrete !== undefined) {
         const handle = concrete.prototype.asOrbitSource.call(source);
         try {
@@ -4563,16 +4565,137 @@ function patchTextArguments(text, path) {
     );
 }
 
+// The generated glue passes one argument after the other: it allocates a text or an array and
+// takes the copy of a handle, and then looks at the next argument. If that one is refused, what
+// was taken before stays in the memory of the module. All arguments of such a call are checked
+// before the first is passed, and the error names the argument.
+const ARGUMENT_CHECKS = `
+function __textArgument(value, name) {
+    if (typeof value !== "string") {
+        throw new TypeError(\`\${name} must be a string, got \${value === null ? "null" : typeof value}\`);
+    }
+}
+
+function __arrayArgument(value, name) {
+    if (typeof value !== "object" || value === null || !Number.isInteger(value.length)) {
+        throw new TypeError(\`\${name} must be an array, got \${value === null ? "null" : typeof value}\`);
+    }
+}
+
+function __textsArgument(values, name) {
+    __arrayArgument(values, name);
+    for (let i = 0; i < values.length; i++) __textArgument(values[i], \`\${name}[\${i}]\`);
+}
+
+function __handlesArgument(values, name, handleClass) {
+    __arrayArgument(values, name);
+    for (let i = 0; i < values.length; i++) _assertClass(values[i], handleClass, \`\${name}[\${i}]\`);
+}
+
+function __numberArgument(value, name) {
+    if (typeof value === "bigint" || typeof value === "symbol") {
+        throw new TypeError(\`\${name} must be a number, got \${typeof value}\`);
+    }
+}
+
+function __bigintArgument(value, name) {
+    if (typeof value !== "bigint") {
+        throw new TypeError(\`\${name} must be a bigint, got \${value === null ? "null" : typeof value}\`);
+    }
+}
+
+function __bigintsArgument(values, name) {
+    if (values instanceof BigInt64Array || values instanceof BigUint64Array) return;
+    __arrayArgument(values, name);
+    for (let i = 0; i < values.length; i++) __bigintArgument(values[i], \`\${name}[\${i}]\`);
+}
+`;
+
+function argumentChecks(doc, code, classes) {
+  const types = [...doc.matchAll(/@param \{([^\n]*)\} \[?(\w+)/g)].map((found) => found.slice(1));
+  const checks = [];
+  for (const [type, name] of types) {
+    // An adapter reads this one out of the options and has checked it.
+    if (new RegExp(`^ *(?:const|let) ${name}\\b`, "m").test(code)) continue;
+    const plain = type.replace(/^readonly /, "").replace(/(?: \| (?:null|undefined))+$/, "");
+    const handleClass = code.match(new RegExp(`_assertClass\\(${name}, (\\w+), `))?.[1];
+    const passed = code.match(new RegExp(`(pass(?:String|Array\\w+)ToWasm0)\\(${name}, `))?.[1];
+    const element = plain.match(/^(\w+)\[\]$/)?.[1];
+    let check;
+    if (handleClass !== undefined) check = `_assertClass(${name}, ${handleClass}, "${name}")`;
+    else if (passed === "passStringToWasm0") check = `__textArgument(${name}, "${name}")`;
+    else if (passed === "passArrayJsValueToWasm0" && classes.has(element)) {
+      check = `__handlesArgument(${name}, "${name}", ${element})`;
+    } else if (passed !== undefined && code.includes(`_malloc, "${name}")`)) {
+      check = `__textsArgument(${name}, "${name}")`;
+    } else if (passed === "passArray64ToWasm0") check = `__bigintsArgument(${name}, "${name}")`;
+    else if (passed !== undefined) check = `__arrayArgument(${name}, "${name}")`;
+    else if (plain === "bigint") check = `__bigintArgument(${name}, "${name}")`;
+    else if (plain === "number") check = `__numberArgument(${name}, "${name}")`;
+    if (check === undefined) continue;
+    checks.push(
+      code.includes(`isLikeNone(${name})`) ? `if (!isLikeNone(${name})) ${check};` : `${check};`,
+    );
+  }
+  return checks;
+}
+
+function patchArgumentChecks(text, path) {
+  const definition =
+    /function _assertClass\(instance, klass\) \{\n {4}if \(!\(instance instanceof klass\)\) \{\n.*\n {4}\}\n\}/;
+  if (!definition.test(text)) throw new Error(`cannot check the handle arguments in ${path}`);
+  const classes = new Set(
+    [...text.matchAll(/^(?:export )?class (\w+)/gm)].map((found) => found[1]),
+  );
+  const named = text
+    .replace(
+      definition,
+      `function _assertClass(instance, klass, name = "the argument") {
+    if (!(instance instanceof klass) || !instance.__wbg_ptr) {
+        throw new TypeError(\`\${name} must be a live \${klass.name} handle\`);
+    }
+}`,
+    )
+    .replace(/_assertClass\((\w+), (\w+)\);/g, '_assertClass($1, $2, "$1");');
+  const checked = named
+    .split(/(?=\/\*\*)/)
+    .map((part) => {
+      const end = part.indexOf("*/");
+      const code = part.slice(end + 2);
+      const taken = code.split("__copyHandles.get(").length - 1;
+      if (end < 0 || !/pass(?:String|Array\w+)ToWasm0\(|__copyHandles\.get\(/.test(code))
+        return part;
+      const checks = argumentChecks(part.slice(0, end), code, classes);
+      const handles = checks.filter((check) => check.includes("__handlesArgument("));
+      if (checks.length < 2 && handles.length === 0) return part;
+      const first = code.search(
+        /^ *(?:(?:const|let|var) (?:ptr|len)\d|if \(!isLikeNone\(\w+\)\) \{|_assert(?:Class|Num|Boolean|BigInt)\(|const ret = wasm\.)/m,
+      );
+      if (first < 0) {
+        if (taken > 0 || handles.length > 0) throw new Error(`${path}: no place for ${checks[0]}`);
+        return part;
+      }
+      const place = code.slice(first).match(/^ */)[0];
+      const self = /wasm\.\w+\(this\.__wbg_ptr/.test(code)
+        ? ['_assertClass(this, this.constructor, "this");']
+        : [];
+      const added = [...self, ...checks].map((check) => `${place}${check}\n`).join("");
+      return part.slice(0, end + 2) + code.slice(0, first) + added + code.slice(first);
+    })
+    .join("");
+  return checked + ARGUMENT_CHECKS;
+}
+
 const declarationPaths = ["pkg/sidereon.d.ts", "pkg-node/sidereon.d.ts"];
 const patchedDeclarations = declarationPaths.map((path) => [path, patchDeclarations(path)]);
 const nodePath = "pkg-node/sidereon.js";
 const webPath = "pkg/sidereon.js";
-const patchedNodeJs = patchTextArguments(
-  patchOrbitAdapters(patchNodePathAdapters(nodePath), nodePath),
+const patchedNodeJs = patchArgumentChecks(
+  patchTextArguments(patchOrbitAdapters(patchNodePathAdapters(nodePath), nodePath), nodePath),
   nodePath,
 );
-const patchedWebJs = patchTextArguments(
-  patchOrbitAdapters(readFileSync(webPath, "utf8"), webPath),
+const patchedWebJs = patchArgumentChecks(
+  patchTextArguments(patchOrbitAdapters(readFileSync(webPath, "utf8"), webPath), webPath),
   webPath,
 );
 
