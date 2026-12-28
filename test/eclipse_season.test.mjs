@@ -238,4 +238,17 @@ test("eclipse_season geometry, limits, seasons, shadow passes, turns, and conste
     () => eclipseSeasons(traj0, end200d, start),
     (err) => err.name === "SeasonError" && err.detail.kind === "INVALID_INPUT",
   );
+
+  // Of the constellation too, for the whole call, with and without satellites.
+  assert.deepEqual(constellationSeasonsSerial([], [], start, start), []);
+  for (const n of [0, 3]) {
+    assert.throws(
+      () => constellationSeasonsSerial(laws.slice(0, n), trajs.slice(0, n), end200d, start),
+      (err) => {
+        assert.equal(err.name, "SeasonError");
+        assert.deepEqual([err.detail.kind, err.detail.field], ["INVALID_INPUT", "end_s"]);
+        return true;
+      },
+    );
+  }
 });

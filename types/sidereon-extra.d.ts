@@ -336,6 +336,7 @@ export type {
   Sgp4BestEffortFit,
   Sgp4BatchErrorCause,
   Sgp4BatchErrorDetail,
+  PassBatchErrorDetail,
   Sgp4OperationErrorDetail,
   Sgp4OperationError,
   TerrainHeightBatchEntry,

@@ -46,8 +46,8 @@ use crate::ndm_error::omm_error;
 use crate::omm::Omm;
 use crate::rinex_clock::ClockInstant;
 use crate::sgp4_error::{
-    decay_latched_error, fit_error, indexed_sgp4_error, look_angle_error, pass_error,
-    record_issue_cause, sgp4_error, tle_error,
+    decay_latched_error, fit_error, indexed_pass_error, indexed_sgp4_error, look_angle_error,
+    pass_error, record_issue_cause, sgp4_error, tle_error,
 };
 
 #[wasm_bindgen(typescript_custom_section)]
@@ -2618,10 +2618,10 @@ impl Constellation {
     /// flattened across the constellation: each [`FleetPass`] carries the
     /// `satelliteIndex` (fleet-order) it belongs to. `elevationMaskDeg` defaults to
     /// 0, `stepSeconds` to 4320, `timeToleranceS` to 0, with the limits of
-    /// [`Tle.findPasses`]. A satellite that fails to
-    /// scan contributes no passes, also one whose search would take more than `1e8`
-    /// sampling steps; `passOutcomes` returns its error. Throws a `RangeError` on a
-    /// non-positive step or an end before the start.
+    /// [`Tle.findPasses`]. Throws a `RangeError` on a non-positive step or an end
+    /// before the start, and an `Error` that names the satellite if the search of one
+    /// fails: `detail.cause` has its `satelliteIndex` and, as `cause`, what
+    /// `passOutcomes` gives for it. `passOutcomes` keeps the passes of the others.
     #[wasm_bindgen]
     pub fn passes(
         &self,
@@ -2640,11 +2640,8 @@ impl Constellation {
 
         let mut out = Vec::new();
         for (index, satellite) in self.satellites.iter().enumerate() {
-            let passes =
-                match find_passes_for_satellite(satellite, station.inner, start, end, options) {
-                    Ok(passes) => passes,
-                    Err(_) => continue,
-                };
+            let passes = find_passes_for_satellite(satellite, station.inner, start, end, options)
+                .map_err(|error| indexed_pass_error(index, error))?;
             for pass in &passes {
                 out.push(FleetPass {
                     satellite_index: index as u32,
@@ -2657,7 +2654,7 @@ impl Constellation {
 
     /// Per-satellite detailed outcomes for `passes`. Each row keeps its fleet
     /// index and either the satellite's pass list (possibly empty) or the full
-    /// typed `PassError`; the flattened legacy pass list is unchanged.
+    /// typed `PassError`, with which `passes` as a whole fails.
     #[wasm_bindgen(js_name = passOutcomes, unchecked_return_type = "FleetPassOutcome[]")]
     pub fn pass_outcomes(
         &self,
@@ -2726,10 +2723,11 @@ impl Constellation {
     }
 
     /// Full-precision passes over `station` within `[startUnixUs, endUnixUs)` for
-    /// every satellite, flattened across the constellation. A satellite whose
-    /// search fails contributes no passes, also one that would take more than `1e8`
-    /// sampling steps; `exactPassOutcomes` returns its error. Throws a
-    /// `RangeError` on an end before the start.
+    /// every satellite, flattened across the constellation. Throws a `RangeError` on
+    /// an end before the start, and an `Error` that names the satellite if the search
+    /// of one fails: `detail.cause` has its `satelliteIndex` and, as `cause`, what
+    /// `exactPassOutcomes` gives for it. `exactPassOutcomes` keeps the passes of the
+    /// others.
     #[wasm_bindgen(js_name = exactPasses)]
     pub fn exact_passes(
         &self,
@@ -2746,16 +2744,9 @@ impl Constellation {
         let (start, end) = pass_window(start_unix_us, end_unix_us)?;
         let mut out = Vec::new();
         for (index, satellite) in self.satellites.iter().enumerate() {
-            let passes = match find_exact_passes_for_satellite(
-                satellite,
-                station.inner,
-                start,
-                end,
-                options,
-            ) {
-                Ok(passes) => passes,
-                Err(_) => continue,
-            };
+            let passes =
+                find_exact_passes_for_satellite(satellite, station.inner, start, end, options)
+                    .map_err(|error| indexed_pass_error(index, error))?;
             for pass in passes {
                 out.push(FleetExactPass {
                     satellite_index: index as u32,
@@ -3458,7 +3449,8 @@ export type FleetLookAngleError = Error & {
     detail: { family: "lookAngle"; cause: FleetLookAngleErrorCause };
 };
 export type FleetPassErrorCause =
-    | { kind: "invalidInput"; field: string; reason: string }
+    /** sgp4Code is the error code with which SGP4 refused the elements, such as 6 for a decay. */
+    | { kind: "invalidInput"; field: string; reason: string; sgp4Code?: number }
     | { kind: "ut1OutsideCoverage"; reason: "beforeCoverage" | "afterCoverage" };
 export type FleetPassError = Error & {
     detail: { family: "pass"; cause: FleetPassErrorCause };

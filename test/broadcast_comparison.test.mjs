@@ -88,10 +88,11 @@ test("per-satellite stats are present and the report is deterministic", async ()
   }
 });
 
-test("an empty window throws", async () => {
+test("a window that ends before it starts throws", async () => {
   const { sp3, nav } = await load();
   const { from, sats } = window(sp3);
   assert.throws(() => nav.compareToSp3(sp3, sats, from, from - 100, 300));
+  assert.throws(() => nav.compareWindowToSp3(sp3, sats, from, from - 100, 300), Error);
 });
 
 test("a window/step that would overflow the epoch cap is rejected, not truncated", async () => {

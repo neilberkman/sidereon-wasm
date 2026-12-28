@@ -91,7 +91,12 @@ test("constellation detailed outcomes retain indexed station and UT1 failures", 
 
   const start = EPOCH;
   const end = start + 60n * 1000000n;
-  assert.deepEqual(fleet.passes(invalidStation, start, end, 0, 30, 1e-3), []);
+  assert.throws(
+    () => fleet.passes(invalidStation, start, end, 0, 30, 1e-3),
+    ({ detail }) =>
+      detail.cause.satelliteIndex === 0 &&
+      detail.cause.cause.field === "ground_station.latitude_deg",
+  );
   const passOutcomes = fleet.passOutcomes(invalidStation, start, end, 0, 30, 1e-3);
   assert.deepEqual(
     passOutcomes.map((row) => row.satelliteIndex),
