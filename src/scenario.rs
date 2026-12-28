@@ -173,6 +173,10 @@ export interface ScenarioObservationSet {
     dopplerQuantizationHz: number[];
   };
   observationCount: number;
+  /**
+   * The fingerprint of the result. engineVersion is part of it, so equal
+   * observations of two engine versions have different fingerprints.
+   */
   determinismFingerprintHex: string;
 }
 "#;
@@ -280,7 +284,8 @@ impl ScenarioSimulation {
     }
 
     /// The determinism fingerprint of the observation set, as a hexadecimal
-    /// string (`"0x..."`).
+    /// string (`"0x..."`). The engine version is part of it, so equal observations of
+    /// two engine versions have different fingerprints.
     #[wasm_bindgen(getter, js_name = determinismFingerprintHex)]
     pub fn determinism_fingerprint_hex(&self) -> String {
         hex_u64(self.inner.determinism_fingerprint())

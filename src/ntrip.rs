@@ -25,6 +25,10 @@ export interface NtripConfig {
   mountpoint?: string | null;
   version?: "rev1" | "rev2" | null;
   credentials?: { username: string; password: string } | null;
+  /**
+   * The product of the User-Agent after "NTRIP ". The default is "sidereon/" and the
+   * engine version, so it is another one with each release.
+   */
   userAgentProduct?: string | null;
   ggaIntervalS?: number | null;
 }
