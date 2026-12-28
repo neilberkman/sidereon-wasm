@@ -1957,9 +1957,15 @@ fn parse_media_predict_options<'a>(
             "MediaPredictOptions.media",
             OBSERVABLE_MEDIA_KEYS,
         )?;
+        let iono = js_sys::Reflect::get(&media_val, &JsValue::from_str("ionosphere"))?;
         (
             js_sys::Reflect::get(&media_val, &JsValue::from_str("troposphere"))?,
-            js_sys::Reflect::get(&media_val, &JsValue::from_str("ionosphere"))?,
+            // null turns the ionosphere off, also beside a media that does not state it
+            if iono.is_undefined() && iono_flat.is_null() {
+                iono_flat
+            } else {
+                iono
+            },
         )
     } else {
         (tropo_flat, iono_flat)

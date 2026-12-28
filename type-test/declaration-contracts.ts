@@ -6748,4 +6748,14 @@ const sampleWithInstant: SampleInput = {
 };
 // @ts-expect-error a sample without a time
 const sampleWithoutTime: SampleInput = { sat: "G01", positionEcefM: [1, 2, 3] };
+type StateSampleInput = ConstructorParameters<
+  typeof NodeBindings.OrientedPreciseEphemerisStateSample
+>[0];
+// @ts-expect-error a state sample without a time
+const stateWithoutTime: StateSampleInput = {
+  sat: "G01",
+  positionEcefM: [1, 2, 3],
+  velocityEcefMS: [1, 2, 3],
+};
+void stateWithoutTime;
 void [sampleWithEpoch, sampleWithInstant, sampleWithoutTime];

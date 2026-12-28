@@ -255,6 +255,17 @@ test("batchMedia: predictBatch, predictWithMedia*, predictBatchWithMedia*, and M
   });
   assert.equal(withNull.rangeM, withoutNull.rangeM);
 
+  // null turns off the ionosphere of a product passed at the end, also beside a media without one
+  const onMedia = (options) => s.predictWithMedia(sp3, sats[0], rx, tSp3, options, ionex);
+  // the product ends before the epoch, so that applying it is refused
+  assert.throws(() => onMedia({ media: {} }), /IONEX out of coverage/);
+  for (const options of [
+    { ionosphere: null },
+    { media: { ionosphere: null } },
+    { media: {}, ionosphere: null },
+  ])
+    assert.ok(!onMedia(options).ionosphereM, JSON.stringify(options));
+
   // MmapTerrain.fromDtedTileList / fromDtedTree validation + typed Io refusal under wasm32
   assert.throws(
     () => s.MmapTerrain.fromDtedTileList([{ latIndex: 0, lonIndex: 0, path: "/tile.dt0", bad: 1 }]),
