@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+### Changed
+
+- Process noise of `propagateCovariance`, `transportCovariance` and the covariance propagation with a context needs `qRadialKm2S3`, `qTransverseKm2S3` and `qNormalKm2S3` together. A missing component was read as 0, and `{}` as no noise at all. State 0 for a component without noise, and leave `processNoise` out for none.
+- The height of a station is required: `altitudeM` of `GroundStation`, `altitudeKm` of the stations of the observation and almanac functions, and `altitudeKm` of `itrsToTopocentricSkyfield`. It was 0 when left out. Pass 0 for a station on the ellipsoid.
+- Other values that were read as 0, as an empty text or as `false` when left out are required, and the call without them throws a `TypeError`: `satelliteClockDriftMS` of a range rate in a tight fusion update, `tow` of `lnavEncode` and with it the options object, `hardBodyRadiusKm` of `tcaCollisionProbability`, `sigmaUireM`, `sigmaAirM` and `sigmaTropoM` beside `sigmaFltM` in a row of `SbasErrorModel`, both `alpha` and `beta` of stated Klobuchar coefficients, `t0J2000S` of a point of an SBAS ionosphere grid, and the fields of constellation records and NAVCEN statuses that the type declarations list as required.
+
 ## [4.14.0] - 2026-12-27
 
 ### Added

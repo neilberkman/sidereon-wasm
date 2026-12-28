@@ -139,9 +139,9 @@ fn system_from_label(label: &str) -> Result<GnssSystem, JsValue> {
 // ── serde mirror types ───────────────────────────────────────────────────────
 
 /// CelesTrak `gps-ops` provenance: `{ group, objectName?, objectId?, epoch?, blockType? }`.
-#[derive(Serialize, Deserialize, Default)]
+#[derive(Serialize, Deserialize)]
 #[serde(rename(deserialize = "record"))]
-#[serde(rename_all = "camelCase", default)]
+#[serde(rename_all = "camelCase")]
 struct CelestrakSourceJs {
     group: String,
     object_name: Option<String>,
@@ -175,9 +175,9 @@ impl From<&CelestrakSourceJs> for CelestrakSource {
 }
 
 /// NAVCEN provenance: `{ svn?, blockType?, plane?, slot?, clock?, nanuType?, nanuSubject?, activeNanu }`.
-#[derive(Serialize, Deserialize, Default)]
+#[derive(Serialize, Deserialize)]
 #[serde(rename(deserialize = "record"))]
-#[serde(rename_all = "camelCase", default)]
+#[serde(rename_all = "camelCase")]
 struct NavcenSourceJs {
     svn: Option<u16>,
     block_type: Option<String>,
@@ -250,9 +250,9 @@ impl From<&RecordSourceJs> for RecordSource {
 }
 
 /// A normalized GNSS satellite identity record.
-#[derive(Serialize, Deserialize, Default)]
+#[derive(Serialize, Deserialize)]
 #[serde(rename(deserialize = "record"))]
-#[serde(rename_all = "camelCase", default)]
+#[serde(rename_all = "camelCase")]
 struct RecordJs {
     system: String,
     prn: u16,
@@ -264,6 +264,7 @@ struct RecordJs {
     fdma_channel: Option<i8>,
     active: bool,
     usable: bool,
+    #[serde(default)]
     source: RecordSourceJs,
 }
 
@@ -298,9 +299,9 @@ fn record_to_core(r: &RecordJs) -> Result<Record, JsValue> {
 }
 
 /// A parsed NAVCEN status row.
-#[derive(Serialize, Deserialize, Default)]
+#[derive(Serialize, Deserialize)]
 #[serde(rename(deserialize = "record"))]
-#[serde(rename_all = "camelCase", default)]
+#[serde(rename_all = "camelCase")]
 struct NavcenStatusJs {
     system: String,
     prn: u16,

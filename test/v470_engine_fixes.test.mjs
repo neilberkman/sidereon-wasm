@@ -167,7 +167,7 @@ test("sums beyond the double range do not change scores, templates and spreads",
 
 test("an SBAS delay is returned where only the frequency ratio is beyond the double range", () => {
   using receiver = new s.Wgs84Geodetic(0.04, 0.04, 0);
-  const igp = (latDeg, lonDeg) => ({ latDeg, lonDeg, verticalDelayM: 0 });
+  const igp = (latDeg, lonDeg) => ({ latDeg, lonDeg, verticalDelayM: 0, t0J2000S: 0 });
   using grid = new s.SbasIonoGrid([igp(0, 0), igp(0, 5), igp(5, 0), igp(5, 5)], 0);
   assert.equal(grid.slantDelayM(receiver, 1, 0, 4.04e-148), 0);
 });
@@ -175,7 +175,12 @@ test("an SBAS delay is returned where only the frequency ratio is beyond the dou
 test("SBAS grid longitudes count modulo a full turn", () => {
   using receiver = new s.Wgs84Geodetic(0.04, 0.74, 0);
   const delay = (west) => {
-    const igp = (latDeg, lonDeg, verticalDelayM) => ({ latDeg, lonDeg, verticalDelayM });
+    const igp = (latDeg, lonDeg, verticalDelayM) => ({
+      latDeg,
+      lonDeg,
+      verticalDelayM,
+      t0J2000S: 0,
+    });
     const igps = [igp(0, west, 1), igp(0, 45, 2), igp(5, west, 3), igp(5, 45, 4)];
     using grid = new s.SbasIonoGrid(igps, 0);
     return grid.slantDelayM(receiver, Math.PI / 2, 0, 1575.42e6);

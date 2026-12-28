@@ -576,7 +576,8 @@ test("object inputs: every new/changed entry point refuses unknown keys and wron
     // SBAS IonoGrid ctor + SppRequest.sbasIono plain
     [
       "SbasIonoGrid ctor igp unknown",
-      () => new s.SbasIonoGrid([{ latDeg: 0, lonDeg: 0, verticalDelayM: 1, bogus: 1 }], 0),
+      () =>
+        new s.SbasIonoGrid([{ latDeg: 0, lonDeg: 0, verticalDelayM: 1, t0J2000S: 0, bogus: 1 }], 0),
     ],
     [
       "solveSpp sbasIono unknown",
@@ -587,7 +588,10 @@ test("object inputs: every new/changed entry point refuses unknown keys and wron
       () =>
         sp3.solveSpp({
           ...sppReq,
-          sbasIono: { iodi: 0, igps: [{ latDeg: 0, lonDeg: 0, verticalDelayM: 1, bogus: 1 }] },
+          sbasIono: {
+            iodi: 0,
+            igps: [{ latDeg: 0, lonDeg: 0, verticalDelayM: 1, t0J2000S: 0, bogus: 1 }],
+          },
         }),
     ],
 

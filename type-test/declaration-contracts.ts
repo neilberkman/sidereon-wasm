@@ -3899,6 +3899,7 @@ export function referenceModelContracts(
   const vec3 = new Float64Array([1, 2, 3]);
   const modVec: Float64Array = NodeBindings.gcrsToMeanOfDateVector(vec3, instant);
   const gcrsVec: Float64Array = NodeBindings.meanOfDateToGcrsVector(vec3, instant);
+  // @ts-expect-error the station height has no default
   const topoSkyfield: Float64Array = NodeBindings.itrsToTopocentricSkyfield(vec3, 40, -105);
   const topoSkyfieldAlt: Float64Array = NodeBindings.itrsToTopocentricSkyfield(vec3, 40, -105, 1.5);
   const gcrfPos: Float64Array = earthOrientation.itrfToGcrfPositionM(vec3);
@@ -4954,7 +4955,7 @@ function release460Contracts(
     tRxJ2000S: 0,
     tRxSecondOfDayS: 0,
     dayOfYear: 1,
-    sbasIono: { iodi: 1, igps: [{ latDeg: 50, lonDeg: 10, verticalDelayM: 2.0 }] },
+    sbasIono: { iodi: 1, igps: [{ latDeg: 50, lonDeg: 10, verticalDelayM: 2.0, t0J2000S: 0 }] },
     minPlausibleRadiusM: 6.3e6,
     maxPlausibleRadiusM: 6.5e6,
     maxConvergedResidualRmsM: 500,
@@ -6759,3 +6760,8 @@ const stateWithoutTime: StateSampleInput = {
 };
 void stateWithoutTime;
 void [sampleWithEpoch, sampleWithInstant, sampleWithoutTime];
+
+const sbasGridPoint = { latDeg: 0, lonDeg: 0, verticalDelayM: 1 };
+export const sbasGridPointTimed: NodeBindings.SbasIgpInput = { ...sbasGridPoint, t0J2000S: 0 };
+// @ts-expect-error a point of an SBAS ionosphere grid without a time
+export const sbasGridPointUntimed: NodeBindings.SbasIgpInput = sbasGridPoint;

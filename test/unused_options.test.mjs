@@ -506,7 +506,7 @@ test("the data of a correction that is off", () => {
   const coefficients = { alpha: [1e-8, 2e-8, -3e-8, 4e-8], beta: [1.2e5, -1e5, 3e4, 2e5] };
   const sbasIono = {
     iodi: 1,
-    igps: [{ latDeg: 0, lonDeg: 0, verticalDelayM: 1, giveVarianceM2: 1 }],
+    igps: [{ latDeg: 0, lonDeg: 0, verticalDelayM: 1, giveVarianceM2: 1, t0J2000S: 0 }],
     unavailableIgps: [],
   };
   const data = [

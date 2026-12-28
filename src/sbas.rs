@@ -1937,7 +1937,6 @@ struct SbasIgpCtorInput {
     vertical_delay_m: f64,
     #[serde(default)]
     give_variance_m2: Option<f64>,
-    #[serde(default)]
     t0_j2000_s: f64,
 }
 

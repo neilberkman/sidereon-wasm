@@ -132,13 +132,13 @@ test("higher mask keeps fewer passes", () => {
 
 test("bad window throws", () => {
   const t = tle();
-  const s = new GroundStation(51.5, -0.1);
+  const s = new GroundStation(51.5, -0.1, 0);
   assert.throws(() => t.findPasses(s, 1000n, 1000n));
 });
 
 test("non-positive step throws", () => {
   const t = tle();
-  const s = new GroundStation(51.5, -0.1);
+  const s = new GroundStation(51.5, -0.1, 0);
   assert.throws(() => t.findPasses(s, 0n, 1000000n, 0.0, 0.0));
 });
 

@@ -42,11 +42,8 @@ export interface CovarianceTransportSegment {
 }
 
 export interface CovarianceTransportOptions {
-  processNoise?: {
-    qRadialKm2S3?: number | null;
-    qTransverseKm2S3?: number | null;
-    qNormalKm2S3?: number | null;
-  } | null;
+  /** All three components together; without the object there is no process noise. */
+  processNoise?: { qRadialKm2S3: number; qTransverseKm2S3: number; qNormalKm2S3: number } | null;
 }
 "#;
 
@@ -61,7 +58,8 @@ export interface CovariancePropagationRequest extends IntegratorOptions {
     timesS: number[] | Float64Array;
     covarianceFrame?: "inertial" | "rtn" | null;
     outputFrame?: "inertial" | "rtn" | null;
-    processNoise?: { qRadialKm2S3?: number | null; qTransverseKm2S3?: number | null; qNormalKm2S3?: number | null } | null;
+    /** All three components together; without the object there is no process noise. */
+    processNoise?: { qRadialKm2S3: number; qTransverseKm2S3: number; qNormalKm2S3: number } | null;
     forceModel?: "two_body" | "two_body_j2" | null;
     /**
      * "dp54" is Dormand-Prince 5(4) and "rk4" the fixed-step Runge-Kutta method.
@@ -212,24 +210,32 @@ fn frame_label(frame: CoreCovarianceFrame) -> &'static str {
     }
 }
 
-#[derive(Deserialize, Default)]
-#[serde(rename_all = "camelCase", default)]
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub(crate) struct ProcessNoiseInput {
     q_radial_km2_s3: Option<f64>,
     q_transverse_km2_s3: Option<f64>,
     q_normal_km2_s3: Option<f64>,
 }
 
-pub(crate) fn process_noise(input: Option<ProcessNoiseInput>) -> ProcessNoise {
-    if let Some(input) = input {
-        ProcessNoise::RtnAccelerationPsd {
-            q_radial_km2_s3: input.q_radial_km2_s3.unwrap_or(0.0),
-            q_transverse_km2_s3: input.q_transverse_km2_s3.unwrap_or(0.0),
-            q_normal_km2_s3: input.q_normal_km2_s3.unwrap_or(0.0),
-        }
-    } else {
-        ProcessNoise::None
-    }
+/// No object is no process noise. An object states all three components.
+pub(crate) fn process_noise(input: Option<ProcessNoiseInput>) -> Result<ProcessNoise, JsValue> {
+    let Some(input) = input else {
+        return Ok(ProcessNoise::None);
+    };
+    let component = |name: &str, value: Option<f64>| {
+        value.ok_or_else(|| {
+            type_error(&format!(
+                "processNoise.{name} is missing: state qRadialKm2S3, qTransverseKm2S3 and \
+                 qNormalKm2S3 together, 0 for a component without noise"
+            ))
+        })
+    };
+    Ok(ProcessNoise::RtnAccelerationPsd {
+        q_radial_km2_s3: component("qRadialKm2S3", input.q_radial_km2_s3)?,
+        q_transverse_km2_s3: component("qTransverseKm2S3", input.q_transverse_km2_s3)?,
+        q_normal_km2_s3: component("qNormalKm2S3", input.q_normal_km2_s3)?,
+    })
 }
 
 #[derive(Deserialize)]
@@ -455,7 +461,7 @@ pub fn propagate_covariance(
     }
 
     let mut options = CovariancePropagationOptions::default();
-    options.process_noise = process_noise(req.process_noise);
+    options.process_noise = process_noise(req.process_noise)?;
     options.output_frame = parse_frame(req.output_frame.as_deref())?;
     let inner = propagator
         .propagate_covariance(
@@ -590,7 +596,7 @@ pub fn transport_covariance_js(
     let covariances = transport_covariance(
         covariance0,
         &core_segments,
-        process_noise(options.process_noise),
+        process_noise(options.process_noise)?,
     )
     .map_err(engine_error)?;
     let mut flat = Vec::with_capacity(covariances.len() * 36);
