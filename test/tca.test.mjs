@@ -41,10 +41,8 @@ const END = BigInt(Date.UTC(2026, 5, 17, 6, 0, 0)) * 1000n;
 
 test("findTcacandidates brackets the relative-range minima over the window", () => {
   const candidates = findTcaCandidates(
-    PRIMARY_L1,
-    PRIMARY_L2,
-    SECONDARY_L1,
-    SECONDARY_L2,
+    { line1: PRIMARY_L1, line2: PRIMARY_L2 },
+    { line1: SECONDARY_L1, line2: SECONDARY_L2 },
     START,
     END,
     undefined,
@@ -64,10 +62,8 @@ test("findTcacandidates brackets the relative-range minima over the window", () 
 
 test("findTcaConjunctions evaluates a finite Pc at each TCA", () => {
   const conjunctions = findTcaConjunctions(
-    PRIMARY_L1,
-    PRIMARY_L2,
-    SECONDARY_L1,
-    SECONDARY_L2,
+    { line1: PRIMARY_L1, line2: PRIMARY_L2 },
+    { line1: SECONDARY_L1, line2: SECONDARY_L2 },
     START,
     END,
     { hardBodyRadiusKm: 0.02, method: "foster_equal_area" },
@@ -83,8 +79,7 @@ test("findTcaConjunctions evaluates a finite Pc at each TCA", () => {
 
 test("screenTcaCandidates catches hits below a large threshold and none below a tiny one", () => {
   const big = screenTcaCandidates(
-    PRIMARY_L1,
-    PRIMARY_L2,
+    { line1: PRIMARY_L1, line2: PRIMARY_L2 },
     [{ line1: SECONDARY_L1, line2: SECONDARY_L2 }],
     START,
     END,
@@ -98,8 +93,7 @@ test("screenTcaCandidates catches hits below a large threshold and none below a 
   }
 
   const tiny = screenTcaCandidates(
-    PRIMARY_L1,
-    PRIMARY_L2,
+    { line1: PRIMARY_L1, line2: PRIMARY_L2 },
     [{ line1: SECONDARY_L1, line2: SECONDARY_L2 }],
     START,
     END,
@@ -111,8 +105,7 @@ test("screenTcaCandidates catches hits below a large threshold and none below a 
 
 test("screenTcaConjunctions returns Pc-tagged screening hits", () => {
   const hits = screenTcaConjunctions(
-    PRIMARY_L1,
-    PRIMARY_L2,
+    { line1: PRIMARY_L1, line2: PRIMARY_L2 },
     [{ line1: SECONDARY_L1, line2: SECONDARY_L2 }],
     START,
     END,
@@ -130,7 +123,13 @@ test("screenTcaConjunctions returns Pc-tagged screening hits", () => {
 
 test("findTcaCandidates rejects a malformed TLE via the engine", () => {
   assert.throws(() =>
-    findTcaCandidates("garbage", "garbage", SECONDARY_L1, SECONDARY_L2, START, END, undefined),
+    findTcaCandidates(
+      { line1: "garbage", line2: "garbage" },
+      { line1: SECONDARY_L1, line2: SECONDARY_L2 },
+      START,
+      END,
+      undefined,
+    ),
   );
 });
 
@@ -144,10 +143,10 @@ test("a screening names the secondary that fails", () => {
   const noTle = { line1: "no line", line2: "no line" };
   const window = [START, END, 1e9];
   const screenings = [
-    (rows, primary = [PRIMARY_L1, PRIMARY_L2]) =>
-      screenTcaCandidates(...primary, rows, ...window, undefined),
-    (rows, primary = [PRIMARY_L1, PRIMARY_L2]) =>
-      screenTcaConjunctions(...primary, rows, ...window, { hardBodyRadiusKm: 0.02 }, undefined),
+    (rows, primary = { line1: PRIMARY_L1, line2: PRIMARY_L2 }) =>
+      screenTcaCandidates(primary, rows, ...window, undefined),
+    (rows, primary = { line1: PRIMARY_L1, line2: PRIMARY_L2 }) =>
+      screenTcaConjunctions(primary, rows, ...window, { hardBodyRadiusKm: 0.02 }, undefined),
   ];
   for (const screen of screenings) {
     for (const [failing, kind] of [
@@ -171,7 +170,7 @@ test("a screening names the secondary that fails", () => {
       }
     }
     assert.throws(
-      () => screen([good], ["no line", "no line"]),
+      () => screen([good], noTle),
       ({ detail }) => detail.object === "primary" && !("secondaryIndex" in detail),
     );
   }

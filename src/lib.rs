@@ -141,6 +141,7 @@ mod rtk_arc;
 mod rtk_steps;
 mod sat_metadata;
 mod satellite_events;
+mod satellites;
 mod sbas;
 mod sbas_pl;
 mod scenario;
@@ -288,7 +289,8 @@ pub use emission_media::{
 };
 pub use ephemeris_source::{EphemerisFunctionSource, EphemerisSource, IonosphereSetSource};
 pub use equinoctial::{
-    coe2eq, coe2mee, eq2coe, eq2rv, mee2coe, mee2rv, rv2eq, rv2mee, RetrogradeFactor,
+    coe2eq, coe2mee, eq2coe, eq2mee, eq2rv, mee2coe, mee2eq, mee2rv, rv2eq, rv2mee,
+    RetrogradeFactor,
 };
 pub use error_metrics::{
     error_ellipse_from_enu_m2, horizontal_radius_at, metrics_from_ecef_covariance_m2,
@@ -482,8 +484,9 @@ pub use oem::{
     parse_oem_kvn, parse_oem_xml, Oem, OemCovariance, OemMetadata, OemSegment, OemState,
 };
 pub use omm::{
-    parse_omm_csv, parse_omm_csv_array, parse_omm_json, parse_omm_json_array, parse_omm_kvn,
-    parse_omm_xml, parse_omm_xml_all, Omm, OmmEpoch,
+    encode_omm_csv_array, encode_omm_csv_array_discarding_comments, encode_omm_json_array,
+    encode_omm_json_array_discarding_comments, parse_omm_csv, parse_omm_csv_array, parse_omm_json,
+    parse_omm_json_array, parse_omm_kvn, parse_omm_xml, parse_omm_xml_all, Omm, OmmEpoch,
 };
 pub use opm::{
     parse_opm_kvn, parse_opm_xml, Opm, OpmCovariance, OpmKeplerian, OpmManeuver, OpmMetadata,
@@ -585,15 +588,17 @@ pub use propagation::{
 pub use qc::{solve_spp_with_fde, FdeSolution};
 pub use raim::{raim, raim_fde_design_js, raim_for_solution};
 pub use reduced_orbit::{
-    fit_gcrs_trust_region, fit_piecewise_reduced_orbit, fit_piecewise_reduced_orbit_sp3,
-    fit_piecewise_reduced_orbit_tle, fit_reduced_orbit, fit_reduced_orbit_sp3,
-    fit_reduced_orbit_tle, position_velocity_gcrs_at_offset, PiecewiseOrbit,
-    PiecewiseOrbitSourceFit, ReducedOrbit, ReducedOrbitDrift, ReducedOrbitElements,
-    ReducedOrbitSourceFit, ReducedOrbitState,
+    fit_gcrs_trust_region, fit_piecewise_reduced_orbit, fit_piecewise_reduced_orbit_source,
+    fit_piecewise_reduced_orbit_source_with_validity, fit_piecewise_reduced_orbit_sp3,
+    fit_piecewise_reduced_orbit_tle, fit_piecewise_reduced_orbit_with_validity, fit_reduced_orbit,
+    fit_reduced_orbit_source, fit_reduced_orbit_source_with_validity, fit_reduced_orbit_sp3,
+    fit_reduced_orbit_tle, fit_reduced_orbit_with_validity, position_velocity_gcrs_at_offset,
+    sample_reduced_orbit_source, PiecewiseOrbit, PiecewiseOrbitSourceFit, ReducedOrbit,
+    ReducedOrbitDrift, ReducedOrbitElements, ReducedOrbitSourceFit, ReducedOrbitState,
 };
 pub use relative::{
-    cw_propagate, cw_stm, lvlh_rotation, mean_motion_circular, mean_motion_from_state,
-    relative_state, ric_rotation, rsw_rotation, rtn_rotation,
+    absolute_from_relative, cw_propagate, cw_stm, lvlh_rotation, mean_motion_circular,
+    mean_motion_from_state, relative_state, ric_rotation, rsw_rotation, rtn_rotation,
 };
 pub use reliability::{reliability_araim, reliability_design, wtest_noncentrality};
 pub use relpos::{
@@ -654,6 +659,9 @@ pub use satellite_events::{
     broadcast_events, clock_series_jumps, post_event_broadcast_seed, sp3_clock_events,
     sp3_orbit_events, ClockSample, FitTarget, PostEventSeed, SatelliteEvent, SatelliteEventKind,
     SatelliteEventReport, SatelliteTimeline, UntestedReason,
+};
+pub use satellites::{
+    decode_tle_catalog_number, encode_tle, encode_tle_catalog_number, tle_line_checksum,
 };
 pub use sbas::{
     decode_sbas_message, parse_sbas_ems_lines, parse_sbas_ems_log, parse_sbas_rtklib_lines,
@@ -738,7 +746,10 @@ pub use static_positioning::{
 };
 pub use tca::{
     default_catalog_grid_memory_bytes, find_tca_candidates, find_tca_conjunctions,
-    screen_tca_candidates, screen_tca_catalog, screen_tca_conjunctions, tca_collision_probability,
+    find_tca_conjunctions_with_propagated_covariance, screen_catalog_pairs,
+    screen_state_vector_catalog, screen_tca_candidates, screen_tca_catalog,
+    screen_tca_conjunctions, screen_tca_conjunctions_with_propagated_covariance,
+    tca_collision_probability, tca_collision_probability_with_propagated_covariance,
     teme_to_gcrs_position_covariance,
 };
 pub use tdm::{

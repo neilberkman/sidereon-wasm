@@ -851,7 +851,7 @@ impl ScoreEpochs {
         Self(scoring::ScoreEpochs::default())
     }
 
-    /// Build the selection from instants. The instant handles are consumed.
+    /// Build the selection from instants. The call copies the handles; the caller frees them.
     pub fn instants(instants: Vec<ClockInstant>) -> Self {
         Self(scoring::ScoreEpochs::Instants(
             instants.into_iter().map(|instant| instant.0).collect(),
@@ -1426,7 +1426,8 @@ pub struct OrbitTrajectory(Arc<scoring::OrbitTrajectory>);
 
 #[wasm_bindgen]
 impl OrbitTrajectory {
-    /// Build from a frame label, a prediction origin, and samples. Sample handles are consumed.
+    /// Build from a frame label, a prediction origin, and samples.
+    /// The call copies the handles; the caller frees them.
     #[wasm_bindgen(constructor)]
     pub fn new(
         frame_label: String,

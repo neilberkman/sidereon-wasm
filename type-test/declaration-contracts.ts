@@ -3514,14 +3514,17 @@ type _NodeTcaScreenConjunctionReturn = Assert<
   >
 >;
 type _WebTcaCatalog = Assert<
-  Equal<Parameters<typeof WebBindings.screenTcaCandidates>[2], WebBindings.TcaTle[]>
+  Equal<
+    Parameters<typeof WebBindings.screenTcaCandidates>[1],
+    readonly WebBindings.TcaSatelliteInput[]
+  >
 >;
 type _NodeTcaPcOptions = Assert<
-  Equal<Parameters<typeof NodeBindings.findTcaConjunctions>[6], NodeBindings.TcaPcOptions>
+  Equal<Parameters<typeof NodeBindings.findTcaConjunctions>[4], NodeBindings.TcaPcOptions>
 >;
 type _WebTcaFinderOptions = Assert<
   Equal<
-    Parameters<typeof WebBindings.findTcaCandidates>[6],
+    Parameters<typeof WebBindings.findTcaCandidates>[4],
     WebBindings.TcaFinderOptions | null | undefined
   >
 >;

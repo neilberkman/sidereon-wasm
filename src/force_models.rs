@@ -239,7 +239,7 @@ pub struct CompositeForceModel(Arc<forces::CompositeForceModel>);
 
 #[wasm_bindgen]
 impl CompositeForceModel {
-    /// Combine force handles in evaluation order. The supplied handles are consumed.
+    /// Combine force handles in evaluation order. The call copies the handles; the caller frees them.
     #[wasm_bindgen(constructor)]
     pub fn new(models: Vec<ForceModel>) -> Self {
         let mut composite = forces::CompositeForceModel::new();

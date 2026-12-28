@@ -1,14 +1,24 @@
 //! The handles that a call copies.
 //!
-//! A generated function uses up a handle that it takes by value. For these classes the
+//! A generated function uses up a handle that it takes by value, alone or in an array. For these classes the
 //! package hands the call a copy instead, so that the handle of the caller stays usable and
 //! the caller frees it.
 
+use wasm_bindgen::convert::TryFromJsValue;
 use wasm_bindgen::prelude::*;
+use wasm_bindgen::JsCast;
 
-use crate::opm::{OpmCovariance, OpmKeplerian, OpmSpacecraft};
-use crate::orbit_state::CartesianState;
+use crate::earth_orientation::{Iers2010EopSample, PolarMotionSample};
+use crate::error::type_error;
+use crate::force_models::ForceModel;
+use crate::gnss_attitude::{GnssAttitudeLaw, OrbitAttitudeTrajectory};
 use crate::ionex::Ionex;
+use crate::oem::{OemCovariance, OemSegment, OemState};
+use crate::opm::{OpmCovariance, OpmKeplerian, OpmManeuver, OpmSpacecraft};
+use crate::orbit_determination::OrientedPreciseEphemerisStateSample;
+use crate::orbit_parameters::InertialPositionSample;
+use crate::orbit_scoring::TrajectorySample;
+use crate::orbit_state::CartesianState;
 use crate::ppp_cycle_slip::PppCycleSlipConfig;
 use crate::ppp_kinematic::{
     PppKinematicConfig, PppKinematicMotionModel, PppKinematicPositionProcessNoise,
@@ -16,13 +26,18 @@ use crate::ppp_kinematic::{
 };
 use crate::ppp_raim::PppRaimConfig;
 use crate::ppp_range::{
-    PppCorrectionLookup, PppRangeCorrections, PppReceiverAntennaOptions,
-    PppSatelliteClockCorrections,
+    PppCorrectionLookup, PppPcvSample, PppRangeCorrections, PppReceiverAntennaFrequency,
+    PppReceiverAntennaOptions, PppSatelliteClockCorrections,
 };
 use crate::ppp_ssr::PppPhaseContinuity;
 use crate::ppp_tec::PppTecConfig;
+use crate::rinex_clock::ClockInstant;
+use crate::rinex_nav::{BroadcastRecordJs, ModernBroadcastRecord};
 use crate::rinex_obs::{ObservationFilter, SignalPolicy};
 use crate::sbas_pl::{AirborneModel, DegradationParams};
+use crate::sgp4::GroundStation;
+use crate::sp3::Sp3;
+use crate::variational::VariationalEpoch;
 
 macro_rules! copied_by_calls {
     ($($class:ident),+ $(,)?) => {
@@ -39,9 +54,9 @@ macro_rules! copied_by_calls {
 }
 
 copied_by_calls!(
+    Ionex,
     PppCycleSlipConfig,
     PppKinematicConfig,
-    Ionex,
     PppKinematicMotionModel,
     PppKinematicPositionProcessNoise,
     PppKinematicProcessNoise,
@@ -60,5 +75,50 @@ copied_by_calls!(
     ObservationFilter,
     SignalPolicy,
     AirborneModel,
-    DegradationParams
+    DegradationParams,
+    BroadcastRecordJs,
+    ClockInstant,
+    ForceModel,
+    GnssAttitudeLaw,
+    GroundStation,
+    Iers2010EopSample,
+    InertialPositionSample,
+    ModernBroadcastRecord,
+    OemCovariance,
+    OemSegment,
+    OemState,
+    OpmManeuver,
+    OrbitAttitudeTrajectory,
+    OrientedPreciseEphemerisStateSample,
+    PolarMotionSample,
+    PppPcvSample,
+    PppReceiverAntennaFrequency,
+    Sp3,
+    TrajectorySample,
+    VariationalEpoch
 );
+
+/// The value of a handle that stays with the caller: the class gives it as `clone()`, or
+/// another class as the property `member`.
+pub(crate) fn copy_of<T: TryFromJsValue>(
+    value: &JsValue,
+    label: &str,
+    expected: &str,
+    member: &str,
+) -> Result<T, JsValue> {
+    let refused = || type_error(&format!("{label} must be {expected}"));
+    if !value.is_object() {
+        return Err(refused());
+    }
+    let read = |name: &str| js_sys::Reflect::get(value, &JsValue::from_str(name));
+    match read("__wbg_ptr")?.as_f64() {
+        None => return Err(refused()),
+        Some(0.0) => return Err(type_error(&format!("{label} handle has been freed"))),
+        Some(_) => {}
+    }
+    let copy = match read("clone")?.dyn_into::<js_sys::Function>() {
+        Ok(clone) => clone.call0(value)?,
+        Err(_) => read(member)?,
+    };
+    T::try_from_js_value(copy).map_err(|_| refused())
+}

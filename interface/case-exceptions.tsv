@@ -1,12 +1,5 @@
 # Shared cases, or single results of them, that this package does not reproduce.
 case	what	reason
-sgp4.deep_space_afspc	*	SGP4 takes times in UTC, not minutes since the epoch of the elements
-sgp4.deep_space_improved	*	SGP4 takes times in UTC, not minutes since the epoch of the elements
-sgp4.minutes_before_epoch	*	SGP4 takes times in UTC, not minutes since the epoch of the elements
-sgp4.minutes_decayed	*	SGP4 takes times in UTC, not minutes since the epoch of the elements
-sgp4.minutes_epoch	*	SGP4 takes times in UTC, not minutes since the epoch of the elements
-sgp4.minutes_six_hours	*	SGP4 takes times in UTC, not minutes since the epoch of the elements
-sgp4.not_an_element_set	*	SGP4 takes times in UTC, not minutes since the epoch of the elements
 time.from_week_bdt	*	no conversion between a calendar time and week and time of week
 time.from_week_gpst	*	no conversion between a calendar time and week and time of week
 time.from_week_tow_not_finite	*	no conversion between a calendar time and week and time of week
@@ -15,4 +8,3 @@ time.week_of_gpst	*	no conversion between a calendar time and week and time of w
 time.week_of_gst	*	no conversion between a calendar time and week and time of week
 time.week_of_utc	*	no conversion between a calendar time and week and time of week
 nmea.write_gga_latitude_out_of_range	error.field	the error names the coordinate, not which of the two
-relative.state_zero_chief	error.field	the error says that a position is zero, not of which state

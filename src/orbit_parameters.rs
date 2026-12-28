@@ -949,7 +949,7 @@ impl OrbitParameterFitOptions {
 }
 
 /// Fit initial state and force parameters to inertial observations.
-/// The sample handles and the optional seed are consumed.
+/// The call copies the handles; the caller frees them.
 #[wasm_bindgen(js_name = fitInertialOrbitParameters)]
 pub fn fit_inertial_orbit_parameters(
     samples: Vec<InertialPositionSample>,
@@ -969,7 +969,7 @@ pub fn fit_inertial_orbit_parameters(
 }
 
 /// Fit initial state and force parameters to inertial observations under a UT1 coverage policy.
-/// The sample handles and the optional seed are consumed.
+/// The call copies the handles; the caller frees them.
 #[wasm_bindgen(js_name = fitInertialOrbitParametersWithValidity, unchecked_return_type = "Ut1Validated<OrbitParameterFit>")]
 pub fn fit_inertial_orbit_parameters_with_validity(
     samples: Vec<InertialPositionSample>,
@@ -991,7 +991,7 @@ pub fn fit_inertial_orbit_parameters_with_validity(
 }
 
 /// Fit initial state and force parameters to Earth-fixed SP3 positions.
-/// The optional seed is consumed.
+/// The call copies the optional seed; the caller frees it.
 #[wasm_bindgen(js_name = fitSp3EcefOrbitParameters)]
 pub fn fit_sp3_ecef_orbit_parameters(
     product: &Sp3,
@@ -1012,7 +1012,7 @@ pub fn fit_sp3_ecef_orbit_parameters(
 }
 
 /// Fit initial state and force parameters to Earth-fixed SP3 positions under a UT1 coverage policy.
-/// The optional seed is consumed.
+/// The call copies the optional seed; the caller frees it.
 #[wasm_bindgen(js_name = fitSp3EcefOrbitParametersWithValidity, unchecked_return_type = "Ut1Validated<OrbitParameterFit>")]
 pub fn fit_sp3_ecef_orbit_parameters_with_validity(
     product: &Sp3,
@@ -1036,7 +1036,7 @@ pub fn fit_sp3_ecef_orbit_parameters_with_validity(
 
 /// Fit initial state and force parameters to inertial observations, returning the
 /// unscaled physical formal covariance alongside the scaled fit.
-/// The sample handles and the optional seed are consumed.
+/// The call copies the handles; the caller frees them.
 #[wasm_bindgen(js_name = fitInertialOrbitParametersWithFormalCovariance)]
 pub fn fit_inertial_orbit_parameters_with_formal_covariance(
     samples: Vec<InertialPositionSample>,
@@ -1057,7 +1057,7 @@ pub fn fit_inertial_orbit_parameters_with_formal_covariance(
 
 /// Fit initial state and force parameters to inertial observations with formal
 /// covariance under a UT1 coverage policy.
-/// The sample handles and the optional seed are consumed.
+/// The call copies the handles; the caller frees them.
 #[wasm_bindgen(
     js_name = fitInertialOrbitParametersWithFormalCovarianceAndValidity,
     unchecked_return_type = "Ut1Validated<FormalOrbitParameterFit>"
@@ -1086,7 +1086,7 @@ pub fn fit_inertial_orbit_parameters_with_formal_covariance_and_validity(
 
 /// Fit initial state and force parameters to Earth-fixed SP3 positions, returning
 /// the unscaled physical formal covariance alongside the scaled fit.
-/// The optional seed is consumed.
+/// The call copies the optional seed; the caller frees it.
 #[wasm_bindgen(js_name = fitSp3EcefOrbitParametersWithFormalCovariance)]
 pub fn fit_sp3_ecef_orbit_parameters_with_formal_covariance(
     product: &Sp3,
@@ -1108,7 +1108,7 @@ pub fn fit_sp3_ecef_orbit_parameters_with_formal_covariance(
 
 /// Fit initial state and force parameters to Earth-fixed SP3 positions with formal
 /// covariance under a UT1 coverage policy.
-/// The optional seed is consumed.
+/// The call copies the optional seed; the caller frees it.
 #[wasm_bindgen(
     js_name = fitSp3EcefOrbitParametersWithFormalCovarianceAndValidity,
     unchecked_return_type = "Ut1Validated<FormalOrbitParameterFit>"

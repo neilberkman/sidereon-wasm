@@ -6,27 +6,36 @@
 //! epochs, calls the core entry points, and re-encodes the results. Mirrors the
 //! Elixir `Sidereon.ReducedOrbit` fit/eval/drift surface.
 
+use std::sync::Arc;
+
 use serde::{Deserialize, Serialize};
+use wasm_bindgen::convert::TryFromJsValue;
 use wasm_bindgen::prelude::*;
+use wasm_bindgen::JsCast;
 
 use sidereon_core::astro::math::least_squares::{NetlibNumerics, SolveOptions};
+use sidereon_core::astro::sgp4::Satellite;
 use sidereon_core::astro::time::civil::j2000_seconds;
 use sidereon_core::astro::time::model::TimeScale as CoreTimeScale;
+use sidereon_core::astro::time::{Validated, ValidityMode};
+use sidereon_core::ephemeris::Sp3 as CoreSp3;
 use sidereon_core::orbit::{
     self as orbit, CalendarEpoch, DriftReport, EcefSample, Elements, Frame, Model,
     PiecewiseOrbit as CorePiecewiseOrbit, PiecewiseOrbitError, PiecewiseOrbitSourceFitOptions,
     ReducedOrbit as CoreReducedOrbit, ReducedOrbitError, ReducedOrbitSource,
     ReducedOrbitSourceDriftOptions, ReducedOrbitSourceError, ReducedOrbitSourceFitOptions,
-    ReducedOrbitSourceSampling,
+    ReducedOrbitSourceSampling, ReducedOrbitSourceStep, ReducedOrbitSourceStepError,
+    DEFAULT_MAX_SOURCE_STEPS,
 };
 use sidereon_core::GnssSatelliteId;
 
+use crate::ephemeris_source::EphemerisSource;
 use crate::error::{
-    engine_error, reject_unknown_keys, steps_fit, to_plain_js, type_error, typed_error,
+    engine_error, limit_arg, range_error, reject_unknown_keys, steps_fit, to_plain_js, type_error,
+    typed_error, ut1_validity, validated_object,
 };
 use crate::frames::{time_scale_arg, TimeScale};
-use crate::sgp4::Tle;
-use crate::sp3::Sp3;
+use crate::satellites::satellite_of;
 
 #[wasm_bindgen(typescript_custom_section)]
 const REDUCED_ORBIT_INPUT_TYPES: &str = r#"
@@ -39,21 +48,51 @@ export interface ReducedOrbitEcefSample {
 }
 
 /** How a product is sampled between two epochs, and the model to fit. */
-export interface ReducedOrbitSourceFitOptions {
+export interface ReducedOrbitSourceFitOptions extends ReducedOrbitSourceSampling {
+  model: "circular_secular" | "eccentric_secular";
+}
+
+/** The steps at which a source is read, in its time scale. */
+export interface ReducedOrbitSourceSampling {
   t0: ReducedOrbitCalendarEpoch;
   t1: ReducedOrbitCalendarEpoch;
   cadenceS: number;
-  model: "circular_secular" | "eccentric_secular";
+  /** The satellite of an `Sp3`. Another source has one satellite and takes none. */
+  satellite?: string | null;
+  /** Most steps, 2^25 by default. A window with more throws before the source is read. */
+  maxSteps?: number | null;
+}
+
+/**
+ * What a reduced orbit is fitted to or compared with: a product, whose times are in its own
+ * scale, or a satellite for SGP4, whose times are UTC. The caller frees it.
+ */
+export type ReducedOrbitSourceInput = Sp3 | Sgp4SatelliteInput;
+
+/** One step of `sampleReducedOrbitSource`. */
+export interface ReducedOrbitSourceStep {
+  epoch: ReducedOrbitCalendarEpoch;
+  /** Earth-fixed position in metres, null for a step without one. */
+  positionM: [number, number, number] | null;
+  error:
+    | { kind: "noInstant" | "sp3"; message: string }
+    | { kind: "sgp4"; message: string; cause: Sgp4ErrorCause }
+    | { kind: "frame"; message: string }
+    | null;
+}
+
+/** One segment of a `PiecewiseOrbit`. The caller frees `orbit`. */
+export interface PiecewiseOrbitSegment {
+  t0: ReducedOrbitCalendarEpoch;
+  t1: ReducedOrbitCalendarEpoch;
+  orbit: ReducedOrbit;
 }
 
 export interface PiecewiseOrbitSourceFitOptions extends ReducedOrbitSourceFitOptions {
   segmentSeconds: number;
 }
 
-export interface ReducedOrbitSourceDriftOptions {
-  t0: ReducedOrbitCalendarEpoch;
-  t1: ReducedOrbitCalendarEpoch;
-  cadenceS: number;
+export interface ReducedOrbitSourceDriftOptions extends ReducedOrbitSourceSampling {
   thresholdM: number;
 }
 "#;
@@ -152,99 +191,202 @@ fn parse_satellite(token: &str) -> Result<GnssSatelliteId, JsValue> {
         .map_err(|e| type_error(&format!("invalid satellite token {token:?}: {e}")))
 }
 
+/// The fields of `ReducedOrbitSourceSampling` that every options object has.
+struct Sampling {
+    steps: ReducedOrbitSourceSampling,
+    satellite: Option<String>,
+    max_steps: u64,
+}
+
 fn source_sampling(
     t0: &CalendarEpochInput,
     t1: &CalendarEpochInput,
     cadence_s: f64,
-) -> Result<ReducedOrbitSourceSampling, JsValue> {
-    steps_fit::<[f64; 8]>(
-        t1.j2000_seconds() - t0.j2000_seconds(),
-        cadence_s,
-        "the span over cadenceS",
-    )?;
-    Ok(ReducedOrbitSourceSampling::new(
-        t0.to_core(),
-        t1.to_core(),
-        cadence_s,
-    ))
-}
-
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct SourceFitOptionsInput {
-    #[serde(deserialize_with = "option_epoch")]
-    t0: CalendarEpochInput,
-    #[serde(deserialize_with = "option_epoch")]
-    t1: CalendarEpochInput,
-    cadence_s: f64,
-    model: String,
-}
-
-impl SourceFitOptionsInput {
-    fn sampling(&self) -> Result<ReducedOrbitSourceSampling, JsValue> {
-        source_sampling(&self.t0, &self.t1, self.cadence_s)
+    satellite: Option<String>,
+    max_steps: Option<f64>,
+) -> Result<Sampling, JsValue> {
+    let max_steps = limit_arg(max_steps, "maxSteps", DEFAULT_MAX_SOURCE_STEPS)?;
+    let span_s = t1.j2000_seconds() - t0.j2000_seconds();
+    let steps = (span_s / cadence_s).trunc() + 1.0;
+    // A span or a cadence that is not positive and finite is refused by the engine.
+    if span_s > 0.0 && cadence_s > 0.0 && steps.is_finite() && steps > max_steps as f64 {
+        return Err(range_error(&format!(
+            "the span over cadenceS gives {steps} steps, above maxSteps {max_steps}"
+        )));
     }
+    steps_fit::<[f64; 8]>(span_s, cadence_s, "the span over cadenceS")?;
+    Ok(Sampling {
+        steps: ReducedOrbitSourceSampling::new(t0.to_core(), t1.to_core(), cadence_s),
+        satellite,
+        max_steps,
+    })
 }
 
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct PiecewiseSourceFitOptionsInput {
-    #[serde(deserialize_with = "option_epoch")]
-    t0: CalendarEpochInput,
-    #[serde(deserialize_with = "option_epoch")]
-    t1: CalendarEpochInput,
-    cadence_s: f64,
+macro_rules! sampling_input {
+    ($name:ident, $what:literal { $($field:ident: $kind:ty),* }) => {
+        #[derive(Deserialize)]
+        #[serde(rename_all = "camelCase")]
+        struct $name {
+            #[serde(deserialize_with = "option_epoch")]
+            t0: CalendarEpochInput,
+            #[serde(deserialize_with = "option_epoch")]
+            t1: CalendarEpochInput,
+            cadence_s: f64,
+            satellite: Option<String>,
+            max_steps: Option<f64>,
+            $($field: $kind,)*
+        }
+
+        impl $name {
+            fn read(options: JsValue) -> Result<Self, JsValue> {
+                crate::decode::from_value(options)
+                    .map_err(|e| type_error(&format!(concat!("invalid ", $what, ": {}"), e)))
+            }
+
+            fn sampling(&self) -> Result<Sampling, JsValue> {
+                source_sampling(
+                    &self.t0,
+                    &self.t1,
+                    self.cadence_s,
+                    self.satellite.clone(),
+                    self.max_steps,
+                )
+            }
+        }
+    };
+}
+
+sampling_input!(SourceSamplingInput, "source sampling" {});
+sampling_input!(SourceFitOptionsInput, "source fit options" { model: String });
+sampling_input!(PiecewiseSourceFitOptionsInput, "piecewise source fit options" {
     model: String,
-    segment_seconds: f64,
-}
-
-impl PiecewiseSourceFitOptionsInput {
-    fn sampling(&self) -> Result<ReducedOrbitSourceSampling, JsValue> {
-        source_sampling(&self.t0, &self.t1, self.cadence_s)
-    }
-}
-
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct SourceDriftOptionsInput {
-    #[serde(deserialize_with = "option_epoch")]
-    t0: CalendarEpochInput,
-    #[serde(deserialize_with = "option_epoch")]
-    t1: CalendarEpochInput,
-    cadence_s: f64,
-    threshold_m: f64,
-}
+    segment_seconds: f64
+});
+sampling_input!(SourceDriftOptionsInput, "source drift options" { threshold_m: f64 });
 
 impl SourceDriftOptionsInput {
-    fn to_core(&self) -> Result<ReducedOrbitSourceDriftOptions, JsValue> {
-        Ok(ReducedOrbitSourceDriftOptions::new(
-            source_sampling(&self.t0, &self.t1, self.cadence_s)?,
-            self.threshold_m,
-        ))
+    fn to_core(&self, sampling: &Sampling) -> ReducedOrbitSourceDriftOptions {
+        ReducedOrbitSourceDriftOptions::new(sampling.steps, self.threshold_m)
+            .with_max_steps(sampling.max_steps)
     }
 }
 
-fn decode_source_fit_options(options: JsValue) -> Result<SourceFitOptionsInput, JsValue> {
-    crate::decode::from_value(options)
-        .map_err(|e| type_error(&format!("invalid source fit options: {e}")))
+/// A source of the caller.
+enum Source {
+    Sp3(Arc<CoreSp3>),
+    Sgp4(Box<Satellite>),
 }
 
-fn decode_piecewise_source_fit_options(
-    options: JsValue,
-) -> Result<PiecewiseSourceFitOptionsInput, JsValue> {
-    crate::decode::from_value(options)
-        .map_err(|e| type_error(&format!("invalid piecewise source fit options: {e}")))
+impl Source {
+    fn read(value: &JsValue) -> Result<Self, JsValue> {
+        let product = if value.is_object() {
+            js_sys::Reflect::get(value, &JsValue::from_str("asEphemerisSource"))?
+                .dyn_into::<js_sys::Function>()
+                .ok()
+        } else {
+            None
+        };
+        let Some(product) = product else {
+            return satellite_of(value, "source").map(|satellite| Self::Sgp4(Box::new(satellite)));
+        };
+        EphemerisSource::try_from_js_value(product.call0(value)?)
+            .ok()
+            .and_then(|source| source.sp3())
+            .map(Self::Sp3)
+            .ok_or_else(|| type_error("source must be an Sp3, a Tle or an Sgp4Satellite"))
+    }
+
+    fn scale(&self) -> CoreTimeScale {
+        match self {
+            Self::Sp3(product) => product.header.time_scale,
+            Self::Sgp4(_) => CoreTimeScale::Utc,
+        }
+    }
+
+    /// The times of a model are in the scale of its fit, and those of a source in its own.
+    fn check_scale(&self, orbit: CoreTimeScale) -> Result<(), JsValue> {
+        let scale = self.scale();
+        if scale == orbit {
+            return Ok(());
+        }
+        Err(range_error(&format!(
+            "the times of the source are in {} and those of the orbit in {}: fit the orbit to \
+             samples in the time scale of the source, or compare it with samples in its own",
+            scale.abbrev(),
+            orbit.abbrev()
+        )))
+    }
+
+    fn core(&self, sampling: &Sampling) -> Result<ReducedOrbitSource<'_>, JsValue> {
+        match (self, sampling.satellite.as_deref()) {
+            (Self::Sp3(product), Some(satellite)) => Ok(ReducedOrbitSource::Sp3 {
+                product,
+                satellite: parse_satellite(satellite)?,
+            }),
+            (Self::Sp3(_), None) => Err(type_error("satellite is required with an Sp3")),
+            (Self::Sgp4(satellite), None) => Ok(ReducedOrbitSource::Sgp4 { satellite }),
+            (Self::Sgp4(_), Some(_)) => Err(type_error(
+                "satellite is the one of an Sp3 to take; this source has one satellite",
+            )),
+        }
+    }
 }
 
-fn decode_source_drift_options(options: JsValue) -> Result<SourceDriftOptionsInput, JsValue> {
-    crate::decode::from_value(options)
-        .map_err(|e| type_error(&format!("invalid source drift options: {e}")))
+/// The options of a call that names the satellite of an `Sp3` in an own argument.
+fn with_satellite(options: &JsValue, satellite: &str) -> Result<JsValue, JsValue> {
+    if !options.is_object() {
+        return Ok(options.clone());
+    }
+    let name = JsValue::from_str("satellite");
+    let stated = js_sys::Reflect::get(options, &name)?;
+    if !(stated.is_undefined() || stated.is_null()) {
+        return Err(type_error("state satellite as an argument or in options"));
+    }
+    let own = js_sys::Object::assign(&js_sys::Object::new(), options.unchecked_ref());
+    js_sys::Reflect::set(&own, &name, &JsValue::from_str(satellite))?;
+    Ok(own.into())
+}
+
+/// The value of a strict call, which has no mark.
+fn strict<T>(
+    call: impl FnOnce(ValidityMode) -> Result<Validated<T>, JsValue>,
+) -> Result<T, JsValue> {
+    call(ValidityMode::Strict).map(|validated| validated.value)
+}
+
+fn validated_js<T: Into<JsValue>>(validated: Validated<T>) -> Result<JsValue, JsValue> {
+    validated_object(&validated.value.into(), validated.degraded)
+}
+
+fn map_value<T, U>(validated: Validated<T>, map: impl FnOnce(T) -> U) -> Validated<U> {
+    Validated {
+        value: map(validated.value),
+        degraded: validated.degraded,
+    }
+}
+
+fn state_js((position_m, velocity_m_s): ([f64; 3], [f64; 3])) -> ReducedOrbitState {
+    ReducedOrbitState {
+        position_m: position_m.to_vec(),
+        velocity_m_s: velocity_m_s.to_vec(),
+    }
+}
+
+fn query_epoch(query: JsValue) -> Result<CalendarEpoch, JsValue> {
+    let query: CalendarEpochInput = crate::decode::from_value(query)
+        .map_err(|e| type_error(&format!("invalid query epoch: {e}")))?;
+    Ok(query.to_core())
 }
 
 fn drift_from_report(report: DriftReport, requested_samples: usize) -> ReducedOrbitDrift {
-    let errors_m: Vec<f64> = report.per_epoch.iter().map(|d| d.error_m).collect();
+    let (epochs, errors_m) = report
+        .per_epoch
+        .iter()
+        .map(|entry| (entry.epoch, entry.error_m))
+        .unzip();
     let threshold_index = report.threshold_index.map_or(-1, |i| i as i64);
     ReducedOrbitDrift {
+        epochs,
         errors_m,
         max_m: report.max_m,
         rms_m: report.rms_m,
@@ -324,6 +466,7 @@ impl ReducedOrbitState {
 /// Model-vs-truth drift report from `drift`.
 #[wasm_bindgen]
 pub struct ReducedOrbitDrift {
+    epochs: Vec<CalendarEpoch>,
     errors_m: Vec<f64>,
     max_m: f64,
     rms_m: f64,
@@ -337,6 +480,19 @@ impl ReducedOrbitDrift {
     #[wasm_bindgen(getter, js_name = errorsM)]
     pub fn errors_m(&self) -> Vec<f64> {
         self.errors_m.clone()
+    }
+
+    /// The epoch of each error, in the time scale of the orbit. An epoch of the samples
+    /// that the model does not cover is not there.
+    #[wasm_bindgen(getter, unchecked_return_type = "ReducedOrbitCalendarEpoch[]")]
+    pub fn epochs(&self) -> Result<JsValue, JsValue> {
+        let epochs: Vec<_> = self
+            .epochs
+            .iter()
+            .copied()
+            .map(CalendarEpochInput::from_core)
+            .collect();
+        to_plain_js(&epochs, "calendar epochs")
     }
 
     /// Maximum error over the horizon, metres.
@@ -418,92 +574,201 @@ impl ReducedOrbit {
         self.inner.stats.n_samples
     }
 
-    /// Evaluate the model position at `query` in `frame` (`"ecef"` or
-    /// `"gcrs"`). Delegates to `sidereon_core::orbit::position`.
+    /// The time scale of the epochs that the orbit was fitted to. Queries and samples are
+    /// in it too.
+    #[wasm_bindgen(getter, js_name = timeScale)]
+    pub fn time_scale(&self) -> TimeScale {
+        self.scale.into()
+    }
+
+    /// The position at `query` in `frame` (`"ecef"` or `"gcrs"`), metres. An instant
+    /// outside the UT1 table throws in `"ecef"`; `positionWithValidity` can accept it.
     pub fn position(
         &self,
         #[wasm_bindgen(unchecked_param_type = "ReducedOrbitCalendarEpoch")] query: JsValue,
         frame: &str,
     ) -> Result<Vec<f64>, JsValue> {
-        let query: CalendarEpochInput = crate::decode::from_value(query)
-            .map_err(|e| type_error(&format!("invalid query epoch: {e}")))?;
-        let frame = frame_from_str(frame)?;
-        let r = orbit::position(&self.inner.elements, query.to_core(), self.scale, frame)
-            .map_err(reduced_orbit_error)?;
-        Ok(r.to_vec())
+        strict(|mode| self.position_at(query, frame, mode))
     }
 
-    /// Evaluate the model position and velocity at `query` in `frame`.
-    /// Delegates to `sidereon_core::orbit::position_velocity`.
+    /// `position` under a UT1 validity policy, `"strict"` (the default) or `"permissive"`.
+    #[wasm_bindgen(js_name = positionWithValidity, unchecked_return_type = "Ut1Validated<Float64Array>")]
+    pub fn position_with_validity(
+        &self,
+        #[wasm_bindgen(unchecked_param_type = "ReducedOrbitCalendarEpoch")] query: JsValue,
+        frame: &str,
+        ut1: Option<String>,
+    ) -> Result<JsValue, JsValue> {
+        self.position_at(query, frame, ut1_validity(ut1)?)
+            .map(|found| map_value(found, |r| js_sys::Float64Array::from(&r[..])))
+            .and_then(validated_js)
+    }
+
+    /// The position and velocity at `query` in `frame`, as `position`.
     #[wasm_bindgen(js_name = positionVelocity)]
     pub fn position_velocity(
         &self,
         #[wasm_bindgen(unchecked_param_type = "ReducedOrbitCalendarEpoch")] query: JsValue,
         frame: &str,
     ) -> Result<ReducedOrbitState, JsValue> {
-        let query: CalendarEpochInput = crate::decode::from_value(query)
-            .map_err(|e| type_error(&format!("invalid query epoch: {e}")))?;
-        let frame = frame_from_str(frame)?;
-        let (r, v) =
-            orbit::position_velocity(&self.inner.elements, query.to_core(), self.scale, frame)
-                .map_err(reduced_orbit_error)?;
-        Ok(ReducedOrbitState {
-            position_m: r.to_vec(),
-            velocity_m_s: v.to_vec(),
-        })
+        strict(|mode| self.state_at(query, frame, mode))
     }
 
-    /// Evaluate the model against `truth` ECEF samples, flagging the first epoch
-    /// whose error exceeds `thresholdM`. Delegates to
-    /// `sidereon_core::orbit::drift`.
+    /// `positionVelocity` under a UT1 validity policy.
+    #[wasm_bindgen(
+        js_name = positionVelocityWithValidity,
+        unchecked_return_type = "Ut1Validated<ReducedOrbitState>"
+    )]
+    pub fn position_velocity_with_validity(
+        &self,
+        #[wasm_bindgen(unchecked_param_type = "ReducedOrbitCalendarEpoch")] query: JsValue,
+        frame: &str,
+        ut1: Option<String>,
+    ) -> Result<JsValue, JsValue> {
+        validated_js(self.state_at(query, frame, ut1_validity(ut1)?)?)
+    }
+
+    /// Compare the model with `truth`, Earth-fixed samples, and find the first epoch whose
+    /// error exceeds `thresholdM`.
     pub fn drift(
         &self,
         #[wasm_bindgen(unchecked_param_type = "readonly ReducedOrbitEcefSample[]")] truth: JsValue,
         threshold_m: f64,
     ) -> Result<ReducedOrbitDrift, JsValue> {
-        let truth = decode_samples(truth)?;
-        let report = orbit::drift(&self.inner.elements, &truth, self.scale, threshold_m)
-            .map_err(reduced_orbit_error)?;
-        Ok(drift_from_report(report, truth.len()))
+        strict(|mode| self.drift_from(truth, threshold_m, mode))
     }
 
-    /// Sample an SP3 product and evaluate this model against those positions.
-    /// Delegates to `sidereon_core::orbit::drift_reduced_orbit_source`.
+    /// `drift` under a UT1 validity policy.
+    #[wasm_bindgen(
+        js_name = driftWithValidity,
+        unchecked_return_type = "Ut1Validated<ReducedOrbitDrift>"
+    )]
+    pub fn drift_with_validity(
+        &self,
+        #[wasm_bindgen(unchecked_param_type = "readonly ReducedOrbitEcefSample[]")] truth: JsValue,
+        threshold_m: f64,
+        ut1: Option<String>,
+    ) -> Result<JsValue, JsValue> {
+        validated_js(self.drift_from(truth, threshold_m, ut1_validity(ut1)?)?)
+    }
+
+    /// Sample a product or a satellite and compare the model with those positions. The
+    /// source has to be in the time scale of the orbit: UTC for a satellite, that of its
+    /// header for an `Sp3`.
+    #[wasm_bindgen(js_name = driftSource)]
+    pub fn drift_source(
+        &self,
+        #[wasm_bindgen(unchecked_param_type = "ReducedOrbitSourceInput")] source: &JsValue,
+        #[wasm_bindgen(unchecked_param_type = "ReducedOrbitSourceDriftOptions")] options: JsValue,
+    ) -> Result<ReducedOrbitDrift, JsValue> {
+        strict(|mode| self.drift_from_source(source, options, mode))
+    }
+
+    /// `driftSource` under a UT1 validity policy.
+    #[wasm_bindgen(
+        js_name = driftSourceWithValidity,
+        unchecked_return_type = "Ut1Validated<ReducedOrbitDrift>"
+    )]
+    pub fn drift_source_with_validity(
+        &self,
+        #[wasm_bindgen(unchecked_param_type = "ReducedOrbitSourceInput")] source: &JsValue,
+        #[wasm_bindgen(unchecked_param_type = "ReducedOrbitSourceDriftOptions")] options: JsValue,
+        ut1: Option<String>,
+    ) -> Result<JsValue, JsValue> {
+        validated_js(self.drift_from_source(source, options, ut1_validity(ut1)?)?)
+    }
+
+    /// `driftSource` of one satellite of an `Sp3`.
     #[wasm_bindgen(js_name = driftSp3)]
     pub fn drift_sp3(
         &self,
-        sp3: &Sp3,
+        #[wasm_bindgen(unchecked_param_type = "Sp3")] sp3: &JsValue,
         satellite: &str,
         #[wasm_bindgen(unchecked_param_type = "ReducedOrbitSourceDriftOptions")] options: JsValue,
     ) -> Result<ReducedOrbitDrift, JsValue> {
-        let options = decode_source_drift_options(options)?;
-        let source = ReducedOrbitSource::Sp3 {
-            product: &sp3.inner,
-            satellite: parse_satellite(satellite)?,
-        };
-        let result =
-            orbit::drift_reduced_orbit_source(&self.inner.elements, source, options.to_core()?)
-                .map_err(source_error)?;
-        Ok(drift_from_report(result.report, result.requested_samples))
+        self.drift_source(sp3, with_satellite(&options, satellite)?)
     }
 
-    /// Sample a TLE/SGP4 source in UTC and evaluate this model against those
-    /// positions. Delegates to
-    /// `sidereon_core::orbit::drift_reduced_orbit_source`.
+    /// `driftSource` of a satellite for SGP4.
     #[wasm_bindgen(js_name = driftTle)]
     pub fn drift_tle(
         &self,
-        tle: &Tle,
+        #[wasm_bindgen(unchecked_param_type = "Sgp4SatelliteInput")] tle: &JsValue,
         #[wasm_bindgen(unchecked_param_type = "ReducedOrbitSourceDriftOptions")] options: JsValue,
     ) -> Result<ReducedOrbitDrift, JsValue> {
-        let options = decode_source_drift_options(options)?;
-        let source = ReducedOrbitSource::Sgp4 {
-            satellite: tle.core_satellite(),
-        };
-        let result =
-            orbit::drift_reduced_orbit_source(&self.inner.elements, source, options.to_core()?)
-                .map_err(source_error)?;
-        Ok(drift_from_report(result.report, result.requested_samples))
+        self.drift_source(tle, options)
+    }
+}
+
+impl ReducedOrbit {
+    fn position_at(
+        &self,
+        query: JsValue,
+        frame: &str,
+        mode: ValidityMode,
+    ) -> Result<Validated<Vec<f64>>, JsValue> {
+        orbit::position_with_validity(
+            &self.inner.elements,
+            query_epoch(query)?,
+            self.scale,
+            frame_from_str(frame)?,
+            mode,
+        )
+        .map(|found| map_value(found, |r| r.to_vec()))
+        .map_err(reduced_orbit_error)
+    }
+
+    fn state_at(
+        &self,
+        query: JsValue,
+        frame: &str,
+        mode: ValidityMode,
+    ) -> Result<Validated<ReducedOrbitState>, JsValue> {
+        orbit::position_velocity_with_validity(
+            &self.inner.elements,
+            query_epoch(query)?,
+            self.scale,
+            frame_from_str(frame)?,
+            mode,
+        )
+        .map(|found| map_value(found, state_js))
+        .map_err(reduced_orbit_error)
+    }
+
+    fn drift_from(
+        &self,
+        truth: JsValue,
+        threshold_m: f64,
+        mode: ValidityMode,
+    ) -> Result<Validated<ReducedOrbitDrift>, JsValue> {
+        let truth = decode_samples(truth)?;
+        orbit::drift_with_validity(&self.inner.elements, &truth, self.scale, threshold_m, mode)
+            .map(|found| map_value(found, |report| drift_from_report(report, truth.len())))
+            .map_err(reduced_orbit_error)
+    }
+
+    fn drift_from_source(
+        &self,
+        source: &JsValue,
+        options: JsValue,
+        mode: ValidityMode,
+    ) -> Result<Validated<ReducedOrbitDrift>, JsValue> {
+        let options = SourceDriftOptionsInput::read(options)?;
+        let sampling = options.sampling()?;
+        let source = Source::read(source)?;
+        source.check_scale(self.scale)?;
+        orbit::drift_reduced_orbit_source_with_validity(
+            &self.inner.elements,
+            source.core(&sampling)?,
+            options.to_core(&sampling),
+            mode,
+        )
+        .map(|found| {
+            map_value(found, |found| {
+                drift_from_report(found.report, found.requested_samples)
+            })
+        })
+        .map_err(source_error)
     }
 }
 
@@ -511,18 +776,43 @@ impl ReducedOrbit {
 ///
 /// `samples` is an array of `{ epoch, xM, yM, zM }` (ECEF metres), `scale` the
 /// time scale the epochs are expressed in, and `model` is `"circular_secular"`
-/// or `"eccentric_secular"`. Delegates to `sidereon_core::orbit::fit_with_model`.
+/// or `"eccentric_secular"`. A sample outside the UT1 table throws;
+/// `fitReducedOrbitWithValidity` can accept it.
 #[wasm_bindgen(js_name = fitReducedOrbit)]
 pub fn fit_reduced_orbit(
     #[wasm_bindgen(unchecked_param_type = "readonly ReducedOrbitEcefSample[]")] samples: JsValue,
     scale: TimeScale,
     model: &str,
 ) -> Result<ReducedOrbit, JsValue> {
+    strict(|mode| fit_samples(samples, scale, model, mode))
+}
+
+/// `fitReducedOrbit` under a UT1 validity policy, `"strict"` (the default) or
+/// `"permissive"`.
+#[wasm_bindgen(
+    js_name = fitReducedOrbitWithValidity,
+    unchecked_return_type = "Ut1Validated<ReducedOrbit>"
+)]
+pub fn fit_reduced_orbit_with_validity(
+    #[wasm_bindgen(unchecked_param_type = "readonly ReducedOrbitEcefSample[]")] samples: JsValue,
+    scale: TimeScale,
+    model: &str,
+    ut1: Option<String>,
+) -> Result<JsValue, JsValue> {
+    validated_js(fit_samples(samples, scale, model, ut1_validity(ut1)?)?)
+}
+
+fn fit_samples(
+    samples: JsValue,
+    scale: TimeScale,
+    model: &str,
+    mode: ValidityMode,
+) -> Result<Validated<ReducedOrbit>, JsValue> {
     let samples = decode_samples(samples)?;
-    let model = model_from_str(model)?;
     let scale: CoreTimeScale = scale.into();
-    let inner = orbit::fit_with_model(&samples, scale, model).map_err(reduced_orbit_error)?;
-    Ok(ReducedOrbit { inner, scale })
+    orbit::fit_with_validity(&samples, scale, model_from_str(model)?, mode)
+        .map(|found| map_value(found, |inner| ReducedOrbit { inner, scale }))
+        .map_err(reduced_orbit_error)
 }
 
 /// Source-backed reduced-orbit fit result.
@@ -558,56 +848,121 @@ impl ReducedOrbitSourceFit {
 }
 
 fn fit_source(
-    source: ReducedOrbitSource<'_>,
-    scale: CoreTimeScale,
-    options: SourceFitOptionsInput,
-) -> Result<ReducedOrbitSourceFit, JsValue> {
-    let model = model_from_str(&options.model)?;
-    let result = orbit::fit_reduced_orbit_source(
-        source,
-        ReducedOrbitSourceFitOptions::new(options.sampling()?, model),
-    )
-    .map_err(source_error)?;
-    Ok(ReducedOrbitSourceFit {
-        inner: result.orbit,
-        scale,
-        requested_samples: result.requested_samples,
-    })
+    source: &JsValue,
+    options: JsValue,
+    mode: ValidityMode,
+) -> Result<Validated<ReducedOrbitSourceFit>, JsValue> {
+    let options = SourceFitOptionsInput::read(options)?;
+    let sampling = options.sampling()?;
+    let source = Source::read(source)?;
+    let core = ReducedOrbitSourceFitOptions::new(sampling.steps, model_from_str(&options.model)?)
+        .with_max_steps(sampling.max_steps);
+    orbit::fit_reduced_orbit_source_with_validity(source.core(&sampling)?, core, mode)
+        .map(|found| {
+            map_value(found, |found| ReducedOrbitSourceFit {
+                inner: found.orbit,
+                scale: source.scale(),
+                requested_samples: found.requested_samples,
+            })
+        })
+        .map_err(source_error)
 }
 
-/// Sample an SP3 product and fit a reduced orbit.
+/// Sample a product or a satellite for SGP4 and fit a reduced orbit.
 ///
-/// `options` is `{ t0, t1, cadenceS, model }`. Epochs are interpreted in the
-/// SP3 product time scale. Delegates to
-/// `sidereon_core::orbit::fit_reduced_orbit_source`.
+/// The epochs of `options` are in the time scale of the source, UTC for a satellite, and so
+/// are those of the fitted orbit. An epoch outside the UT1 table throws;
+/// `fitReducedOrbitSourceWithValidity` can accept it.
+#[wasm_bindgen(js_name = fitReducedOrbitSource)]
+pub fn fit_reduced_orbit_source(
+    #[wasm_bindgen(unchecked_param_type = "ReducedOrbitSourceInput")] source: &JsValue,
+    #[wasm_bindgen(unchecked_param_type = "ReducedOrbitSourceFitOptions")] options: JsValue,
+) -> Result<ReducedOrbitSourceFit, JsValue> {
+    strict(|mode| fit_source(source, options, mode))
+}
+
+/// `fitReducedOrbitSource` under a UT1 validity policy, `"strict"` (the default) or
+/// `"permissive"`.
+#[wasm_bindgen(
+    js_name = fitReducedOrbitSourceWithValidity,
+    unchecked_return_type = "Ut1Validated<ReducedOrbitSourceFit>"
+)]
+pub fn fit_reduced_orbit_source_with_validity(
+    #[wasm_bindgen(unchecked_param_type = "ReducedOrbitSourceInput")] source: &JsValue,
+    #[wasm_bindgen(unchecked_param_type = "ReducedOrbitSourceFitOptions")] options: JsValue,
+    ut1: Option<String>,
+) -> Result<JsValue, JsValue> {
+    validated_js(fit_source(source, options, ut1_validity(ut1)?)?)
+}
+
+/// `fitReducedOrbitSource` of one satellite of an `Sp3`.
 #[wasm_bindgen(js_name = fitReducedOrbitSp3)]
 pub fn fit_reduced_orbit_sp3(
-    sp3: &Sp3,
+    #[wasm_bindgen(unchecked_param_type = "Sp3")] sp3: &JsValue,
     satellite: &str,
     #[wasm_bindgen(unchecked_param_type = "ReducedOrbitSourceFitOptions")] options: JsValue,
 ) -> Result<ReducedOrbitSourceFit, JsValue> {
-    let options = decode_source_fit_options(options)?;
-    let source = ReducedOrbitSource::Sp3 {
-        product: &sp3.inner,
-        satellite: parse_satellite(satellite)?,
-    };
-    fit_source(source, sp3.inner.header.time_scale, options)
+    fit_reduced_orbit_source(sp3, with_satellite(&options, satellite)?)
 }
 
-/// Sample a TLE/SGP4 source in UTC and fit a reduced orbit.
-///
-/// `options` is `{ t0, t1, cadenceS, model }`. Delegates to
-/// `sidereon_core::orbit::fit_reduced_orbit_source`.
+/// `fitReducedOrbitSource` of a satellite for SGP4.
 #[wasm_bindgen(js_name = fitReducedOrbitTle)]
 pub fn fit_reduced_orbit_tle(
-    tle: &Tle,
+    #[wasm_bindgen(unchecked_param_type = "Sgp4SatelliteInput")] tle: &JsValue,
     #[wasm_bindgen(unchecked_param_type = "ReducedOrbitSourceFitOptions")] options: JsValue,
 ) -> Result<ReducedOrbitSourceFit, JsValue> {
-    let options = decode_source_fit_options(options)?;
-    let source = ReducedOrbitSource::Sgp4 {
-        satellite: tle.core_satellite(),
+    fit_reduced_orbit_source(tle, options)
+}
+
+/// The Earth-fixed positions of a product or a satellite at equal steps, with the reason
+/// for each step without one. `ut1` is the policy for an epoch outside the UT1 table,
+/// `"strict"` by default, under which it throws, or `"permissive"`.
+#[wasm_bindgen(
+    js_name = sampleReducedOrbitSource,
+    unchecked_return_type = "Ut1Validated<ReducedOrbitSourceStep[]>"
+)]
+pub fn sample_reduced_orbit_source(
+    #[wasm_bindgen(unchecked_param_type = "ReducedOrbitSourceInput")] source: &JsValue,
+    #[wasm_bindgen(unchecked_param_type = "ReducedOrbitSourceSampling")] sampling: JsValue,
+    ut1: Option<String>,
+) -> Result<JsValue, JsValue> {
+    let sampling = SourceSamplingInput::read(sampling)?.sampling()?;
+    let source = Source::read(source)?;
+    let sampled = orbit::sample_reduced_orbit_source_steps(
+        source.core(&sampling)?,
+        sampling.steps,
+        sampling.max_steps,
+        ut1_validity(ut1)?,
+    )
+    .map_err(source_error)?;
+    let steps: Vec<_> = sampled.value.iter().map(step_value).collect();
+    validated_object(
+        &to_plain_js(&steps, "ReducedOrbitSourceStep[]")?,
+        sampled.degraded,
+    )
+}
+
+fn step_value(step: &ReducedOrbitSourceStep) -> serde_json::Value {
+    use ReducedOrbitSourceStepError as E;
+    let epoch = CalendarEpochInput::from_core(step.epoch);
+    let (position, error) = match &step.outcome {
+        Ok(sample) => (Some([sample.x_m, sample.y_m, sample.z_m]), None),
+        Err(error) => {
+            let message = error.to_string();
+            let error = match error {
+                E::NoInstant => serde_json::json!({ "kind": "noInstant", "message": message }),
+                E::Sp3(_) => serde_json::json!({ "kind": "sp3", "message": message }),
+                E::Sgp4(cause) => serde_json::json!({
+                    "kind": "sgp4",
+                    "message": message,
+                    "cause": crate::sgp4_error::sgp4_cause(cause),
+                }),
+                _ => serde_json::json!({ "kind": "frame", "message": message }),
+            };
+            (None, Some(error))
+        }
     };
-    fit_source(source, CoreTimeScale::Utc, options)
+    serde_json::json!({ "epoch": epoch, "positionM": position, "error": error })
 }
 
 fn reduced_orbit_error(error: ReducedOrbitError) -> JsValue {
@@ -711,94 +1066,228 @@ impl PiecewiseOrbit {
             .expect("selected segment belongs to this piecewise model"))
     }
 
-    /// Evaluate the piecewise model position at `query` in `frame` (`"ecef"` or
-    /// `"gcrs"`). Delegates to `sidereon_core::orbit::piecewise_position`.
+    /// The segments in time order, each with its own model.
+    #[wasm_bindgen(getter, unchecked_return_type = "PiecewiseOrbitSegment[]")]
+    pub fn segments(&self) -> Result<js_sys::Array, JsValue> {
+        self.inner
+            .segments
+            .iter()
+            .map(|segment| {
+                let epoch =
+                    |epoch| to_plain_js(&CalendarEpochInput::from_core(epoch), "calendar epoch");
+                let orbit = ReducedOrbit {
+                    inner: segment.orbit,
+                    scale: self.scale,
+                };
+                let object = js_sys::Object::new();
+                for (name, value) in [
+                    ("t0", epoch(segment.t0)?),
+                    ("t1", epoch(segment.t1)?),
+                    ("orbit", orbit.into()),
+                ] {
+                    js_sys::Reflect::set(&object, &JsValue::from_str(name), &value)?;
+                }
+                Ok(object)
+            })
+            .collect()
+    }
+
+    /// The time scale of the epochs that the orbit was fitted to. Queries and samples are
+    /// in it too.
+    #[wasm_bindgen(getter, js_name = timeScale)]
+    pub fn time_scale(&self) -> TimeScale {
+        self.scale.into()
+    }
+
+    /// The position at `query` in `frame` (`"ecef"` or `"gcrs"`), metres. An instant
+    /// outside the UT1 table throws in `"ecef"`; `positionWithValidity` can accept it.
     pub fn position(
         &self,
         #[wasm_bindgen(unchecked_param_type = "ReducedOrbitCalendarEpoch")] query: JsValue,
         frame: &str,
     ) -> Result<Vec<f64>, JsValue> {
-        let query: CalendarEpochInput = crate::decode::from_value(query)
-            .map_err(|e| type_error(&format!("invalid query epoch: {e}")))?;
-        let frame = frame_from_str(frame)?;
-        let r = orbit::piecewise_position(&self.inner, query.to_core(), self.scale, frame)
-            .map_err(piecewise_err)?;
-        Ok(r.to_vec())
+        strict(|mode| self.position_at(query, frame, mode))
     }
 
-    /// Evaluate the piecewise model position and velocity at `query` in `frame`.
-    /// Delegates to `sidereon_core::orbit::piecewise_position_velocity`.
+    /// `position` under a UT1 validity policy, `"strict"` (the default) or `"permissive"`.
+    #[wasm_bindgen(js_name = positionWithValidity, unchecked_return_type = "Ut1Validated<Float64Array>")]
+    pub fn position_with_validity(
+        &self,
+        #[wasm_bindgen(unchecked_param_type = "ReducedOrbitCalendarEpoch")] query: JsValue,
+        frame: &str,
+        ut1: Option<String>,
+    ) -> Result<JsValue, JsValue> {
+        self.position_at(query, frame, ut1_validity(ut1)?)
+            .map(|found| map_value(found, |r| js_sys::Float64Array::from(&r[..])))
+            .and_then(validated_js)
+    }
+
+    /// The position and velocity at `query` in `frame`, as `position`.
     #[wasm_bindgen(js_name = positionVelocity)]
     pub fn position_velocity(
         &self,
         #[wasm_bindgen(unchecked_param_type = "ReducedOrbitCalendarEpoch")] query: JsValue,
         frame: &str,
     ) -> Result<ReducedOrbitState, JsValue> {
-        let query: CalendarEpochInput = crate::decode::from_value(query)
-            .map_err(|e| type_error(&format!("invalid query epoch: {e}")))?;
-        let frame = frame_from_str(frame)?;
-        let (r, v) =
-            orbit::piecewise_position_velocity(&self.inner, query.to_core(), self.scale, frame)
-                .map_err(piecewise_err)?;
-        Ok(ReducedOrbitState {
-            position_m: r.to_vec(),
-            velocity_m_s: v.to_vec(),
-        })
+        strict(|mode| self.state_at(query, frame, mode))
     }
 
-    /// Evaluate the piecewise model against `truth` ECEF samples, flagging the
-    /// first epoch whose error exceeds `thresholdM`. Truth samples outside the
-    /// model span are skipped. Delegates to
-    /// `sidereon_core::orbit::piecewise_drift`.
+    /// `positionVelocity` under a UT1 validity policy.
+    #[wasm_bindgen(
+        js_name = positionVelocityWithValidity,
+        unchecked_return_type = "Ut1Validated<ReducedOrbitState>"
+    )]
+    pub fn position_velocity_with_validity(
+        &self,
+        #[wasm_bindgen(unchecked_param_type = "ReducedOrbitCalendarEpoch")] query: JsValue,
+        frame: &str,
+        ut1: Option<String>,
+    ) -> Result<JsValue, JsValue> {
+        validated_js(self.state_at(query, frame, ut1_validity(ut1)?)?)
+    }
+
+    /// Compare the model with `truth`, Earth-fixed samples, and find the first epoch whose
+    /// error exceeds `thresholdM`. Truth samples outside the
+    /// model span are skipped.
     pub fn drift(
         &self,
         #[wasm_bindgen(unchecked_param_type = "readonly ReducedOrbitEcefSample[]")] truth: JsValue,
         threshold_m: f64,
     ) -> Result<ReducedOrbitDrift, JsValue> {
-        let truth = decode_samples(truth)?;
-        let report = orbit::piecewise_drift(&self.inner, &truth, self.scale, threshold_m)
-            .map_err(piecewise_err)?;
-        Ok(drift_from_report(report, truth.len()))
+        strict(|mode| self.drift_from(truth, threshold_m, mode))
     }
 
-    /// Sample an SP3 product and evaluate this piecewise model against those
-    /// positions. Delegates to
-    /// `sidereon_core::orbit::drift_piecewise_reduced_orbit_source`.
+    /// `drift` under a UT1 validity policy.
+    #[wasm_bindgen(
+        js_name = driftWithValidity,
+        unchecked_return_type = "Ut1Validated<ReducedOrbitDrift>"
+    )]
+    pub fn drift_with_validity(
+        &self,
+        #[wasm_bindgen(unchecked_param_type = "readonly ReducedOrbitEcefSample[]")] truth: JsValue,
+        threshold_m: f64,
+        ut1: Option<String>,
+    ) -> Result<JsValue, JsValue> {
+        validated_js(self.drift_from(truth, threshold_m, ut1_validity(ut1)?)?)
+    }
+
+    /// Sample a product or a satellite and compare the model with those positions. The
+    /// source has to be in the time scale of the orbit: UTC for a satellite, that of its
+    /// header for an `Sp3`.
+    #[wasm_bindgen(js_name = driftSource)]
+    pub fn drift_source(
+        &self,
+        #[wasm_bindgen(unchecked_param_type = "ReducedOrbitSourceInput")] source: &JsValue,
+        #[wasm_bindgen(unchecked_param_type = "ReducedOrbitSourceDriftOptions")] options: JsValue,
+    ) -> Result<ReducedOrbitDrift, JsValue> {
+        strict(|mode| self.drift_from_source(source, options, mode))
+    }
+
+    /// `driftSource` under a UT1 validity policy.
+    #[wasm_bindgen(
+        js_name = driftSourceWithValidity,
+        unchecked_return_type = "Ut1Validated<ReducedOrbitDrift>"
+    )]
+    pub fn drift_source_with_validity(
+        &self,
+        #[wasm_bindgen(unchecked_param_type = "ReducedOrbitSourceInput")] source: &JsValue,
+        #[wasm_bindgen(unchecked_param_type = "ReducedOrbitSourceDriftOptions")] options: JsValue,
+        ut1: Option<String>,
+    ) -> Result<JsValue, JsValue> {
+        validated_js(self.drift_from_source(source, options, ut1_validity(ut1)?)?)
+    }
+
+    /// `driftSource` of one satellite of an `Sp3`.
     #[wasm_bindgen(js_name = driftSp3)]
     pub fn drift_sp3(
         &self,
-        sp3: &Sp3,
+        #[wasm_bindgen(unchecked_param_type = "Sp3")] sp3: &JsValue,
         satellite: &str,
         #[wasm_bindgen(unchecked_param_type = "ReducedOrbitSourceDriftOptions")] options: JsValue,
     ) -> Result<ReducedOrbitDrift, JsValue> {
-        let options = decode_source_drift_options(options)?;
-        let source = ReducedOrbitSource::Sp3 {
-            product: &sp3.inner,
-            satellite: parse_satellite(satellite)?,
-        };
-        let result =
-            orbit::drift_piecewise_reduced_orbit_source(&self.inner, source, options.to_core()?)
-                .map_err(source_error)?;
-        Ok(drift_from_report(result.report, result.requested_samples))
+        self.drift_source(sp3, with_satellite(&options, satellite)?)
     }
 
-    /// Sample a TLE/SGP4 source in UTC and evaluate this piecewise model against
-    /// those positions. Delegates to
-    /// `sidereon_core::orbit::drift_piecewise_reduced_orbit_source`.
+    /// `driftSource` of a satellite for SGP4.
     #[wasm_bindgen(js_name = driftTle)]
     pub fn drift_tle(
         &self,
-        tle: &Tle,
+        #[wasm_bindgen(unchecked_param_type = "Sgp4SatelliteInput")] tle: &JsValue,
         #[wasm_bindgen(unchecked_param_type = "ReducedOrbitSourceDriftOptions")] options: JsValue,
     ) -> Result<ReducedOrbitDrift, JsValue> {
-        let options = decode_source_drift_options(options)?;
-        let source = ReducedOrbitSource::Sgp4 {
-            satellite: tle.core_satellite(),
-        };
-        let result =
-            orbit::drift_piecewise_reduced_orbit_source(&self.inner, source, options.to_core()?)
-                .map_err(source_error)?;
-        Ok(drift_from_report(result.report, result.requested_samples))
+        self.drift_source(tle, options)
+    }
+}
+
+impl PiecewiseOrbit {
+    fn position_at(
+        &self,
+        query: JsValue,
+        frame: &str,
+        mode: ValidityMode,
+    ) -> Result<Validated<Vec<f64>>, JsValue> {
+        orbit::piecewise_position_with_validity(
+            &self.inner,
+            query_epoch(query)?,
+            self.scale,
+            frame_from_str(frame)?,
+            mode,
+        )
+        .map(|found| map_value(found, |r| r.to_vec()))
+        .map_err(piecewise_err)
+    }
+
+    fn state_at(
+        &self,
+        query: JsValue,
+        frame: &str,
+        mode: ValidityMode,
+    ) -> Result<Validated<ReducedOrbitState>, JsValue> {
+        orbit::piecewise_position_velocity_with_validity(
+            &self.inner,
+            query_epoch(query)?,
+            self.scale,
+            frame_from_str(frame)?,
+            mode,
+        )
+        .map(|found| map_value(found, state_js))
+        .map_err(piecewise_err)
+    }
+
+    fn drift_from(
+        &self,
+        truth: JsValue,
+        threshold_m: f64,
+        mode: ValidityMode,
+    ) -> Result<Validated<ReducedOrbitDrift>, JsValue> {
+        let truth = decode_samples(truth)?;
+        orbit::piecewise_drift_with_validity(&self.inner, &truth, self.scale, threshold_m, mode)
+            .map(|found| map_value(found, |report| drift_from_report(report, truth.len())))
+            .map_err(piecewise_err)
+    }
+
+    fn drift_from_source(
+        &self,
+        source: &JsValue,
+        options: JsValue,
+        mode: ValidityMode,
+    ) -> Result<Validated<ReducedOrbitDrift>, JsValue> {
+        let options = SourceDriftOptionsInput::read(options)?;
+        let sampling = options.sampling()?;
+        let source = Source::read(source)?;
+        source.check_scale(self.scale)?;
+        orbit::drift_piecewise_reduced_orbit_source_with_validity(
+            &self.inner,
+            source.core(&sampling)?,
+            options.to_core(&sampling),
+            mode,
+        )
+        .map(|found| {
+            map_value(found, |found| {
+                drift_from_report(found.report, found.requested_samples)
+            })
+        })
+        .map_err(source_error)
     }
 }
 
@@ -808,8 +1297,8 @@ impl PiecewiseOrbit {
 /// `samples` is an array of `{ epoch, xM, yM, zM }` (ECEF metres), `scale` the
 /// time scale the epochs are expressed in, and `model` is `"circular_secular"`
 /// or `"eccentric_secular"`. `t0` / `t1` are `{ year, month, day, hour, minute,
-/// second }` calendar epochs in that scale. Delegates to
-/// `sidereon_core::orbit::fit_piecewise`.
+/// second }` calendar epochs in that scale. A sample outside the UT1 table throws;
+/// `fitPiecewiseReducedOrbitWithValidity` can accept it.
 #[wasm_bindgen(js_name = fitPiecewiseReducedOrbit)]
 pub fn fit_piecewise_reduced_orbit(
     #[wasm_bindgen(unchecked_param_type = "readonly ReducedOrbitEcefSample[]")] samples: JsValue,
@@ -819,6 +1308,43 @@ pub fn fit_piecewise_reduced_orbit(
     #[wasm_bindgen(unchecked_param_type = "ReducedOrbitCalendarEpoch")] t1: JsValue,
     segment_seconds: f64,
 ) -> Result<PiecewiseOrbit, JsValue> {
+    strict(|mode| fit_piecewise_samples(samples, scale, model, [t0, t1], segment_seconds, mode))
+}
+
+/// `fitPiecewiseReducedOrbit` under a UT1 validity policy, `"strict"` (the default) or
+/// `"permissive"`.
+#[wasm_bindgen(
+    js_name = fitPiecewiseReducedOrbitWithValidity,
+    unchecked_return_type = "Ut1Validated<PiecewiseOrbit>"
+)]
+pub fn fit_piecewise_reduced_orbit_with_validity(
+    #[wasm_bindgen(unchecked_param_type = "readonly ReducedOrbitEcefSample[]")] samples: JsValue,
+    scale: TimeScale,
+    model: &str,
+    #[wasm_bindgen(unchecked_param_type = "ReducedOrbitCalendarEpoch")] t0: JsValue,
+    #[wasm_bindgen(unchecked_param_type = "ReducedOrbitCalendarEpoch")] t1: JsValue,
+    segment_seconds: f64,
+    ut1: Option<String>,
+) -> Result<JsValue, JsValue> {
+    let mode = ut1_validity(ut1)?;
+    validated_js(fit_piecewise_samples(
+        samples,
+        scale,
+        model,
+        [t0, t1],
+        segment_seconds,
+        mode,
+    )?)
+}
+
+fn fit_piecewise_samples(
+    samples: JsValue,
+    scale: TimeScale,
+    model: &str,
+    [t0, t1]: [JsValue; 2],
+    segment_seconds: f64,
+    mode: ValidityMode,
+) -> Result<Validated<PiecewiseOrbit>, JsValue> {
     // `segmentSeconds` is exposed as a JS number; the core takes an `i64`. Guard
     // integrality and range here, then cast, so the value crosses as a plain
     // number rather than a `BigInt` and a degenerate length surfaces as a
@@ -828,11 +1354,10 @@ pub fn fit_piecewise_reduced_orbit(
         || segment_seconds.fract() != 0.0
         || segment_seconds.abs() > i64::MAX as f64
     {
-        return Err(crate::error::range_error(
+        return Err(range_error(
             "segmentSeconds must be an integer number of seconds",
         ));
     }
-    let segment_seconds = segment_seconds as i64;
     let samples = decode_samples(samples)?;
     let model = model_from_str(model)?;
     let scale: CoreTimeScale = scale.into();
@@ -842,19 +1367,20 @@ pub fn fit_piecewise_reduced_orbit(
         crate::decode::from_value(t1).map_err(|e| type_error(&format!("invalid t1 epoch: {e}")))?;
     steps_fit::<[f64; 32]>(
         t1.j2000_seconds() - t0.j2000_seconds(),
-        segment_seconds as f64,
+        segment_seconds,
         "the span over segmentSeconds",
     )?;
-    let inner = orbit::fit_piecewise(
+    orbit::fit_piecewise_with_validity(
         &samples,
         scale,
         model,
         t0.to_core(),
         t1.to_core(),
-        segment_seconds,
+        segment_seconds as i64,
+        mode,
     )
-    .map_err(piecewise_err)?;
-    Ok(PiecewiseOrbit { inner, scale })
+    .map(|found| map_value(found, |inner| PiecewiseOrbit { inner, scale }))
+    .map_err(piecewise_err)
 }
 
 /// Source-backed piecewise reduced-orbit fit result.
@@ -894,56 +1420,71 @@ impl PiecewiseOrbitSourceFit {
 }
 
 fn fit_piecewise_source(
-    source: ReducedOrbitSource<'_>,
-    scale: CoreTimeScale,
-    options: PiecewiseSourceFitOptionsInput,
-) -> Result<PiecewiseOrbitSourceFit, JsValue> {
-    let model = model_from_str(&options.model)?;
-    let result = orbit::fit_piecewise_reduced_orbit_source(
-        source,
-        PiecewiseOrbitSourceFitOptions::new(options.sampling()?, model, options.segment_seconds),
+    source: &JsValue,
+    options: JsValue,
+    mode: ValidityMode,
+) -> Result<Validated<PiecewiseOrbitSourceFit>, JsValue> {
+    let options = PiecewiseSourceFitOptionsInput::read(options)?;
+    let sampling = options.sampling()?;
+    let source = Source::read(source)?;
+    let core = PiecewiseOrbitSourceFitOptions::new(
+        sampling.steps,
+        model_from_str(&options.model)?,
+        options.segment_seconds,
     )
-    .map_err(source_error)?;
-    Ok(PiecewiseOrbitSourceFit {
-        inner: result.orbit,
-        scale,
-        requested_samples: result.requested_samples,
-    })
+    .with_max_steps(sampling.max_steps);
+    orbit::fit_piecewise_reduced_orbit_source_with_validity(source.core(&sampling)?, core, mode)
+        .map(|found| {
+            map_value(found, |found| PiecewiseOrbitSourceFit {
+                inner: found.orbit,
+                scale: source.scale(),
+                requested_samples: found.requested_samples,
+            })
+        })
+        .map_err(source_error)
 }
 
-/// Sample an SP3 product and fit a piecewise reduced orbit.
-///
-/// `options` is `{ t0, t1, cadenceS, model, segmentSeconds }`. Epochs are
-/// interpreted in the SP3 product time scale. Delegates to
-/// `sidereon_core::orbit::fit_piecewise_reduced_orbit_source`.
+/// Sample a product or a satellite for SGP4 and fit a piecewise reduced orbit, as
+/// `fitReducedOrbitSource` with segments of `segmentSeconds`.
+#[wasm_bindgen(js_name = fitPiecewiseReducedOrbitSource)]
+pub fn fit_piecewise_reduced_orbit_source(
+    #[wasm_bindgen(unchecked_param_type = "ReducedOrbitSourceInput")] source: &JsValue,
+    #[wasm_bindgen(unchecked_param_type = "PiecewiseOrbitSourceFitOptions")] options: JsValue,
+) -> Result<PiecewiseOrbitSourceFit, JsValue> {
+    strict(|mode| fit_piecewise_source(source, options, mode))
+}
+
+/// `fitPiecewiseReducedOrbitSource` under a UT1 validity policy, `"strict"` (the default)
+/// or `"permissive"`.
+#[wasm_bindgen(
+    js_name = fitPiecewiseReducedOrbitSourceWithValidity,
+    unchecked_return_type = "Ut1Validated<PiecewiseOrbitSourceFit>"
+)]
+pub fn fit_piecewise_reduced_orbit_source_with_validity(
+    #[wasm_bindgen(unchecked_param_type = "ReducedOrbitSourceInput")] source: &JsValue,
+    #[wasm_bindgen(unchecked_param_type = "PiecewiseOrbitSourceFitOptions")] options: JsValue,
+    ut1: Option<String>,
+) -> Result<JsValue, JsValue> {
+    validated_js(fit_piecewise_source(source, options, ut1_validity(ut1)?)?)
+}
+
+/// `fitPiecewiseReducedOrbitSource` of one satellite of an `Sp3`.
 #[wasm_bindgen(js_name = fitPiecewiseReducedOrbitSp3)]
 pub fn fit_piecewise_reduced_orbit_sp3(
-    sp3: &Sp3,
+    #[wasm_bindgen(unchecked_param_type = "Sp3")] sp3: &JsValue,
     satellite: &str,
     #[wasm_bindgen(unchecked_param_type = "PiecewiseOrbitSourceFitOptions")] options: JsValue,
 ) -> Result<PiecewiseOrbitSourceFit, JsValue> {
-    let options = decode_piecewise_source_fit_options(options)?;
-    let source = ReducedOrbitSource::Sp3 {
-        product: &sp3.inner,
-        satellite: parse_satellite(satellite)?,
-    };
-    fit_piecewise_source(source, sp3.inner.header.time_scale, options)
+    fit_piecewise_reduced_orbit_source(sp3, with_satellite(&options, satellite)?)
 }
 
-/// Sample a TLE/SGP4 source in UTC and fit a piecewise reduced orbit.
-///
-/// `options` is `{ t0, t1, cadenceS, model, segmentSeconds }`. Delegates to
-/// `sidereon_core::orbit::fit_piecewise_reduced_orbit_source`.
+/// `fitPiecewiseReducedOrbitSource` of a satellite for SGP4.
 #[wasm_bindgen(js_name = fitPiecewiseReducedOrbitTle)]
 pub fn fit_piecewise_reduced_orbit_tle(
-    tle: &Tle,
+    #[wasm_bindgen(unchecked_param_type = "Sgp4SatelliteInput")] tle: &JsValue,
     #[wasm_bindgen(unchecked_param_type = "PiecewiseOrbitSourceFitOptions")] options: JsValue,
 ) -> Result<PiecewiseOrbitSourceFit, JsValue> {
-    let options = decode_piecewise_source_fit_options(options)?;
-    let source = ReducedOrbitSource::Sgp4 {
-        satellite: tle.core_satellite(),
-    };
-    fit_piecewise_source(source, CoreTimeScale::Utc, options)
+    fit_piecewise_reduced_orbit_source(tle, options)
 }
 
 #[derive(Deserialize)]

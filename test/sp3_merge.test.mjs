@@ -2,11 +2,6 @@
 // sidereon-python/tests/test_sp3_merge.py against the same committed SP3
 // products. The merge consensus is the engine's; this layer marshals the
 // product array and options object and packages the merged product + report.
-//
-// Note: mergeSp3 consumes the Sp3 handles it is given (Vec<Sp3> by value), so
-// the tests load a second handle of any product they still need to query after
-// the merge. The Python binding clones inner products instead; the asserted
-// values are identical.
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -47,7 +42,6 @@ function miniSp3(label, records) {
 test("merge real GBM products spans union coverage and interpolates", () => {
   const full = load("GBM0MGXRAP_20201770000_01D_05M_ORB_120epoch.sp3");
   const trim = load("GBM_BDS_C21_C08_trim.sp3");
-  // Capture axes before the handles are consumed by the merge.
   const fullAxis = full.epochsJ2000Seconds();
   const trimAxis = trim.epochsJ2000Seconds();
 
@@ -73,13 +67,11 @@ test("merge real GBM products spans union coverage and interpolates", () => {
   assert.equal(report.positionOutlierCount, 0);
   assert.ok(report.singleSourceCount > 0);
 
-  // Single-source C21 cells must match the source product exactly. Load a fresh
-  // handle of the full product since the merge consumed the first.
-  const trimRef = load("GBM_BDS_C21_C08_trim.sp3");
+  // Single-source C21 cells must match the source product exactly.
   const query = Float64Array.from([
     (mergedAxis[mergedAxis.length - 3] + mergedAxis[mergedAxis.length - 2]) / 2.0,
   ]);
-  const expected = trimRef.interpolate("C21", query);
+  const expected = trim.interpolate("C21", query);
   const actual = merged.interpolate("C21", query);
   for (let i = 0; i < 3; i++) {
     assert.ok(Math.abs(actual.positionM[i] - expected.positionM[i]) <= 1e-6);

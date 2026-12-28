@@ -83,6 +83,13 @@ const state = satellite.propagate(epochs);
 console.log(state.positionKm, state.velocityKmS);
 ```
 
+An `Sgp4Satellite` has the methods of a `Tle`, and every function that takes
+satellites takes both, also in one array: `new Constellation([tle, satellite])`,
+`visibleFromSatellites`, `coverageLookAngles`, `findTcaCandidates` and the source
+fits of reduced orbits. `Sgp4Satellite.fromElements(elements)` starts from mean
+elements, and `encodeTle(elements)` writes their two lines. `encodeOmmJsonArray`
+and `encodeOmmCsvArray` write several messages as one text.
+
 `fromOmm` throws a typed `OmmError` when required SGP4 fields are absent or
 the message states an incompatible theory, center, frame, or time system.
 
@@ -496,7 +503,7 @@ used at a time or has an issue of data, and `evaluateBroadcastOrbit` with
 `encodeRinexNav(records)` accepts any caller-supplied JavaScript array of
 `BroadcastRecordJs` objects and delegates the deterministic RINEX NAV encoding
 to the core engine. It throws instead of writing a record set that would not
-read back. The record wrapper list is consumed at the WASM boundary.
+read back. The call copies the records; the caller frees them.
 
 `rinexObservationFrequencyHz(system, code, rinexVersion, glonassChannel)` and
 `rinexObservationWavelengthM(...)` use the core's direct full observation-code
@@ -594,7 +601,7 @@ or `OrbitParameterFitOptions`. Concrete force classes such as
 `OrbitParameterFitOptions.forceModel` returns a handle for the configured
 built-in force, including the engine default when omitted. Use that handle
 to inspect parameters and evaluate accelerations and partials.
-`CompositeForceModel` consumes its supplied handles and evaluates them in
+`CompositeForceModel` copies its supplied handles and evaluates them in
 input order.
 
 A reusable `StatePropagator` accepts a weather source (table, `{ table, policy }`,
@@ -716,6 +723,10 @@ elements to inertial GCRS samples with caller-supplied diagonal parameter
 scales, and `positionVelocityGcrsAtOffset` evaluates GCRS position and velocity
 at an offset from the reference epoch. Failures from reduced-orbit fitting
 and evaluation expose a typed `ReducedOrbitError` with a `detail` payload.
+`fitReducedOrbitSource`, `fitPiecewiseReducedOrbitSource` and `driftSource` take
+an `Sp3`, a `Tle` or an `Sgp4Satellite`, and `sampleReducedOrbitSource` gives the
+samples they use. The `WithValidity` forms take the policy for epochs outside the
+UT1 table.
 Reduced-orbit fitting uses an unbounded trust-region reflective
 algorithm with Reference BLAS/LAPACK 3.12.1. Default SPP uses RTKLIB demo5
 `estpos` iteration and `solveSppWithDopplerVelocity` uses RTKLIB demo5 `estvel`
@@ -1172,7 +1183,9 @@ The package provides these APIs:
   `constellationSeasonsSerial`, `seasonGeometry`), angular separation, position
   angle, phase angle, beta angle, conjunction screening (pairwise and
   catalog-wide via `screenTcaCatalog` and `defaultCatalogGridMemoryBytes`) with
-  GCRS collision probability (`tcaCollisionProbability`), initial orbit
+  GCRS collision probability (`tcaCollisionProbability`), also with covariances
+  propagated to the closest approach
+  (`tcaCollisionProbabilityWithPropagatedCovariance`), initial orbit
   determination, Lambert transfer solutions, and orbital element / anomaly /
   equinoctial conversions (each result the double nearest to the exact value of
   the published equations), selective zonal-term

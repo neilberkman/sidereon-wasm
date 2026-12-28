@@ -178,6 +178,14 @@ impl EphemerisSource {
         }
     }
 
+    /// The product, if the source is one.
+    pub(crate) fn sp3(&self) -> Option<Arc<CoreSp3>> {
+        match &self.inner {
+            EphemerisSourceInner::Sp3(sp3) => Some(Arc::clone(sp3)),
+            _ => None,
+        }
+    }
+
     pub(crate) fn from_broadcast(broadcast: Arc<CoreBroadcastStore>) -> Self {
         Self {
             inner: EphemerisSourceInner::Broadcast(broadcast),
