@@ -119,6 +119,14 @@
 - A limit that is stated both in the request and in `validation` is accepted if both are the same value. It threw.
 - `baseSatellitePositionsM` and `roverSatellitePositionsM` of an RTK epoch that are stated as an empty map throw. They were read as left out. The epochs of returned arcs leave them out where `satellitePositionsM` holds for both receivers; they had empty maps.
 - An ambiguity that an epoch, a state or `ambiguityIds` of an RTK solve names twice throws, and the message names it. One of the two was taken for both.
+- `solveRtkArc`, `solveStaticRtkArc`, `solveWideLaneFixedRtkArc` and the solves of RINEX arcs throw for a satellite that the base or the rover of one epoch names twice, and the message names it. They took the last of the two observations.
+- The PPP solves throw for an epoch that names an ambiguity twice, or a satellite twice without two signals, and `solveVelocityLeastSquares` for a satellite named twice. The satellite was weighted twice. Two signals of a satellite have an `ambiguityId` each and different `signals` or carrier frequencies.
+- `gnssDopAtEpoch`, `gnssDopSeries` and `gnssDopSeriesWindow` throw a `RangeError` for a satellite that `satellites` names twice. It counted twice in the number of satellites and in the DOP. Name each satellite once.
+- `raimFdeDesign` and `reliabilityDesign` throw for two rows with one `id`, and `reliabilityAraim` and `sbasProtectionLevels` for a satellite that the geometry names twice. The protection level of such a geometry came out too small. Give every row an `id` of its own.
+- `gnssDopSeries` throws a `RangeError` for options that the DOP cannot take, such as an elevation mask out of range. It left out every epoch.
+- A coarse search (`coarseSearchSeeds`) with QZSS or NavIC alone goes on after a start that leads outside the area of the ionosphere coefficients. That start ended the search.
+- `restoreState` of a `GnssInsFilter` leaves the filter as it was if it throws. A part of the state could be replaced.
+- `toBiasSinex` of a CODE product with receivers names the DOMES number as the reason why it throws. The reason was `cannot fit format`.
 - The weights of the PPP solves are `codeSigmaM` and `phaseSigmaM`, standard deviations in metres, or `codeWeight` and `phaseWeight`, their inverses. Stating both for the code or the phase throws. They were `code` and `phase`, which held the inverses. Write `codeWeight` and `phaseWeight` for these; the defaults, 1 and 100, stay.
 - `propagateWithDecayLatch` returns a `DecayLatchPropagation` with one result per epoch: `NaN` and an entry in `errors` for an epoch at or after the decay, and the states of the others. It threw at the first failure and gave none. Look at `errors` where the exception was caught.
 - `screenTcaCatalog` lists a satellite whose TLE lines cannot be read in `errors`, with its index and the reason, and screens the others. It threw for the whole catalog.

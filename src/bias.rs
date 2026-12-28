@@ -664,7 +664,9 @@ impl BiasSet {
 
     /// Write the product as Bias-SINEX bytes. A product read from Bias-SINEX
     /// and not edited is restated byte for byte. Throws an `Error` for a value
-    /// its field cannot hold.
+    /// its field cannot hold, such as the DOMES number that a CODE file states for a
+    /// receiver: read the product from a text that names the receivers by the
+    /// four-character code alone.
     #[wasm_bindgen(js_name = toBiasSinex)]
     pub fn to_bias_sinex(&self) -> Result<Vec<u8>, JsValue> {
         write_bias_sinex_bytes(&self.inner).map_err(bias_error)

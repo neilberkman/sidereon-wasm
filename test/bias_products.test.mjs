@@ -119,18 +119,22 @@ test("a bias with a slope says which time its value refers to", () => {
 });
 
 test("a DCB product is written as Bias-SINEX with a stated header", () => {
-  // The names of its stations are longer than those of Bias-SINEX.
+  // Bias-SINEX has no place for the DOMES numbers of its receivers.
   const satellites = DCB.split("\n").filter((line) => !line.includes("M00"));
-  using dcb = s.loadCodeDcb(bytes(satellites.join("\n")));
-  assert.equal(dcb.header.dcbMeta.obs1, "P1");
-  assert.equal(dcb.header.dcbMeta.month, 6);
-  assert.throws(() => dcb.toBiasSinexText(), { name: "BiasError" });
-  dcb.setSinexHeader({
+  const header = {
     fileAgency: "TST",
     creationEpoch: { year: 2026, dayOfYear: 182, secondOfDay: 0 },
     dataAgency: "TST",
     start: { year: 2026, dayOfYear: 152, secondOfDay: 0 },
-  });
+  };
+  using whole = s.loadCodeDcb(bytes(DCB));
+  whole.setSinexHeader(header);
+  assert.throws(() => whole.toBiasSinexText(), /a DOMES number has no place in Bias-SINEX/);
+  using dcb = s.loadCodeDcb(bytes(satellites.join("\n")));
+  assert.equal(dcb.header.dcbMeta.obs1, "P1");
+  assert.equal(dcb.header.dcbMeta.month, 6);
+  assert.throws(() => dcb.toBiasSinexText(), { name: "BiasError" });
+  dcb.setSinexHeader(header);
   assert.equal(dcb.header.sinex.end, "0000:000:00000");
   assert.equal(dcb.header.sinex.estimateCount, null);
   const written = dcb.toBiasSinexText();

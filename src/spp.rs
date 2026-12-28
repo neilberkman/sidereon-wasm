@@ -3429,7 +3429,8 @@ fn rtklib_spp_error(error: sidereon_core::positioning::RtklibSppError) -> JsValu
 /// `pseudorangeCode` (must be `"singleFrequency"`). Both corrections are on unless
 /// `corrections` states one as `false`. `klobuchar` corrects every system; without it
 /// the solve takes the GPS coefficients of `source`, and throws `invalidInput` if
-/// there are none.
+/// there are none. It takes no `sbasIono`: assemble the rows for it over the
+/// navigation product and not over an `SbasCorrectedEphemeris`.
 #[wasm_bindgen(js_name = solveRtklib)]
 pub fn solve_rtklib(
     source: &BroadcastEphemeris,

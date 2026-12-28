@@ -1027,7 +1027,8 @@ impl GnssInsFilter {
         self.inner.encode_state().map_err(fusion_error)
     }
 
-    /// Restore this filter from versioned fusion-state bytes.
+    /// Restore this filter from versioned fusion-state bytes. A state that is refused leaves
+    /// the filter as it was.
     #[wasm_bindgen(js_name = restoreState)]
     pub fn restore_state(&mut self, bytes: &[u8]) -> Result<(), JsValue> {
         self.inner
