@@ -554,7 +554,8 @@ pub fn find_tca_conjunctions(
 /// Returns one `TcaScreeningHit` (`{ secondaryIndex, candidate }`) per local TCA
 /// at or below the threshold, in catalog then time order. Throws a `TcaError` for
 /// the first secondary that fails, with its `secondaryIndex` in `detail`;
-/// `screenTcaCatalog` keeps the other satellites. Delegates to
+/// `screenTcaCatalog`, which screens all pairs of its catalog, keeps the hits of the
+/// others for a satellite that SGP4 refuses. Delegates to
 /// `sidereon_core::astro::tca::screen_tca_candidates_from_tle_catalog_serial`.
 #[wasm_bindgen(
     js_name = screenTcaCandidates,
