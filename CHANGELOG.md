@@ -2,8 +2,11 @@
 
 ## [Unreleased]
 
+## [4.15.0] - 2026-12-28
+
 ### Changed
 
+- Engine update to the published `sidereon` and `sidereon-core` 4.15.0 releases.
 - Process noise of `propagateCovariance`, `transportCovariance` and the covariance propagation with a context needs `qRadialKm2S3`, `qTransverseKm2S3` and `qNormalKm2S3` together. A missing component was read as 0, and `{}` as no noise at all. State 0 for a component without noise, and leave `processNoise` out for none.
 - `codeOsbSeconds`, `phaseOsbCycles`, `codeDsbSeconds` and `codeBiasModelM` of a `BiasSet` count the epoch in the time scale of the product when `timeScale` is left out. They took GPS time, so a product in another scale gave `unsupportedScale`. A product that declares no usable scale needs a stated `timeScale`, and the call without it throws a `TypeError`. State `"gpst"` for the old behavior.
 - `galileoNequickDelay` takes the `TimeScale` of its civil time as a required argument, after `second` and before `frequencyHz`. The documentation called the time both UTC and Galileo System Time. The model takes the date and the second of the day in the stated scale and does not convert them, so the delay for the same numbers is the same as before. Pass `TimeScale.Gst` or `TimeScale.Utc`, whichever the time is in.
