@@ -49,12 +49,11 @@ use sidereon_core::rtk_filter::{
 };
 use sidereon_core::GnssSystem;
 
-use crate::ephemeris_source::{AnySource, AssemblyCall};
+use crate::ephemeris_source::{AnySource, AssemblyCall, EphemerisSource};
 use crate::error::{engine_error, stated, type_error};
 use crate::geometry_quality::GeometryQualityJs;
 use crate::rinex_obs::RinexObs;
 use crate::rtk::{FixedOptionsInput, FloatOptionsInput, MeasModelInput, ResidualOptionsInput};
-use crate::sp3::Sp3;
 use crate::spp::RinexSppSource;
 
 #[wasm_bindgen(typescript_custom_section)]
@@ -613,8 +612,8 @@ fn default_rinex_prior_sigma_m() -> f64 {
 #[derive(Deserialize)]
 #[serde(rename(deserialize = "record"))]
 #[serde(rename_all = "camelCase")]
-struct ArcObservationInput {
-    satellite_id: String,
+pub(crate) struct ArcObservationInput {
+    pub(crate) satellite_id: String,
     ambiguity_id: String,
     code_m: f64,
     phase_m: f64,
@@ -623,7 +622,7 @@ struct ArcObservationInput {
 }
 
 impl ArcObservationInput {
-    fn to_core(&self) -> RtkArcObservation {
+    pub(crate) fn to_core(&self) -> RtkArcObservation {
         RtkArcObservation {
             satellite_id: self.satellite_id.clone(),
             ambiguity_id: self.ambiguity_id.clone(),
@@ -638,7 +637,7 @@ impl ArcObservationInput {
 /// split/drop behavior; this enum only maps JS string labels onto core variants.
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
-enum CycleSlipPolicyInput {
+pub(crate) enum CycleSlipPolicyInput {
     /// Do not look for slips.
     None,
     Error,
@@ -648,7 +647,7 @@ enum CycleSlipPolicyInput {
 
 impl CycleSlipPolicyInput {
     /// The policy of a call, the default of the engine where none is stated.
-    fn of(stated: Option<&Self>) -> Option<CycleSlipPolicy> {
+    pub(crate) fn of(stated: Option<&Self>) -> Option<CycleSlipPolicy> {
         match stated {
             None => Some(CycleSlipPolicy::default()),
             Some(Self::None) => None,
@@ -793,14 +792,14 @@ fn parse_arc_epochs(value: JsValue) -> Result<Vec<ArcEpochInput>, JsValue> {
 /// `"perSystem"` with a `references` map (constellation letter -> satellite).
 #[derive(Deserialize, Default)]
 #[serde(rename_all = "camelCase", default)]
-struct ReferenceSelectionInput {
+pub(crate) struct ReferenceSelectionInput {
     mode: Option<String>,
     satellite: Option<String>,
     references: BTreeMap<String, String>,
 }
 
 impl ReferenceSelectionInput {
-    fn to_core(&self) -> Result<BaselineReferenceSelection, JsValue> {
+    pub(crate) fn to_core(&self) -> Result<BaselineReferenceSelection, JsValue> {
         let mode = self.mode.as_deref().unwrap_or("auto");
         // Both statements of one satellite: alone and under its constellation.
         let satellite = self
@@ -933,13 +932,13 @@ impl ReceiverAntennaCalibrationInput {
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
-struct ReceiverAntennaCorrectionsInput {
+pub(crate) struct ReceiverAntennaCorrectionsInput {
     base: ReceiverAntennaCalibrationInput,
     rover: ReceiverAntennaCalibrationInput,
 }
 
 impl ReceiverAntennaCorrectionsInput {
-    fn to_core(&self) -> ReceiverAntennaCorrections {
+    pub(crate) fn to_core(&self) -> ReceiverAntennaCorrections {
         ReceiverAntennaCorrections {
             base: self.base.to_core(),
             rover: self.rover.to_core(),
@@ -950,7 +949,7 @@ impl ReceiverAntennaCorrectionsInput {
 /// Per-epoch sequential-update controls.
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase", default)]
-struct UpdateOptsInput {
+pub(crate) struct UpdateOptsInput {
     hold_sigma_m: f64,
     position_tol_m: f64,
     ambiguity_tol_m: f64,
@@ -985,7 +984,7 @@ impl Default for UpdateOptsInput {
 }
 
 impl UpdateOptsInput {
-    fn to_core(&self) -> Result<UpdateOpts, JsValue> {
+    pub(crate) fn to_core(&self) -> Result<UpdateOpts, JsValue> {
         let dynamics_model = match self.dynamics_model.as_deref() {
             None => UpdateOpts::default().dynamics_model,
             Some("constantPosition") => DynamicsModel::ConstantPosition,
@@ -1212,14 +1211,18 @@ impl DualFrequencyObservationInput {
 #[derive(Deserialize)]
 #[serde(rename(deserialize = "record"))]
 #[serde(rename_all = "camelCase")]
-struct DualFrequencySatelliteObservationInput {
+pub(crate) struct DualFrequencySatelliteObservationInput {
     satellite_id: String,
     base: DualFrequencyObservationInput,
     rover: DualFrequencyObservationInput,
 }
 
 impl DualFrequencySatelliteObservationInput {
-    fn to_core(&self) -> RtkDualFrequencySatelliteObservation {
+    pub(crate) fn satellite_id(&self) -> &str {
+        &self.satellite_id
+    }
+
+    pub(crate) fn to_core(&self) -> RtkDualFrequencySatelliteObservation {
         RtkDualFrequencySatelliteObservation {
             satellite_id: self.satellite_id.clone(),
             base: self.base.to_core(),
@@ -1354,13 +1357,13 @@ impl DualCycleSlipOptionsInput {
 /// Optional dual-frequency cycle-slip preprocessing for wide-lane fixing.
 #[derive(Deserialize, Default)]
 #[serde(rename_all = "camelCase", default)]
-struct DualCycleSlipConfigInput {
+pub(crate) struct DualCycleSlipConfigInput {
     policy: Option<CycleSlipPolicyInput>,
     options: DualCycleSlipOptionsInput,
 }
 
 impl DualCycleSlipConfigInput {
-    fn to_core(&self) -> Result<Option<RtkDualCycleSlipConfig>, JsValue> {
+    pub(crate) fn to_core(&self) -> Result<Option<RtkDualCycleSlipConfig>, JsValue> {
         let options = self.options.to_core();
         let Some(policy) = CycleSlipPolicyInput::of(self.policy.as_ref()) else {
             crate::error::reject_unused(
@@ -1467,7 +1470,7 @@ fn wide_lane_fixed_integer_method_label(method: RtkWideLaneFixedArcIntegerMethod
     }
 }
 
-fn float_solve_status_label(status: FloatSolveStatus) -> &'static str {
+pub(crate) fn float_solve_status_label(status: FloatSolveStatus) -> &'static str {
     match status {
         FloatSolveStatus::StateTolerance => "StateTolerance",
         FloatSolveStatus::MaxIterations => "MaxIterations",
@@ -1521,7 +1524,7 @@ fn static_reference_mode_error_kind(error: &StaticReferenceModeError) -> &'stati
     }
 }
 
-fn serialize_to_js<T: Serialize>(value: &T) -> Result<JsValue, JsValue> {
+pub(crate) fn serialize_to_js<T: Serialize>(value: &T) -> Result<JsValue, JsValue> {
     value
         .serialize(&serde_wasm_bindgen::Serializer::new().serialize_maps_as_objects(true))
         .map_err(|e| type_error(&e.to_string()))
@@ -1779,11 +1782,10 @@ impl From<&StaticReferenceStationSolution> for StaticReferenceStationSolutionObj
     }
 }
 
-/// Scalar summary of one epoch's integer search (the heavy LAMBDA covariance
-/// matrices are not crossed).
+/// The integer search of one epoch or solve.
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
-struct SearchSummary {
+pub(crate) struct SearchSummary {
     integer_status: &'static str,
     integer_method: &'static str,
     integer_ratio: Option<f64>,
@@ -1792,6 +1794,26 @@ struct SearchSummary {
     integer_candidates: usize,
     partial_enabled: bool,
     partial_fixed: bool,
+    partial_fixed_ambiguities: Vec<String>,
+    partial_free_ambiguities: Vec<String>,
+    partial_subsets_evaluated: Option<usize>,
+    full_set: Option<FullSetObject>,
+    ambiguity_order: Vec<String>,
+    float_ambiguities_cycles: BTreeMap<String, f64>,
+    ambiguity_covariance_cycles2: Vec<f64>,
+    ambiguity_offsets_m: BTreeMap<String, f64>,
+}
+
+/// The search over all ambiguities that went before the one over a part of them.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct FullSetObject {
+    integer_status: &'static str,
+    integer_ratio: Option<f64>,
+    integer_best_score: Option<f64>,
+    integer_second_best_score: Option<f64>,
+    integer_candidates: usize,
+    ambiguity_order: Vec<String>,
 }
 
 impl From<&IntegerSearchMeta> for SearchSummary {
@@ -1805,13 +1827,28 @@ impl From<&IntegerSearchMeta> for SearchSummary {
             integer_candidates: m.integer_candidates,
             partial_enabled: m.partial.enabled,
             partial_fixed: m.partial.fixed,
+            partial_fixed_ambiguities: m.partial.fixed_ambiguities.clone(),
+            partial_free_ambiguities: m.partial.free_ambiguities.clone(),
+            partial_subsets_evaluated: m.partial.exhaustive_subsets_evaluated,
+            full_set: m.partial.full_set.as_ref().map(|full| FullSetObject {
+                integer_status: integer_status_label(full.integer_status),
+                integer_ratio: full.integer_ratio,
+                integer_best_score: full.integer_best_score,
+                integer_second_best_score: full.integer_second_best_score,
+                integer_candidates: full.integer_candidates,
+                ambiguity_order: full.order.clone(),
+            }),
+            ambiguity_order: m.ambiguity_search.order.clone(),
+            float_ambiguities_cycles: m.ambiguity_search.float_cycles.iter().cloned().collect(),
+            ambiguity_covariance_cycles2: m.ambiguity_search.covariance_cycles.clone(),
+            ambiguity_offsets_m: m.ambiguity_offsets_m.iter().cloned().collect(),
         }
     }
 }
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
-struct ResidualObject {
+pub(crate) struct ResidualObject {
     epoch_index: usize,
     satellite_id: String,
     reference_satellite_id: String,
@@ -1824,7 +1861,7 @@ struct ResidualObject {
     phase_normalized: f64,
 }
 
-fn cycle_slip_receiver_label(receiver: CycleSlipReceiver) -> &'static str {
+pub(crate) fn cycle_slip_receiver_label(receiver: CycleSlipReceiver) -> &'static str {
     match receiver {
         CycleSlipReceiver::Base => "base",
         CycleSlipReceiver::Rover => "rover",
@@ -1833,7 +1870,7 @@ fn cycle_slip_receiver_label(receiver: CycleSlipReceiver) -> &'static str {
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
-struct CycleSlipSplitArcObject {
+pub(crate) struct CycleSlipSplitArcObject {
     receiver: &'static str,
     satellite_id: String,
     ambiguity_id: String,
@@ -1874,8 +1911,9 @@ impl From<&FloatResidual> for ResidualObject {
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
-struct FloatSolutionObject {
+pub(crate) struct FloatSolutionObject {
     baseline_m: [f64; 3],
+    baseline_covariance_m2: [[f64; 3]; 3],
     ambiguities_m: BTreeMap<String, f64>,
     ambiguity_covariance_m: Vec<f64>,
     ambiguity_covariance_inverse_m: Vec<f64>,
@@ -1894,6 +1932,7 @@ impl From<&FloatBaselineSolution> for FloatSolutionObject {
     fn from(s: &FloatBaselineSolution) -> Self {
         Self {
             baseline_m: s.baseline_m,
+            baseline_covariance_m2: s.baseline_covariance_m2,
             ambiguities_m: s.ambiguities_m.iter().cloned().collect(),
             ambiguity_covariance_m: s.ambiguity_covariance_m.clone(),
             ambiguity_covariance_inverse_m: s.ambiguity_covariance_inverse_m.clone(),
@@ -1980,7 +2019,7 @@ impl From<&ResidualValidationOutlier> for ResidualValidationOutlierObject {
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
-struct ResidualValidationObject {
+pub(crate) struct ResidualValidationObject {
     threshold_sigma: f64,
     max_exclusions: usize,
     excluded_sats: Vec<String>,
@@ -2124,6 +2163,50 @@ impl From<&RtkArcEpochSolution> for EpochSolutionObject {
     }
 }
 
+/// The [`RtkUpdateErrorDetail`] of a failed update of the filter.
+pub(crate) fn update_error_detail(error: &UpdateError) -> serde_json::Value {
+    use serde_json::json;
+    match error {
+        UpdateError::InvalidState { field, kind } => {
+            json!({"kind":"invalidState", "field":field, "reason":format!("{kind:?}")})
+        }
+        UpdateError::ReferenceChanged {
+            system,
+            expected,
+            actual,
+        } => {
+            json!({"kind":"referenceChanged", "system":system, "expected":expected, "actual":actual})
+        }
+        UpdateError::UnknownReferenceSystem(system) => {
+            json!({"kind":"unknownReferenceSystem", "system":system})
+        }
+        UpdateError::MissingSystemReference(system) => {
+            json!({"kind":"missingSystemReference", "system":system})
+        }
+        UpdateError::MissingAmbiguityColumn(id) => {
+            json!({"kind":"missingAmbiguityColumn", "ambiguityId":id})
+        }
+        UpdateError::MissingWavelength(id) => {
+            json!({"kind":"missingWavelength", "ambiguityId":id})
+        }
+        UpdateError::MissingOffset(id) => json!({"kind":"missingOffset", "ambiguityId":id}),
+        UpdateError::InvalidInput { field, kind } => {
+            json!({"kind":"invalidInput", "field":field, "reason":match kind {
+                RtkInputErrorKind::NonFinite => "NonFinite", RtkInputErrorKind::NotPositive => "NotPositive",
+                RtkInputErrorKind::Negative => "Negative", RtkInputErrorKind::OutOfRange => "OutOfRange",
+                RtkInputErrorKind::Missing => "Missing", RtkInputErrorKind::FloatParse => "FloatParse",
+                RtkInputErrorKind::IntParse => "IntParse", RtkInputErrorKind::InvalidCivilDate => "InvalidCivilDate",
+                RtkInputErrorKind::InvalidCivilTime => "InvalidCivilTime",
+            }})
+        }
+        UpdateError::SingularGeometry => json!({"kind":"singularGeometry"}),
+        UpdateError::ReceiverAntenna(cause) => {
+            json!({"kind":"receiverAntenna", "cause":format!("{cause:?}")})
+        }
+        UpdateError::Ils(cause) => json!({"kind":"ils", "cause":format!("{cause:?}")}),
+    }
+}
+
 fn rtk_arc_error(error: RtkArcError) -> JsValue {
     use serde_json::json;
     let detail = match &error {
@@ -2139,45 +2222,7 @@ fn rtk_arc_error(error: RtkArcError) -> JsValue {
             epoch_index,
             source,
         } => {
-            let cause = match source {
-                UpdateError::InvalidState { field, kind } => {
-                    json!({"kind":"invalidState", "field":field, "reason":format!("{kind:?}")})
-                }
-                UpdateError::ReferenceChanged {
-                    system,
-                    expected,
-                    actual,
-                } => {
-                    json!({"kind":"referenceChanged", "system":system, "expected":expected, "actual":actual})
-                }
-                UpdateError::UnknownReferenceSystem(system) => {
-                    json!({"kind":"unknownReferenceSystem", "system":system})
-                }
-                UpdateError::MissingSystemReference(system) => {
-                    json!({"kind":"missingSystemReference", "system":system})
-                }
-                UpdateError::MissingAmbiguityColumn(id) => {
-                    json!({"kind":"missingAmbiguityColumn", "ambiguityId":id})
-                }
-                UpdateError::MissingWavelength(id) => {
-                    json!({"kind":"missingWavelength", "ambiguityId":id})
-                }
-                UpdateError::MissingOffset(id) => json!({"kind":"missingOffset", "ambiguityId":id}),
-                UpdateError::InvalidInput { field, kind } => {
-                    json!({"kind":"invalidInput", "field":field, "reason":match kind {
-                        RtkInputErrorKind::NonFinite => "NonFinite", RtkInputErrorKind::NotPositive => "NotPositive",
-                        RtkInputErrorKind::Negative => "Negative", RtkInputErrorKind::OutOfRange => "OutOfRange",
-                        RtkInputErrorKind::Missing => "Missing", RtkInputErrorKind::FloatParse => "FloatParse",
-                        RtkInputErrorKind::IntParse => "IntParse", RtkInputErrorKind::InvalidCivilDate => "InvalidCivilDate",
-                        RtkInputErrorKind::InvalidCivilTime => "InvalidCivilTime",
-                    }})
-                }
-                UpdateError::SingularGeometry => json!({"kind":"singularGeometry"}),
-                UpdateError::ReceiverAntenna(cause) => {
-                    json!({"kind":"receiverAntenna", "cause":format!("{cause:?}")})
-                }
-                UpdateError::Ils(cause) => json!({"kind":"ils", "cause":format!("{cause:?}")}),
-            };
+            let cause = update_error_detail(source);
             json!({"kind":"update", "epochIndex":epoch_index, "cause":cause})
         }
         RtkArcError::InvalidEpochTime { epoch_index } => {
@@ -2205,7 +2250,7 @@ fn rtk_arc_error(error: RtkArcError) -> JsValue {
 /// The final carried filter state (the serializable streaming ABI).
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
-struct FilterStateObject {
+pub(crate) struct FilterStateObject {
     version: u16,
     references: BTreeMap<String, String>,
     sd_ambiguity_ids: Vec<String>,
@@ -2237,7 +2282,7 @@ impl From<&FilterState> for FilterStateObject {
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
-struct ArcObservationObject {
+pub(crate) struct ArcObservationObject {
     satellite_id: String,
     ambiguity_id: String,
     code_m: f64,
@@ -2345,7 +2390,7 @@ impl From<&RtkRinexArc> for RinexArcObject {
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
-struct DualFrequencyObservationObject {
+pub(crate) struct DualFrequencyObservationObject {
     ambiguity_id: String,
     p1_m: f64,
     p2_m: f64,
@@ -2632,7 +2677,7 @@ impl From<&RtkArcSolution> for ArcSolutionObject {
 
 /// Build single-frequency RTK arc records from parsed RINEX OBS products.
 ///
-/// `ephemeris` is an SP3 precise ephemeris handle, `baseObs` and `roverObs`
+/// `source` is any ephemeris source, `baseObs` and `roverObs`
 /// are parsed RINEX observation files, and `options` may provide
 /// `{ signalPairs, maxEpochs, minCommonSatellites, includePredictionTime }`.
 /// Defaults build the GPS `C1C`/`L1C` arc used by the real WTZR/WTZZ fixtures.
@@ -2644,24 +2689,23 @@ impl From<&RtkArcSolution> for ArcSolutionObject {
 /// that epoch only and listed in `unresolvedCarriers` as
 /// `{ receiver: "base" | "rover", epochIndex, satelliteId, observableCode }`,
 /// with `epochIndex` counted in that receiver's file.
-#[wasm_bindgen(js_name = buildRinexRtkArc)]
+#[wasm_bindgen(js_name = buildRinexRtkArc, unchecked_return_type = "RtkRinexArc")]
 pub fn build_rinex_rtk_arc_js(
-    ephemeris: &Sp3,
+    source: &EphemerisSource,
     base_obs: &RinexObs,
     rover_obs: &RinexObs,
-    options: Option<JsValue>,
+    #[wasm_bindgen(unchecked_optional_param_type = "RtkRinexArcOptions | null")] options: Option<
+        JsValue,
+    >,
 ) -> Result<JsValue, JsValue> {
     let options = match options {
         Some(value) => rinex_arc_options_from_js(value)?,
         None => RtkRinexArcOptions::gps_l1_c(),
     };
-    let arc = build_rinex_rtk_arc(
-        &ephemeris.inner,
-        &base_obs.inner,
-        &rover_obs.inner,
-        &options,
-    )
-    .map_err(engine_error)?;
+    let arc = source.with_observable(|source| {
+        build_rinex_rtk_arc(source, &base_obs.inner, &rover_obs.inner, &options)
+            .map_err(engine_error)
+    })?;
 
     let output = serialize_to_js(&RinexArcObject::from(&arc))?;
     attach_exact_epoch_rows(
@@ -2676,28 +2720,26 @@ pub fn build_rinex_rtk_arc_js(
 
 /// Build dual-frequency RTK arc records from parsed RINEX OBS products.
 ///
-/// Defaults build the GPS `C1C`/`L1C` plus `C2W`/`L2W` arc used by the real
+/// `source` is any ephemeris source. Defaults build the GPS `C1C`/`L1C` plus `C2W`/`L2W` arc used by the real
 /// WTZR/WTZZ fixtures. A satellite whose configured pairs leave a phase
 /// observable without a carrier frequency is reported in `unresolvedCarriers`
 /// exactly as [`buildRinexRtkArc`] reports it.
-#[wasm_bindgen(js_name = buildDualFrequencyRinexRtkArc)]
+#[wasm_bindgen(js_name = buildDualFrequencyRinexRtkArc, unchecked_return_type = "RtkRinexDualFrequencyArc")]
 pub fn build_dual_frequency_rinex_rtk_arc_js(
-    ephemeris: &Sp3,
+    source: &EphemerisSource,
     base_obs: &RinexObs,
     rover_obs: &RinexObs,
+    #[wasm_bindgen(unchecked_optional_param_type = "RtkRinexDualArcOptions | null")]
     options: Option<JsValue>,
 ) -> Result<JsValue, JsValue> {
     let options = match options {
         Some(value) => rinex_dual_arc_options_from_js(value)?,
         None => RtkRinexDualArcOptions::gps_l1_l2_cw(),
     };
-    let arc = build_dual_frequency_rinex_rtk_arc(
-        &ephemeris.inner,
-        &base_obs.inner,
-        &rover_obs.inner,
-        &options,
-    )
-    .map_err(engine_error)?;
+    let arc = source.with_observable(|source| {
+        build_dual_frequency_rinex_rtk_arc(source, &base_obs.inner, &rover_obs.inner, &options)
+            .map_err(engine_error)
+    })?;
 
     let output = serialize_to_js(&RinexDualFrequencyArcObject::from(&arc))?;
     attach_exact_epoch_rows(
@@ -2710,7 +2752,8 @@ pub fn build_dual_frequency_rinex_rtk_arc_js(
     )
 }
 
-/// Solve one static RTK baseline directly from paired RINEX OBS plus SP3.
+/// Solve one static RTK baseline directly from paired RINEX OBS, over any
+/// ephemeris source.
 ///
 /// `config.baseM` is the base antenna phase-center ECEF position in metres.
 /// Optional `config.arcOptions` controls RINEX signal extraction; other fields
@@ -2718,7 +2761,7 @@ pub fn build_dual_frequency_rinex_rtk_arc_js(
 /// the RINEX builder.
 #[wasm_bindgen(js_name = solveStaticRinexRtkBaseline, unchecked_return_type = "RtkStaticArcSolution")]
 pub fn solve_static_rinex_rtk_baseline_js(
-    ephemeris: &Sp3,
+    source: &EphemerisSource,
     base_obs: &RinexObs,
     rover_obs: &RinexObs,
     #[wasm_bindgen(unchecked_param_type = "RtkRinexStaticBaselineConfig")] config: JsValue,
@@ -2726,13 +2769,10 @@ pub fn solve_static_rinex_rtk_baseline_js(
     let cfg: RinexStaticBaselineConfigInput = crate::decode::from_value(config)
         .map_err(|e| type_error(&format!("invalid static RINEX RTK config: {e}")))?;
     let arc_options = cfg.arc_options()?;
-    let arc = build_rinex_rtk_arc(
-        &ephemeris.inner,
-        &base_obs.inner,
-        &rover_obs.inner,
-        &arc_options,
-    )
-    .map_err(engine_error)?;
+    let arc = source.with_observable(|source| {
+        build_rinex_rtk_arc(source, &base_obs.inner, &rover_obs.inner, &arc_options)
+            .map_err(engine_error)
+    })?;
     let static_config = cfg.to_static_core(arc.wavelengths_m.clone(), arc.offsets_m.clone())?;
     let solution = solve_static_rtk_arc(&arc.epochs, &static_config).map_err(engine_error)?;
 
@@ -2831,7 +2871,7 @@ pub fn solve_static_reference_station_rinex_js(
 /// static fixed baseline solver.
 #[wasm_bindgen(js_name = solveWideLaneFixedRinexRtkBaseline, unchecked_return_type = "RtkWideLaneCombinedResult")]
 pub fn solve_wide_lane_fixed_rinex_rtk_baseline_js(
-    ephemeris: &Sp3,
+    source: &EphemerisSource,
     base_obs: &RinexObs,
     rover_obs: &RinexObs,
     #[wasm_bindgen(unchecked_param_type = "RtkRinexWideLaneBaselineConfig")] config: JsValue,
@@ -2839,13 +2879,10 @@ pub fn solve_wide_lane_fixed_rinex_rtk_baseline_js(
     let cfg: RinexWideLaneFixedBaselineConfigInput = crate::decode::from_value(config)
         .map_err(|e| type_error(&format!("invalid wide-lane fixed RINEX RTK config: {e}")))?;
     let arc_options = cfg.arc_options()?;
-    let arc = build_dual_frequency_rinex_rtk_arc(
-        &ephemeris.inner,
-        &base_obs.inner,
-        &rover_obs.inner,
-        &arc_options,
-    )
-    .map_err(engine_error)?;
+    let arc = source.with_observable(|source| {
+        build_dual_frequency_rinex_rtk_arc(source, &base_obs.inner, &rover_obs.inner, &arc_options)
+            .map_err(engine_error)
+    })?;
     let solution =
         solve_wide_lane_fixed_rtk_arc(&arc.epochs, &cfg.combined_core()?).map_err(engine_error)?;
 

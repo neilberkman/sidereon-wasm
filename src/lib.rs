@@ -65,6 +65,7 @@ mod forces;
 mod frame_catalog;
 mod frames;
 mod fusion;
+mod fusion_steps;
 mod geodesic;
 mod geodetic_time_series;
 mod geofence;
@@ -132,6 +133,7 @@ mod rinex_qc;
 mod rtcm;
 mod rtk;
 mod rtk_arc;
+mod rtk_steps;
 mod sat_metadata;
 mod satellite_events;
 mod sbas;
@@ -326,6 +328,12 @@ pub use frames::{
 pub use fusion::{
     fusion_state_bytes_round_trip, smooth_fusion_rts, velocity_match_outage, FusionRtsHistory,
     FusionRtsHistoryBuilder, GnssInsFilter, SmoothedFusionTrajectory,
+};
+pub use fusion_steps::{
+    apply_error_state, correct_fusion_state_ekf, correct_fusion_state_ukf,
+    error_state_process_noise, error_state_transition_matrix,
+    fusion_covariance_is_positive_semidefinite, joseph_covariance_update, linearize_error_state,
+    predict_error_state_covariance, reproject_fusion_covariance,
 };
 pub use geodesic::{
     geodesic_direct, geodesic_direct_detailed, geodesic_error_label, geodesic_inverse,
@@ -619,6 +627,11 @@ pub use rtk_arc::{
     prepare_ionosphere_free_rtk_arc_js, solve_rtk_arc_js, solve_static_reference_station_rinex_js,
     solve_static_rinex_rtk_baseline_js, solve_static_rtk_arc_js,
     solve_wide_lane_fixed_rinex_rtk_baseline_js, solve_wide_lane_fixed_rtk_arc_js,
+};
+pub use rtk_steps::{
+    apply_rtk_elevation_mask, prepare_dual_frequency_rtk_cycle_slips, prepare_rtk_cycle_slips,
+    rtk_double_differences, rtk_reference_satellites, smooth_rtk_code, start_rtk_filter,
+    update_rtk_epoch,
 };
 pub use sat_metadata::{
     parse_sat_metadata, technique_code, MetadataEpoch, SatelliteMetadata, Svn, Technique, Validity,

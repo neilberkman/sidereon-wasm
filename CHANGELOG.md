@@ -33,6 +33,16 @@
 - `codeMinusCarrier`, and `dopplerShiftAt` for `TimeScales` of the caller.
 - `withSsrBiases` of a `PppCorrectionLookup`: the code and phase biases of an SSR store for the observations of a precise point position, with a report for each and the arcs of the phase biases in a `PppPhaseContinuity`. `withObservationBiases` takes biases of the caller, and `ssrCodeBiasM`, `phaseBiasM`, `ssrCodeBiasEnabled` and `phaseBiasEnabled` give what a lookup has.
 - `ssrBiasExclusions` of a `PppFloatSolution` and a `PppFixedSolution`: the observations that were left out because a bias is missing.
+- `prepareRtkCycleSlips`, `prepareDualFrequencyRtkCycleSlips` and `smoothRtkCode`: the handling of cycle slips and the code smoothing of an RTK arc on their own. They give epochs that `solveRtkArc` and the other arc solves take.
+- `applyRtkElevationMask`, `rtkReferenceSatellites` and `rtkDoubleDifferences`: the satellites above a mask, the reference satellite of each system, and the double differences of one epoch.
+- `startRtkFilter` and `updateRtkEpoch`: the sequential RTK filter one epoch at a time. The state is a plain object, also the `finalState` of an arc solution.
+- `receiverAntennaCorrections` of `solveRtkFloat`, `solveRtkFixed` and `solveMovingBaseline`.
+- An `RtkFloatSolution` has its residuals, the covariances of baseline and ambiguities, `ambiguityIds` and `status`. An `RtkFixedSolution` has the integers in cycles and metres, the residuals and their root mean squares, `search`, `residualValidation` and `floatSolution()`, and a `MovingBaselineSolution` has all of it in `solution()`.
+- The `search` of an RTK solution has the order, the float values, the covariance and the offsets of the ambiguities, and what the search for a part of them gave. The float solution of an arc has `baselineCovarianceM2`.
+- `updateTight`, `updateTightRecorded` and `updateTightTimeSync` of a `GnssInsFilter`: tight updates over any ephemeris source. `updateTightSp3` and `updateTightBroadcast` with their variants stay for one kind each.
+- `linearizeErrorState`, `errorStateTransitionMatrix`, `errorStateProcessNoise` and `predictErrorStateCovariance`: the error-state model of the inertial filter as matrices.
+- `correctFusionStateEkf` and `correctFusionStateUkf`: one correction of a state with the innovation, design matrix and covariance of the caller. `applyErrorState` and `josephCovarianceUpdate` are their parts.
+- `fusionCovarianceIsPositiveSemidefinite` and `reprojectFusionCovariance`: the check of a covariance of any size, and its repair where rounding made it invalid.
 
 ### Changed
 
@@ -49,6 +59,7 @@
 - A GLONASS slot that is twice in `glonassChannels` throws. The last entry applied.
 - A limit that is stated both in the request and in `validation` is accepted if both are the same value. It threw.
 - `baseSatellitePositionsM` and `roverSatellitePositionsM` of an RTK epoch that are stated as an empty map throw. They were read as left out. The epochs of returned arcs leave them out where `satellitePositionsM` holds for both receivers; they had empty maps.
+- An ambiguity that an epoch, a state or `ambiguityIds` of an RTK solve names twice throws, and the message names it. One of the two was taken for both.
 - The weights of the PPP solves are `codeSigmaM` and `phaseSigmaM`, standard deviations in metres, or `codeWeight` and `phaseWeight`, their inverses. Stating both for the code or the phase throws. They were `code` and `phase`, which held the inverses. Write `codeWeight` and `phaseWeight` for these; the defaults, 1 and 100, stay.
 - `propagateWithDecayLatch` returns a `DecayLatchPropagation` with one result per epoch: `NaN` and an entry in `errors` for an epoch at or after the decay, and the states of the others. It threw at the first failure and gave none. Look at `errors` where the exception was caught.
 - `screenTcaCatalog` lists a satellite whose TLE lines cannot be read in `errors`, with its index and the reason, and screens the others. It threw for the whole catalog.
@@ -65,6 +76,8 @@
 - `ssrBiasExclusions` of a kinematic PPP solution are `PppSsrBiasExclusion` objects: `transmitTimeFailure` has a `kind` with its values, and `application` the whole report of the observation. They were the texts `transmitTimeFailureMessage` and `applicationMessage`, and the interface `PppKinematicSsrBiasExclusion` is gone. Read `transmitTimeFailure?.kind` and `application?.codeStatus` or `phaseStatus`.
 - The physical signal of an SSR bias record is a text such as `"GPS 1C"`. It was a debug text of the engine.
 - `correctKinematicState` leaves the state as it was if it throws. The state could be partly corrected.
+- `buildRinexRtkArc`, `buildDualFrequencyRinexRtkArc`, `solveStaticRinexRtkBaseline` and `solveWideLaneFixedRinexRtkBaseline` take every ephemeris source. They took an `Sp3`.
+- A tight update of a `GnssInsFilter` that throws leaves the filter and the history as they were. They could be partly updated.
 - A call copies the options and the lookups that it gets as handles: `PppRaimConfig`, `PppCycleSlipConfig`, `PppTecConfig`, `PppCorrectionLookup`, `PppRangeCorrections`, `PppReceiverAntennaOptions`, `PppSatelliteClockCorrections`, `PppKinematicConfig` and its parts, `ExactEpoch`, `CartesianState`, `ObservationFilter`, `SignalPolicy`, `AirborneModel`, `DegradationParams`, and the parts of an `Opm`. The caller can use them again and frees them. A call used them up, so a second one with the same handle threw.
 
 ## [4.15.0] - 2026-12-28

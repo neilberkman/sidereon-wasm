@@ -1322,6 +1322,18 @@ PPP snapshot RAIM protection levels are Brown fault-mode levels and require posi
 
 `solveWideLaneFixedRtkArc` accepts dual-frequency arc epochs directly and supports one reference per constellation. `solveRtkArc` attaches an `RtkArcErrorDetail` to thrown errors; an update failure carries its specific `RtkUpdateErrorDetail`, including `missingAmbiguityColumn` and the ambiguity ID. RTK epoch results report `referenceSatelliteIds`, `elevationMaskedSatelliteIds`, `elevationMaskConverged`, and `releasedHolds`; hold reasons are `unheldReference` and `incompatibleWavelengths`.
 
+The steps of an RTK solve can be called on their own: `prepareRtkCycleSlips` and `smoothRtkCode` give epochs that the arc solves take, `applyRtkElevationMask`, `rtkReferenceSatellites` and `rtkDoubleDifferences` show what a solve would use, and `startRtkFilter` with `updateRtkEpoch` runs the sequential filter one epoch at a time:
+
+```js
+let state = startRtkFilter({ G: "G30" }, { baselinePriorSigmaM: 100, ambiguityPriorSigmaM: 1000 });
+for (const epoch of epochs) {
+  const update = updateRtkEpoch(state, epoch, { baseM, model, wavelengthsM, offsetsM });
+  state = update.state;
+}
+```
+
+`updateTight`, `updateTightRecorded` and `updateTightTimeSync` of a `GnssInsFilter` take any ephemeris source; one that throws leaves the filter as it was. `linearizeErrorState`, `predictErrorStateCovariance`, `correctFusionStateEkf` and `correctFusionStateUkf` are the steps of the filter for a model or a measurement of yours.
+
 PPP FDE status `untested` means a solve succeeded without positive redundancy. PPP RAIM error details distinguish `UNSUPPORTED_NONCENTRALITY` (the bias root exceeds the supported noncentrality), `UNSUPPORTED_DOF` (with `dof` and `max`), and `NUMERICAL_PROTECTION_LEVEL` (failure of the numerical probability calculation). SPP reports invalid measurements as `nonFinitePseudorange` or `nonPositivePseudorange`; GDOP validation failures use `DEGENERATE_GEOMETRY_GDOP`. A PPP posterior variance factor is an estimate only when `posteriorVarianceFactorEstimated` is true.
 
 FDE applies `maxGdop` and solution validation limits to every candidate solution. Every receiver solve that takes an SPP request (`solveSpp`, `solveBroadcast`, `solveSppSbas`, `solveSppBatch`, `solveStatic`, `dgnssSolve`, the Doppler, placement, exact-epoch and fallback solves, and `fde`) accepts `maxPdop`, `maxGdop`, `minPlausibleRadiusM`, `maxPlausibleRadiusM`, `maxConvergedResidualRmsM`, nested `validation` (`SolutionValidationOptionsInput`) and `coarseSearchSeeds`. Without them a solve refuses a receiver radius outside 6,344,752 m to 8,378,137 m, a residual RMS above 10 km and a rank-deficient geometry; pass wide limits to accept such a fix. In `solveSppBatch` each epoch keeps the limits, `coarseSearchSeeds` and `withGeodetic` it states, and an option stated for the whole batch replaces that of the epochs. `solveStatic` has one set of limits for all epochs. `sppPolicy` of the PPP auto-init options holds those of the code solutions that start the PPP solve. `solveRtklib` returns what RTKLIB returns and has none. `Sp3.checkContinuity`, `Sp3.continuityVerdict`, and `mergeSp3` (`verifyContinuity`) also accept an explicit maximum speed bound (`{ explicitMaxSpeedMS }` / `explicitMaxSpeedMS`).

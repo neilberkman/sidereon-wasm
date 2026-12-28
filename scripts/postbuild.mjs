@@ -1215,8 +1215,31 @@ export interface RtkIntegerSearch {
     integerCandidates: number;
     integerBestScore: number | undefined;
     integerSecondBestScore: number | undefined;
+    /** Whether a search over a part of the ambiguities followed one over all of them. */
     partialEnabled: boolean;
     partialFixed: boolean;
+    partialFixedAmbiguities: string[];
+    partialFreeAmbiguities: string[];
+    /** Parts tried one by one, where the search came to that. */
+    partialSubsetsEvaluated: number | undefined;
+    /** The search over all ambiguities, where one over a part of them followed. */
+    fullSet:
+        | {
+              integerStatus: "Fixed" | "NotFixed";
+              integerRatio: number | undefined;
+              integerBestScore: number | undefined;
+              integerSecondBestScore: number | undefined;
+              integerCandidates: number;
+              ambiguityOrder: string[];
+          }
+        | undefined;
+    /** Ambiguity ids in the order of the search and of ambiguityCovarianceCycles2. */
+    ambiguityOrder: string[];
+    floatAmbiguitiesCycles: Record<string, number>;
+    /** Row-major. */
+    ambiguityCovarianceCycles2: number[];
+    /** Taken off an ambiguity in metres before its division by the wavelength. */
+    ambiguityOffsetsM: Record<string, number>;
 }
 
 export interface RtkArcResidual {
@@ -1276,6 +1299,7 @@ export interface RtkGeometryQuality {
 
 export interface RtkFloatArcSolution {
     baselineM: Vec3;
+    baselineCovarianceM2: [Vec3, Vec3, Vec3];
     ambiguitiesM: Record<string, number>;
     /** Row-major. */
     ambiguityCovarianceM: number[];
@@ -1488,6 +1512,7 @@ export interface RtkDualCycleSlipConfig {
 export type RtkNoAziPcvSample = [number, number] | { zenithDeg: number; valueM: number };
 export type RtkAziPcvSample = [number, number, number] | { azimuthDeg: number; zenithDeg: number; valueM: number };
 
+/** A solve takes the table by azimuth where there is one, else the one by elevation, and throws without any. For an antenna with an offset only, state noaziPcvM: [[0, 0], [90, 0]]. */
 export interface RtkReceiverAntennaCalibration {
     pcoNeuM: Vec3;
     noaziPcvM?: RtkNoAziPcvSample[] | null;
@@ -2779,6 +2804,18 @@ const topLevelReplacements = [
     "export function broadcastRecordFitAccuracy(source: EphemerisSourceInput, record: BroadcastRecordJs, options?: BroadcastFitOptions | null): BroadcastFitAccuracy;",
   ],
   [
+    'export function prepareRtkCycleSlips(epochs: readonly RtkObservationEpoch[], policy?: Exclude<RtkCycleSlipPolicy, "none"> | null): RtkCycleSlipPreparation<RtkObservationEpoch>;',
+    'export function prepareRtkCycleSlips<T extends RtkObservationEpoch>(epochs: readonly T[], policy?: Exclude<RtkCycleSlipPolicy, "none"> | null): RtkCycleSlipPreparation<T>;',
+  ],
+  [
+    "export function prepareDualFrequencyRtkCycleSlips(epochs: readonly RtkDualFrequencyObservationEpoch[], config?: RtkDualCycleSlipConfig | null): RtkCycleSlipPreparation<RtkDualFrequencyObservationEpoch>;",
+    "export function prepareDualFrequencyRtkCycleSlips<T extends RtkDualFrequencyObservationEpoch>(epochs: readonly T[], config?: RtkDualCycleSlipConfig | null): RtkCycleSlipPreparation<T>;",
+  ],
+  [
+    "export function smoothRtkCode(epochs: readonly RtkObservationEpoch[], hatch_window_cap: number): RtkObservationEpoch[];",
+    "export function smoothRtkCode<T extends RtkObservationEpoch>(epochs: readonly T[], hatch_window_cap: number): T[];",
+  ],
+  [
     "export function seasonGeometry(sample: AttitudeSample, options: SeasonOptions | undefined | null): SeasonGeometry;",
     "export function seasonGeometry(sample: AttitudeSample, options?: SeasonOptions | null): SeasonGeometry;",
   ],
@@ -2910,14 +2947,6 @@ const topLevelReplacements = [
   [
     "export function pppCorrectionsWithCodeBias(sp3: Sp3, epochs: any, receiver_ecef_m: Float64Array, options: any, bias_set: BiasSet, code_bias: any): any;",
     "export function pppCorrectionsWithCodeBias(sp3: Sp3, epochs: PppCorrectionEpoch[], receiver_ecef_m: Float64Array, options: PppCorrectionOptions | null | undefined, bias_set: BiasSet, code_bias: CodeBiasOptions): PppCorrections;",
-  ],
-  [
-    "export function buildRinexRtkArc(ephemeris: Sp3, base_obs: RinexObs, rover_obs: RinexObs, options?: any | null): any;",
-    "export function buildRinexRtkArc(ephemeris: Sp3, base_obs: RinexObs, rover_obs: RinexObs, options?: RtkRinexArcOptions | null): RtkRinexArc;",
-  ],
-  [
-    "export function buildDualFrequencyRinexRtkArc(ephemeris: Sp3, base_obs: RinexObs, rover_obs: RinexObs, options?: any | null): any;",
-    "export function buildDualFrequencyRinexRtkArc(ephemeris: Sp3, base_obs: RinexObs, rover_obs: RinexObs, options?: RtkRinexDualArcOptions | null): RtkRinexDualFrequencyArc;",
   ],
   [
     "export function solveRtkArc(epochs: any, config: any): any;",

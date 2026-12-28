@@ -19,14 +19,18 @@ use sidereon_core::rtk_filter::{
     defaults::{
         AMBIGUITY_TOL_M, MAX_ITERATIONS, PARTIAL_MIN_AMBIGUITIES, POSITION_TOL_M, RATIO_THRESHOLD,
     },
-    AmbiguityScale, AmbiguitySet, Epoch, FixedSolveOpts, FloatBaselineSolution, FloatSolveOpts,
-    IntegerStatus, MeasModel, ResidualValidationOpts, SatMeas, StochasticModel,
+    AmbiguityScale, AmbiguitySet, Epoch, FixedSolveOpts, FloatBaselineSolution, FloatResidual,
+    FloatSolveOpts, IntegerStatus, MeasModel, ResidualValidationOpts, SatMeas, StochasticModel,
     ValidatedFixedBaselineSolution, ValidatedFixedSolveOpts,
 };
 
 use crate::error::{engine_error, stated, type_error};
 use crate::estimation_strategy::estimate;
 use crate::geometry_quality::GeometryQuality;
+use crate::rtk_arc::{
+    float_solve_status_label, serialize_to_js, ReceiverAntennaCorrectionsInput, ResidualObject,
+    ResidualValidationObject, SearchSummary,
+};
 
 #[wasm_bindgen(typescript_custom_section)]
 const RTK_SOLVE_TYPES: &str = r#"
@@ -59,6 +63,8 @@ export interface RtkFloatConfig {
   /** Defaults to zero. */
   initialBaselineM?: Vec3 | null;
   options?: RtkFloatSolveOptions | null;
+  /** Moves the observations of both receivers from the phase centers of their antennas to the reference points. */
+  receiverAntennaCorrections?: RtkReceiverAntennaCorrections | null;
 }
 
 export interface RtkFixedConfig {
@@ -75,6 +81,8 @@ export interface RtkFixedConfig {
   residualOptions?: RtkResidualValidationOptions | null;
   /** Defaults to zero. */
   initialBaselineM?: Vec3 | null;
+  /** Moves the observations of both receivers from the phase centers of their antennas to the reference points. */
+  receiverAntennaCorrections?: RtkReceiverAntennaCorrections | null;
 }
 "#;
 
@@ -311,6 +319,7 @@ struct FloatConfigInput {
     initial_baseline_m: [f64; 3],
     #[serde(default)]
     options: FloatOptionsInput,
+    receiver_antenna_corrections: Option<ReceiverAntennaCorrectionsInput>,
 }
 
 /// Complete typed input bundle for an RTK fixed solve.
@@ -335,6 +344,7 @@ struct FixedConfigInput {
     float_only_systems: Vec<String>,
     #[serde(default, deserialize_with = "crate::exact::vec3")]
     initial_baseline_m: [f64; 3],
+    receiver_antenna_corrections: Option<ReceiverAntennaCorrectionsInput>,
 }
 
 // --- solve entry points -----------------------------------------------------
@@ -358,6 +368,10 @@ pub fn solve_rtk_float(
 
     let epochs: Vec<Epoch> = cfg.epochs.iter().map(EpochInput::to_core).collect();
     let model = cfg.model.to_core()?;
+    let antennas = cfg
+        .receiver_antenna_corrections
+        .as_ref()
+        .map(ReceiverAntennaCorrectionsInput::to_core);
 
     match estimate(
         EstimateInput::RtkFloat {
@@ -367,7 +381,7 @@ pub fn solve_rtk_float(
             initial_baseline_m: cfg.initial_baseline_m,
             model: &model,
             opts: cfg.options.to_core(),
-            receiver_antenna_corrections: None,
+            receiver_antenna_corrections: antennas.as_ref(),
         },
         strategy,
     ) {
@@ -400,6 +414,10 @@ pub fn solve_rtk_fixed(
 
     let epochs: Vec<Epoch> = cfg.epochs.iter().map(EpochInput::to_core).collect();
     let model = cfg.model.to_core()?;
+    let antennas = cfg
+        .receiver_antenna_corrections
+        .as_ref()
+        .map(ReceiverAntennaCorrectionsInput::to_core);
 
     let ambiguities = AmbiguitySet {
         ids: &cfg.ambiguity_ids,
@@ -425,7 +443,7 @@ pub fn solve_rtk_fixed(
             initial_baseline_m: cfg.initial_baseline_m,
             model: &model,
             opts,
-            receiver_antenna_corrections: None,
+            receiver_antenna_corrections: antennas.as_ref(),
         },
         strategy,
     ) {
@@ -446,15 +464,16 @@ fn integer_status_label(status: IntegerStatus) -> String {
     }
 }
 
-/// Serialize an id-keyed metres map to a plain JS object (not a JS `Map`).
-fn ambiguity_object<I>(entries: I) -> JsValue
-where
-    I: IntoIterator<Item = (String, f64)>,
-{
+/// Serialize an id-keyed map to a plain JS object (not a JS `Map`).
+fn ambiguity_object<T: serde::Serialize>(entries: &[(String, T)]) -> JsValue {
     use serde::Serialize;
-    let map: BTreeMap<String, f64> = entries.into_iter().collect();
+    let map: BTreeMap<&str, &T> = entries.iter().map(|(id, value)| (&**id, value)).collect();
     let serializer = serde_wasm_bindgen::Serializer::new().serialize_maps_as_objects(true);
     map.serialize(&serializer).unwrap_or(JsValue::UNDEFINED)
+}
+
+fn residual_rows(rows: &[FloatResidual]) -> Result<JsValue, JsValue> {
+    serialize_to_js(&rows.iter().map(ResidualObject::from).collect::<Vec<_>>())
 }
 
 // --- result objects ---------------------------------------------------------
@@ -476,7 +495,42 @@ impl RtkFloatSolution {
     /// Float single-difference ambiguities, metres, as an id-keyed object.
     #[wasm_bindgen(getter, js_name = ambiguitiesM, unchecked_return_type = "Record<string, number>")]
     pub fn ambiguities_m(&self) -> JsValue {
-        ambiguity_object(self.inner.ambiguities_m.iter().cloned())
+        ambiguity_object(&self.inner.ambiguities_m)
+    }
+
+    /// Covariance of the baseline, 9 numbers, row-major, square metres.
+    #[wasm_bindgen(getter, js_name = baselineCovarianceM2)]
+    pub fn baseline_covariance_m2(&self) -> Vec<f64> {
+        self.inner.baseline_covariance_m2.concat()
+    }
+
+    /// Ids of the ambiguities, in the order of `ambiguityCovarianceM2`.
+    #[wasm_bindgen(getter, js_name = ambiguityIds)]
+    pub fn ambiguity_ids(&self) -> Vec<String> {
+        let ambiguities = self.inner.ambiguities_m.iter();
+        ambiguities.map(|(id, _)| id.clone()).collect()
+    }
+
+    /// Covariance of the ambiguities, row-major, square metres, in the order of
+    /// `ambiguityIds`.
+    #[wasm_bindgen(getter, js_name = ambiguityCovarianceM2)]
+    pub fn ambiguity_covariance_m2(&self) -> Vec<f64> {
+        self.inner.ambiguity_covariance_m.clone()
+    }
+
+    /// Residuals of every satellite and epoch.
+    #[wasm_bindgen(getter, unchecked_return_type = "RtkArcResidual[]")]
+    pub fn residuals(&self) -> Result<JsValue, JsValue> {
+        residual_rows(&self.inner.residuals)
+    }
+
+    /// What ended the iterations.
+    #[wasm_bindgen(
+        getter,
+        unchecked_return_type = "\"StateTolerance\" | \"MaxIterations\""
+    )]
+    pub fn status(&self) -> String {
+        float_solve_status_label(self.inner.status).to_string()
     }
 
     #[wasm_bindgen(getter, js_name = codeRmsM)]
@@ -534,7 +588,7 @@ impl RtkFloatSolution {
 /// Validated fixed RTK baseline solution.
 #[wasm_bindgen]
 pub struct RtkFixedSolution {
-    inner: ValidatedFixedBaselineSolution,
+    pub(crate) inner: ValidatedFixedBaselineSolution,
 }
 
 #[wasm_bindgen]
@@ -549,6 +603,103 @@ impl RtkFixedSolution {
     #[wasm_bindgen(getter, js_name = floatBaselineM)]
     pub fn float_baseline_m(&self) -> Vec<f64> {
         self.inner.float_solution.baseline_m.to_vec()
+    }
+
+    /// The float solution that the integers were searched from. The caller frees it.
+    #[wasm_bindgen(js_name = floatSolution)]
+    pub fn float_solution(&self) -> RtkFloatSolution {
+        RtkFloatSolution {
+            inner: self.inner.float_solution.clone(),
+        }
+    }
+
+    /// Fixed integers in cycles, by ambiguity id.
+    #[wasm_bindgen(getter, js_name = fixedAmbiguitiesCycles, unchecked_return_type = "Record<string, number>")]
+    pub fn fixed_ambiguities_cycles(&self) -> JsValue {
+        ambiguity_object(&self.inner.fixed_solution.fixed_ambiguities_cycles)
+    }
+
+    /// Fixed ambiguities in metres, by ambiguity id.
+    #[wasm_bindgen(getter, js_name = fixedAmbiguitiesM, unchecked_return_type = "Record<string, number>")]
+    pub fn fixed_ambiguities_m(&self) -> JsValue {
+        ambiguity_object(&self.inner.fixed_solution.fixed_ambiguities_m)
+    }
+
+    /// Ambiguities that stayed float, in metres, by ambiguity id.
+    #[wasm_bindgen(getter, js_name = freeAmbiguitiesM, unchecked_return_type = "Record<string, number>")]
+    pub fn free_ambiguities_m(&self) -> JsValue {
+        ambiguity_object(&self.inner.fixed_solution.free_ambiguities_m)
+    }
+
+    /// Residuals of every satellite and epoch at the fixed solution.
+    #[wasm_bindgen(getter, unchecked_return_type = "RtkArcResidual[]")]
+    pub fn residuals(&self) -> Result<JsValue, JsValue> {
+        residual_rows(&self.inner.fixed_solution.residuals)
+    }
+
+    /// The integer search with its float ambiguities and their covariance.
+    #[wasm_bindgen(getter, unchecked_return_type = "RtkIntegerSearch")]
+    pub fn search(&self) -> Result<JsValue, JsValue> {
+        serialize_to_js(&SearchSummary::from(&self.inner.fixed_solution.search))
+    }
+
+    /// The test of the residuals, or `undefined` without a `thresholdSigma` for it.
+    #[wasm_bindgen(getter, js_name = residualValidation, unchecked_return_type = "RtkResidualValidation | undefined")]
+    pub fn residual_validation(&self) -> Result<JsValue, JsValue> {
+        serialize_to_js(
+            &self
+                .inner
+                .residual_validation
+                .as_ref()
+                .map(ResidualValidationObject::from),
+        )
+    }
+
+    /// Ambiguity ids of the satellites that the solution uses.
+    #[wasm_bindgen(getter, js_name = ambiguityIds)]
+    pub fn ambiguity_ids(&self) -> Vec<String> {
+        self.inner.ambiguity_ids.clone()
+    }
+
+    /// The satellite of each ambiguity id.
+    #[wasm_bindgen(getter, js_name = ambiguitySatellites, unchecked_return_type = "Record<string, string>")]
+    pub fn ambiguity_satellites(&self) -> Result<JsValue, JsValue> {
+        serialize_to_js(&self.inner.ambiguity_satellites)
+    }
+
+    /// Iterations of the fixed solution.
+    #[wasm_bindgen(getter)]
+    pub fn iterations(&self) -> usize {
+        self.inner.fixed_solution.iterations
+    }
+
+    /// What ended the iterations of the fixed solution.
+    #[wasm_bindgen(
+        getter,
+        unchecked_return_type = "\"StateTolerance\" | \"MaxIterations\""
+    )]
+    pub fn status(&self) -> String {
+        float_solve_status_label(self.inner.fixed_solution.status).to_string()
+    }
+
+    #[wasm_bindgen(getter, js_name = codeRmsM)]
+    pub fn code_rms_m(&self) -> f64 {
+        self.inner.fixed_solution.code_rms_m
+    }
+
+    #[wasm_bindgen(getter, js_name = phaseRmsM)]
+    pub fn phase_rms_m(&self) -> f64 {
+        self.inner.fixed_solution.phase_rms_m
+    }
+
+    #[wasm_bindgen(getter, js_name = weightedRmsM)]
+    pub fn weighted_rms_m(&self) -> f64 {
+        self.inner.fixed_solution.weighted_rms_m
+    }
+
+    #[wasm_bindgen(getter, js_name = nObservations)]
+    pub fn n_observations(&self) -> usize {
+        self.inner.fixed_solution.n_observations
     }
 
     /// Integer ambiguity-fix status: `"Fixed"` or `"NotFixed"`.

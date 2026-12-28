@@ -10,17 +10,19 @@ use wasm_bindgen::prelude::*;
 
 use sidereon_core::fusion as core_fusion;
 use sidereon_core::inertial as core_inertial;
+use sidereon_core::observables::ObservableEphemerisSource;
 use sidereon_core::{astro::math::mat3::Mat3, GnssSatelliteId};
 
+use crate::ephemeris_source::EphemerisSource;
 use crate::error::{engine_error, range_error, stated, type_error};
 use crate::rinex_nav::BroadcastEphemeris;
 use crate::sp3::Sp3;
 
-fn fusion_error<E: core::fmt::Display>(err: E) -> JsValue {
+pub(crate) fn fusion_error<E: core::fmt::Display>(err: E) -> JsValue {
     range_error(&err.to_string())
 }
 
-fn to_js<T: Serialize>(value: &T) -> Result<JsValue, JsValue> {
+pub(crate) fn to_js<T: Serialize>(value: &T) -> Result<JsValue, JsValue> {
     value
         .serialize(&serde_wasm_bindgen::Serializer::json_compatible())
         .map_err(|e| engine_error(format!("failed to serialize fusion result: {e}")))
@@ -31,7 +33,7 @@ fn parse_satellite(token: &str) -> Result<GnssSatelliteId, JsValue> {
         .map_err(|e| type_error(&format!("invalid satellite token {token:?}: {e}")))
 }
 
-fn vec3(name: &str, values: &[f64]) -> Result<[f64; 3], JsValue> {
+pub(crate) fn vec3(name: &str, values: &[f64]) -> Result<[f64; 3], JsValue> {
     if values.len() != 3 {
         return Err(type_error(&format!(
             "{name} must contain exactly 3 numbers"
@@ -40,7 +42,7 @@ fn vec3(name: &str, values: &[f64]) -> Result<[f64; 3], JsValue> {
     Ok([values[0], values[1], values[2]])
 }
 
-fn mat3_flat(name: &str, values: &[f64]) -> Result<Mat3, JsValue> {
+pub(crate) fn mat3_flat(name: &str, values: &[f64]) -> Result<Mat3, JsValue> {
     if values.len() != 9 {
         return Err(type_error(&format!(
             "{name} must contain exactly 9 row-major numbers"
@@ -53,7 +55,7 @@ fn mat3_flat(name: &str, values: &[f64]) -> Result<Mat3, JsValue> {
     ])
 }
 
-fn flat_mat3(value: &Mat3) -> Vec<f64> {
+pub(crate) fn flat_mat3(value: &Mat3) -> Vec<f64> {
     value.iter().flat_map(|row| row.iter().copied()).collect()
 }
 
@@ -64,7 +66,7 @@ fn layout_label(layout: core_fusion::ErrorStateLayout) -> &'static str {
     }
 }
 
-fn parse_layout(value: Option<&str>) -> Result<core_fusion::ErrorStateLayout, JsValue> {
+pub(crate) fn parse_layout(value: Option<&str>) -> Result<core_fusion::ErrorStateLayout, JsValue> {
     match value.unwrap_or("fifteen") {
         "fifteen" | "15" => Ok(core_fusion::ErrorStateLayout::Fifteen),
         "twentyOne" | "twenty_one" | "21" => Ok(core_fusion::ErrorStateLayout::TwentyOne),
@@ -98,7 +100,7 @@ fn parse_imu_grade(value: &str) -> Result<core_inertial::ImuGrade, JsValue> {
     }
 }
 
-fn parse_update_options(
+pub(crate) fn parse_update_options(
     input: Option<UpdateOptionsInput>,
 ) -> Result<core_fusion::EkfUpdateOptions, JsValue> {
     let mut options = core_fusion::EkfUpdateOptions::default();
@@ -148,7 +150,7 @@ fn validate_raw_ukf_transform(config: &JsValue) -> Result<(), JsValue> {
     Ok(())
 }
 
-fn parse_ukf_options(
+pub(crate) fn parse_ukf_options(
     input: Option<UkfUpdateOptionsInput>,
     dimension: usize,
 ) -> Result<core_fusion::UkfUpdateOptions, JsValue> {
@@ -176,7 +178,9 @@ fn parse_ukf_options(
     Ok(out)
 }
 
-fn parse_imu_spec(input: Option<ImuSpecInput>) -> Result<core_inertial::ImuSpec, JsValue> {
+pub(crate) fn parse_imu_spec(
+    input: Option<ImuSpecInput>,
+) -> Result<core_inertial::ImuSpec, JsValue> {
     match input {
         None => Err(type_error(
             "imuSpec is required: a preset such as \"mems\" or the noise of the sensor",
@@ -417,7 +421,7 @@ fn parse_time_sync(input: TimeSyncHistoryConfigInput) -> core_fusion::TimeSyncHi
     )
 }
 
-fn build_nav_state(input: NavStateInput) -> Result<core_inertial::NavState, JsValue> {
+pub(crate) fn build_nav_state(input: NavStateInput) -> Result<core_inertial::NavState, JsValue> {
     let state = core_inertial::NavState::new(
         input.t_j2000_s,
         vec3("initialState.positionEcefM", &input.position_ecef_m)?,
@@ -597,7 +601,7 @@ fn parse_tight_observation(
     Ok(observation)
 }
 
-fn filter_state_from_parts(
+pub(crate) fn filter_state_from_parts(
     state: &core_fusion::InsFilterState,
     last_body_rate_wrt_ecef_rps: [f64; 3],
 ) -> Result<FilterStateJs, JsValue> {
@@ -672,6 +676,25 @@ fn update_js(update: core_fusion::FusionUpdate) -> FusionUpdateJs {
 #[wasm_bindgen]
 pub struct GnssInsFilter {
     inner: core_fusion::InertialFilter,
+}
+
+impl GnssInsFilter {
+    /// Update a copy of the filter and keep it if neither the engine nor a function of the
+    /// caller behind `source` fails.
+    fn updated<R>(
+        &mut self,
+        source: &EphemerisSource,
+        update: impl FnOnce(
+            &mut core_fusion::InertialFilter,
+            &dyn ObservableEphemerisSource,
+        ) -> Result<R, core_fusion::FusionError>,
+    ) -> Result<R, JsValue> {
+        let mut filter = self.inner.clone();
+        let result =
+            source.with_observable(|source| update(&mut filter, source).map_err(fusion_error))?;
+        self.inner = filter;
+        Ok(result)
+    }
 }
 
 #[wasm_bindgen]
@@ -833,7 +856,55 @@ impl GnssInsFilter {
         to_js(&update.map(update_js))
     }
 
-    /// Apply a tight raw-observation epoch against an SP3 source.
+    /// Apply a tight raw-observation epoch over any ephemeris source.
+    ///
+    /// The measurement may have further properties: a misspelled optional one
+    /// is ignored. A call that throws leaves the filter as it was.
+    #[wasm_bindgen(js_name = updateTight, unchecked_return_type = "FusionUpdate")]
+    pub fn update_tight(
+        &mut self,
+        source: &EphemerisSource,
+        #[wasm_bindgen(unchecked_param_type = "FusionTightEpoch")] epoch: JsValue,
+    ) -> Result<JsValue, JsValue> {
+        let epoch = parse_tight_epoch(epoch)?;
+        let update = self.updated(source, |filter, source| filter.update_tight(source, &epoch))?;
+        to_js(&update_js(update))
+    }
+
+    /// Apply a tight update over any ephemeris source and record it for fusion RTS
+    /// smoothing. A call that throws leaves the filter and the history as they were.
+    #[wasm_bindgen(js_name = updateTightRecorded, unchecked_return_type = "FusionUpdate")]
+    pub fn update_tight_recorded(
+        &mut self,
+        source: &EphemerisSource,
+        #[wasm_bindgen(unchecked_param_type = "FusionTightEpoch")] epoch: JsValue,
+        history: &mut FusionRtsHistoryBuilder,
+    ) -> Result<JsValue, JsValue> {
+        let epoch = parse_tight_epoch(epoch)?;
+        let mut recorded = history.inner.clone();
+        let update = self.updated(source, |filter, source| {
+            filter.update_tight_recorded(source, &epoch, &mut recorded)
+        })?;
+        history.inner = recorded;
+        to_js(&update_js(update))
+    }
+
+    /// Apply a tight update over any ephemeris source, replaying retained IMU
+    /// checkpoints when it is late. A call that throws leaves the filter as it was.
+    #[wasm_bindgen(js_name = updateTightTimeSync, unchecked_return_type = "FusionTimeSyncUpdate")]
+    pub fn update_tight_time_sync(
+        &mut self,
+        source: &EphemerisSource,
+        #[wasm_bindgen(unchecked_param_type = "FusionTightEpoch")] epoch: JsValue,
+    ) -> Result<JsValue, JsValue> {
+        let epoch = parse_tight_epoch(epoch)?;
+        let update = self.updated(source, |filter, source| {
+            filter.update_tight_time_sync(source, &epoch)
+        })?;
+        to_js(&TimeSyncUpdateJs::from(update))
+    }
+
+    /// [`updateTight`](Self::update_tight) over an SP3 product.
     ///
     /// The measurement may have further properties: a misspelled optional one
     /// is ignored.
@@ -865,7 +936,7 @@ impl GnssInsFilter {
         to_js(&update_js(update))
     }
 
-    /// Apply a tight raw-observation epoch against a broadcast ephemeris source.
+    /// [`updateTight`](Self::update_tight) over broadcast ephemerides.
     ///
     /// The measurement may have further properties: a misspelled optional one
     /// is ignored.
@@ -1128,7 +1199,7 @@ struct FusionConfigInput {
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
-struct NavStateInput {
+pub(crate) struct NavStateInput {
     t_j2000_s: f64,
     position_ecef_m: Vec<f64>,
     velocity_ecef_mps: Vec<f64>,
@@ -1137,7 +1208,7 @@ struct NavStateInput {
     gyro_bias_rps: Option<Vec<f64>>,
 }
 
-enum ImuSpecInput {
+pub(crate) enum ImuSpecInput {
     Preset(String),
     Object(ImuSpecObjectInput),
 }
@@ -1146,7 +1217,7 @@ crate::decode::decode_by_type!(ImuSpecInput, "a string or an object", is_text =>
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
-struct ImuSpecObjectInput {
+pub(crate) struct ImuSpecObjectInput {
     preset: Option<String>,
     accel_vrw_mps_sqrt_s: Option<f64>,
     gyro_arw_rad_sqrt_s: Option<f64>,
@@ -1265,7 +1336,7 @@ struct TightConfigInput {
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
-struct UpdateOptionsInput {
+pub(crate) struct UpdateOptionsInput {
     joint_innovation_gate_probability: Option<f64>,
     innovation_gate: Option<InnovationGateInput>,
 }
@@ -1279,7 +1350,7 @@ struct InnovationGateInput {
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
-struct UkfUpdateOptionsInput {
+pub(crate) struct UkfUpdateOptionsInput {
     joint_innovation_gate_probability: Option<f64>,
     transform: Option<UnscentedTransformInput>,
     innovation_gate: Option<InnovationGateInput>,
@@ -1682,7 +1753,7 @@ struct TightCarrierPhaseInput {
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
-struct FilterStateJs {
+pub(crate) struct FilterStateJs {
     t_j2000_s: f64,
     position_ecef_m: [f64; 3],
     velocity_ecef_mps: [f64; 3],
@@ -1781,7 +1852,7 @@ struct FusionUpdateJs {
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
-struct EkfReportJs {
+pub(crate) struct EkfReportJs {
     applied: bool,
     normalized_innovation_squared: f64,
     accepted_rows: usize,

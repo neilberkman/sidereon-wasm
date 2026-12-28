@@ -136,6 +136,14 @@ export const calls = {
     const config = s.PppKinematicConfig.default();
     return s.correctKinematicState(sp3(), 0, { ...pppEpoch, ...x }, config.initialState, config);
   },
+  "errorStateProcessNoise 0": () => s.errorStateProcessNoise({ preset: "mems", ...x }, 1),
+  "linearizeErrorState 2": () =>
+    s.linearizeErrorState(
+      { ...navState, attitudeBodyToEcef: navState.attitudeBodyToEcef.flat() },
+      { specificForceBodyMps2: [0, 0, 9.8], angularRateBodyRps: [0, 0, 0] },
+      { preset: "mems", ...x },
+      1,
+    ),
   "decodeCcsdsCuc 1": () => s.decodeCcsdsCuc(new Uint8Array(8), x),
   "detectSteps 0": () => s.detectSteps({ samples: [], ...x }),
   "detectSteps 1": () => s.detectSteps({ samples: [] }, x),

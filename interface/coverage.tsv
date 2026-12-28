@@ -218,17 +218,17 @@ frequencies.default_pair	8092d36809c3	full	CarrierPair defaultPair
 frequencies.default_spp_carrier	3d971b291853	full	CarrierBand defaultSppFrequencyHz	
 frequencies.rinex_code	50eb1301e7df	full	rinexBandFrequencyHz rinexBandWavelengthM rinexObservationFrequencyHz rinexObservationWavelengthM	
 fusion.adaptive_weighting	2efb9d45fb12	full	FusionLooseConfig FusionTightConfig	
-fusion.covariance_checks	6e1f05839dee	partial	covarianceIsPositiveSemidefinite covarianceIsSymmetric	Not available yet: the projection of a covariance onto a valid one.
-fusion.ekf_update	3da49b955edb	partial	UkfUpdateOptions UnscentedTransformOptions	Not available yet: a single update with a caller's measurement; the unscented options are taken by the filter.
-fusion.error_state	87ad16b99822	absent		Not available yet: the matrices of the error-state model.
+fusion.covariance_checks	6e1f05839dee	full	covarianceIsPositiveSemidefinite covarianceIsSymmetric fusionCovarianceIsPositiveSemidefinite reprojectFusionCovariance	
+fusion.ekf_update	3da49b955edb	full	UkfUpdateOptions UnscentedTransformOptions correctFusionStateEkf correctFusionStateUkf applyErrorState josephCovarianceUpdate FusionCorrectionState FusionCorrectionRows FusionCorrection	
+fusion.error_state	87ad16b99822	full	linearizeErrorState errorStateTransitionMatrix errorStateProcessNoise predictErrorStateCovariance FusionImuKinematics FusionLinearizationOptions FusionErrorStateLinearization	
 fusion.filter	9bbfff10a2ac	full	GnssInsFilter FusionConfig FusionInitialState FusionState FusionUpdate	
 fusion.loose_update	a6fd60122661	full	GnssInsFilter.updateLoose FusionLooseConfig FusionLooseMeasurement	
 fusion.motion_constraints	8a4363ca85a1	full	GnssInsFilter.updateNonHolonomic GnssInsFilter.updateStationary	
 fusion.outage	159c5c96a6c3	full	VelocityMatchedTrajectory velocityMatchOutage	
-fusion.smooth	2835519eb510	partial	FusionRtsHistory FusionRtsHistoryBuilder FusionRtsEpoch SmoothedFusionTrajectory SmoothedFusionEpoch smoothFusionRts	Not available yet: recorded updates over another ephemeris source than an SP3 product or broadcast ephemeris.
+fusion.smooth	2835519eb510	full	FusionRtsHistory FusionRtsHistoryBuilder FusionRtsEpoch SmoothedFusionTrajectory SmoothedFusionEpoch smoothFusionRts GnssInsFilter.updateTightRecorded	
 fusion.snapshot	ad26235a1ad8	full	GnssInsFilter.encodeState GnssInsFilter.fromStateBytes GnssInsFilter.restoreState FusionSnapshot fusionStateBytesRoundTrip	
-fusion.tight_update	8fe370b5fe7f	partial	GnssInsFilter.updateTightSp3 GnssInsFilter.updateTightBroadcast GnssInsFilter.tightClockState	Not available yet: updates over another source than SP3 or broadcast ephemeris.
-fusion.time_sync	f79a549a2020	partial	GnssInsFilter.configureTimeSync GnssInsFilter.timeSyncStatus GnssInsFilter.updateLooseTimeSync GnssInsFilter.updateTightBroadcastTimeSync GnssInsFilter.updateTightSp3TimeSync	Not available yet: updates over another ephemeris source than an SP3 product or broadcast ephemeris.
+fusion.tight_update	8fe370b5fe7f	full	GnssInsFilter.updateTightSp3 GnssInsFilter.updateTightBroadcast GnssInsFilter.tightClockState GnssInsFilter.updateTight	
+fusion.time_sync	f79a549a2020	full	GnssInsFilter.configureTimeSync GnssInsFilter.timeSyncStatus GnssInsFilter.updateLooseTimeSync GnssInsFilter.updateTightBroadcastTimeSync GnssInsFilter.updateTightSp3TimeSync GnssInsFilter.updateTightTimeSync	
 geodesic.direct	5eb487bab1b5	full	GeodesicDirectResult GeodesicEllipsoid.direct geodesicDirect geodesicDirectDetailed	
 geodesic.ellipsoid	f1e29a79f0a5	full	GeodesicEllipsoid	
 geodesic.inverse	1b9410e52796	full	GeodesicInverseResult GeodesicEllipsoid.inverse geodesicInverse geodesicInverseDetailed	
@@ -462,21 +462,21 @@ rtcm.stream_report	5e21adcb6bc8	full	RtcmStreamDiagnostics RtcmFrameSkip
 rtcm.system_parameters	d7253d5ca7f5	full	RtcmSystemParameters RtcmMessageAnnouncement	
 rtcm.text	600740c1f434	full	RtcmTextMessage	
 rtcm.transformation	f345c3a923f2	full	RtcmHelmertTransformation RtcmProjection RtcmResidualGrid	
-rtk.cycle_slips	ac03492104b4	partial	RtkArcPreprocessing.cycleSlip RtkDualCycleSlipConfig RtkCycleSlipSplitArc	Not available yet: the preparation on its own; the arc solves take it as an option.
-rtk.double_differences	9d6b3b458256	absent		Not available yet: the double differences on their own.
-rtk.elevation_mask	3ea519334496	partial	RtkArcPreprocessing.elevationMaskDeg	Not available yet: the mask on its own; the arc solves take it as an option.
-rtk.filter	f64eb51a0d0b	partial	solveRtkArc RtkArcSolution RtkUpdateOptions	Not available yet: a single update; the arc solves run the filter.
-rtk.from_rinex	29507818cf13	partial	buildRinexRtkArc buildDualFrequencyRinexRtkArc solveStaticRinexRtkBaseline solveWideLaneFixedRinexRtkBaseline RtkRinexArcOptions RtkRinexDualArcOptions	Not available yet: another ephemeris source than an SP3 product.
+rtk.cycle_slips	ac03492104b4	full	RtkArcPreprocessing.cycleSlip RtkDualCycleSlipConfig RtkCycleSlipSplitArc prepareRtkCycleSlips prepareDualFrequencyRtkCycleSlips RtkCycleSlipPreparation	
+rtk.double_differences	9d6b3b458256	full	rtkDoubleDifferences RtkDoubleDifference RtkDoubleDifferences	
+rtk.elevation_mask	3ea519334496	full	RtkArcPreprocessing.elevationMaskDeg applyRtkElevationMask RtkElevationMask	
+rtk.filter	f64eb51a0d0b	full	solveRtkArc RtkArcSolution RtkUpdateOptions startRtkFilter updateRtkEpoch RtkFilterStartOptions RtkEpochUpdateConfig RtkEpochUpdate RtkArcFilterState	
+rtk.from_rinex	29507818cf13	full	buildRinexRtkArc buildDualFrequencyRinexRtkArc solveStaticRinexRtkBaseline solveWideLaneFixedRinexRtkBaseline RtkRinexArcOptions RtkRinexDualArcOptions	
 rtk.ionosphere_free	c7efce92f3ed	full	prepareIonosphereFreeRtkArc RtkIonosphereFreeArcConfig RtkIonosphereFreeArcResult	
-rtk.reference_satellites	9ed61a94db2c	partial	RtkReferenceSelection RtkArcSolution.references	Not available yet: the choice on its own; the arc solutions report it.
+rtk.reference_satellites	9ed61a94db2c	full	RtkReferenceSelection RtkArcSolution.references rtkReferenceSatellites	
 rtk.relative_positioning	7890408c30a4	full	RtklibRelpos RelposEpoch RelposObservation RelposRoverFix RelposStatus	
 rtk.relative_positioning_settings	b2fcee6f8546	full	RelposOptions RelposMode RelposAmbiguityMode RelposGlonassAmbiguityMode	
 rtk.satellite_number	952a5841d759	full	rtklibSatelliteNumber rtklibSatelliteSystem rtklibMaxsat	
-rtk.smooth_code	79def2c444aa	partial	RtkArcPreprocessing.hatchWindowCap	Not available yet: the smoothing on its own; the arc solves take it as an option.
+rtk.smooth_code	79def2c444aa	full	RtkArcPreprocessing.hatchWindowCap smoothRtkCode	
 rtk.solve_arc	1324ca4f40a1	full	solveRtkArc RtkArcConfig RtkArcEpoch RtkArcObservation RtkArcSolution RtkArcEpochSolution	
-rtk.solve_fixed	d4be5596d589	partial	solveRtkFixed RtkFixedConfig RtkFixedSolution	Not available yet: integers, residuals, validation and baseline covariance of the solution, and receiver antenna corrections.
-rtk.solve_float	66868bdb0a43	partial	solveRtkFloat RtkFloatConfig RtkFloatSolution	Not available yet: residuals and covariances of the solution, and receiver antenna corrections.
-rtk.solve_moving	5f9e05b5b23d	partial	solveMovingBaseline MovingBaselineConfig MovingBaselineEpoch MovingBaselineSolution	Not available yet: receiver antenna corrections.
+rtk.solve_fixed	d4be5596d589	full	solveRtkFixed RtkFixedConfig RtkFixedSolution RtkIntegerSearch RtkReceiverAntennaCorrections	
+rtk.solve_float	66868bdb0a43	full	solveRtkFloat RtkFloatConfig RtkFloatSolution RtkArcResidual RtkReceiverAntennaCorrections	
+rtk.solve_moving	5f9e05b5b23d	full	solveMovingBaseline MovingBaselineConfig MovingBaselineEpoch MovingBaselineSolution RtkReceiverAntennaCorrections	
 rtk.solve_static_arc	c4879032967d	full	solveStaticRtkArc RtkStaticArcConfig RtkStaticArcSolution	
 rtk.solve_wide_lane_fixed_arc	adfc19b94f60	full	solveWideLaneFixedRtkArc RtkWideLaneFixedArcSequentialConfig RtkWideLaneFixedArcStaticConfig RtkWideLaneFixedResult	
 rtk.wide_lane	978b1d3f2a86	full	fixWideLaneRtkArc RtkWideLaneArcConfig RtkWideLaneArcResult	
