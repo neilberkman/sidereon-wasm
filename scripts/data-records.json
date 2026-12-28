@@ -181,6 +181,7 @@
     "1 arc.updateOpts.receiverAntennaCorrections.rover.noaziPcvM.[]"
   ],
   "solveVelocity": ["1 []"],
+  "solveVelocityBroadcast": ["1 []"],
   "solveVelocityLeastSquares": ["0 []"],
   "solveWideLaneFixedRtkArc": ["0 [].observations.[]"],
   "solveWithExactEpoch": ["1 observations.[]"],

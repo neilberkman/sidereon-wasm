@@ -1,0 +1,39 @@
+# Shared cases, or single results of them, that this package does not reproduce.
+case	what	reason
+sgp4.deep_space_afspc	*	SGP4 takes times in UTC, not minutes since the epoch of the elements
+sgp4.deep_space_improved	*	SGP4 takes times in UTC, not minutes since the epoch of the elements
+sgp4.minutes_before_epoch	*	SGP4 takes times in UTC, not minutes since the epoch of the elements
+sgp4.minutes_decayed	*	SGP4 takes times in UTC, not minutes since the epoch of the elements
+sgp4.minutes_epoch	*	SGP4 takes times in UTC, not minutes since the epoch of the elements
+sgp4.minutes_six_hours	*	SGP4 takes times in UTC, not minutes since the epoch of the elements
+sgp4.not_an_element_set	*	SGP4 takes times in UTC, not minutes since the epoch of the elements
+broadcast.read_header	glonass_channels	the store has the channel of each record, not the table by slot
+spp.assembled_defaults	residual_rms_m	a solution has the residuals and no function for their RMS
+spp.assembled_weather_robust	residual_rms_m	a solution has the residuals and no function for their RMS
+spp.rinex_defaults	residual_rms_m	a solution has the residuals and no function for their RMS
+spp.rinex_galileo_nequick	residual_rms_m	a solution has the residuals and no function for their RMS
+spp.rinex_rtklib_troposphere	residual_rms_m	a solution has the residuals and no function for their RMS
+spp.rinex_weather_robust	residual_rms_m	a solution has the residuals and no function for their RMS
+spp.rows_beidou_gps_coefficients	residual_rms_m	a solution has the residuals and no function for their RMS
+spp.rows_beidou_own_coefficients	residual_rms_m	a solution has the residuals and no function for their RMS
+spp.rows_beidou_set_of_product	residual_rms_m	a solution has the residuals and no function for their RMS
+spp.rows_beidou_stated_over_product	residual_rms_m	a solution has the residuals and no function for their RMS
+spp.rows_galileo_nequick	residual_rms_m	a solution has the residuals and no function for their RMS
+spp.rows_gps	residual_rms_m	a solution has the residuals and no function for their RMS
+spp.rows_robust	residual_rms_m	a solution has the residuals and no function for their RMS
+spp.rows_two_systems	residual_rms_m	a solution has the residuals and no function for their RMS
+spp.rows_uncorrected	residual_rms_m	a solution has the residuals and no function for their RMS
+spp.rows_weather	residual_rms_m	a solution has the residuals and no function for their RMS
+static.duplicate_satellite	*	the solve of several epochs takes a precise product, not broadcast ephemerides
+static.no_epochs	*	the solve of several epochs takes a precise product, not broadcast ephemerides
+static.two_epochs	*	the solve of several epochs takes a precise product, not broadcast ephemerides
+static.two_satellites	*	the solve of several epochs takes a precise product, not broadcast ephemerides
+time.from_week_bdt	*	no conversion between a calendar time and week and time of week
+time.from_week_gpst	*	no conversion between a calendar time and week and time of week
+time.from_week_tow_not_finite	*	no conversion between a calendar time and week and time of week
+time.week_of_bdt	*	no conversion between a calendar time and week and time of week
+time.week_of_gpst	*	no conversion between a calendar time and week and time of week
+time.week_of_gst	*	no conversion between a calendar time and week and time of week
+time.week_of_utc	*	no conversion between a calendar time and week and time of week
+nmea.write_gga_latitude_out_of_range	error.field	the error names the coordinate, not which of the two
+relative.state_zero_chief	error.field	the error says that a position is zero, not of which state
