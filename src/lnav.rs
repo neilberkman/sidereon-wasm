@@ -55,7 +55,8 @@ export interface LnavParameters {
 }
 
 export interface LnavEncodeOptions {
-  tow?: number | null;
+  /** Truncated time of week of the TLM/HOW words, 0 to 100799. */
+  tow: number;
   alert?: number | null;
   antiSpoof?: number | null;
   integrity?: number | null;
@@ -165,15 +166,19 @@ impl LnavParamsInput {
     }
 }
 
-/// JS-side TLM/HOW options for [`lnavEncode`]. Every field is an integer and
-/// defaults to `0` when omitted.
-#[derive(Deserialize, Default)]
-#[serde(rename_all = "camelCase", default)]
+/// JS-side TLM/HOW options for [`lnavEncode`]. Every field is an integer;
+/// `tow` is required and the others are `0` when omitted.
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
 struct LnavOptionsInput {
     tow: f64,
+    #[serde(default)]
     alert: f64,
+    #[serde(default)]
     anti_spoof: f64,
+    #[serde(default)]
     integrity: f64,
+    #[serde(default)]
     tlm_message: f64,
 }
 
@@ -453,23 +458,19 @@ pub fn lnav_parity_valid(word30: &[u8], d29_prev: f64, d30_prev: f64) -> Result<
 
 /// Encode clock and ephemeris parameters into LNAV subframes 1-3.
 ///
-/// `params` is the engineering-unit parameter object and `options` the optional
-/// TLM/HOW object (omitted fields default to `0`). Returns the three 300-bit
+/// `params` is the engineering-unit parameter object and `options` the TLM/HOW
+/// object: `tow` is required, other omitted fields are `0`. Returns the three 300-bit
 /// subframes. Throws an `Error` on an out-of-range field. Delegates to
 /// `sidereon_core::navigation::lnav::encode`.
 #[wasm_bindgen(js_name = lnavEncode)]
 pub fn lnav_encode(
     #[wasm_bindgen(unchecked_param_type = "LnavParameters")] params: JsValue,
-    #[wasm_bindgen(unchecked_optional_param_type = "LnavEncodeOptions | null")] options: JsValue,
+    #[wasm_bindgen(unchecked_param_type = "LnavEncodeOptions")] options: JsValue,
 ) -> Result<LnavSubframes, JsValue> {
     let params: LnavParamsInput = crate::decode::from_value(params)
         .map_err(|e| crate::error::type_error(&format!("invalid LNAV params: {e}")))?;
-    let options: LnavOptionsInput = if options.is_undefined() || options.is_null() {
-        LnavOptionsInput::default()
-    } else {
-        crate::decode::from_value(options)
-            .map_err(|e| crate::error::type_error(&format!("invalid LNAV options: {e}")))?
-    };
+    let options: LnavOptionsInput = crate::decode::from_value(options)
+        .map_err(|e| crate::error::type_error(&format!("invalid LNAV options: {e}")))?;
     let [sf1, sf2, sf3] = core_encode(&params.to_core(), &options.to_core()).map_err(lnav_err)?;
     Ok(LnavSubframes {
         subframe1: sf1,

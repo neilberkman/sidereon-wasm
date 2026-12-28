@@ -728,12 +728,10 @@ test("frames transforms, Iau2006Rotation, itrfToGcrfPositionM and refusals", () 
     0.05,
   );
   assertBitsArrayEqual(topo, fx.topocentricSkyfield, "topocentricSkyfield");
-  const topoDefaultAlt = s.itrsToTopocentricSkyfield(
-    Float64Array.of(4200.0, 1200.0, 5100.0),
-    51.4769,
-    -0.0005,
+  assert.throws(
+    () => s.itrsToTopocentricSkyfield(Float64Array.of(4200.0, 1200.0, 5100.0), 51.4769, -0.0005),
+    { name: "TypeError", message: "altitudeKm is required" },
   );
-  assert.equal(topoDefaultAlt.length, 3);
 
   using rotNew = new s.Iau2006Rotation(
     Float64Array.of(2_459_024.5, 0.5),
@@ -791,7 +789,7 @@ test("frames transforms, Iau2006Rotation, itrfToGcrfPositionM and refusals", () 
     (error) => error.detail?.family === "frameTransform",
   );
   assert.throws(
-    () => s.itrsToTopocentricSkyfield(Float64Array.of(1, 2, 3), 95.0, 0.0),
+    () => s.itrsToTopocentricSkyfield(Float64Array.of(1, 2, 3), 95.0, 0.0, 0.0),
     (error) => error.detail?.family === "frameTransform",
   );
 });

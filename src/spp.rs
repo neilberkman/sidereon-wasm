@@ -154,9 +154,9 @@ pub(crate) struct CorrectionsInput {
 /// GPS or BeiDou Klobuchar ionosphere coefficients.
 #[derive(Deserialize, Serialize, Default, Clone, Copy)]
 pub(crate) struct KlobucharInput {
-    #[serde(default, deserialize_with = "crate::exact::vec4")]
+    #[serde(deserialize_with = "crate::exact::vec4")]
     alpha: [f64; 4],
-    #[serde(default, deserialize_with = "crate::exact::vec4")]
+    #[serde(deserialize_with = "crate::exact::vec4")]
     beta: [f64; 4],
     #[serde(default, rename = "nequickGArithmetic", skip_serializing)]
     _nequick_g_arithmetic: crate::ionosphere::MisplacedNequickGArithmetic,
@@ -291,7 +291,6 @@ pub(crate) struct SbasIgpInput {
     lon_deg: f64,
     vertical_delay_m: f64,
     give_variance_m2: Option<f64>,
-    #[serde(default)]
     t0_j2000_s: f64,
     #[serde(default, rename = "nequickGArithmetic")]
     _nequick_g_arithmetic: crate::ionosphere::MisplacedNequickGArithmetic,
@@ -3264,7 +3263,7 @@ export interface RtklibSppRequest {
     observations: SppObservation[];
     initialPositionM?: Vec3 | null;
     corrections?: SppCorrections | null;
-    klobuchar?: { alpha?: Vec4 | null; beta?: Vec4 | null } | null;
+    klobuchar?: { alpha: Vec4; beta: Vec4 } | null;
     /** Defaults to "singleFrequency"; any other code is refused with RtklibSppError("invalidInput"). */
     pseudorangeCode?: PseudorangeCode | null;
 }

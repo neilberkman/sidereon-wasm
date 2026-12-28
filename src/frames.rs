@@ -736,8 +736,8 @@ const CORE_TIME_SCALES: &[CoreTimeScale] = &[
     CoreTimeScale::Tcb,
 ];
 
-fn parse_time_scale_arg(scale: f64) -> Result<CoreTimeScale, JsValue> {
-    enum_arg(scale, "scale", "TimeScale", CORE_TIME_SCALES)
+pub(crate) fn parse_time_scale_arg(scale: f64, field: &str) -> Result<CoreTimeScale, JsValue> {
+    enum_arg(scale, field, "TimeScale", CORE_TIME_SCALES)
 }
 
 #[wasm_bindgen]
@@ -849,7 +849,7 @@ impl TimeScales {
         minute: Option<f64>,
         second: Option<f64>,
     ) -> Result<TimeScales, JsValue> {
-        let scale = parse_time_scale_arg(scale)?;
+        let scale = parse_time_scale_arg(scale, "scale")?;
         let inner = CoreTimeScales::from_scale(
             scale,
             i32_arg(year, "year")?,
@@ -879,7 +879,7 @@ impl TimeScales {
         tables: &TimeTables,
         #[wasm_bindgen(unchecked_optional_param_type = "Ut1Validity | null")] ut1: Option<String>,
     ) -> Result<TimeScales, JsValue> {
-        let scale = parse_time_scale_arg(scale)?;
+        let scale = parse_time_scale_arg(scale, "scale")?;
         let mode = ut1_validity(ut1)?;
         let validated = CoreTimeScales::from_scale_validated_with_tables(
             scale,
@@ -1984,13 +1984,13 @@ pub fn itrs_to_topocentric_skyfield(
     target_itrs_km: &[f64],
     latitude_deg: f64,
     longitude_deg: f64,
-    altitude_km: Option<f64>,
+    #[wasm_bindgen(unchecked_param_type = "number")] altitude_km: Option<f64>,
 ) -> Result<Vec<f64>, JsValue> {
     let target = crate::marshal::vec3("targetItrsKm", target_itrs_km)?;
     let station = sidereon_core::astro::frames::transforms::GeodeticStationKm {
         latitude_deg,
         longitude_deg,
-        altitude_km: altitude_km.unwrap_or(0.0),
+        altitude_km: altitude_km.ok_or_else(|| type_error("altitudeKm is required"))?,
     };
     let (az, el, range) =
         sidereon_core::astro::frames::transforms::itrs_to_topocentric_skyfield(target, &station)

@@ -259,8 +259,8 @@ fn parse_pc_method(label: Option<&str>) -> Result<PcMethod, JsValue> {
 /// Collision-probability options, mirroring `TcaPcOptions`. Per-object position
 /// covariances are optional flat row-major length-9 (3-by-3, km^2) arrays; when
 /// omitted the core's fallback TCA position covariance is used.
-#[derive(Deserialize, Default)]
-#[serde(rename_all = "camelCase", default)]
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
 struct PcOptionsInput {
     hard_body_radius_km: f64,
     method: Option<String>,

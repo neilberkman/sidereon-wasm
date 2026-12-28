@@ -39,9 +39,9 @@ export type SbasSisErrorInput =
       id: string;
       sigmaM?: null;
       sigmaFltM: number;
-      sigmaUireM?: number | null;
-      sigmaAirM?: number | null;
-      sigmaTropoM?: number | null;
+      sigmaUireM: number;
+      sigmaAirM: number;
+      sigmaTropoM: number;
     };
 "#;
 
@@ -308,14 +308,20 @@ impl SbasSisErrorInput {
                 "set either sigmaM or component sigmas, not both",
             ));
         }
+        let component = |name: &str, value: Option<f64>| {
+            value.ok_or_else(|| {
+                type_error(&format!(
+                    "{name} is required: state sigmaM, or all of sigmaFltM, sigmaUireM, \
+                     sigmaAirM and sigmaTropoM"
+                ))
+            })
+        };
         Ok(CoreSbasSisError {
             id,
-            sigma_flt_m: self
-                .sigma_flt_m
-                .ok_or_else(|| type_error("sigmaFltM is required"))?,
-            sigma_uire_m: self.sigma_uire_m.unwrap_or(0.0),
-            sigma_air_m: self.sigma_air_m.unwrap_or(0.0),
-            sigma_tropo_m: self.sigma_tropo_m.unwrap_or(0.0),
+            sigma_flt_m: component("sigmaFltM", self.sigma_flt_m)?,
+            sigma_uire_m: component("sigmaUireM", self.sigma_uire_m)?,
+            sigma_air_m: component("sigmaAirM", self.sigma_air_m)?,
+            sigma_tropo_m: component("sigmaTropoM", self.sigma_tropo_m)?,
         })
     }
 }

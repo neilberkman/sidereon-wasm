@@ -434,7 +434,8 @@ export interface SbasIgpInput {
     lonDeg: number;
     verticalDelayM: number;
     giveVarianceM2?: number | null;
-    t0J2000S?: number | null;
+    /** The time of the delay, in seconds since J2000. "rtklibAgeScaled" reads it. */
+    t0J2000S: number;
 }
 
 export interface SbasIonoGridInput {
@@ -460,8 +461,8 @@ export interface SppRequest {
     epoch?: RinexSppEpochTime | null;
     initialGuess?: Vec4 | null;
     corrections?: SppCorrections | null;
-    klobuchar?: { alpha?: Vec4 | null; beta?: Vec4 | null } | null;
-    beidouKlobuchar?: { alpha?: Vec4 | null; beta?: Vec4 | null } | null;
+    klobuchar?: { alpha: Vec4; beta: Vec4 } | null;
+    beidouKlobuchar?: { alpha: Vec4; beta: Vec4 } | null;
     /** Galileo broadcast [ai0, ai1, ai2]. Null or absent selects GPS Klobuchar. */
     galileoNequick?: Vec3 | null;
     /**
@@ -599,8 +600,8 @@ export type SppRequestArgument = Omit<
     "initialGuess" | "klobuchar" | "beidouKlobuchar" | "galileoNequick"
 > & {
     initialGuess?: Vec4 | number[] | null;
-    klobuchar?: { alpha?: Vec4 | number[] | null; beta?: Vec4 | number[] | null } | null;
-    beidouKlobuchar?: { alpha?: Vec4 | number[] | null; beta?: Vec4 | number[] | null } | null;
+    klobuchar?: { alpha: Vec4 | number[]; beta: Vec4 | number[] } | null;
+    beidouKlobuchar?: { alpha: Vec4 | number[]; beta: Vec4 | number[] } | null;
     /** Galileo broadcast [ai0, ai1, ai2]. Null or absent selects GPS Klobuchar. */
     galileoNequick?: Vec3 | number[] | null;
 };
@@ -2390,8 +2391,8 @@ export type Ut1Validity = "strict" | "permissive";
 export interface ObserveStation {
     latitudeDeg: number;
     longitudeDeg: number;
-    /** Kilometres above the ellipsoid; 0 when omitted. */
-    altitudeKm?: number | null;
+    /** Kilometres above the ellipsoid. */
+    altitudeKm: number;
 }
 
 /** Reduction options of observe; each omitted field takes the engine default. */

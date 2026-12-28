@@ -573,7 +573,7 @@ fn parse_tight_observation(
             .map(|value| core_fusion::TightRangeRateObservation {
                 measured_range_rate_m_s: value.measured_range_rate_m_s,
                 sigma_m_s: value.sigma_m_s,
-                satellite_clock_drift_m_s: value.satellite_clock_drift_m_s.unwrap_or(0.0),
+                satellite_clock_drift_m_s: value.satellite_clock_drift_m_s,
             }),
         carrier_phase: input
             .carrier_phase
@@ -1442,7 +1442,7 @@ export interface FusionTightObservation {
   rangeRate?: {
     measuredRangeRateMS: number;
     sigmaMS: number;
-    satelliteClockDriftMS?: number | null;
+    satelliteClockDriftMS: number;
   } | null;
   carrierPhase?: { phaseRangeM: number; sigmaM: number; floatAmbiguityM: number } | null;
   ionosphereDelayM?: number | null;
@@ -1657,7 +1657,7 @@ struct TightObservationInput {
 struct TightRangeRateInput {
     measured_range_rate_m_s: f64,
     sigma_m_s: f64,
-    satellite_clock_drift_m_s: Option<f64>,
+    satellite_clock_drift_m_s: f64,
 }
 
 #[derive(Deserialize)]

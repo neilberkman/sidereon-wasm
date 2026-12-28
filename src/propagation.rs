@@ -550,7 +550,7 @@ impl StatePropagator {
         let covariance = crate::marshal::covariance6_from_flat("covariance", covariance)?;
         let frame = crate::covariance::parse_frame(input.covariance_frame.as_deref())?;
         let mut options = CovariancePropagationOptions::default();
-        options.process_noise = crate::covariance::process_noise(input.process_noise);
+        options.process_noise = crate::covariance::process_noise(input.process_noise)?;
         options.output_frame = crate::covariance::parse_frame(input.output_frame.as_deref())?;
         self.0
             .propagate_covariance_with_context(
@@ -725,7 +725,8 @@ export interface StatePropagatorOptions {
 export interface CovarianceContextOptions {
     covarianceFrame?: "inertial" | "rtn" | null;
     outputFrame?: "inertial" | "rtn" | null;
-    processNoise?: { qRadialKm2S3?: number | null; qTransverseKm2S3?: number | null; qNormalKm2S3?: number | null } | null;
+    /** All three components together; without the object there is no process noise. */
+    processNoise?: { qRadialKm2S3: number; qTransverseKm2S3: number; qNormalKm2S3: number } | null;
 }
 
 /** A propagated inertial state and its row-major 6-by-6 covariance. */

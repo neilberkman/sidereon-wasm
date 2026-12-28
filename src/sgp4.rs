@@ -99,16 +99,20 @@ pub struct GroundStation {
 
 #[wasm_bindgen]
 impl GroundStation {
-    /// Create a ground station. `altitudeM` defaults to 0.
+    /// Create a ground station. Throws a `TypeError` without `altitudeM`.
     #[wasm_bindgen(constructor)]
-    pub fn new(latitude_deg: f64, longitude_deg: f64, altitude_m: Option<f64>) -> GroundStation {
-        GroundStation {
+    pub fn new(
+        latitude_deg: f64,
+        longitude_deg: f64,
+        #[wasm_bindgen(unchecked_param_type = "number")] altitude_m: Option<f64>,
+    ) -> Result<GroundStation, JsValue> {
+        Ok(GroundStation {
             inner: CoreGroundStation {
                 latitude_deg,
                 longitude_deg,
-                altitude_m: altitude_m.unwrap_or(0.0),
+                altitude_m: altitude_m.ok_or_else(|| type_error("altitudeM is required"))?,
             },
-        }
+        })
     }
 
     #[wasm_bindgen(getter, js_name = latitudeDeg)]

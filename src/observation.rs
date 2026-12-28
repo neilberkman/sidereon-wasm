@@ -47,7 +47,6 @@ fn surface_point_to_object(point: SurfacePoint) -> Result<JsValue, JsValue> {
 struct StationInput {
     latitude_deg: f64,
     longitude_deg: f64,
-    #[serde(default)]
     altitude_km: f64,
 }
 

@@ -265,7 +265,7 @@ test("Tle propagates SGP4 and reports look angles", async () => {
   const v0 = norm3(prop.velocityKmS, 0);
   assert.ok(v0 > 7 && v0 < 8, `ISS speed ${v0} km/s`);
 
-  const station = new GroundStation(37.7749, -122.4194); // San Francisco
+  const station = new GroundStation(37.7749, -122.4194, 0); // San Francisco
   const looks = tle.lookAngles(station, epochs);
   assert.equal(looks.epochCount, 2);
   for (const el of looks.elevationDeg) {
