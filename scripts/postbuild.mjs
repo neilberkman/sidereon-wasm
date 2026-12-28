@@ -3481,7 +3481,7 @@ function adaptSourceParameters(text, className, convert) {
 }
 
 function patchOrbitAdapters(text, path) {
-  if (text.includes("function __cloneAdditionalForces(")) return text;
+  if (text.includes("function __additionalForces(")) return text;
   let patched = text;
   for (const [signature, replacement] of [
     [
@@ -3490,7 +3490,7 @@ function patchOrbitAdapters(text, path) {
     const context = __clonePropagationContext(request?.context);
     let force_handles;
     try {
-        force_handles = __cloneAdditionalForces(request?.additionalForces);
+        force_handles = __additionalForces(request?.additionalForces);
     } catch (error) {
         context?.free();
         throw error;
@@ -3500,24 +3500,24 @@ function patchOrbitAdapters(text, path) {
       "function propagateStateWithSpaceWeather(request, table, context, policy, force_handles) {",
       `function propagateStateWithSpaceWeather(request, table, context, policy) {
     _assertClass(context, PropagationContext);
-    const force_handles = __cloneAdditionalForces(request?.additionalForces);`,
+    const force_handles = __additionalForces(request?.additionalForces);`,
     ],
     [
       "propagateTo(epoch_tdb_seconds, options, force_handles) {",
       `propagateTo(epoch_tdb_seconds, options) {
-        const force_handles = __cloneAdditionalForces(options?.additionalForces);`,
+        const force_handles = __additionalForces(options?.additionalForces);`,
     ],
     [
       "propagateToWithContext(epoch_tdb_seconds, context, options, force_handles) {",
       `propagateToWithContext(epoch_tdb_seconds, context, options) {
         _assertClass(context, PropagationContext);
-        const force_handles = __cloneAdditionalForces(options?.additionalForces);`,
+        const force_handles = __additionalForces(options?.additionalForces);`,
     ],
     [
       "ephemerisWithContext(epochs_tdb_seconds, context, additional_forces) {",
       `ephemerisWithContext(epochs_tdb_seconds, context, additional_forces) {
         _assertClass(context, PropagationContext);
-        additional_forces = __cloneAdditionalForces(additional_forces ?? undefined);`,
+        additional_forces = __additionalForces(additional_forces ?? undefined);`,
     ],
     [
       "constructor(input, force_handles, estimator_handle) {",
@@ -3525,7 +3525,7 @@ function patchOrbitAdapters(text, path) {
         const estimator_handle = __cloneOrbitParameterEstimator(input?.estimator);
         let force_handles;
         try {
-            force_handles = __cloneAdditionalForces(input?.additionalForces);
+            force_handles = __additionalForces(input?.additionalForces);
         } catch (error) {
             estimator_handle?.free();
             throw error;
@@ -3554,22 +3554,22 @@ function patchOrbitAdapters(text, path) {
     [
       "function fitPreciseEphemerisStateSampleOrbit(samples, satellite, options) {",
       `function fitPreciseEphemerisStateSampleOrbit(samples, satellite, options) {
-    samples = __cloneOrientedStateSamples(samples);`,
+    samples = __orientedStateSamples(samples);`,
     ],
     [
       "function fitPreciseEphemerisStateSampleOrbitWithValidity(samples, satellite, options, mode) {",
       `function fitPreciseEphemerisStateSampleOrbitWithValidity(samples, satellite, options, mode) {
-    samples = __cloneOrientedStateSamples(samples);`,
+    samples = __orientedStateSamples(samples);`,
     ],
     [
       "function fitPreciseEphemerisStateSampleOrbits(samples, satellites, options) {",
       `function fitPreciseEphemerisStateSampleOrbits(samples, satellites, options) {
-    samples = __cloneOrientedStateSamples(samples);`,
+    samples = __orientedStateSamples(samples);`,
     ],
     [
       "function fitPreciseEphemerisStateSampleOrbitsWithValidity(samples, satellites, options, mode) {",
       `function fitPreciseEphemerisStateSampleOrbitsWithValidity(samples, satellites, options, mode) {
-    samples = __cloneOrientedStateSamples(samples);`,
+    samples = __orientedStateSamples(samples);`,
     ],
     [
       "function constellationSeasonsSerial(law_indices, laws, trajectories, start_s, end_s, options) {",
@@ -3659,7 +3659,7 @@ function patchOrbitAdapters(text, path) {
     patched = replaceExactly(patched, signature, replacement, `${path}: ${signature}`);
   }
   patched += `
-function __cloneAdditionalForces(forces) {
+function __additionalForces(forces) {
     if (forces === undefined) return [];
     if (!Array.isArray(forces)) throw new TypeError("additionalForces must be an array of ForceModel handles");
     for (const force of forces) {
@@ -3667,7 +3667,7 @@ function __cloneAdditionalForces(forces) {
             throw new TypeError("additionalForces must contain live ForceModel handles");
         }
     }
-    return Array.from(forces, force => ForceModel.prototype.clone.call(force));
+    return forces;
 }
 
 const __cloneContextHandle = PropagationContext.prototype.__cloneHandle;
@@ -3676,15 +3676,11 @@ const __cloneRtklibSppOptionsHandle = RtklibSppOptions.prototype.__cloneHandle;
 const __cloneNormalizedQrOptionsHandle = NormalizedQrOptions.prototype.__cloneHandle;
 const __cloneOrbitParameterEstimatorHandle = OrbitParameterEstimator.prototype.__cloneHandle;
 const __cloneHasMt1ContextHandle = HasMt1Context.prototype.__cloneHandle;
-const __cloneOrientedStateSampleHandle = OrientedPreciseEphemerisStateSample.prototype.__cloneHandle;
 const __cloneEphemerisSourceHandle = EphemerisSource.prototype.__cloneHandle;
-const __cloneGnssAttitudeLawHandle = GnssAttitudeLaw.prototype.__cloneHandle;
-const __cloneOrbitAttitudeTrajectoryHandle = OrbitAttitudeTrajectory.prototype.__cloneHandle;
 const __cloneReceiverGridHandle = ReceiverGrid.prototype.__cloneHandle;
 const __cloneGeometryQualityThresholdsHandle = GeometryQualityThresholds.prototype.__cloneHandle;
 const __cloneBroadcastEphemerisHandle = BroadcastEphemeris.prototype.__cloneHandle;
 const __clonePppRangeCorrectionsHandle = PppRangeCorrections.prototype.__cloneHandle;
-const __cloneSp3Handle = Sp3.prototype.__cloneHandle;
 const __cloneHorizonEarthModelHandle = HorizonEarthModel.prototype.__cloneHandle;
 const __horizonStationToPlain = HorizonStation.prototype.__toPlain;
 const __sidereonInternalCall = Symbol("sidereonInternalCall");
@@ -3694,15 +3690,11 @@ delete RtklibSppOptions.prototype.__cloneHandle;
 delete NormalizedQrOptions.prototype.__cloneHandle;
 delete OrbitParameterEstimator.prototype.__cloneHandle;
 delete HasMt1Context.prototype.__cloneHandle;
-delete OrientedPreciseEphemerisStateSample.prototype.__cloneHandle;
 delete EphemerisSource.prototype.__cloneHandle;
-delete GnssAttitudeLaw.prototype.__cloneHandle;
-delete OrbitAttitudeTrajectory.prototype.__cloneHandle;
 delete ReceiverGrid.prototype.__cloneHandle;
 delete GeometryQualityThresholds.prototype.__cloneHandle;
 delete BroadcastEphemeris.prototype.__cloneHandle;
 delete PppRangeCorrections.prototype.__cloneHandle;
-delete Sp3.prototype.__cloneHandle;
 delete HorizonEarthModel.prototype.__cloneHandle;
 delete HorizonStation.prototype.__toPlain;
 
@@ -3857,7 +3849,7 @@ function __toOwnedRinexSppSource(source) {
     }
 }
 
-function __cloneOrientedStateSamples(samples) {
+function __orientedStateSamples(samples) {
     if (!Array.isArray(samples)) {
         throw new TypeError("samples must be an array of OrientedPreciseEphemerisStateSample handles");
     }
@@ -3866,27 +3858,19 @@ function __cloneOrientedStateSamples(samples) {
             throw new TypeError("samples must contain live OrientedPreciseEphemerisStateSample handles");
         }
     }
-    return Array.from(samples, sample => __cloneOrientedStateSampleHandle.call(sample));
+    return samples;
 }
 
-function __cloneSp3Array(products) {
-    if (!Array.isArray(products)) {
-        throw new TypeError("products must be an array of Sp3 handles");
+function __liveHandles(values, name, handleClass) {
+    if (!Array.isArray(values)) {
+        throw new TypeError(name + " must be an array of " + handleClass.name + " handles");
     }
-    const cloned = [];
-    try {
-        for (let i = 0; i < products.length; i++) {
-            const product = products[i];
-            if (!(product instanceof Sp3) || !product.__wbg_ptr) {
-                throw new TypeError("products[" + i + "] must be a live Sp3 handle");
-            }
-            cloned.push(__cloneSp3Handle.call(product));
+    for (let i = 0; i < values.length; i++) {
+        if (!(values[i] instanceof handleClass) || !values[i].__wbg_ptr) {
+            throw new TypeError(name + "[" + i + "] must be a live " + handleClass.name + " handle");
         }
-    } catch (error) {
-        for (const handle of cloned) handle.free();
-        throw error;
     }
-    return cloned;
+    return values;
 }
 
 function __toOwnedEphemerisSource(source) {
@@ -3927,28 +3911,22 @@ function __packConstellationSeasonsInputs(lawsInput, trajectoriesInput) {
     const lawIndices = new Int32Array(n);
     const laws = [];
     const trajectories = [];
-    try {
-        for (let i = 0; i < n; i++) {
-            const law = lawsInput[i];
-            if (law == null) {
-                lawIndices[i] = -1;
-            } else {
-                if (!(law instanceof GnssAttitudeLaw) || !law.__wbg_ptr) {
-                    throw new TypeError("laws[" + i + "] must be a live GnssAttitudeLaw handle or null/undefined");
-                }
-                lawIndices[i] = laws.length;
-                laws.push(__cloneGnssAttitudeLawHandle.call(law));
+    for (let i = 0; i < n; i++) {
+        const law = lawsInput[i];
+        if (law == null) {
+            lawIndices[i] = -1;
+        } else {
+            if (!(law instanceof GnssAttitudeLaw) || !law.__wbg_ptr) {
+                throw new TypeError("laws[" + i + "] must be a live GnssAttitudeLaw handle or null/undefined");
             }
-            const traj = isFn ? trajectoriesInput(i) : trajectoriesInput[i];
-            if (!(traj instanceof OrbitAttitudeTrajectory) || !traj.__wbg_ptr) {
-                throw new TypeError("trajectories[" + i + "] must be a live OrbitAttitudeTrajectory handle");
-            }
-            trajectories.push(__cloneOrbitAttitudeTrajectoryHandle.call(traj));
+            lawIndices[i] = laws.length;
+            laws.push(law);
         }
-    } catch (error) {
-        for (const h of laws) h.free();
-        for (const h of trajectories) h.free();
-        throw error;
+        const traj = isFn ? trajectoriesInput(i) : trajectoriesInput[i];
+        if (!(traj instanceof OrbitAttitudeTrajectory) || !traj.__wbg_ptr) {
+            throw new TypeError("trajectories[" + i + "] must be a live OrbitAttitudeTrajectory handle");
+        }
+        trajectories.push(traj);
     }
     return { lawIndices, laws, trajectories };
 }
@@ -4118,33 +4096,16 @@ function __normalizePredictionQualityOptions(options, explicitGrid) {
       `${path}: ${operation}`,
     );
   }
-  for (const [signature, fnName, operation] of [
-    [
-      "function sp3OrbitEvents(products, options) {",
-      "sp3OrbitEvents",
-      "sp3OrbitEvents non-consuming Sp3[] adapter",
-    ],
-    [
-      "function sp3ClockEvents(products, options) {",
-      "sp3ClockEvents",
-      "sp3ClockEvents non-consuming Sp3[] adapter",
-    ],
+  for (const signature of [
+    "function sp3OrbitEvents(products, options) {",
+    "function sp3ClockEvents(products, options) {",
   ]) {
     patched = replaceExactly(
       patched,
       signature,
       `${signature}
-    if (arguments[2] !== __sidereonInternalCall) {
-        const cloned = __cloneSp3Array(products);
-        try {
-            return ${fnName}(cloned, options, __sidereonInternalCall);
-        } finally {
-            for (const handle of cloned) {
-                if (handle.__wbg_ptr) handle.free();
-            }
-        }
-    }`,
-      `${path}: ${operation}`,
+    __liveHandles(products, "products", Sp3);`,
+      `${path}: ${signature}`,
     );
   }
   for (const [signature, call, operation] of [
@@ -4251,48 +4212,18 @@ function __normalizePredictionQualityOptions(options, explicitGrid) {
     }`,
     `${path}: decodeCcsdsCuc CcsdsCucPField adapter`,
   );
-  patched = replaceExactly(
-    patched,
+  for (const signature of [
     "function lookAngleBatchAtInstants(satellites, station, instants) {",
-    `function lookAngleBatchAtInstants(satellites, station, instants) {
-    if (arguments[3] !== __sidereonInternalCall) {
-        const clonedSats = __cloneTleArray(satellites);
-        let clonedInstants = [];
-        try {
-            clonedInstants = __cloneClockInstantArray(instants);
-            return lookAngleBatchAtInstants(clonedSats, station, clonedInstants, __sidereonInternalCall);
-        } finally {
-            for (const h of clonedSats) {
-                if (h.__wbg_ptr) h.free();
-            }
-            for (const h of clonedInstants) {
-                if (h.__wbg_ptr) h.free();
-            }
-        }
-    }`,
-    `${path}: lookAngleBatchAtInstants non-consuming adapter`,
-  );
-  patched = replaceExactly(
-    patched,
     "function lookAngleBatchAtInstantsWithValidity(satellites, station, instants, ut1) {",
-    `function lookAngleBatchAtInstantsWithValidity(satellites, station, instants, ut1) {
-    if (arguments[4] !== __sidereonInternalCall) {
-        const clonedSats = __cloneTleArray(satellites);
-        let clonedInstants = [];
-        try {
-            clonedInstants = __cloneClockInstantArray(instants);
-            return lookAngleBatchAtInstantsWithValidity(clonedSats, station, clonedInstants, ut1, __sidereonInternalCall);
-        } finally {
-            for (const h of clonedSats) {
-                if (h.__wbg_ptr) h.free();
-            }
-            for (const h of clonedInstants) {
-                if (h.__wbg_ptr) h.free();
-            }
-        }
-    }`,
-    `${path}: lookAngleBatchAtInstantsWithValidity non-consuming adapter`,
-  );
+  ]) {
+    patched = replaceExactly(
+      patched,
+      signature,
+      `${signature}
+    __liveHandles(instants, "instants", ClockInstant);`,
+      `${path}: ${signature}`,
+    );
+  }
   for (const [fnName, first, middleArgs] of [
     ["predictWithMedia", "source", "satellite, receiver_ecef_m, t_rx_j2000_s"],
     ["predictWithMediaSp3", "sp3", "satellite, receiver_ecef_m, t_rx_j2000_s"],
@@ -4344,78 +4275,12 @@ function __normalizePredictionQualityOptions(options, explicitGrid) {
     `${path}: observeFromBodySurface non-consuming kernel adapter`,
   );
   patched += `
-const __cloneClockInstantHandle = ClockInstant.prototype.__cloneClockInstantHandle;
-const __cloneTleHandle = Tle.prototype.__cloneTleHandle;
 const __cloneIonexHandle = Ionex.prototype.__cloneIonexHandle;
 const __cloneSpkHandle = Spk.prototype.__cloneSpkHandle;
 const __cloneSpkKernelsHandle = SpkKernels.prototype.__cloneSpkKernelsHandle;
-const __cloneModernBroadcastRecordHandle = ModernBroadcastRecord.prototype.__cloneModernBroadcastRecordHandle;
-delete ClockInstant.prototype.__cloneClockInstantHandle;
-delete Tle.prototype.__cloneTleHandle;
 delete Ionex.prototype.__cloneIonexHandle;
 delete Spk.prototype.__cloneSpkHandle;
 delete SpkKernels.prototype.__cloneSpkKernelsHandle;
-delete ModernBroadcastRecord.prototype.__cloneModernBroadcastRecordHandle;
-
-function __cloneClockInstantArray(instants) {
-    if (!Array.isArray(instants)) {
-        throw new TypeError("instants must be an array of ClockInstant handles");
-    }
-    const cloned = [];
-    try {
-        for (let i = 0; i < instants.length; i++) {
-            const inst = instants[i];
-            if (!(inst instanceof ClockInstant) || !inst.__wbg_ptr) {
-                throw new TypeError("instants[" + i + "] must be a live ClockInstant handle");
-            }
-            cloned.push(__cloneClockInstantHandle.call(inst));
-        }
-    } catch (error) {
-        for (const h of cloned) h.free();
-        throw error;
-    }
-    return cloned;
-}
-
-function __cloneTleArray(satellites) {
-    if (!Array.isArray(satellites)) {
-        throw new TypeError("satellites must be an array of Tle handles");
-    }
-    const cloned = [];
-    try {
-        for (let i = 0; i < satellites.length; i++) {
-            const sat = satellites[i];
-            if (!(sat instanceof Tle) || !sat.__wbg_ptr) {
-                throw new TypeError("satellites[" + i + "] must be a live Tle handle");
-            }
-            cloned.push(__cloneTleHandle.call(sat));
-        }
-    } catch (error) {
-        for (const h of cloned) h.free();
-        throw error;
-    }
-    return cloned;
-}
-
-function __cloneModernBroadcastRecordArray(records) {
-    if (!Array.isArray(records)) {
-        throw new TypeError("records must be an array of ModernBroadcastRecord handles");
-    }
-    const cloned = [];
-    try {
-        for (let i = 0; i < records.length; i++) {
-            const rec = records[i];
-            if (!(rec instanceof ModernBroadcastRecord) || !rec.__wbg_ptr) {
-                throw new TypeError("records[" + i + "] must be a live ModernBroadcastRecord handle");
-            }
-            cloned.push(__cloneModernBroadcastRecordHandle.call(rec));
-        }
-    } catch (error) {
-        for (const h of cloned) h.free();
-        throw error;
-    }
-    return cloned;
-}
 
 function __extractIonosphereSlot(iono) {
     if (iono instanceof Ionex) {
@@ -4551,41 +4416,19 @@ for (const [proto, methodName, argIndex] of [
 ]) {
     const orig = proto[methodName];
     proto[methodName] = function(...args) {
-        const cloned = __cloneClockInstantArray(args[argIndex]);
-        args[argIndex] = cloned;
-        try {
-            return orig.apply(this, args);
-        } finally {
-            for (const h of cloned) {
-                if (h.__wbg_ptr) h.free();
-            }
-        }
+        __liveHandles(args[argIndex], "instants", ClockInstant);
+        return orig.apply(this, args);
     };
 }
 
 const __origExtendModernRecords = BroadcastEphemeris.prototype.extendModernRecords;
 BroadcastEphemeris.prototype.extendModernRecords = function(records) {
-    "Ionex",
-    const cloned = __cloneModernBroadcastRecordArray(records);
-    try {
-        return __origExtendModernRecords.call(this, cloned);
-    } finally {
-        for (const h of cloned) {
-            if (h.__wbg_ptr) h.free();
-        }
-    }
+    return __origExtendModernRecords.call(this, __liveHandles(records, "records", ModernBroadcastRecord));
 };
 
 const __origFromModernEphemerides = RinexNavFile.fromModernEphemerides;
 RinexNavFile.fromModernEphemerides = function(records) {
-    const cloned = __cloneModernBroadcastRecordArray(records);
-    try {
-        return __origFromModernEphemerides.call(this, cloned);
-    } finally {
-        for (const h of cloned) {
-            if (h.__wbg_ptr) h.free();
-        }
-    }
+    return __origFromModernEphemerides.call(this, __liveHandles(records, "records", ModernBroadcastRecord));
 };
 `;
   patched = adaptSourceParameters(patched, "RinexSppSource", "__toOwnedRinexSppSource");
@@ -4596,6 +4439,7 @@ RinexNavFile.fromModernEphemerides = function(records) {
     "CartesianState",
     "DegradationParams",
     "ExactEpoch",
+    "Ionex",
     "ObservationFilter",
     "OpmCovariance",
     "OpmKeplerian",
@@ -4628,8 +4472,48 @@ RinexNavFile.fromModernEphemerides = function(records) {
   if (unreached.length > 0) {
     throw new Error(`${path}: no call takes a ${unreached.join(", ")} by value`);
   }
+  // The classes that calls take in an array: a call gets a copy of each handle.
+  const copiedInArrays = [
+    "BroadcastRecordJs",
+    "ClockInstant",
+    "ForceModel",
+    "GnssAttitudeLaw",
+    "GroundStation",
+    "Iers2010EopSample",
+    "InertialPositionSample",
+    "Ionex",
+    "ModernBroadcastRecord",
+    "OemCovariance",
+    "OemSegment",
+    "OemState",
+    "OpmManeuver",
+    "OrbitAttitudeTrajectory",
+    "OrientedPreciseEphemerisStateSample",
+    "PolarMotionSample",
+    "PppPcvSample",
+    "PppReceiverAntennaFrequency",
+    "Sp3",
+    "TrajectorySample",
+    "VariationalEpoch",
+  ];
+  for (const className of copiedInArrays) {
+    const signature = `if (!(jsValue instanceof ${className})) {
+            return 0;
+        }
+        return jsValue.__destroy_into_raw();`;
+    patched = replaceExactly(
+      patched,
+      signature,
+      `if (!(jsValue instanceof ${className}) || !jsValue.__wbg_ptr) {
+            return 0;
+        }
+        return __copyHandles.get(${className}).call(jsValue).__destroy_into_raw();`,
+      `${path}: ${className} in an array`,
+    );
+  }
+  const copiedClasses = [...new Set([...copied, ...copiedInArrays])];
   patched += `
-const __copyHandles = new Map([${copied.join(", ")}].map((handleClass) => {
+const __copyHandles = new Map([${copiedClasses.join(", ")}].map((handleClass) => {
     const copy = handleClass.prototype.__copyHandle ?? handleClass.prototype.clone;
     delete handleClass.prototype.__copyHandle;
     return [handleClass, copy];

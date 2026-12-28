@@ -1,9 +1,10 @@
 use serde::{Deserialize, Serialize};
 use wasm_bindgen::prelude::*;
 
+use sidereon_core::astro::covariance::RtnFrameError;
 use sidereon_core::astro::relative::{
-    cw_propagate as core_cw_propagate, cw_stm as core_cw_stm,
-    lvlh_to_inertial_rotation as core_lvlh_to_inertial_rotation,
+    absolute_from_relative as core_absolute_from_relative, cw_propagate as core_cw_propagate,
+    cw_stm as core_cw_stm, lvlh_to_inertial_rotation as core_lvlh_to_inertial_rotation,
     mean_motion_circular as core_mean_motion_circular,
     mean_motion_from_state as core_mean_motion_from_state, relative_state as core_relative_state,
     ric_to_inertial_rotation as core_ric_to_inertial_rotation,
@@ -55,8 +56,23 @@ fn state_from_js(value: JsValue, name: &str) -> Result<CartesianState, JsValue> 
     Ok(CartesianState::new(input.epoch_s, position, velocity))
 }
 
-fn rtn_error<E: core::fmt::Debug>(err: E) -> JsValue {
-    engine_error(format!("{err:?}"))
+fn rtn_error(error: RtnFrameError) -> JsValue {
+    match error {
+        RtnFrameError::InvalidInput { field, reason } => engine_error(format!("{field}: {reason}")),
+        other => engine_error(other.message()),
+    }
+}
+
+/// An error of a call with two states names the state that it is about: the engine names
+/// the members of every other state itself.
+fn chief_error(error: RtnFrameError) -> JsValue {
+    match error {
+        RtnFrameError::InvalidInput { field, reason } if !field.contains('.') => {
+            engine_error(format!("chief.{field}: {reason}"))
+        }
+        RtnFrameError::InvalidInput { .. } => rtn_error(error),
+        other => engine_error(format!("chief: {}", other.message())),
+    }
 }
 
 fn state_to_js(state: CartesianState) -> Result<JsValue, JsValue> {
@@ -108,6 +124,9 @@ pub fn lvlh_rotation(position_km: &[f64], velocity_km_s: &[f64]) -> Result<Vec<f
     ))
 }
 
+/// The state of the deputy relative to the chief in the rotating radial, transverse and
+/// normal axes of the chief. The states have to be for one instant; the result carries the
+/// epoch of the deputy.
 #[wasm_bindgen(js_name = relativeState, unchecked_return_type = "InertialStateValue")]
 pub fn relative_state(
     #[wasm_bindgen(unchecked_param_type = "InertialStateInput")] chief: JsValue,
@@ -115,7 +134,19 @@ pub fn relative_state(
 ) -> Result<JsValue, JsValue> {
     let chief = state_from_js(chief, "chief")?;
     let deputy = state_from_js(deputy, "deputy")?;
-    state_to_js(core_relative_state(&chief, &deputy).map_err(rtn_error)?)
+    state_to_js(core_relative_state(&chief, &deputy).map_err(chief_error)?)
+}
+
+/// The inertial state of a deputy from its state relative to the chief: the inverse of
+/// `relativeState` for the same chief. The result carries the epoch of the chief.
+#[wasm_bindgen(js_name = absoluteFromRelative, unchecked_return_type = "InertialStateValue")]
+pub fn absolute_from_relative(
+    #[wasm_bindgen(unchecked_param_type = "InertialStateInput")] chief: JsValue,
+    #[wasm_bindgen(unchecked_param_type = "InertialStateInput")] relative: JsValue,
+) -> Result<JsValue, JsValue> {
+    let chief = state_from_js(chief, "chief")?;
+    let relative = state_from_js(relative, "relative")?;
+    state_to_js(core_absolute_from_relative(&chief, &relative).map_err(chief_error)?)
 }
 
 /// Clohessy-Wiltshire state transition matrix over `dt_s` seconds at mean motion

@@ -17,6 +17,7 @@ use crate::orbit_state::CartesianState;
 
 /// Absolute TDB and elapsed TT values for one requested epoch.
 #[wasm_bindgen]
+#[derive(Clone)]
 pub struct VariationalEpoch(pub(crate) CoreEpoch);
 
 #[wasm_bindgen]
@@ -143,7 +144,7 @@ impl VariationalState {
 }
 
 /// Integrate the state, state transition matrices and sensitivity matrices at the requested epochs.
-/// The epoch handles are consumed. `integrator` is `"dp54"`, Dormand-Prince 5(4),
+/// The call copies the handles; the caller frees them. `integrator` is `"dp54"`, Dormand-Prince 5(4),
 /// or `"rk4"`; with null the engine selects the method, Dormand-Prince 8(5,3).
 #[wasm_bindgen(js_name = propagateVariational)]
 pub fn propagate_variational(

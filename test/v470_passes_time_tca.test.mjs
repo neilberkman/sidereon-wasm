@@ -619,7 +619,12 @@ test("covarianceFrame: split-TT TimeScales, TEME-to-GCRS matrix/covariance, and 
   const chaserL2 = "2 25544  51.6414 295.8524 0003435 262.6267 202.7868 15.64005638121100";
   const startUs = 1_530_640_800_000_000n; // 2018-07-03T18:00:00Z = JD(2458302.5, 0.75)
   const endUs = 1_530_662_400_000_000n; // 2018-07-04T00:00:00Z = JD(2458303.5, 0.0)
-  const conjs = s.findTcaCandidates(issL1, issL2, issL1, chaserL2, startUs, endUs);
+  const conjs = s.findTcaCandidates(
+    { line1: issL1, line2: issL2 },
+    { line1: issL1, line2: chaserL2 },
+    startUs,
+    endUs,
+  );
   assert.ok(conjs.length > 0);
   const conj = conjs[0];
 

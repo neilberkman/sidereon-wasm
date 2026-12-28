@@ -570,6 +570,13 @@ function propagateTle(input, options) {
   return { position_km: positionKm, velocity_km_s: velocityKmS };
 }
 
+function propagateMinutes(input, options) {
+  only(input, "tle", "minutes_since_epoch");
+  const minutes = Float64Array.of(input.minutes_since_epoch);
+  const { positionKm, velocityKmS } = satellite(input, options).propagateMinutes(minutes);
+  return { position_km: positionKm, velocity_km_s: velocityKmS };
+}
+
 function lookAngle(input, options) {
   only(input, "tle", "station", "time");
   const epochs = BigInt64Array.of(utcMicroseconds(input.time));
@@ -716,6 +723,7 @@ export const adapters = {
   "ionosphere.klobuchar_delay": klobuchar,
   "ionosphere.galileo_nequick_delay": nequick,
   "sgp4.propagate": propagateTle,
+  "sgp4.propagate_minutes": propagateMinutes,
   "passes.look_angle": lookAngle,
   "passes.find": findPasses,
   "passes.find_elements": findPassesOfElements,
@@ -766,7 +774,7 @@ const TEXTS = [
   [/^invalid geodesic input lat1_deg:/, ["invalid_input", "latitude_1_deg"]],
   [/^mergeSp3 requires at least one SP3 product/, ["invalid_input", "products"]],
   [/^invalid input coordinate: out of range/, ["invalid_input", undefined]],
-  [/^ZeroPosition$/, ["invalid_input", undefined]],
+  [/^chief: /, ["invalid_input", "chief"]],
   [/merge systems filter/, ["invalid_input", "systems"]],
   [
     /merge outlier_reject applies only to precedence combination/,

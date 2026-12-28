@@ -2,7 +2,7 @@
 //!
 //! Thin wrapper over `sidereon_core::astro::coverage`. The look-angle grid and
 //! its visibility / access-count / max-elevation reductions all live in the
-//! crate; this layer only collects the wrapped TLE satellites and ground
+//! crate; this layer only collects the satellites and ground
 //! stations, calls the scalar kernel grid builder, and re-encodes the cells and
 //! reductions. The grid is row-major `[satellite][station]`.
 
@@ -12,12 +12,12 @@ use sidereon_core::astro::coverage::{
     look_angles_batch_with_validity, station_coverage, try_access_counts, try_max_elevation,
     try_visible_mask, LookAngleGrid,
 };
-use sidereon_core::astro::sgp4::Satellite;
 use sidereon_core::astro::time::DegradeReason;
 
 use crate::error::{index_arg, type_error, ut1_validity};
 use crate::marshal::utc_instant;
-use crate::sgp4::{GroundStation, Tle};
+use crate::satellites::satellites_of;
+use crate::sgp4::GroundStation;
 
 #[wasm_bindgen(typescript_custom_section)]
 const COVERAGE_TYPES: &str = r#"
@@ -193,7 +193,9 @@ impl CoverageGrid {
 /// reports the departure in `ut1Degraded`.
 #[wasm_bindgen(js_name = coverageLookAngles)]
 pub fn coverage_look_angles(
-    satellites: Vec<Tle>,
+    #[wasm_bindgen(unchecked_param_type = "readonly Sgp4SatelliteInput[]")] satellites: Vec<
+        JsValue,
+    >,
     stations: Vec<GroundStation>,
     epoch_unix_us: js_sys::BigInt,
     ut1: Option<String>,
@@ -207,10 +209,7 @@ pub fn coverage_look_angles(
     if stations.is_empty() {
         return Err(type_error("stations must not be empty"));
     }
-    let sats: Vec<Satellite> = satellites
-        .iter()
-        .map(|tle| tle.core_satellite().clone())
-        .collect();
+    let sats = satellites_of(&satellites)?;
     let core_stations: Vec<_> = stations.iter().map(GroundStation::core).collect();
     let datetime = utc_instant("epochUnixUs", epoch_unix_us)?;
     let validated = look_angles_batch_with_validity(&sats, &core_stations, datetime, mode);

@@ -3,10 +3,10 @@ use wasm_bindgen::prelude::*;
 
 use sidereon_core::astro::elements::{ClassicalElements, OrbitType};
 use sidereon_core::astro::equinoctial::{
-    coe2eq as core_coe2eq, coe2mee as core_coe2mee, eq2coe as core_eq2coe, eq2rv as core_eq2rv,
-    mee2coe as core_mee2coe, mee2rv as core_mee2rv, rv2eq as core_rv2eq, rv2mee as core_rv2mee,
-    EquinoctialElements as CoreEq, ModifiedEquinoctialElements as CoreMee,
-    RetrogradeFactor as CoreRetrogradeFactor,
+    coe2eq as core_coe2eq, coe2mee as core_coe2mee, eq2coe as core_eq2coe, eq2mee as core_eq2mee,
+    eq2rv as core_eq2rv, mee2coe as core_mee2coe, mee2eq as core_mee2eq, mee2rv as core_mee2rv,
+    rv2eq as core_rv2eq, rv2mee as core_rv2mee, EquinoctialElements as CoreEq,
+    ModifiedEquinoctialElements as CoreMee, RetrogradeFactor as CoreRetrogradeFactor,
 };
 
 use crate::domain_error::equinoctial_error;
@@ -445,4 +445,31 @@ pub fn mee2rv(
 ) -> Result<JsValue, JsValue> {
     let (r, v) = core_mee2rv(&mee_from_js(mee)?, mu_km3_s2).map_err(equinoctial_error)?;
     state_to_js(r, v)
+}
+
+/// Convert mean-longitude equinoctial elements to modified equinoctial elements.
+///
+/// Every result is the double nearest to the exact value for the given inputs.
+///
+/// Input range and refusals: as `eq2coe`.
+#[wasm_bindgen(js_name = eq2mee, unchecked_return_type = "ModifiedEquinoctialElements")]
+pub fn eq2mee(
+    #[wasm_bindgen(unchecked_param_type = "EquinoctialElements")] eq: JsValue,
+) -> Result<JsValue, JsValue> {
+    mee_to_js(core_eq2mee(&eq_from_js(eq)?).map_err(equinoctial_error)?)
+}
+
+/// Convert modified equinoctial elements to mean-longitude equinoctial elements.
+///
+/// Every result is the double nearest to the exact value for the given inputs.
+///
+/// Input range: as `mee2coe`. Parabolic orbits are refused with `detail.cause.kind`
+/// `"parabolicEquinoctial"`, and an inclination within `1e-10` rad of the pole of the
+/// retrograde factor with `"retrogradePole"`. Refusals throw an `Error` with
+/// `detail.family` `"equinoctial"`.
+#[wasm_bindgen(js_name = mee2eq, unchecked_return_type = "EquinoctialElements")]
+pub fn mee2eq(
+    #[wasm_bindgen(unchecked_param_type = "ModifiedEquinoctialElements")] mee: JsValue,
+) -> Result<JsValue, JsValue> {
+    eq_to_js(core_mee2eq(&mee_from_js(mee)?).map_err(equinoctial_error)?)
 }

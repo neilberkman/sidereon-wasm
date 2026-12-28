@@ -950,6 +950,7 @@ impl BroadcastEvaluation {
 
 /// One GPS, Galileo, or BeiDou broadcast ephemeris record from RINEX NAV.
 #[wasm_bindgen]
+#[derive(Clone)]
 pub struct BroadcastRecordJs {
     pub(crate) inner: BroadcastRecord,
 }
@@ -2108,11 +2109,6 @@ impl ModernBroadcastRecord {
         Ok(Self { inner })
     }
 
-    #[wasm_bindgen(skip_typescript, js_name = __cloneModernBroadcastRecordHandle)]
-    pub fn __clone_handle(&self) -> ModernBroadcastRecord {
-        self.clone()
-    }
-
     #[wasm_bindgen(getter)]
     pub fn satellite(&self) -> String {
         self.inner.satellite_id.to_string()
@@ -3225,7 +3221,7 @@ pub fn parse_rinex_nav_lenient(bytes: &[u8]) -> Result<RinexNavParse, JsValue> {
 }
 
 /// Encode an arbitrary caller-supplied list of broadcast records as RINEX NAV
-/// text. The list is consumed by the WASM boundary and the bytes are produced
+/// text. The call copies the records and the bytes are produced
 /// by the core's deterministic encoder. Throws an `Error` for a record set the
 /// writer refuses (see `BroadcastEphemeris.toRinexString`).
 #[wasm_bindgen(js_name = encodeRinexNav)]

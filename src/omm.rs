@@ -6,9 +6,10 @@ use serde::{Deserialize, Serialize};
 use wasm_bindgen::prelude::*;
 
 use sidereon_core::astro::omm::{
-    encode_csv, encode_csv_discarding_comments, encode_json, encode_json_discarding_comments,
-    encode_kvn, encode_kvn_lenient, encode_xml, encode_xml_lenient, parse_csv, parse_csv_array,
-    parse_json, parse_json_array, parse_kvn, parse_xml, parse_xml_all, Omm as CoreOmm,
+    encode_csv, encode_csv_discarding_comments, encode_json, encode_json_array,
+    encode_json_array_discarding_comments, encode_json_discarding_comments, encode_kvn,
+    encode_kvn_lenient, encode_xml, encode_xml_lenient, parse_csv, parse_csv_array, parse_json,
+    parse_json_array, parse_kvn, parse_xml, parse_xml_all, Omm as CoreOmm,
     OmmArray as CoreOmmArray, OmmComments as CoreOmmComments, OmmCovariance as CoreOmmCovariance,
     OmmEpoch as CoreOmmEpoch, OmmSpacecraft as CoreOmmSpacecraft,
     OmmUserDefined as CoreOmmUserDefined,
@@ -749,6 +750,14 @@ impl Omm {
             .map_err(omm_error)
     }
 
+    /// An independent copy of this message, which the caller frees too.
+    #[allow(clippy::should_implement_trait)]
+    pub fn clone(&self) -> Omm {
+        Omm {
+            inner: self.inner.clone(),
+        }
+    }
+
     /// Encode this OMM to CCSDS OMM XML text. Throws an `OmmError` for what
     /// the XML reader would not return unchanged.
     #[wasm_bindgen(js_name = toXmlString)]
@@ -881,4 +890,50 @@ pub fn parse_omm_json_array(text: &str) -> Result<JsValue, JsValue> {
 #[wasm_bindgen(js_name = parseOmmCsvArray, unchecked_return_type = "OmmArray")]
 pub fn parse_omm_csv_array(text: &str) -> Result<JsValue, JsValue> {
     omm_array_js(parse_csv_array(text).map_err(omm_error)?)
+}
+
+fn omms_of(omms: &[JsValue]) -> Result<Vec<CoreOmm>, JsValue> {
+    omms.iter()
+        .enumerate()
+        .map(|(index, omm)| {
+            crate::handles::copy_of::<Omm>(omm, &format!("omms[{index}]"), "an Omm", "omm")
+                .map(|omm| omm.inner)
+        })
+        .collect()
+}
+
+/// Encode messages as one GP JSON array, which `parseOmmJsonArray` reads. The messages stay
+/// with the caller. Throws an `OmmError` (`IN_RECORD`, with the index) for a message that
+/// GP JSON cannot carry, as `Omm.toJsonString`.
+#[wasm_bindgen(js_name = encodeOmmJsonArray)]
+pub fn encode_omm_json_array(
+    #[wasm_bindgen(unchecked_param_type = "readonly Omm[]")] omms: Vec<JsValue>,
+) -> Result<String, JsValue> {
+    encode_json_array(&omms_of(&omms)?).map_err(omm_error)
+}
+
+/// `encodeOmmJsonArray` without the comments that GP JSON cannot carry.
+#[wasm_bindgen(js_name = encodeOmmJsonArrayDiscardingComments)]
+pub fn encode_omm_json_array_discarding_comments(
+    #[wasm_bindgen(unchecked_param_type = "readonly Omm[]")] omms: Vec<JsValue>,
+) -> Result<String, JsValue> {
+    encode_json_array_discarding_comments(&omms_of(&omms)?).map_err(omm_error)
+}
+
+/// Encode messages as one GP CSV table with a header row, which `parseOmmCsvArray` reads.
+/// The messages stay with the caller. Throws an `OmmError` (`IN_RECORD`, with the index)
+/// for a message that GP CSV cannot carry, as `Omm.toCsvString`.
+#[wasm_bindgen(js_name = encodeOmmCsvArray)]
+pub fn encode_omm_csv_array(
+    #[wasm_bindgen(unchecked_param_type = "readonly Omm[]")] omms: Vec<JsValue>,
+) -> Result<String, JsValue> {
+    encode_csv(&omms_of(&omms)?).map_err(omm_error)
+}
+
+/// `encodeOmmCsvArray` without the comments that GP CSV cannot carry.
+#[wasm_bindgen(js_name = encodeOmmCsvArrayDiscardingComments)]
+pub fn encode_omm_csv_array_discarding_comments(
+    #[wasm_bindgen(unchecked_param_type = "readonly Omm[]")] omms: Vec<JsValue>,
+) -> Result<String, JsValue> {
+    encode_csv_discarding_comments(&omms_of(&omms)?).map_err(omm_error)
 }

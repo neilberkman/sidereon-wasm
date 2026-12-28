@@ -825,11 +825,6 @@ impl OrientedPreciseEphemerisStateSample {
     pub fn equals(&self, other: &OrientedPreciseEphemerisStateSample) -> bool {
         self.inner == other.inner
     }
-
-    #[wasm_bindgen(js_name = __cloneHandle, skip_typescript)]
-    pub fn clone_handle(&self) -> OrientedPreciseEphemerisStateSample {
-        self.clone()
-    }
 }
 
 fn validated_report(

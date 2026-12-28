@@ -813,7 +813,7 @@ fn checked_merge_options(options: JsValue) -> Result<MergeOptions, JsValue> {
 /// Merge SP3 products with the core consensus merge path.
 ///
 /// `sources` is a JS array of parsed [`Sp3`] products, ordered by source
-/// precedence; the handles are consumed. `options` is an optional plain object
+/// precedence; the call copies the handles and the caller frees them. `options` is an optional plain object
 /// (see the `Sp3MergeOptions` TypeScript type). Returns an [`Sp3MergeResult`]
 /// carrying the merged product and the audit report. Throws a `TypeError` for an
 /// empty source list, an unknown option field or a bad option type. Core policy

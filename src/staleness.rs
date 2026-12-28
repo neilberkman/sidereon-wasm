@@ -16,7 +16,7 @@
 //!    staleness layer and falls back to broadcast, returning a sourced solution
 //!    that names which source produced the fix and how stale it is.
 //!
-//! Idioms: products cross in as JS arrays of parsed handles (consumed, as
+//! Idioms: products cross in as JS arrays of parsed handles (copied, as
 //! [`mergeSp3`](crate::merge_sp3) does); staleness metadata and the fix source
 //! cross out as plain JS objects with a string `kind` discriminator; selection
 //! and fallback failures throw a typed JS `Error` whose `name` is the variant and
@@ -481,7 +481,7 @@ impl IonexSelection {
 /// Select an IONEX product usable at `requestedEpochJ2000S`, seconds past J2000 in UTC, degrading to a
 /// diurnal-shifted prior product within `policy`.
 ///
-/// `products` is a JS array of parsed [`Ionex`] handles (consumed). `policy` is
+/// `products` is a JS array of parsed [`Ionex`] handles, which the caller frees. `policy` is
 /// optional (`{ maxStalenessS }` or `{ maxStalenessDays }`, default 3 days).
 /// Throws a typed selection `Error` when no product fits the request and cap.
 #[wasm_bindgen(js_name = selectIonex)]
@@ -832,7 +832,7 @@ impl BroadcastEphemeris {
 /// Solve a receiver position, preferring precise SP3 products and falling back to
 /// broadcast ephemeris, reporting which source was used and how stale it is.
 ///
-/// `precise` is a JS array of parsed [`Sp3`] handles (consumed); the staleness
+/// `precise` is a JS array of parsed [`Sp3`] handles, which the caller frees; the staleness
 /// layer selects among them at the request's receive epoch. `broadcast` is the
 /// ephemeris source, most often a `BroadcastEphemeris`, that is used when no precise product
 /// covers the epoch within `policy`. Over an `SbasCorrectedEphemeris` that solve takes the

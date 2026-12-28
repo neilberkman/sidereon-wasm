@@ -17,17 +17,24 @@ use wasm_bindgen::JsCast;
 
 use sidereon::tle::{parse_with_policy as parse_tle_with_policy, TlePolicy};
 use sidereon_core::astro::conjunction::{ConjunctionError, PcMethod};
-use sidereon_core::astro::sgp4::{ElementSet, JulianDate, OpsMode};
+use sidereon_core::astro::covariance::Covariance6;
+use sidereon_core::astro::sgp4::{ElementSet, JulianDate, OpsMode, Satellite};
 use sidereon_core::astro::tca::{
-    find_tca_candidates_from_tles, find_tca_conjunctions_from_tles,
-    screen_tca_candidates_from_tle_catalog_serial, screen_tca_catalog_serial,
-    screen_tca_conjunctions_from_tle_catalog_serial,
+    find_tca_candidates as core_find_tca_candidates,
+    find_tca_conjunctions as core_find_tca_conjunctions,
+    find_tca_conjunctions_with_propagated_covariance as core_find_conjunctions_propagated,
+    screen_catalog_pairs as core_screen_catalog_pairs,
+    screen_state_vector_catalog as core_screen_state_vector_catalog, screen_tca_candidates_serial,
+    screen_tca_catalog_serial, screen_tca_conjunctions_serial,
+    screen_tca_conjunctions_with_propagated_covariance_serial,
     tca_collision_probability as core_tca_collision_probability,
-    teme_to_gcrs_position_covariance as core_teme_to_gcrs_position_covariance, TcaCandidate,
+    tca_collision_probability_with_propagated_covariance as core_tca_probability_propagated,
+    teme_to_gcrs_position_covariance as core_teme_to_gcrs_position_covariance,
+    CatalogScreeningOptions, CatalogScreeningResult, CatalogStateVector, TcaCandidate,
     TcaCatalogEntry, TcaCatalogHit, TcaCatalogSatelliteError, TcaCatalogScreeningOptions,
     TcaCatalogStageCounts, TcaConjunction, TcaError, TcaFinderOptions, TcaObject, TcaPcOptions,
-    TcaScreeningConjunctionHit, TcaScreeningHit, TcaTle, TcaWindow,
-    DEFAULT_CATALOG_GRID_MEMORY_BYTES,
+    TcaPropagatedCovarianceOptions, TcaPropagatedCovariancePcOptions, TcaSatelliteWithCovariance,
+    TcaScreeningConjunctionHit, TcaScreeningHit, TcaWindow, DEFAULT_CATALOG_GRID_MEMORY_BYTES,
 };
 use sidereon_core::astro::tle::TleError;
 
@@ -35,7 +42,12 @@ use crate::astro_error::event_finder_cause;
 use crate::error::{
     index_arg, range_error, reject_unknown_keys, to_plain_js, type_error, typed_error, u32_arg,
 };
-use crate::marshal::carry_split_jd;
+use crate::force_model_input::{
+    force_model_kind, integrator_kind, parse_force_model_js, reject_integrator_options_property,
+    stated_mu, IntegratorOptionsInput,
+};
+use crate::marshal::{carry_split_jd, covariance6_from_flat};
+use crate::satellites::satellite_of;
 use crate::sgp4_error::{sgp4_cause, tle_cause};
 
 #[wasm_bindgen(typescript_custom_section)]
@@ -62,6 +74,64 @@ export interface TcaPcOptions {
   secondaryCovarianceKm2?: number[] | Float64Array | null;
 }
 export interface TcaTle { line1: string; line2: string; }
+/** A satellite of a search for close approaches. The calls copy a handle. */
+export type TcaSatelliteInput = Sgp4SatelliteInput | TcaTle;
+/** A secondary with its own covariance. */
+export interface TcaSatelliteWithCovariance {
+  satellite: TcaSatelliteInput;
+  /** 6x6 covariance of the TEME state at the epoch of the elements, row-major, km and km/s. */
+  covariance0: number[] | Float64Array;
+}
+/**
+ * The probability of collision with covariances that are propagated to each closest
+ * approach. The covariances are those of the TEME states at the epochs of the elements,
+ * 6x6, row-major, km and km/s. The defaults are gravity with J2, the method and the
+ * tolerances of `propagateCovariance`, and no process noise.
+ */
+export interface TcaPropagatedCovarianceScreeningOptions {
+  hardBodyRadiusKm: number;
+  method?: TcaPcMethod | null;
+  primaryCovariance0: number[] | Float64Array;
+  forceModel?: NumericalForceModel | null;
+  muKm3S2?: number | null;
+  integrator?: "dp54" | "rk4" | null;
+  integratorOptions?: IntegratorOptions | null;
+  /** All three components together; without the object there is no process noise. */
+  processNoise?: { qRadialKm2S3: number; qTransverseKm2S3: number; qNormalKm2S3: number } | null;
+}
+export interface TcaPropagatedCovariancePcOptions extends TcaPropagatedCovarianceScreeningOptions {
+  secondaryCovariance0: number[] | Float64Array;
+}
+/** An object of a catalog at one epoch. All states and covariances are in one inertial frame. */
+export interface CatalogStateVector {
+  id?: string | null;
+  positionKm: Vec3;
+  velocityKmS: Vec3;
+  /** Covariance of the position, flat row-major 3x3, km^2. */
+  covarianceKm2: number[] | Float64Array;
+  hardBodyRadiusKm: number;
+}
+export interface CatalogScreeningOptions {
+  /** Largest distance of a pair, 50 km by default. */
+  missThresholdKm?: number | null;
+  /** Smallest probability of collision of a listed pair, 0 by default. */
+  pcThreshold?: number | null;
+  method?: TcaPcMethod | null;
+}
+export interface CatalogScreeningPair { firstIndex: number; secondIndex: number; missKm: number; }
+export interface CatalogScreeningResult extends CatalogScreeningPair {
+  firstId: string | null;
+  secondId: string | null;
+  /** Null where the probability could not be computed, which `error` explains. */
+  collision: {
+    pc: number;
+    missKm: number;
+    relativeSpeedKmS: number;
+    sigmaXKm: number;
+    sigmaZKm: number;
+  } | null;
+  error: { message: string; cause: ConjunctionErrorCause } | null;
+}
 export interface TcaCandidate {
   tcaJdWhole: number;
   tcaJdFraction: number;
@@ -229,13 +299,100 @@ fn is_secondary_error(error: &TcaError) -> bool {
     )
 }
 
+/// A satellite of a search, from a handle or from the lines of a `TcaTle`.
+enum Stated {
+    Satellite(Box<Satellite>),
+    /// The lines could not be read, which the search answers with.
+    Refused(sidereon_core::astro::sgp4::Error),
+}
+
+impl Stated {
+    fn read(value: &JsValue, label: &str) -> Result<Self, JsValue> {
+        let is_handle = value.is_object()
+            && !js_sys::Reflect::get(value, &JsValue::from_str("__wbg_ptr"))?.is_undefined();
+        if is_handle {
+            return satellite_of(value, label)
+                .map(|satellite| Self::Satellite(Box::new(satellite)));
+        }
+        if !value.is_object() {
+            return Err(type_error(&format!(
+                "{label} must be a Tle, an Sgp4Satellite or an object with line1 and line2"
+            )));
+        }
+        let lines: TleInput = crate::decode::from_value(value.clone())
+            .map_err(|e| type_error(&format!("invalid {label}: {e}")))?;
+        Ok(match Satellite::from_tle(&lines.line1, &lines.line2) {
+            Ok(satellite) => Self::Satellite(Box::new(satellite)),
+            Err(error) => Self::Refused(error),
+        })
+    }
+}
+
+/// One of the two satellites of a search.
+fn one_satellite(value: &JsValue, object: TcaObject) -> Result<Satellite, JsValue> {
+    match Stated::read(value, tca_object_label(object))? {
+        Stated::Satellite(satellite) => Ok(*satellite),
+        Stated::Refused(source) => Err(tca_error(TcaError::Init { object, source })),
+    }
+}
+
+/// The secondaries of a screening up to the first one whose lines cannot be read.
+struct Secondaries {
+    satellites: Vec<Satellite>,
+    refused: Option<sidereon_core::astro::sgp4::Error>,
+}
+
+impl Secondaries {
+    fn read(values: impl Iterator<Item = JsValue>) -> Result<Self, JsValue> {
+        let mut out = Self {
+            satellites: Vec::new(),
+            refused: None,
+        };
+        for (index, value) in values.enumerate() {
+            match Stated::read(&value, &format!("secondaries[{index}]"))? {
+                Stated::Satellite(satellite) if out.refused.is_none() => {
+                    out.satellites.push(*satellite);
+                }
+                Stated::Refused(error) if out.refused.is_none() => out.refused = Some(error),
+                _ => {}
+            }
+        }
+        Ok(out)
+    }
+
+    /// Screen the secondaries. The error of the first one that fails names its index.
+    fn screen<T, H>(
+        self,
+        secondaries: &[T],
+        screen: impl Fn(&[T]) -> Result<Vec<H>, TcaError>,
+    ) -> Result<Vec<H>, JsValue> {
+        let hits = screen_secondaries(secondaries, screen)?;
+        match self.refused {
+            Some(source) => Err(secondary_error(
+                secondaries.len(),
+                &TcaError::Init {
+                    object: TcaObject::Secondary,
+                    source,
+                },
+            )),
+            None => Ok(hits),
+        }
+    }
+}
+
+fn secondary_error(index: usize, error: &TcaError) -> JsValue {
+    let mut detail = tca_error_detail(error);
+    detail["secondaryIndex"] = index.into();
+    typed_error("TcaError", &format!("secondary {index}: {error}"), detail)
+}
+
 /// Screen the secondaries. The error of one of them names its index in the list.
 ///
 /// The core screens a list and does not say which entry failed, so the failing
 /// list is halved down to the first one that fails.
-fn screen_secondaries<H>(
-    secondaries: &[TcaTle<'_>],
-    screen: impl Fn(&[TcaTle<'_>]) -> Result<Vec<H>, TcaError>,
+fn screen_secondaries<T, H>(
+    secondaries: &[T],
+    screen: impl Fn(&[T]) -> Result<Vec<H>, TcaError>,
 ) -> Result<Vec<H>, JsValue> {
     let mut error = match screen(secondaries) {
         Ok(hits) => return Ok(hits),
@@ -257,13 +414,7 @@ fn screen_secondaries<H>(
         }
     }
     let error = screen(failing).err().unwrap_or(error);
-    let mut detail = tca_error_detail(&error);
-    detail["secondaryIndex"] = index.into();
-    Err(typed_error(
-        "TcaError",
-        &format!("secondary {index}: {error}"),
-        detail,
-    ))
+    Err(secondary_error(index, &error))
 }
 
 // --- options ----------------------------------------------------------------
@@ -360,16 +511,113 @@ fn parse_pc_options(value: JsValue) -> Result<TcaPcOptions, JsValue> {
     ))
 }
 
+/// The options of a probability with propagated covariances.
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct PropagatedPcInput {
+    hard_body_radius_km: f64,
+    method: Option<String>,
+    primary_covariance0: Vec<f64>,
+    secondary_covariance0: Option<Vec<f64>>,
+    #[serde(rename = "forceModel")]
+    _force_model: Option<crate::decode::ReadElsewhere>,
+    mu_km3_s2: Option<f64>,
+    integrator: Option<String>,
+    integrator_options: Option<IntegratorOptionsInput>,
+    process_noise: Option<crate::covariance::ProcessNoiseInput>,
+}
+
+impl PropagatedPcInput {
+    fn read(value: JsValue) -> Result<(Self, TcaPropagatedCovarianceOptions), JsValue> {
+        let force_model = if value.is_object() {
+            reject_integrator_options_property(&value)?;
+            parse_force_model_js(&js_sys::Reflect::get(
+                &value,
+                &JsValue::from_str("forceModel"),
+            )?)?
+        } else {
+            None
+        };
+        let mut input: Self = crate::decode::from_value(value)
+            .map_err(|e| type_error(&format!("invalid TCA Pc options: {e}")))?;
+        let method = parse_pc_method(input.method.as_deref())?;
+        let defaults = TcaPropagatedCovarianceOptions::new(input.hard_body_radius_km, method);
+        let mu = stated_mu(input.mu_km3_s2)?;
+        let force_model = match (&force_model, mu) {
+            (None, None) => defaults.force_model,
+            (None, Some(_)) => force_model_kind(
+                Some(&crate::force_model_input::ForceModelInput::Label(
+                    "two_body_j2".to_owned(),
+                )),
+                mu,
+            )?,
+            (stated, mu) => force_model_kind(stated.as_ref(), mu)?,
+        };
+        let integrator = input.integrator.as_deref();
+        let integrator_options = input
+            .integrator_options
+            .take()
+            .unwrap_or_default()
+            .to_core(integrator)?
+            .with_dense_output(false);
+        let options = defaults
+            .with_covariance_propagator(
+                force_model,
+                integrator_kind(integrator)?,
+                integrator_options,
+            )
+            .with_process_noise(crate::covariance::process_noise(
+                input.process_noise.take(),
+            )?);
+        Ok((input, options))
+    }
+
+    fn primary_covariance(&self) -> Result<Covariance6, JsValue> {
+        covariance6_from_flat("primaryCovariance0", &self.primary_covariance0)
+    }
+
+    /// The options for two satellites.
+    fn of_pair(value: JsValue) -> Result<TcaPropagatedCovariancePcOptions, JsValue> {
+        let (input, options) = Self::read(value)?;
+        let secondary = input
+            .secondary_covariance0
+            .as_ref()
+            .ok_or_else(|| type_error("secondaryCovariance0 is required"))?;
+        Ok(TcaPropagatedCovariancePcOptions::new(
+            options.hard_body_radius_km,
+            options.method,
+            input.primary_covariance()?,
+            covariance6_from_flat("secondaryCovariance0", secondary)?,
+        )
+        .with_covariance_propagator(
+            options.force_model,
+            options.integrator,
+            options.integrator_options,
+        )
+        .with_process_noise(options.process_noise))
+    }
+
+    /// The options of a screening and the covariance of the primary.
+    fn of_screening(
+        value: JsValue,
+    ) -> Result<(TcaPropagatedCovarianceOptions, Covariance6), JsValue> {
+        let (input, options) = Self::read(value)?;
+        if input.secondary_covariance0.is_some() {
+            return Err(type_error(
+                "secondaryCovariance0 is not read here: state covariance0 beside each satellite \
+                 of secondaries",
+            ));
+        }
+        Ok((options, input.primary_covariance()?))
+    }
+}
+
 /// A borrowed TLE line pair.
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct TleInput {
     line1: String,
     line2: String,
-}
-
-fn parse_tle_catalog(value: JsValue) -> Result<Vec<TleInput>, JsValue> {
-    crate::decode::from_value(value).map_err(|e| type_error(&format!("invalid TLE catalog: {e}")))
 }
 
 // --- result objects ---------------------------------------------------------
@@ -462,42 +710,41 @@ fn to_js<T: Serialize>(value: &T) -> Result<JsValue, JsValue> {
 
 // --- entry points -----------------------------------------------------------
 
+/// The window between two Unix times in microseconds.
+fn window(start: js_sys::BigInt, end: js_sys::BigInt) -> Result<TcaWindow, JsValue> {
+    let date =
+        |value, name| crate::error::i64_arg(value, name).map(JulianDate::from_unix_microseconds);
+    Ok(TcaWindow::new(
+        date(start, "windowStartUnixMicros")?,
+        date(end, "windowEndUnixMicros")?,
+    ))
+}
+
 /// Find local TCA candidates between two satellites over a UTC window.
 ///
-/// `primaryLine1` / `primaryLine2` and `secondaryLine1` / `secondaryLine2` are
-/// the TLE line pairs; `windowStartUnixMicros` / `windowEndUnixMicros` are the
-/// window bounds as unix-microsecond UTC stamps (`bigint`); `options` is an
-/// optional `TcaFinderOptions` object. Returns an array of `TcaCandidate`
-/// objects. Delegates to
-/// `sidereon_core::astro::tca::find_tca_candidates_from_tles`.
+/// `primary` and `secondary` are a `Tle`, an `Sgp4Satellite` or an object with `line1` and
+/// `line2`; `windowStartUnixMicros` / `windowEndUnixMicros` are the window bounds as
+/// unix-microsecond UTC stamps (`bigint`); `options` is an optional `TcaFinderOptions`
+/// object. Returns an array of `TcaCandidate` objects.
 #[wasm_bindgen(
     js_name = findTcaCandidates,
     unchecked_return_type = "TcaCandidate[]"
 )]
-#[allow(clippy::too_many_arguments)]
 pub fn find_tca_candidates(
-    primary_line1: &str,
-    primary_line2: &str,
-    secondary_line1: &str,
-    secondary_line2: &str,
+    #[wasm_bindgen(unchecked_param_type = "TcaSatelliteInput")] primary: &JsValue,
+    #[wasm_bindgen(unchecked_param_type = "TcaSatelliteInput")] secondary: &JsValue,
     window_start_unix_micros: js_sys::BigInt,
     window_end_unix_micros: js_sys::BigInt,
     #[wasm_bindgen(unchecked_param_type = "TcaFinderOptions | undefined | null")] options: JsValue,
 ) -> Result<JsValue, JsValue> {
-    let window_start_unix_micros =
-        crate::error::i64_arg(window_start_unix_micros, "windowStartUnixMicros")?;
-    let window_end_unix_micros =
-        crate::error::i64_arg(window_end_unix_micros, "windowEndUnixMicros")?;
-
-    let opts = parse_finder_options(options)?;
-    let candidates = find_tca_candidates_from_tles(
-        primary_line1,
-        primary_line2,
-        secondary_line1,
-        secondary_line2,
-        JulianDate::from_unix_microseconds(window_start_unix_micros),
-        JulianDate::from_unix_microseconds(window_end_unix_micros),
-        opts,
+    let window = window(window_start_unix_micros, window_end_unix_micros)?;
+    let options = parse_finder_options(options)?;
+    let candidates = core_find_tca_candidates(
+        &one_satellite(primary, TcaObject::Primary)?,
+        &one_satellite(secondary, TcaObject::Secondary)?,
+        window.start,
+        window.end,
+        options,
     )
     .map_err(tca_error)?;
     let objects: Vec<CandidateObject> = candidates.iter().map(CandidateObject::from).collect();
@@ -512,96 +759,111 @@ pub fn find_tca_candidates(
 /// covariances in km^2). Caller-supplied covariances must be in **GCRS**, not
 /// TEME; rotate TEME position covariances with
 /// [`temeToGcrsPositionCovariance`] before passing them here. Returns an array
-/// of `TcaConjunction` objects. Delegates to
-/// `sidereon_core::astro::tca::find_tca_conjunctions_from_tles`.
+/// of `TcaConjunction` objects.
 #[wasm_bindgen(
     js_name = findTcaConjunctions,
     unchecked_return_type = "TcaConjunction[]"
 )]
-#[allow(clippy::too_many_arguments)]
 pub fn find_tca_conjunctions(
-    primary_line1: &str,
-    primary_line2: &str,
-    secondary_line1: &str,
-    secondary_line2: &str,
+    #[wasm_bindgen(unchecked_param_type = "TcaSatelliteInput")] primary: &JsValue,
+    #[wasm_bindgen(unchecked_param_type = "TcaSatelliteInput")] secondary: &JsValue,
     window_start_unix_micros: js_sys::BigInt,
     window_end_unix_micros: js_sys::BigInt,
     #[wasm_bindgen(unchecked_param_type = "TcaPcOptions")] pc_options: JsValue,
     #[wasm_bindgen(unchecked_param_type = "TcaFinderOptions | undefined | null")] options: JsValue,
 ) -> Result<JsValue, JsValue> {
-    let window_start_unix_micros =
-        crate::error::i64_arg(window_start_unix_micros, "windowStartUnixMicros")?;
-    let window_end_unix_micros =
-        crate::error::i64_arg(window_end_unix_micros, "windowEndUnixMicros")?;
-
-    let tca_options = parse_finder_options(options)?;
+    let window = window(window_start_unix_micros, window_end_unix_micros)?;
+    let options = parse_finder_options(options)?;
     let pc_options = parse_pc_options(pc_options)?;
-    let conjunctions = find_tca_conjunctions_from_tles(
-        TcaTle::new(primary_line1, primary_line2),
-        TcaTle::new(secondary_line1, secondary_line2),
-        JulianDate::from_unix_microseconds(window_start_unix_micros),
-        JulianDate::from_unix_microseconds(window_end_unix_micros),
-        tca_options,
+    conjunctions_to_js(core_find_tca_conjunctions(
+        &one_satellite(primary, TcaObject::Primary)?,
+        &one_satellite(secondary, TcaObject::Secondary)?,
+        window.start,
+        window.end,
+        options,
         pc_options,
-    )
-    .map_err(tca_error)?;
-    let objects: Vec<ConjunctionObject> =
-        conjunctions.iter().map(ConjunctionObject::from).collect();
+    ))
+}
+
+/// Find local TCA candidates between two satellites and evaluate the collision probability
+/// at each, with the covariance of each state propagated from the epoch of its elements.
+///
+/// Arguments and result are those of `findTcaConjunctions`; `pcOptions` has the 6x6
+/// covariances of both states and the settings of their propagation.
+#[wasm_bindgen(
+    js_name = findTcaConjunctionsWithPropagatedCovariance,
+    unchecked_return_type = "TcaConjunction[]"
+)]
+pub fn find_tca_conjunctions_with_propagated_covariance(
+    #[wasm_bindgen(unchecked_param_type = "TcaSatelliteInput")] primary: &JsValue,
+    #[wasm_bindgen(unchecked_param_type = "TcaSatelliteInput")] secondary: &JsValue,
+    window_start_unix_micros: js_sys::BigInt,
+    window_end_unix_micros: js_sys::BigInt,
+    #[wasm_bindgen(unchecked_param_type = "TcaPropagatedCovariancePcOptions")] pc_options: JsValue,
+    #[wasm_bindgen(unchecked_param_type = "TcaFinderOptions | undefined | null")] options: JsValue,
+) -> Result<JsValue, JsValue> {
+    let window = window(window_start_unix_micros, window_end_unix_micros)?;
+    let options = parse_finder_options(options)?;
+    let pc_options = PropagatedPcInput::of_pair(pc_options)?;
+    conjunctions_to_js(core_find_conjunctions_propagated(
+        &one_satellite(primary, TcaObject::Primary)?,
+        &one_satellite(secondary, TcaObject::Secondary)?,
+        window.start,
+        window.end,
+        options,
+        pc_options,
+    ))
+}
+
+fn conjunctions_to_js(found: Result<Vec<TcaConjunction>, TcaError>) -> Result<JsValue, JsValue> {
+    let found = found.map_err(tca_error)?;
+    let objects: Vec<ConjunctionObject> = found.iter().map(ConjunctionObject::from).collect();
     to_js(&objects)
 }
 
-/// Screen a primary satellite against a secondary TLE catalog for threshold TCAs.
+/// Screen a primary satellite against a list of secondaries for threshold TCAs.
 ///
-/// `primaryLine1` / `primaryLine2` is the primary TLE; `secondaries` is an array
-/// of `{ line1, line2 }`; `missDistanceThresholdKm` is the miss-distance cutoff.
+/// `primary` and each of `secondaries` are a `Tle`, an `Sgp4Satellite` or an object with
+/// `line1` and `line2`; `missDistanceThresholdKm` is the miss-distance cutoff.
 /// Returns one `TcaScreeningHit` (`{ secondaryIndex, candidate }`) per local TCA
 /// at or below the threshold, in catalog then time order. Throws a `TcaError` for
 /// the first secondary that fails, with its `secondaryIndex` in `detail`;
 /// `screenTcaCatalog`, which screens all pairs of its catalog, keeps the hits of the
-/// others for a satellite that SGP4 refuses. Delegates to
-/// `sidereon_core::astro::tca::screen_tca_candidates_from_tle_catalog_serial`.
+/// others for a satellite that SGP4 refuses.
 #[wasm_bindgen(
     js_name = screenTcaCandidates,
     unchecked_return_type = "TcaScreeningHit[]"
 )]
 pub fn screen_tca_candidates(
-    primary_line1: &str,
-    primary_line2: &str,
-    #[wasm_bindgen(unchecked_param_type = "TcaTle[]")] secondaries: JsValue,
+    #[wasm_bindgen(unchecked_param_type = "TcaSatelliteInput")] primary: &JsValue,
+    #[wasm_bindgen(unchecked_param_type = "readonly TcaSatelliteInput[]")] secondaries: Vec<
+        JsValue,
+    >,
     window_start_unix_micros: js_sys::BigInt,
     window_end_unix_micros: js_sys::BigInt,
     miss_distance_threshold_km: f64,
     #[wasm_bindgen(unchecked_param_type = "TcaFinderOptions | undefined | null")] options: JsValue,
 ) -> Result<JsValue, JsValue> {
-    let window_start_unix_micros =
-        crate::error::i64_arg(window_start_unix_micros, "windowStartUnixMicros")?;
-    let window_end_unix_micros =
-        crate::error::i64_arg(window_end_unix_micros, "windowEndUnixMicros")?;
-
-    let opts = parse_finder_options(options)?;
-    let catalog = parse_tle_catalog(secondaries)?;
-    let secondary_tles: Vec<TcaTle<'_>> = catalog
-        .iter()
-        .map(|t| TcaTle::new(&t.line1, &t.line2))
-        .collect();
-    let window = TcaWindow::new(
-        JulianDate::from_unix_microseconds(window_start_unix_micros),
-        JulianDate::from_unix_microseconds(window_end_unix_micros),
-    );
-    let hits = screen_secondaries(&secondary_tles, |secondaries| {
-        screen_tca_candidates_from_tle_catalog_serial(
-            TcaTle::new(primary_line1, primary_line2),
-            secondaries,
-            window,
+    let window = window(window_start_unix_micros, window_end_unix_micros)?;
+    let options = parse_finder_options(options)?;
+    let mut secondaries = Secondaries::read(secondaries.into_iter())?;
+    let primary = one_satellite(primary, TcaObject::Primary)?;
+    let satellites = std::mem::take(&mut secondaries.satellites);
+    let hits = secondaries.screen(&satellites, |satellites| {
+        screen_tca_candidates_serial(
+            &primary,
+            satellites,
+            window.start,
+            window.end,
             miss_distance_threshold_km,
-            opts,
+            options,
         )
     })?;
     let objects: Vec<ScreeningHitObject> = hits.iter().map(ScreeningHitObject::from).collect();
     to_js(&objects)
 }
 
-/// Screen a primary against a secondary TLE catalog and evaluate collision
+/// Screen a primary against a list of secondaries and evaluate collision
 /// probability in **GCRS** at each threshold TCA.
 ///
 /// Like `screenTcaCandidates`, plus `pcOptions`. Caller-supplied covariances in
@@ -610,51 +872,251 @@ pub fn screen_tca_candidates(
 /// [`temeToGcrsPositionCovariance`] before passing them here. Returns an array
 /// of `TcaScreeningConjunctionHit` (`{ secondaryIndex, conjunction }`). Throws as
 /// `screenTcaCandidates`.
-/// Delegates to `sidereon_core::astro::tca::screen_tca_conjunctions_from_tle_catalog_serial`.
 #[wasm_bindgen(
     js_name = screenTcaConjunctions,
     unchecked_return_type = "TcaScreeningConjunctionHit[]"
 )]
-#[allow(clippy::too_many_arguments)]
 pub fn screen_tca_conjunctions(
-    primary_line1: &str,
-    primary_line2: &str,
-    #[wasm_bindgen(unchecked_param_type = "TcaTle[]")] secondaries: JsValue,
+    #[wasm_bindgen(unchecked_param_type = "TcaSatelliteInput")] primary: &JsValue,
+    #[wasm_bindgen(unchecked_param_type = "readonly TcaSatelliteInput[]")] secondaries: Vec<
+        JsValue,
+    >,
     window_start_unix_micros: js_sys::BigInt,
     window_end_unix_micros: js_sys::BigInt,
     miss_distance_threshold_km: f64,
     #[wasm_bindgen(unchecked_param_type = "TcaPcOptions")] pc_options: JsValue,
     #[wasm_bindgen(unchecked_param_type = "TcaFinderOptions | undefined | null")] options: JsValue,
 ) -> Result<JsValue, JsValue> {
-    let window_start_unix_micros =
-        crate::error::i64_arg(window_start_unix_micros, "windowStartUnixMicros")?;
-    let window_end_unix_micros =
-        crate::error::i64_arg(window_end_unix_micros, "windowEndUnixMicros")?;
-
-    let tca_options = parse_finder_options(options)?;
+    let window = window(window_start_unix_micros, window_end_unix_micros)?;
+    let options = parse_finder_options(options)?;
     let pc_options = parse_pc_options(pc_options)?;
-    let catalog = parse_tle_catalog(secondaries)?;
-    let secondary_tles: Vec<TcaTle<'_>> = catalog
-        .iter()
-        .map(|t| TcaTle::new(&t.line1, &t.line2))
-        .collect();
-    let window = TcaWindow::new(
-        JulianDate::from_unix_microseconds(window_start_unix_micros),
-        JulianDate::from_unix_microseconds(window_end_unix_micros),
-    );
-    let hits = screen_secondaries(&secondary_tles, |secondaries| {
-        screen_tca_conjunctions_from_tle_catalog_serial(
-            TcaTle::new(primary_line1, primary_line2),
-            secondaries,
-            window,
+    let mut secondaries = Secondaries::read(secondaries.into_iter())?;
+    let primary = one_satellite(primary, TcaObject::Primary)?;
+    let satellites = std::mem::take(&mut secondaries.satellites);
+    let hits = secondaries.screen(&satellites, |satellites| {
+        screen_tca_conjunctions_serial(
+            &primary,
+            satellites,
+            window.start,
+            window.end,
             miss_distance_threshold_km,
-            tca_options,
+            options,
             pc_options,
         )
     })?;
+    screening_conjunctions_to_js(&hits)
+}
+
+fn screening_conjunctions_to_js(hits: &[TcaScreeningConjunctionHit]) -> Result<JsValue, JsValue> {
     let objects: Vec<ScreeningConjunctionObject> =
         hits.iter().map(ScreeningConjunctionObject::from).collect();
     to_js(&objects)
+}
+
+/// Screen a primary against a list of secondaries and evaluate the collision probability at
+/// each threshold TCA, with the covariance of each state propagated from the epoch of its
+/// elements.
+///
+/// Each of `secondaries` is `{ satellite, covariance0 }`; `pcOptions` has the covariance of
+/// the primary and the settings of the propagation. The rest is as for
+/// `screenTcaConjunctions`.
+#[wasm_bindgen(
+    js_name = screenTcaConjunctionsWithPropagatedCovariance,
+    unchecked_return_type = "TcaScreeningConjunctionHit[]"
+)]
+pub fn screen_tca_conjunctions_with_propagated_covariance(
+    #[wasm_bindgen(unchecked_param_type = "TcaSatelliteInput")] primary: &JsValue,
+    #[wasm_bindgen(unchecked_param_type = "readonly TcaSatelliteWithCovariance[]")]
+    secondaries: Vec<JsValue>,
+    window_start_unix_micros: js_sys::BigInt,
+    window_end_unix_micros: js_sys::BigInt,
+    miss_distance_threshold_km: f64,
+    #[wasm_bindgen(unchecked_param_type = "TcaPropagatedCovarianceScreeningOptions")]
+    pc_options: JsValue,
+    #[wasm_bindgen(unchecked_param_type = "TcaFinderOptions | undefined | null")] options: JsValue,
+) -> Result<JsValue, JsValue> {
+    let window = window(window_start_unix_micros, window_end_unix_micros)?;
+    let options = parse_finder_options(options)?;
+    let (pc_options, primary_covariance) = PropagatedPcInput::of_screening(pc_options)?;
+    let mut covariances = Vec::with_capacity(secondaries.len());
+    let mut handles = Vec::with_capacity(secondaries.len());
+    for (index, secondary) in secondaries.iter().enumerate() {
+        let label = format!("secondaries[{index}]");
+        if !secondary.is_object() {
+            return Err(type_error(&format!(
+                "{label} must be an object with satellite and covariance0"
+            )));
+        }
+        reject_unknown_keys(secondary, &label, &["satellite", "covariance0"])?;
+        let member = |name: &str| js_sys::Reflect::get(secondary, &JsValue::from_str(name));
+        let covariance: Vec<f64> = crate::decode::from_value(member("covariance0")?)
+            .map_err(|e| type_error(&format!("invalid {label}.covariance0: {e}")))?;
+        covariances.push(covariance6_from_flat(
+            &format!("{label}.covariance0"),
+            &covariance,
+        )?);
+        handles.push(member("satellite")?);
+    }
+    let mut secondaries = Secondaries::read(handles.into_iter())?;
+    let primary = one_satellite(primary, TcaObject::Primary)?;
+    let satellites = std::mem::take(&mut secondaries.satellites);
+    let with_covariance: Vec<_> = satellites
+        .iter()
+        .zip(covariances)
+        .map(|(satellite, covariance)| TcaSatelliteWithCovariance::new(satellite, covariance))
+        .collect();
+    let hits = secondaries.screen(&with_covariance, |secondaries| {
+        screen_tca_conjunctions_with_propagated_covariance_serial(
+            TcaSatelliteWithCovariance::new(&primary, primary_covariance),
+            secondaries,
+            window,
+            miss_distance_threshold_km,
+            options,
+            pc_options,
+        )
+    })?;
+    screening_conjunctions_to_js(&hits)
+}
+
+fn check_miss_threshold(miss_threshold_km: f64) -> Result<(), JsValue> {
+    if miss_threshold_km.is_finite() && miss_threshold_km >= 0.0 {
+        return Ok(());
+    }
+    Err(range_error(
+        "missThresholdKm must be finite and not negative",
+    ))
+}
+
+/// The pairs of positions at one epoch that are at most `missThresholdKm` apart, by the
+/// index of the first and then of the second. `positionsKm` is flat, three numbers for each
+/// object, in one frame.
+#[wasm_bindgen(
+    js_name = screenCatalogPairs,
+    unchecked_return_type = "CatalogScreeningPair[]"
+)]
+pub fn screen_catalog_pairs(
+    positions_km: &[f64],
+    miss_threshold_km: f64,
+) -> Result<JsValue, JsValue> {
+    check_miss_threshold(miss_threshold_km)?;
+    let positions = crate::marshal::rows3("positionsKm", positions_km, true)?;
+    let pairs: Vec<_> = core_screen_catalog_pairs(&positions, miss_threshold_km)
+        .into_iter()
+        .map(|(first, second, miss_km)| {
+            serde_json::json!({ "firstIndex": first, "secondIndex": second, "missKm": miss_km })
+        })
+        .collect();
+    to_plain_js(&pairs, "CatalogScreeningPair[]")
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct CatalogStateVectorInput {
+    id: Option<String>,
+    #[serde(deserialize_with = "crate::exact::vec3")]
+    position_km: [f64; 3],
+    #[serde(deserialize_with = "crate::exact::vec3")]
+    velocity_km_s: [f64; 3],
+    covariance_km2: Vec<f64>,
+    hard_body_radius_km: f64,
+}
+
+#[derive(Default, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+struct CatalogScreeningOptionsInput {
+    miss_threshold_km: Option<f64>,
+    pc_threshold: Option<f64>,
+    method: Option<String>,
+}
+
+fn catalog_screening_result(result: &CatalogScreeningResult) -> serde_json::Value {
+    let candidate = &result.candidate;
+    serde_json::json!({
+        "firstIndex": candidate.i,
+        "secondIndex": candidate.j,
+        "firstId": candidate.id1,
+        "secondId": candidate.id2,
+        "missKm": candidate.miss_km,
+        "collision": result.collision.map(|collision| serde_json::json!({
+            "pc": collision.probability.pc,
+            "missKm": collision.probability.miss_km,
+            "relativeSpeedKmS": collision.probability.relative_speed_km_s,
+            "sigmaXKm": collision.probability.sigma_x_km,
+            "sigmaZKm": collision.probability.sigma_z_km,
+        })),
+        "error": result.error.map(|error| serde_json::json!({
+            "message": error.to_string(),
+            "cause": conjunction_cause(error),
+        })),
+    })
+}
+
+/// The pairs of a catalog at one epoch that are at most `missThresholdKm` apart, with their
+/// probability of collision.
+///
+/// A pair with a probability below `pcThreshold` is left out. One whose probability cannot
+/// be computed stays, with its `error`, after the others. The most probable collision is
+/// first.
+#[wasm_bindgen(
+    js_name = screenStateVectorCatalog,
+    unchecked_return_type = "CatalogScreeningResult[]"
+)]
+pub fn screen_state_vector_catalog(
+    #[wasm_bindgen(unchecked_param_type = "readonly CatalogStateVector[]")] objects: JsValue,
+    #[wasm_bindgen(unchecked_optional_param_type = "CatalogScreeningOptions | null")]
+    options: JsValue,
+) -> Result<JsValue, JsValue> {
+    let objects: Vec<CatalogStateVectorInput> = crate::decode::from_value(objects)
+        .map_err(|e| type_error(&format!("invalid catalog objects: {e}")))?;
+    let input: Option<CatalogScreeningOptionsInput> = crate::decode::from_value(options)
+        .map_err(|e| type_error(&format!("invalid catalog screening options: {e}")))?;
+    let input = input.unwrap_or_default();
+    let objects = objects
+        .into_iter()
+        .enumerate()
+        .map(|(index, object)| {
+            let name = |field: &str| format!("objects[{index}].{field}");
+            for (field, values) in [
+                ("positionKm", &object.position_km[..]),
+                ("velocityKmS", &object.velocity_km_s[..]),
+                ("covarianceKm2", &object.covariance_km2[..]),
+            ] {
+                if !values.iter().all(|value| value.is_finite()) {
+                    return Err(range_error(&format!("{} must be finite", name(field))));
+                }
+            }
+            if !(object.hard_body_radius_km.is_finite() && object.hard_body_radius_km >= 0.0) {
+                return Err(range_error(&format!(
+                    "{} must be finite and not negative",
+                    name("hardBodyRadiusKm")
+                )));
+            }
+            Ok(CatalogStateVector {
+                id: object.id,
+                position_km: object.position_km,
+                velocity_km_s: object.velocity_km_s,
+                covariance_km2: mat3_from_flat(&name("covarianceKm2"), &object.covariance_km2)?,
+                hard_body_radius_km: object.hard_body_radius_km,
+            })
+        })
+        .collect::<Result<Vec<_>, JsValue>>()?;
+    let mut options = CatalogScreeningOptions::default();
+    if let Some(miss_threshold_km) = input.miss_threshold_km {
+        check_miss_threshold(miss_threshold_km)?;
+        options.miss_threshold_km = miss_threshold_km;
+    }
+    if let Some(pc_threshold) = input.pc_threshold {
+        if !(0.0..=1.0).contains(&pc_threshold) {
+            return Err(range_error("pcThreshold must be from 0 to 1"));
+        }
+        options.pc_threshold = pc_threshold;
+    }
+    options.method = parse_pc_method(input.method.as_deref())?;
+    let results: Vec<_> = core_screen_state_vector_catalog(&objects, options)
+        .iter()
+        .map(catalog_screening_result)
+        .collect();
+    to_plain_js(&results, "CatalogScreeningResult[]")
 }
 
 /// Rotate a 3x3 Cartesian TEME position covariance matrix (km^2, flat row-major
@@ -721,21 +1183,49 @@ pub fn tca_collision_probability(
     #[wasm_bindgen(unchecked_param_type = "TcaCandidate")] candidate: JsValue,
     #[wasm_bindgen(unchecked_param_type = "TcaPcOptions")] pc_options: JsValue,
 ) -> Result<JsValue, JsValue> {
-    reject_unknown_keys(&candidate, "TcaCandidate", TCA_CANDIDATE_KEYS)?;
+    let candidate = parse_candidate(candidate)?;
     reject_unknown_keys(&pc_options, "TcaPcOptions", TCA_PC_OPTIONS_KEYS)?;
-    let cand_in: CandidateInput = crate::decode::part_from_value(candidate)
-        .map_err(|e| type_error(&format!("invalid TcaCandidate: {e}")))?;
     let pc_options = parse_pc_options(pc_options)?;
-    let core_candidate = TcaCandidate {
-        tca_time: JulianDate(cand_in.tca_jd_whole, cand_in.tca_jd_fraction),
-        tca_seconds_since_window_start: cand_in.tca_seconds_since_window_start,
-        miss_distance_km: cand_in.miss_distance_km,
-        relative_position_km: cand_in.relative_position_km,
-        relative_velocity_km_s: cand_in.relative_velocity_km_s,
-    };
-    let conj = core_tca_collision_probability(core_candidate, pc_options).map_err(tca_error)?;
-    let conjunction = ConjunctionObject::from(&conj);
-    to_plain_js(&conjunction, "TcaConjunction")
+    let conj = core_tca_collision_probability(candidate, pc_options).map_err(tca_error)?;
+    to_plain_js(&ConjunctionObject::from(&conj), "TcaConjunction")
+}
+
+fn parse_candidate(candidate: JsValue) -> Result<TcaCandidate, JsValue> {
+    reject_unknown_keys(&candidate, "TcaCandidate", TCA_CANDIDATE_KEYS)?;
+    let input: CandidateInput = crate::decode::part_from_value(candidate)
+        .map_err(|e| type_error(&format!("invalid TcaCandidate: {e}")))?;
+    Ok(TcaCandidate {
+        tca_time: JulianDate(input.tca_jd_whole, input.tca_jd_fraction),
+        tca_seconds_since_window_start: input.tca_seconds_since_window_start,
+        miss_distance_km: input.miss_distance_km,
+        relative_position_km: input.relative_position_km,
+        relative_velocity_km_s: input.relative_velocity_km_s,
+    })
+}
+
+/// The collision probability of one TCA candidate of two satellites, with the covariance of
+/// each state propagated from the epoch of its elements. `pcOptions` is that of
+/// `findTcaConjunctionsWithPropagatedCovariance`.
+#[wasm_bindgen(
+    js_name = tcaCollisionProbabilityWithPropagatedCovariance,
+    unchecked_return_type = "TcaConjunction"
+)]
+pub fn tca_collision_probability_with_propagated_covariance(
+    #[wasm_bindgen(unchecked_param_type = "TcaSatelliteInput")] primary: &JsValue,
+    #[wasm_bindgen(unchecked_param_type = "TcaSatelliteInput")] secondary: &JsValue,
+    #[wasm_bindgen(unchecked_param_type = "TcaCandidate")] candidate: JsValue,
+    #[wasm_bindgen(unchecked_param_type = "TcaPropagatedCovariancePcOptions")] pc_options: JsValue,
+) -> Result<JsValue, JsValue> {
+    let candidate = parse_candidate(candidate)?;
+    let pc_options = PropagatedPcInput::of_pair(pc_options)?;
+    let conjunction = core_tca_probability_propagated(
+        &one_satellite(primary, TcaObject::Primary)?,
+        &one_satellite(secondary, TcaObject::Secondary)?,
+        candidate,
+        pc_options,
+    )
+    .map_err(tca_error)?;
+    to_plain_js(&ConjunctionObject::from(&conjunction), "TcaConjunction")
 }
 
 /// Default memory budget in bytes for the shared per-satellite grid in

@@ -456,7 +456,7 @@ impl Iers2010EarthOrientationProvider {
     }
 
     /// Build a strict provider from samples in increasing UTC MJD order.
-    /// The sample handles are consumed.
+    /// The call copies the handles; the caller frees them.
     #[wasm_bindgen(constructor)]
     pub fn new(samples: Vec<Iers2010EopSample>) -> Result<Self, JsValue> {
         CoreProvider::new(samples.into_iter().map(|sample| sample.0).collect())
@@ -467,7 +467,7 @@ impl Iers2010EarthOrientationProvider {
 
     /// Build a strict provider from daily EOP samples together with a
     /// caller-supplied leap-second table (`LeapSecondFile` or `LeapSecondEntry[]`).
-    /// The sample handles are consumed.
+    /// The call copies the handles; the caller frees them.
     #[wasm_bindgen(js_name = newWithLeapSeconds)]
     pub fn new_with_leap_seconds(
         samples: Vec<Iers2010EopSample>,
@@ -539,7 +539,7 @@ impl PolarMotionSeriesEarthOrientationProvider {
 #[wasm_bindgen]
 impl PolarMotionSeriesEarthOrientationProvider {
     /// Build a strict provider from at least two strictly increasing
-    /// [`PolarMotionSample`] handles. The sample handles are consumed.
+    /// [`PolarMotionSample`] handles. The call copies the handles; the caller frees them.
     #[wasm_bindgen(constructor)]
     pub fn new(samples: Vec<PolarMotionSample>) -> Result<Self, JsValue> {
         CorePolarMotionProvider::new(samples.into_iter().map(|sample| sample.0).collect())

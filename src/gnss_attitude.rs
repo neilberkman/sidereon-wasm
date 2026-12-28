@@ -480,11 +480,6 @@ pub struct GnssAttitudeLaw(pub(crate) gnss::GnssAttitudeLaw);
 
 #[wasm_bindgen]
 impl GnssAttitudeLaw {
-    #[wasm_bindgen(js_name = __cloneHandle, skip_typescript)]
-    pub fn clone_handle(&self) -> Self {
-        self.clone()
-    }
-
     /// Compare the stored value.
     pub fn equals(&self, other: &GnssAttitudeLaw) -> bool {
         self.0 == other.0
@@ -1202,11 +1197,6 @@ impl OrbitAttitudeTrajectory {
     pub fn sample(&self, t_s: f64) -> JsResult<Option<AttitudeSample>> {
         self.evaluate(|trajectory| trajectory.sample(t_s).map(AttitudeSample))
             .map_err(score_error)
-    }
-
-    #[wasm_bindgen(js_name = __cloneHandle, skip_typescript)]
-    pub fn clone_handle(&self) -> Self {
-        self.clone()
     }
 }
 

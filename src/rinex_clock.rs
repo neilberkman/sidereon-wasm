@@ -1904,6 +1904,7 @@ export interface RinexClockSeriesRowInput {
 
 /// An instant with an explicit time scale and a precision-preserving representation.
 #[wasm_bindgen]
+#[derive(Clone)]
 pub struct ClockInstant(pub(crate) Instant);
 
 #[wasm_bindgen]
@@ -2134,10 +2135,5 @@ impl ClockInstant {
         fine_octets: f64,
     ) -> Result<crate::time_formats::CcsdsCucTime, JsValue> {
         crate::time_formats::clock_instant_to_ccsds_cuc(self.0, epoch, coarse_octets, fine_octets)
-    }
-
-    #[wasm_bindgen(skip_typescript, js_name = __cloneClockInstantHandle)]
-    pub fn __clone_clock_instant_handle(&self) -> ClockInstant {
-        ClockInstant(self.0)
     }
 }

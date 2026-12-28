@@ -1346,6 +1346,7 @@ export interface RtklibTransmitState {
 /// [`Sp3.solveSpp`], and serialize back with [`Sp3.toSp3String`] or explicitly
 /// quantize record values with [`Sp3.toSp3StringWithRounding`].
 #[wasm_bindgen]
+#[derive(Clone)]
 pub struct Sp3 {
     pub(crate) inner: CoreSp3,
 }
@@ -1808,13 +1809,6 @@ impl Sp3 {
     #[wasm_bindgen(js_name = asEphemerisSource)]
     pub fn as_ephemeris_source(&self) -> crate::ephemeris_source::EphemerisSource {
         crate::ephemeris_source::EphemerisSource::from_sp3(self.inner.clone())
-    }
-
-    #[wasm_bindgen(js_name = __cloneHandle, skip_typescript)]
-    pub fn clone_handle(&self) -> Self {
-        Self {
-            inner: self.inner.clone(),
-        }
     }
 
     /// Extract ECEF position and velocity state samples from SP3 `P` and `V` records.
