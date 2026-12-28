@@ -3853,24 +3853,25 @@ export type ClockRelativity =
 export interface Ut1Validated<T> { value: T; ut1Degraded: "beforeCoverage" | "afterCoverage" | null; }
 export interface SelectedPositionClock { positionEcefM: [number, number, number]; clockS: number; groupDelayS: number | null; }
 export interface SelectedPositionOptionalClock { positionEcefM: [number, number, number]; clockS: number | null; }
-/** Further properties are ignored, and so is a misspelled optional one. */
 export interface Sp3PreciseEphemerisStateSample {
   sat: string;
-  epoch?: number;
-  instant?: Sp3SampleInstant;
+  epoch: number;
+  instant: Sp3SampleInstant;
   positionEcefM: [number, number, number];
   velocityEcefMS: [number, number, number];
   clockS?: number | null;
   clockRateSS?: number | null;
-  clockEvent?: boolean;
+  clockEvent: boolean;
 }
 
 /** Further properties are ignored, and so is a misspelled optional one. */
-export interface Sp3PreciseEphemerisStateSampleInput extends Omit<Sp3PreciseEphemerisStateSample, "epoch" | "instant" | "clockEvent"> {
-  epoch?: number | null;
-  instant?: Sp3SampleInstant | null;
-  clockEvent?: boolean | null;
-}
+export type Sp3PreciseEphemerisStateSampleInput = Omit<
+  Sp3PreciseEphemerisStateSample,
+  "epoch" | "instant" | "clockEvent"
+> & { clockEvent?: boolean | null } & (
+    | { epoch: number; instant?: Sp3SampleInstant | null }
+    | { epoch?: number | null; instant: Sp3SampleInstant }
+  );
 
 export type Sp3AccuracyValue =
   | { kind: "known"; value: number }
