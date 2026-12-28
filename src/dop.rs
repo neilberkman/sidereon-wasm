@@ -13,14 +13,15 @@ use wasm_bindgen::prelude::*;
 
 use sidereon_core::geometry::{
     azimuth_elevation_rtklib as core_azimuth_elevation_rtklib, dop as core_dop, dop_at_epoch,
-    dop_rtklib as core_dop_rtklib, dop_series as core_dop_series, dop_with_convention,
-    error_ellipse_2x2, line_of_sight_from_az_el_deg, passes as core_passes,
+    dop_rtklib as core_dop_rtklib, dop_series_with_limit as core_dop_series, dop_with_convention,
+    error_ellipse_2x2, line_of_sight_from_az_el_deg, passes_with_limit as core_passes,
     try_azimuth_elevation_rtklib as core_try_azimuth_elevation_rtklib,
-    visibility_series as core_visibility_series, visible as core_visible, Dop as CoreDop,
-    DopAtEpoch as CoreDopAtEpoch, DopError, DopOptions, DopWeighting as CoreDopWeighting,
-    EnuConvention, ErrorEllipse2 as CoreErrorEllipse2, LineOfSight, VisibilityOptions,
-    VisibilityPass as CoreVisibilityPass, VisibilitySeriesPoint as CoreVisibilitySeriesPoint,
-    VisibleSatellite as CoreVisibleSatellite, Wgs84Geodetic as CoreWgs84,
+    visibility_series_with_limit as core_visibility_series, visible as core_visible,
+    Dop as CoreDop, DopAtEpoch as CoreDopAtEpoch, DopError, DopOptions,
+    DopWeighting as CoreDopWeighting, EnuConvention, ErrorEllipse2 as CoreErrorEllipse2,
+    LineOfSight, VisibilityOptions, VisibilityPass as CoreVisibilityPass,
+    VisibilitySeriesPoint as CoreVisibilitySeriesPoint, VisibleSatellite as CoreVisibleSatellite,
+    Wgs84Geodetic as CoreWgs84, DEFAULT_MAX_SERIES_SAMPLES,
 };
 use sidereon_core::{GnssSatelliteId, GnssSystem};
 
@@ -58,6 +59,16 @@ export interface GnssDopOptions extends GnssVisibilityOptions {
   weighting?: "unit" | "elevation" | null;
   /** Defaults to `false`. */
   lightTime?: boolean | null;
+}
+
+export interface GnssVisibilitySeriesOptions extends GnssVisibilityOptions {
+  /** A window of more samples is refused. */
+  maxSamples?: number | null;
+}
+
+export interface GnssDopSeriesOptions extends GnssDopOptions {
+  /** A window of more samples is refused. */
+  maxSamples?: number | null;
 }
 "#;
 
@@ -509,6 +520,7 @@ struct DopSeriesOptions {
     systems: Option<Vec<String>>,
     weighting: Option<String>,
     light_time: Option<bool>,
+    max_samples: Option<usize>,
 }
 
 /// DOP values sampled from an SP3 precise product over an epoch grid. Only
@@ -704,6 +716,7 @@ pub fn gnss_dop_series(
     #[wasm_bindgen(unchecked_optional_param_type = "GnssDopOptions | null")] options: JsValue,
 ) -> Result<DopSeries, JsValue> {
     let opts = parse_dop_series_options(options)?;
+    without_window(opts.max_samples)?;
 
     if j2000_seconds.is_empty() {
         return Err(type_error("j2000Seconds must not be empty"));
@@ -843,6 +856,7 @@ pub fn gnss_dop_at_epoch(
         return Err(range_error("j2000Seconds must be finite"));
     }
     let opts = parse_dop_series_options(options)?;
+    without_window(opts.max_samples)?;
     let (explicit_satellites, dop_options) = dop_options_from(&opts)?;
     let all_satellites = all_satellites(source, &explicit_satellites)?;
     let geometry = source.with_observable(|source| {
@@ -926,7 +940,7 @@ pub fn gnss_dop_series_window(
     start_j2000_s: f64,
     end_j2000_s: f64,
     step_seconds: f64,
-    #[wasm_bindgen(unchecked_optional_param_type = "GnssDopOptions | null")] options: JsValue,
+    #[wasm_bindgen(unchecked_optional_param_type = "GnssDopSeriesOptions | null")] options: JsValue,
 ) -> Result<Vec<DopSeriesSample>, JsValue> {
     let station = vec3_finite("stationEcefM", station_ecef_m)?;
     if !start_j2000_s.is_finite() || !end_j2000_s.is_finite() {
@@ -950,6 +964,7 @@ pub fn gnss_dop_series_window(
             (start_j2000_s, end_j2000_s),
             step_seconds,
             &dop_options,
+            series_limit(opts.max_samples),
         )
         .map_err(dop_err)
     })?;
@@ -983,6 +998,7 @@ struct VisibilityOptionsInput {
     elevation_mask_deg: Option<f64>,
     systems: Option<Vec<String>>,
     satellites: Option<Vec<String>>,
+    max_samples: Option<usize>,
 }
 
 impl VisibilityOptionsInput {
@@ -1016,10 +1032,10 @@ impl VisibilityOptionsInput {
     }
 }
 
-/// The stated satellites and the options of the engine.
-fn visibility_options(
-    options: JsValue,
-) -> Result<(Option<Vec<String>>, VisibilityOptions), JsValue> {
+/// The stated satellites, the options of the engine and the limit of a series.
+type StatedVisibility = (Option<Vec<String>>, VisibilityOptions, Option<usize>);
+
+fn visibility_options(options: JsValue) -> Result<StatedVisibility, JsValue> {
     let input: VisibilityOptionsInput = if options.is_undefined() || options.is_null() {
         VisibilityOptionsInput::default()
     } else {
@@ -1027,7 +1043,19 @@ fn visibility_options(
             .map_err(|e| type_error(&format!("invalid visibility options: {e}")))?
     };
     let options = input.to_core()?;
-    Ok((input.satellites, options))
+    Ok((input.satellites, options, input.max_samples))
+}
+
+/// Refuse a limit of samples where the epochs are stated.
+fn without_window(max_samples: Option<usize>) -> Result<(), JsValue> {
+    crate::error::reject_unused(
+        "stated epochs, which are no window",
+        &[stated("maxSamples", max_samples, &[])],
+    )
+}
+
+fn series_limit(max_samples: Option<usize>) -> u64 {
+    max_samples.map_or(DEFAULT_MAX_SERIES_SAMPLES, |limit| limit as u64)
 }
 
 /// One satellite above the elevation mask at a single epoch, from `gnssVisible`.
@@ -1085,7 +1113,8 @@ pub fn gnss_visible(
     if !j2000_seconds.is_finite() {
         return Err(range_error("j2000Seconds must be finite"));
     }
-    let (satellites, opts) = visibility_options(options)?;
+    let (satellites, opts, max_samples) = visibility_options(options)?;
+    without_window(max_samples)?;
     let satellites = source.satellites_or(satellites)?;
     let rows = source.with_observable(|source| {
         core_visible(source, &satellites, station, j2000_seconds, &opts).map_err(dop_err)
@@ -1134,7 +1163,7 @@ pub fn gnss_visibility_series(
     start_j2000_s: f64,
     end_j2000_s: f64,
     step_seconds: f64,
-    #[wasm_bindgen(unchecked_optional_param_type = "GnssVisibilityOptions | null")]
+    #[wasm_bindgen(unchecked_optional_param_type = "GnssVisibilitySeriesOptions | null")]
     options: JsValue,
 ) -> Result<Vec<GnssVisibilityCount>, JsValue> {
     let station = vec3_finite("stationEcefM", station_ecef_m)?;
@@ -1142,7 +1171,7 @@ pub fn gnss_visibility_series(
         return Err(range_error("window epochs must be finite"));
     }
     let step_seconds = step_seconds_u64(step_seconds)?;
-    let (satellites, opts) = visibility_options(options)?;
+    let (satellites, opts, max_samples) = visibility_options(options)?;
     steps_fit::<[f64; 16]>(
         end_j2000_s - start_j2000_s,
         step_seconds as f64,
@@ -1157,6 +1186,7 @@ pub fn gnss_visibility_series(
             (start_j2000_s, end_j2000_s),
             step_seconds,
             &opts,
+            series_limit(max_samples),
         )
         .map_err(dop_err)
     })?;
@@ -1227,7 +1257,7 @@ pub fn gnss_passes(
     start_j2000_s: f64,
     end_j2000_s: f64,
     step_seconds: f64,
-    #[wasm_bindgen(unchecked_optional_param_type = "GnssVisibilityOptions | null")]
+    #[wasm_bindgen(unchecked_optional_param_type = "GnssVisibilitySeriesOptions | null")]
     options: JsValue,
 ) -> Result<Vec<GnssPass>, JsValue> {
     let station = vec3_finite("stationEcefM", station_ecef_m)?;
@@ -1235,7 +1265,7 @@ pub fn gnss_passes(
         return Err(range_error("window epochs must be finite"));
     }
     let step_seconds = step_seconds_u64(step_seconds)?;
-    let (satellites, opts) = visibility_options(options)?;
+    let (satellites, opts, max_samples) = visibility_options(options)?;
     let satellites = source.satellites_or(satellites)?;
     let found = source.with_observable(|source| {
         core_passes(
@@ -1245,6 +1275,7 @@ pub fn gnss_passes(
             (start_j2000_s, end_j2000_s),
             step_seconds,
             &opts,
+            series_limit(max_samples),
         )
         .map_err(dop_err)
     })?;

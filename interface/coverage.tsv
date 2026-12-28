@@ -498,9 +498,9 @@ sbas.protection_levels	5ff6cab357a8	full	sbasProtectionLevels AirborneModel Sbas
 sbas.read_ems	e83f5527f1a0	full	parseSbasEmsLines parseSbasEmsLog SbasLog SbasLogBlock SbasLogOptions SbasRefusedLine SbasSkippedLine	
 sbas.read_rtklib_log	eeed3e620596	full	parseSbasRtklibLines parseSbasRtklibLog	
 sbas.store	02daba86e40e	full	SbasCorrectionStore SbasFastCorrection SbasLongTermCorrection	
-scenario.declared_products	d642033137af	absent		Not available yet: simulation with products that the caller supplies.
+scenario.declared_products	d642033137af	full	simulateScenarioWithSource simulateScenarioWithIonex	
 scenario.describe	fc61cc6a5bf1	full	Scenario ScenarioClockModel ScenarioGeodeticPosition ScenarioSatelliteId scenarioSchemaVersion	
-scenario.fingerprint	0ea01faaedf8	partial	ScenarioSimulation.determinismFingerprintHex	Not available yet: the digest of a source or an IONEX product.
+scenario.fingerprint	0ea01faaedf8	full	ScenarioSimulation.determinismFingerprintHex scenarioSourceTranscriptFingerprint ionexContentFingerprint	
 scenario.positioning_input	7d2ea078d731	full	ScenarioSimulation.sppObservationsForEpoch	
 scenario.simulate	40996fc864f1	full	ScenarioSimulation ScenarioSimulation.arrays simulateScenario simulateScenarioJson simulateScenarioBytes simulateScenarioJsonBytes simulateScenarioSet	
 scenario.to_rinex	c764f583e58a	full	ScenarioSimulation.toRinexObservationFile ScenarioSimulation.toRinexString	
@@ -555,11 +555,11 @@ spk.inertial_frames	33f2390b2713	full	spkInertialFrameName spkInertialFrameRotat
 spk.read	667fefcf0d7d	full	Spk SpkKernels SpkSegment	
 spk.segments	01508d668b59	partial	Spk.segments Spk.state	Not available yet: one stated segment; a state is taken from the segment of highest priority.
 spk.state	8001a9cba985	full	Spk.state Spk.stateInFrame SpkState	
-spp.ephemeris_source	711036e57261	full	solveSpp EphemerisSource EphemerisSourceInput EphemerisFunctionSource EphemerisFunctionState IonosphereSetSource BroadcastIonosphere Sp3.solveSpp BroadcastEphemeris.solveBroadcast solveSppSbas solveSppWithSsrExactEpoch	
+spp.ephemeris_source	874f30af5cf3	full	solveSpp EphemerisSource EphemerisSourceInput EphemerisFunctionSource EphemerisFunctionState IonosphereSetSource BroadcastIonosphere Sp3.solveSpp BroadcastEphemeris.solveBroadcast solveSppSbas solveSppWithSsrExactEpoch	
 spp.from_rtcm	a383e1fff821	full	RtcmSppEpochInputs sppInputsFromRtcmMsm	
 spp.models	975c692bbf01	full	SppCorrections GalileoIonosphereModel QzssClock TroposphereModel SurfaceMetInput klobucharGps20040101 AppliedIonosphere SppSolveMetadata.ionosphereModels	
 spp.robust	1f5f03f1baf1	full	RobustOptions SppRequest.robust	
-spp.solve_assembled	1ce1194b71a3	full	AssembledSppEpochInputs sppInputsFromRinexObs RinexSppEpochInputs SppSolution.residualRmsM	
+spp.solve_assembled	59bc5d302eb7	full	AssembledSppEpochInputs sppInputsFromRinexObs RinexSppEpochInputs SppSolution.residualRmsM	
 spp.solve_batch	8370f22b36b8	full	Sp3.solveSppBatch SppBatchOptions SppBatchSolution solveSppBatch	
 spp.solve_exact_epoch	db28a58add08	full	solveWithExactEpoch SppRequest.epoch ExactEpoch	
 spp.solve_rinex	006832727746	full	solveSppFromRinexObs RinexSppOptions RinexSppSource RinexSppSolutionBatch SppSolution.residualRmsM	
@@ -567,7 +567,7 @@ spp.solve_rows	2a77d1c33985	full	Sp3.solveSpp BroadcastEphemeris.solveBroadcast 
 spp.solve_rtklib	b7ba1cbe60b5	full	solveRtklib RtklibSppOptions RtklibSppRequest RtklibSppSolution RtklibFaultExclusion	
 spp.solve_with_fallback	902fa7d32baf	full	solveWithFallback SourcedSolution FixSource	
 spp.solve_with_placement	ec0a3cea92b0	full	Sp3.solveSppWithPlacementPseudoranges BroadcastEphemeris.solveSppWithPlacementPseudoranges solveSppWithPlacementPseudoranges SppPlacementOptions	
-spp.solve_with_solver	7fb87369a5ea	full	solveSpp SppSolveOptions SolverRecipe	
+spp.solve_with_solver	7fb87369a5ea	partial	solveSpp SppSolveOptions SolverRecipe	The solvers of the engine are chosen by name. With a solver of the caller the residuals and partials would cross the boundary in every step of the iteration.
 spp.solve_with_velocity	c3d522cb4a35	full	Sp3.solveSppWithDopplerVelocity Sp3.solveSppWithDopplerVelocityWithOptions BroadcastEphemeris.solveSppWithDopplerVelocityWithOptions solveSppWithDopplerVelocityWithOptions DopplerVelocityOptions SppDopplerSolution	
 ssr.bias_lookup	6faf031981f3	full	SsrCorrectionStore.queryCodeBias SsrCorrectionStore.queryPhaseBias SsrCorrectionStore.codeBiasM SsrCorrectionStore.phaseBiasM PppPhaseContinuity.queryPhaseBias SsrCodeBiasQuery SsrPhaseBiasQuery	
 ssr.corrected_source	50c74555abd8	full	SsrCorrectedEphemeris SsrCorrectedState SsrCorrectedStateWithGroupDelay ssrCorrectedState ssrCorrectedStateExact	

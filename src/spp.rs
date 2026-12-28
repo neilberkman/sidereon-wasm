@@ -674,9 +674,25 @@ pub(crate) fn reject_unread_weather(met: SurfaceMet) -> Result<(), JsValue> {
 }
 
 /// Whether the solve of `inputs` at `receive_j2000_s` over `source` evaluates NeQuick-G
-/// where it has Galileo satellites: with the stated coefficients or with those that the
-/// navigation product of the source has for that time.
+/// where it has Galileo satellites. One that takes the SBAS grid of the source does not.
 pub(crate) fn evaluates_nequick(
+    inputs: &SolveInputs,
+    source: &dyn EphemerisSource,
+    receive_j2000_s: f64,
+) -> bool {
+    let states_no_set = |set: KlobucharCoeffs| set == KlobucharCoeffs::UNSTATED;
+    let takes_grid = states_no_set(inputs.klobuchar)
+        && inputs.beidou_klobuchar.is_none_or(states_no_set)
+        && inputs.galileo_nequick.is_none()
+        && source
+            .sbas_iono_grid_at_gpst_j2000_s(receive_j2000_s)
+            .is_some();
+    !takes_grid && evaluates_nequick_of_product(inputs, source, receive_j2000_s)
+}
+
+/// As [`evaluates_nequick`], for a solve that takes the coefficients of the navigation
+/// product of `source` and not its grid.
+pub(crate) fn evaluates_nequick_of_product(
     inputs: &SolveInputs,
     source: &dyn EphemerisSource,
     receive_j2000_s: f64,
@@ -828,7 +844,7 @@ pub(crate) fn degrade_reason_label(
 fn build_solve_inputs(
     req: &SppRequest,
     sbas_iono: Option<SbasIonoGrid>,
-    source: &dyn EphemerisSource,
+    source: &dyn AnySource,
 ) -> Result<(SolveInputs, bool), JsValue> {
     build_solve_inputs_at(req, sbas_iono, source, None)
 }
@@ -838,11 +854,11 @@ fn build_solve_inputs(
 fn build_solve_inputs_at(
     req: &SppRequest,
     sbas_iono: Option<SbasIonoGrid>,
-    source: &dyn EphemerisSource,
+    source: &dyn AnySource,
     exact: Option<ExactEpoch>,
 ) -> Result<(SolveInputs, bool), JsValue> {
-    let (inputs, with_geodetic) = build_epoch_inputs(req, sbas_iono, source.query_time_scale())?;
-    let receive_j2000_s = exact.map_or(inputs.t_rx_j2000_s, |epoch| epoch.j2000_seconds());
+    let receive_j2000_s = exact.map_or(req.t_rx_j2000_s, |epoch| epoch.j2000_seconds());
+    let (inputs, with_geodetic) = build_epoch_inputs(req, sbas_iono, source)?;
     if inputs.corrections.ionosphere && !evaluates_nequick(&inputs, source, receive_j2000_s) {
         reject_unused_arithmetic(req.arithmetic())?;
     }
@@ -867,10 +883,10 @@ pub(crate) fn glonass_channels(pairs: &[(u8, i8)]) -> Result<BTreeMap<u8, i8>, J
 fn build_epoch_inputs(
     req: &SppRequest,
     sbas_iono: Option<SbasIonoGrid>,
-    receive_scale: Option<CoreTimeScale>,
+    source: &dyn AnySource,
 ) -> Result<(SolveInputs, bool), JsValue> {
     if let Some(epoch) = &req.epoch {
-        epoch.check_receive_time(req.t_rx_j2000_s, receive_scale)?;
+        epoch.check_receive_time(req.t_rx_j2000_s, source.query_time_scale())?;
     }
     let observations = req
         .observations
@@ -1202,7 +1218,6 @@ fn spp_request(request: JsValue) -> Result<(SppRequest, Option<SbasIonoGrid>), J
 /// What one epoch of a static solve states about the whole solve. A model of a
 /// correction that the epoch does not apply is left out.
 pub(crate) struct EpochSettings {
-    pub(crate) corrections: CorrectionsInput,
     pub(crate) with_geodetic: Option<bool>,
     pub(crate) robust: Option<RobustConfig>,
     pub(crate) qzss_clock: Option<QzssClock>,
@@ -1217,10 +1232,10 @@ pub(crate) struct EpochSettings {
 /// The inputs and the settings of one epoch of a static solve.
 pub(crate) fn build_static_epoch(
     request: JsValue,
-    source: &dyn EphemerisSource,
+    source: &dyn AnySource,
 ) -> Result<(SolveInputs, EpochSettings), JsValue> {
     let (req, sbas_iono) = spp_request(request)?;
-    let (inputs, _) = build_epoch_inputs(&req, sbas_iono, source.query_time_scale())?;
+    let (inputs, _) = build_epoch_inputs(&req, sbas_iono, source)?;
     let settings = EpochSettings {
         with_geodetic: req.with_geodetic,
         robust: inputs.robust,
@@ -1236,7 +1251,6 @@ pub(crate) fn build_static_epoch(
         policy: req.stated_policy()?,
         met: inputs.corrections.troposphere.then_some(inputs.met),
         evaluates_nequick: evaluates_nequick(&inputs, source, inputs.t_rx_j2000_s),
-        corrections: req.corrections,
     };
     Ok((inputs, settings))
 }
@@ -1276,23 +1290,18 @@ pub(crate) struct SolveCall {
     pub(crate) arithmetic: NequickGArithmetic,
     /// The engine's default limits where the request states none.
     pub(crate) policy: SolvePolicy,
-    /// The switch of the ionosphere correction as the request states it.
-    pub(crate) ionosphere: Option<bool>,
 }
 
-pub(crate) fn solve_call(
-    request: JsValue,
-    source: &dyn EphemerisSource,
-) -> Result<SolveCall, JsValue> {
+/// The call of `request`. Where NeQuick-G is evaluated is left to the caller.
+pub(crate) fn solve_call(request: JsValue, source: &dyn AnySource) -> Result<SolveCall, JsValue> {
     let (req, sbas_iono) = spp_request(request)?;
-    let (inputs, with_geodetic) = build_solve_inputs(&req, sbas_iono, source)?;
+    let (inputs, with_geodetic) = build_epoch_inputs(&req, sbas_iono, source)?;
     let policy = build_policy(&req)?;
     Ok(SolveCall {
         inputs,
         with_geodetic,
         arithmetic: req.arithmetic(),
         policy,
-        ionosphere: req.corrections.ionosphere,
     })
 }
 
@@ -1335,19 +1344,19 @@ fn solve_at(
 }
 
 /// Marshal one SPP request and solve it over `eph`.
-pub(crate) fn solve(eph: &dyn EphemerisSource, request: JsValue) -> Result<SppSolution, JsValue> {
-    solve_with_options(eph, request, SppSolveOptions::default())
+pub(crate) fn solve(source: &dyn AnySource, request: JsValue) -> Result<SppSolution, JsValue> {
+    solve_with_options(source, request, SppSolveOptions::default())
 }
 
 fn solve_with_options(
-    eph: &dyn EphemerisSource,
+    source: &dyn AnySource,
     request: JsValue,
     options: SppSolveOptions,
 ) -> Result<SppSolution, JsValue> {
     let (req, sbas_iono) = spp_request(request)?;
-    let (inputs, with_geodetic) = build_solve_inputs(&req, sbas_iono, eph)?;
+    let (inputs, with_geodetic) = build_solve_inputs(&req, sbas_iono, source)?;
     let policy = build_policy(&req)?;
-    let source = req.source(eph);
+    let source = req.source(source);
     let strategy = crate::estimation_strategy::stated(Technique::Spp, options.strategy)?;
     let solver = crate::estimation_strategy::stated_solver(options.solver)?;
     match (strategy, solver) {
@@ -1408,7 +1417,7 @@ pub fn solve_spp(
         crate::decode::from_value(options)
             .map_err(|e| type_error(&format!("invalid SPP solve options: {e}")))?
     };
-    source.with(|eph| solve_with_options(eph, request, options))
+    source.with(|source| solve_with_options(source, request, options))
 }
 
 /// Solve a batch of independent epochs over one ephemeris source.
@@ -1424,7 +1433,7 @@ pub fn solve_spp_batch(
     #[wasm_bindgen(unchecked_param_type = "readonly SppRequest[]")] epochs: JsValue,
     #[wasm_bindgen(unchecked_optional_param_type = "SppBatchOptions | null")] options: JsValue,
 ) -> Result<SppBatchSolution, JsValue> {
-    source.with(|eph| solve_batch(eph, epochs, options))
+    source.with(|source| solve_batch(source, epochs, options))
 }
 
 /// Solve a receiver position at a receive time given without rounding, over any
@@ -1440,11 +1449,11 @@ pub fn solve_with_exact_epoch_js(
     let (req, sbas_iono) = spp_request(request)?;
     let policy = build_policy(&req)?;
     let receive_epoch = receive_epoch.core();
-    source.with(|eph| {
+    source.with(|source| {
         let (inputs, with_geodetic) =
-            build_solve_inputs_at(&req, sbas_iono, eph, Some(receive_epoch))?;
+            build_solve_inputs_at(&req, sbas_iono, source, Some(receive_epoch))?;
         solve_at(
-            &req.source(eph),
+            &req.source(source),
             inputs,
             Some(receive_epoch),
             with_geodetic,
@@ -1547,26 +1556,26 @@ pub(crate) fn build_doppler_observations(
 /// Marshal one SPP request and a Doppler row array into the core fused
 /// position/velocity entry point.
 pub(crate) fn solve_with_doppler_velocity(
-    eph: &dyn AnySource,
+    source: &dyn AnySource,
     request: JsValue,
     doppler_observations: JsValue,
 ) -> Result<SppDopplerSolution, JsValue> {
     let (req, sbas_iono) = spp_request(request)?;
     let doppler_observations = build_doppler_observations(doppler_observations, false)?;
     let options = CoreDopplerVelocityOptions::default();
-    solve_doppler(eph, &req, sbas_iono, &doppler_observations, options)
+    solve_doppler(source, &req, sbas_iono, &doppler_observations, options)
 }
 
 fn solve_doppler(
-    eph: &dyn AnySource,
+    source: &dyn AnySource,
     req: &SppRequest,
     sbas_iono: Option<SbasIonoGrid>,
     doppler_observations: &[DopplerObservation],
     options: CoreDopplerVelocityOptions,
 ) -> Result<SppDopplerSolution, JsValue> {
-    let (inputs, with_geodetic) = build_solve_inputs(req, sbas_iono, eph)?;
+    let (inputs, with_geodetic) = build_solve_inputs(req, sbas_iono, source)?;
     let inner = core_solve_with_doppler_velocity_with_policy(
-        &req.source(eph),
+        &req.source(source),
         &inputs,
         doppler_observations,
         with_geodetic,
@@ -1673,18 +1682,18 @@ fn parse_doppler_velocity_options(value: JsValue) -> Result<CoreDopplerVelocityO
 }
 
 pub(crate) fn solve_with_placement_pseudoranges_for_eph(
-    eph: &dyn EphemerisSource,
+    source: &dyn AnySource,
     request: JsValue,
     placement: JsValue,
 ) -> Result<SppSolution, JsValue> {
     reject_unknown_spp_request_keys(&request)?;
     let (req, sbas_iono) = spp_request(request)?;
-    let (inputs, with_geodetic) = build_solve_inputs(&req, sbas_iono, eph)?;
+    let (inputs, with_geodetic) = build_solve_inputs(&req, sbas_iono, source)?;
     let (pseudoranges_m, beidou_if_bias_corrected) = parse_placement_options(placement)?;
     let mut opts = CoreSppPlacementOptions::new(&pseudoranges_m);
     opts.beidou_if_bias_corrected = beidou_if_bias_corrected;
     let inner = core_solve_with_placement_pseudoranges_and_policy(
-        &req.source(eph),
+        &req.source(source),
         &inputs,
         opts,
         with_geodetic,
@@ -1695,7 +1704,7 @@ pub(crate) fn solve_with_placement_pseudoranges_for_eph(
 }
 
 pub(crate) fn solve_with_doppler_velocity_with_options_for_eph(
-    eph: &dyn AnySource,
+    source: &dyn AnySource,
     request: JsValue,
     doppler_observations: JsValue,
     options: JsValue,
@@ -1704,7 +1713,7 @@ pub(crate) fn solve_with_doppler_velocity_with_options_for_eph(
     let (req, sbas_iono) = spp_request(request)?;
     let doppler_observations = build_doppler_observations(doppler_observations, true)?;
     let options = parse_doppler_velocity_options(options)?;
-    solve_doppler(eph, &req, sbas_iono, &doppler_observations, options)
+    solve_doppler(source, &req, sbas_iono, &doppler_observations, options)
 }
 
 /// Solve SPP against any [`EphemerisSource`] using separate raw pseudoranges
@@ -1717,7 +1726,7 @@ pub fn solve_spp_with_placement_pseudoranges(
     #[wasm_bindgen(unchecked_param_type = "SppRequest")] request: JsValue,
     #[wasm_bindgen(unchecked_param_type = "SppPlacementOptions")] placement: JsValue,
 ) -> Result<SppSolution, JsValue> {
-    source.with(|eph| solve_with_placement_pseudoranges_for_eph(eph, request, placement))
+    source.with(|source| solve_with_placement_pseudoranges_for_eph(source, request, placement))
 }
 
 /// Solve SPP and Doppler velocity against any [`EphemerisSource`] with
@@ -1732,9 +1741,9 @@ pub fn solve_spp_with_doppler_velocity_with_options(
     #[wasm_bindgen(unchecked_optional_param_type = "DopplerVelocityOptions | null")]
     options: JsValue,
 ) -> Result<SppDopplerSolution, JsValue> {
-    source.with(|eph| {
+    source.with(|source| {
         solve_with_doppler_velocity_with_options_for_eph(
-            eph,
+            source,
             request,
             doppler_observations,
             options,
@@ -2162,8 +2171,36 @@ struct RinexSppEpochInputsObject {
     troposphere_model: TroposphereModelInput,
 }
 
+/// The rows as objects. Successive rows with the same SBAS grid have one handle of it.
+fn assembled_rows<'a>(
+    epochs: impl Iterator<Item = (usize, CoreObsEpochTime, &'a SolveInputs)>,
+) -> Result<JsValue, JsValue> {
+    let rows = js_sys::Array::new();
+    let mut held: Option<(&SbasIonoGrid, JsValue)> = None;
+    for (index, epoch, inputs) in epochs {
+        let row = to_js(&RinexSppEpochInputsObject::new(index, epoch, inputs))?;
+        if let Some(grid) = &inputs.sbas_iono {
+            let handle = match &held {
+                Some((same, handle)) if *same == grid => handle.clone(),
+                _ => crate::sbas::SbasIonoGrid::from_core(grid.clone()).into(),
+            };
+            js_sys::Reflect::set(&row, &JsValue::from_str("sbasIono"), &handle)?;
+            held = Some((grid, handle));
+        }
+        rows.push(&row);
+    }
+    Ok(rows.into())
+}
+
 impl RinexSppEpochInputsObject {
     fn new(epoch_index: usize, epoch: CoreObsEpochTime, inputs: &SolveInputs) -> Self {
+        // A grid corrects every satellite, and a request states no coefficients beside it.
+        let reads_sets = inputs.sbas_iono.is_none();
+        let gps = if reads_sets {
+            inputs.klobuchar
+        } else {
+            KlobucharCoeffs::UNSTATED
+        };
         Self {
             epoch_index,
             epoch: epoch.into(),
@@ -2183,9 +2220,15 @@ impl RinexSppEpochInputsObject {
                 ionosphere: inputs.corrections.ionosphere,
                 troposphere: inputs.corrections.troposphere,
             },
-            klobuchar: inputs.klobuchar.into(),
-            beidou_klobuchar: inputs.beidou_klobuchar.map(Into::into),
-            galileo_nequick: inputs.galileo_nequick.map(Into::into),
+            klobuchar: gps.into(),
+            beidou_klobuchar: inputs
+                .beidou_klobuchar
+                .filter(|_| reads_sets)
+                .map(Into::into),
+            galileo_nequick: inputs
+                .galileo_nequick
+                .filter(|_| reads_sets)
+                .map(Into::into),
             met: (inputs.met != SurfaceMet::UNSTATED).then(|| SurfaceMetInput {
                 pressure_hpa: inputs.met.pressure_hpa,
                 temperature_k: inputs.met.temperature_k,
@@ -2340,6 +2383,11 @@ impl AssemblyCall for RinexInputs<'_> {
 /// `nequickGArithmetic`, and `troposphereModel`. The rows do not carry
 /// `nequickGArithmetic`: set it again in the request of the solve that takes a
 /// row, which is exact otherwise.
+///
+/// Over an `SbasCorrectedEphemeris` whose store holds a usable grid at the epoch, `sbasIono`
+/// of the row is a handle of that grid and the row has no coefficients. Successive rows can
+/// have the same handle, which the caller frees. A stated `galileoIonosphere` other than
+/// `"broadcast"` keeps the coefficients.
 #[wasm_bindgen(js_name = sppInputsFromRinexObs)]
 pub fn spp_inputs_from_rinex_obs_js(
     source: &RinexSppSource,
@@ -2354,11 +2402,11 @@ pub fn spp_inputs_from_rinex_obs_js(
             options: &options,
         },
     )?;
-    let out: Vec<_> = epochs
-        .iter()
-        .map(|e| RinexSppEpochInputsObject::new(e.epoch_index, e.epoch, &e.inputs))
-        .collect();
-    to_js(&out)
+    assembled_rows(
+        epochs
+            .iter()
+            .map(|row| (row.epoch_index, row.epoch, &row.inputs)),
+    )
 }
 
 #[derive(Deserialize)]
@@ -2438,7 +2486,8 @@ impl AssemblyCall for MsmInputs<'_> {
 /// another instant than its `tRxJ2000S` throws a `RangeError`.
 /// The default signal preferences are those of RINEX 3.03. The rows do not
 /// carry `nequickGArithmetic`: set it again in the request of the solve that
-/// takes a row, which is exact otherwise.
+/// takes a row, which is exact otherwise. `sbasIono` of a row is as in
+/// `sppInputsFromRinexObs`.
 #[wasm_bindgen(js_name = sppInputsFromRtcmMsm, unchecked_return_type = "RtcmSppEpochInputs[]")]
 pub fn spp_inputs_from_rtcm_msm(
     source: &RinexSppSource,
@@ -2465,11 +2514,11 @@ pub fn spp_inputs_from_rtcm_msm(
         RinexSppEpochTimeObject::from(row.epoch)
             .check_receive_time(row.inputs.t_rx_j2000_s, receive_scale)?;
     }
-    let out: Vec<_> = epochs
-        .iter()
-        .map(|e| RinexSppEpochInputsObject::new(e.epoch_index, e.epoch, &e.inputs))
-        .collect();
-    to_js(&out)
+    assembled_rows(
+        epochs
+            .iter()
+            .map(|row| (row.epoch_index, row.epoch, &row.inputs)),
+    )
 }
 
 struct RinexSolve<'a> {
@@ -2496,7 +2545,10 @@ impl AssemblyCall for RinexSolve<'_> {
 /// Solve parsed RINEX OBS epochs serially over any ephemeris source, or a
 /// [`RinexSppSource`] with a navigation product beside it.
 ///
-/// `rinexOptions` selects `galileoIonosphere`, `qzssClock` and `troposphereModel`.
+/// `rinexOptions` selects `galileoIonosphere`, `qzssClock` and `troposphereModel`. Over an
+/// `SbasCorrectedEphemeris` the grid of its GEO corrects the ionosphere where it is usable at
+/// the epoch, unless a `galileoIonosphere` other than `"broadcast"` is stated; satellites
+/// outside of the grid are left out.
 /// `nequickGArithmetic` is `"exact"` (default) or `"fast"`, which is refused with
 /// `galileoIonosphere: "gpsKlobuchar"`.
 /// `solveOptions` accepts `withGeodetic`, `maxPdop`, `coarseSearchSeeds` and
@@ -2611,7 +2663,7 @@ impl RinexSppSolutionBatch {
 /// entry. Element `i` of the result corresponds to `epochs[i]` and is either a
 /// solution or that epoch's solve error, as `solveSpp` gives it.
 pub(crate) fn solve_batch(
-    eph: &dyn EphemerisSource,
+    source: &dyn AnySource,
     epochs: JsValue,
     options: JsValue,
 ) -> Result<SppBatchSolution, JsValue> {
@@ -2640,7 +2692,7 @@ pub(crate) fn solve_batch(
     let mut sbas_iter = sbas_ionos.into_iter();
     for req in &reqs {
         let (input, with_geodetic) =
-            build_solve_inputs(req, sbas_iter.next().unwrap_or(None), eph)?;
+            build_solve_inputs(req, sbas_iter.next().unwrap_or(None), source)?;
         inputs.push((
             input,
             opts.with_geodetic.unwrap_or(with_geodetic),
@@ -2654,7 +2706,7 @@ pub(crate) fn solve_batch(
         .any(|(input, ..)| input.corrections.ionosphere)
         && !inputs
             .iter()
-            .any(|(input, ..)| evaluates_nequick(input, eph, input.t_rx_j2000_s))
+            .any(|(input, ..)| evaluates_nequick(input, source, input.t_rx_j2000_s))
     {
         reject_unused_arithmetic(shared_arithmetic.unwrap_or_default())?;
     }
@@ -2665,7 +2717,7 @@ pub(crate) fn solve_batch(
             .nequick_g_arithmetic
             .or(req.nequick_g_arithmetic)
             .unwrap_or_default();
-        let source = NequickGArithmeticSource::new(eph, arithmetic.into());
+        let source = NequickGArithmeticSource::new(source, arithmetic.into());
         let receive_epoch = exact_epoch(req, &input);
         epochs.push(
             solve_at(&source, input, receive_epoch, with_geodetic, policy)
@@ -3101,12 +3153,8 @@ mod drift_tests {
     //! field resolves from the canonical `sidereon_core::positioning` constant.
     use super::*;
 
-    struct NoSatellites;
-
-    impl EphemerisSource for NoSatellites {
-        fn position_clock_at_j2000_s(&self, _: GnssSatelliteId, _: f64) -> Option<([f64; 3], f64)> {
-            None
-        }
+    fn no_satellites() -> CoreBroadcastStore {
+        CoreBroadcastStore::new(Vec::new()).expect("a store can be empty")
     }
 
     #[test]
@@ -3144,7 +3192,7 @@ mod drift_tests {
             ))
             .expect("valid SPP request")
         };
-        let (defaults, _) = build_solve_inputs(&make_request(""), None, &NoSatellites)
+        let (defaults, _) = build_solve_inputs(&make_request(""), None, &no_satellites())
             .expect("SPP default selector choices are valid");
         assert_eq!(defaults.corrections, Corrections::default());
         assert_eq!(defaults.klobuchar, KlobucharCoeffs::UNSTATED);
@@ -3154,7 +3202,7 @@ mod drift_tests {
         let (selected, _) = build_solve_inputs(
             &make_request(r#", "qzssClock":"separate","troposphereModel":"saastamoinenNiell","corrections":{"troposphere":true}"#),
             None,
-            &NoSatellites,
+            &no_satellites(),
         )
         .expect("every public selector variant maps to its core value");
         assert_eq!(selected.qzss_clock, QzssClock::Separate);

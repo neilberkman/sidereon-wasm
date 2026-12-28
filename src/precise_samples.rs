@@ -22,13 +22,14 @@ use sidereon_core::astro::time::{
     InstantRepr, JulianDateSplit, TimeModelError, TimeScale,
 };
 use sidereon_core::ephemeris::{
-    sample as core_sample, EphemerisSampleStatus, ObservableStateBatch as CoreObservableStateBatch,
+    sample_with_limit as core_sample, EphemerisSampleStatus,
+    ObservableStateBatch as CoreObservableStateBatch,
     ObservableStateElementStatus as CoreObservableStateElementStatus,
     PreciseEphemerisAccuracySample as CoreAccuracySample,
     PreciseEphemerisInterpolant as CorePreciseEphemerisInterpolant,
     PreciseEphemerisSample as CoreSample, PreciseEphemerisSamples as CoreSamples,
     PreciseSamplesError, Sp3AccuracyValue as CoreAccuracyValue, Sp3InterpolationOptions,
-    OBSERVABLE_STATE_MISSING_POSITION_ECEF_M,
+    DEFAULT_MAX_SAMPLE_ROWS, OBSERVABLE_STATE_MISSING_POSITION_ECEF_M,
 };
 use sidereon_core::observables::{
     observable_states_at_j2000_s as core_observable_states_at_j2000_s,
@@ -1317,7 +1318,9 @@ fn sample_over(
     start_j2000_s: f64,
     stop_j2000_s: f64,
     step_s: f64,
+    max_rows: Option<f64>,
 ) -> Result<JsValue, JsValue> {
+    let max_rows = crate::error::limit_arg(max_rows, "maxRows", DEFAULT_MAX_SAMPLE_ROWS)?;
     let satellites = satellites
         .iter()
         .map(|sat| parse_sat(sat))
@@ -1327,8 +1330,15 @@ fn sample_over(
         step_s,
         "the span over stepS",
     )?;
-    let rows = core_sample(source, &satellites, start_j2000_s, stop_j2000_s, step_s)
-        .map_err(observables_error_to_js)?;
+    let rows = core_sample(
+        source,
+        &satellites,
+        start_j2000_s,
+        stop_j2000_s,
+        step_s,
+        max_rows,
+    )
+    .map_err(observables_error_to_js)?;
     let out: Vec<EphemerisSampleRowJs> = rows
         .into_iter()
         .map(|row| EphemerisSampleRowJs {
@@ -1349,8 +1359,16 @@ pub fn sample_sp3_ephemeris(
     start_j2000_s: f64,
     stop_j2000_s: f64,
     step_s: f64,
+    max_rows: Option<f64>,
 ) -> Result<JsValue, JsValue> {
-    sample_over(&sp3.inner, satellites, start_j2000_s, stop_j2000_s, step_s)
+    sample_over(
+        &sp3.inner,
+        satellites,
+        start_j2000_s,
+        stop_j2000_s,
+        step_s,
+        max_rows,
+    )
 }
 
 #[wasm_bindgen(js_name = sampleBroadcastEphemeris, unchecked_return_type = "EphemerisSampleRow[]")]
@@ -1360,6 +1378,7 @@ pub fn sample_broadcast_ephemeris(
     start_j2000_s: f64,
     stop_j2000_s: f64,
     step_s: f64,
+    max_rows: Option<f64>,
 ) -> Result<JsValue, JsValue> {
     sample_over(
         broadcast.inner.as_ref(),
@@ -1367,6 +1386,7 @@ pub fn sample_broadcast_ephemeris(
         start_j2000_s,
         stop_j2000_s,
         step_s,
+        max_rows,
     )
 }
 
@@ -1637,6 +1657,7 @@ pub fn sample_ephemeris(
     start_j2000_s: f64,
     stop_j2000_s: f64,
     step_s: f64,
+    max_rows: Option<f64>,
 ) -> Result<JsValue, JsValue> {
     let satellites = source
         .satellites_or(satellites)?
@@ -1644,6 +1665,13 @@ pub fn sample_ephemeris(
         .map(ToString::to_string)
         .collect();
     source.with_observable(|source| {
-        sample_over(source, satellites, start_j2000_s, stop_j2000_s, step_s)
+        sample_over(
+            source,
+            satellites,
+            start_j2000_s,
+            stop_j2000_s,
+            step_s,
+            max_rows,
+        )
     })
 }

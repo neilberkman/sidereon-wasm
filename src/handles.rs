@@ -8,6 +8,7 @@ use wasm_bindgen::prelude::*;
 
 use crate::opm::{OpmCovariance, OpmKeplerian, OpmSpacecraft};
 use crate::orbit_state::CartesianState;
+use crate::ionex::Ionex;
 use crate::ppp_cycle_slip::PppCycleSlipConfig;
 use crate::ppp_kinematic::{
     PppKinematicConfig, PppKinematicMotionModel, PppKinematicPositionProcessNoise,
@@ -40,6 +41,7 @@ macro_rules! copied_by_calls {
 copied_by_calls!(
     PppCycleSlipConfig,
     PppKinematicConfig,
+    Ionex,
     PppKinematicMotionModel,
     PppKinematicPositionProcessNoise,
     PppKinematicProcessNoise,

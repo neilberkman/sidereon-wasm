@@ -9,7 +9,7 @@ use wasm_bindgen::JsCast;
 
 use sidereon_core::astro::time::model::{GnssWeekTow, TimeScale};
 use sidereon_core::frame::Wgs84Geodetic;
-use sidereon_core::positioning::{EphemerisSource, NequickGArithmeticSource};
+use sidereon_core::positioning::EphemerisSource;
 use sidereon_core::sbas::message::{
     SbasBlock as CoreSbasBlock, SbasDoNotUse, SbasEncodeError as CoreSbasEncodeError,
     SbasFastCorrections, SbasFastDegradation, SbasGeoAlmanac, SbasGeoNav, SbasIgpMask,
@@ -1882,12 +1882,12 @@ pub fn sbas_corrected_state(
 
 /// Solve SPP using an SBAS-corrected broadcast source.
 ///
-/// Where the store holds a usable ionosphere grid of `geo` at the receive time
-/// and the request states no `sbasIono`, that grid gives the ionosphere delay,
-/// also when the request does not mention `corrections.ionosphere`. A stated
-/// `false` leaves it out. Broadcast ionosphere coefficients in the request are
-/// accepted beside such a grid and not read then, because the content of the
-/// store decides which of the two applies.
+/// Where the store holds a usable ionosphere grid of `geo` at the receive time and the
+/// request states neither ionosphere coefficients nor `sbasIono`, that grid gives the
+/// ionosphere delay, and satellites outside of it are left out. Stated coefficients keep
+/// the broadcast models, and `corrections.ionosphere: false` leaves the delay out. The
+/// `ionosphereModels` of the solution show what was taken. The result is that of
+/// `solveSpp` over an `SbasCorrectedEphemeris`.
 ///
 /// The returned solution uses the same units as `solveSpp`: ECEF meters,
 /// receiver clock seconds, residual meters, and optional geodetic radians plus
@@ -1903,26 +1903,9 @@ pub fn solve_spp_sbas(
     mode: Option<String>,
 ) -> Result<SppSolution, JsValue> {
     let geo = parse_sat(geo)?;
-    let spp::SolveCall {
-        mut inputs,
-        with_geodetic,
-        arithmetic,
-        policy,
-        ionosphere,
-    } = spp::solve_call(request, broadcast.inner.as_ref())?;
     let eph = CoreSbasCorrectedEphemeris::new(broadcast.inner.as_ref(), store.core(), geo)
         .with_mode(parse_mode(mode)?);
-    if inputs.sbas_iono.is_none() {
-        eph.apply_ionosphere(&mut inputs, ionosphere);
-    }
-    let solution = sidereon::solve_spp(
-        &NequickGArithmeticSource::new(&eph, arithmetic),
-        &inputs,
-        with_geodetic,
-        policy,
-    )
-    .map_err(|e| crate::positioning_error::facade_error(&e))?;
-    Ok(SppSolution { inner: solution })
+    spp::solve(&eph, request)
 }
 
 /// Validate that every numeric field of an SBAS IGP entry is finite.

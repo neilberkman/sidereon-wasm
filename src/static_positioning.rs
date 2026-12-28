@@ -16,10 +16,11 @@ use sidereon_core::positioning::{
     DEFAULT_ROBUST_MAX_OUTER, DEFAULT_ROBUST_OUTER_TOL_M, DEFAULT_ROBUST_SCALE_FLOOR_M,
 };
 use sidereon_core::positioning::{
-    EphemerisSource, NequickGArithmeticSource, SolveInputs, StaticEpoch as CoreStaticEpoch,
+    NequickGArithmeticSource, SolveInputs, StaticEpoch as CoreStaticEpoch,
 };
 use sidereon_core::{GnssSystem, Wgs84Geodetic};
 
+use crate::ephemeris_source::AnySource;
 use crate::error::{agrees, engine_error, range_error, type_error};
 use crate::geometry_quality::GeometryQuality;
 use crate::marshal::mat3_flat;
@@ -191,9 +192,7 @@ fn static_options(
     };
     let troposphere_model = input.troposphere_model.map(TroposphereModel::from);
     let arithmetic = input.nequick_g_arithmetic.map(NequickGArithmetic::from);
-    let ionosphere = epochs
-        .iter()
-        .any(|epoch| epoch.corrections.to_core().ionosphere);
+    let ionosphere = inputs.iter().any(|epoch| epoch.corrections.ionosphere);
 
     let mut options = CoreStaticSolveOptions::default();
     if let Some(subproblem) = crate::trls::parse_subproblem(input.subproblem.take())? {
@@ -259,7 +258,7 @@ fn static_options(
 }
 
 pub(crate) fn solve_over(
-    eph: &dyn EphemerisSource,
+    source: &dyn AnySource,
     epochs: JsValue,
     options: JsValue,
 ) -> Result<StaticSolution, JsValue> {
@@ -267,7 +266,7 @@ pub(crate) fn solve_over(
     let mut inputs = Vec::with_capacity(epoch_values.len());
     let mut settings = Vec::with_capacity(epoch_values.len());
     for value in epoch_values {
-        let (epoch, stated) = spp::build_static_epoch(value, eph)?;
+        let (epoch, stated) = spp::build_static_epoch(value, source)?;
         settings.push(stated);
         inputs.push(epoch);
     }
@@ -277,7 +276,7 @@ pub(crate) fn solve_over(
         .into_iter()
         .map(CoreStaticEpoch::from_solve_inputs)
         .collect();
-    let source = NequickGArithmeticSource::new(eph, nequick_g_arithmetic);
+    let source = NequickGArithmeticSource::new(source, nequick_g_arithmetic);
     let inner = core_solve_static(&source, &core_epochs, options)
         .map_err(|e| positioning_error(&static_detail(&e)))?;
     let extrapolated_sats = inner
@@ -713,5 +712,5 @@ pub fn solve_static(
     #[wasm_bindgen(unchecked_param_type = "readonly SppRequest[]")] epochs: JsValue,
     #[wasm_bindgen(unchecked_optional_param_type = "StaticSolveOptions | null")] options: JsValue,
 ) -> Result<StaticSolution, JsValue> {
-    source.with(|eph| solve_over(eph, epochs, options))
+    source.with(|source| solve_over(source, epochs, options))
 }

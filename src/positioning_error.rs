@@ -275,9 +275,8 @@ pub(crate) enum PositioningErrorDetail {
         message: String,
         cause: ValidatedFixedErrorDetail,
     },
-    /// A variant a later engine adds to a `#[non_exhaustive]` enum, or a
-    /// facade error an SPP solve does not produce: the engine variant's name
-    /// in UPPER_SNAKE_CASE, with the engine's message.
+    /// A variant a later engine adds to a `#[non_exhaustive]` enum: the engine
+    /// variant's name in UPPER_SNAKE_CASE, with the engine's message.
     #[serde(rename = "OTHER", rename_all = "camelCase")]
     Other {
         message: String,
@@ -679,12 +678,12 @@ fn solution_rejected(message: String, error: &SolutionValidationError) -> Positi
     }
 }
 
-/// The detail of a [`SolvePolicyError`] (an SPP solve under a policy).
 /// The `PositioningError` of a finished solution outside its limits.
 pub(crate) fn solution_validation_error(error: &SolutionValidationError) -> JsValue {
     positioning_error(&solution_rejected(error.to_string(), error))
 }
 
+/// The detail of a [`SolvePolicyError`] (an SPP solve under a policy).
 pub(crate) fn solve_policy_detail(error: &SolvePolicyError) -> PositioningErrorDetail {
     match error {
         SolvePolicyError::Solve(inner) => spp_detail(inner).with_message(error.to_string()),
@@ -999,20 +998,6 @@ pub(crate) fn rinex_spp_detail(error: &RinexSppError) -> PositioningErrorDetail 
     }
 }
 
-/// The detail of a failure of the facade's `solve_spp`. Only its `Spp`
-/// variant is reachable from an SPP solve; any other facade error keeps the
-/// engine's message under the facade variant's name.
-pub(crate) fn facade_detail(error: &sidereon::Error) -> PositioningErrorDetail {
-    match error {
-        sidereon::Error::Spp(inner) => solve_policy_detail(inner).with_message(error.to_string()),
-        other => PositioningErrorDetail::Other {
-            message: other.to_string(),
-            variant: upper_snake_variant(other),
-            epoch_index: None,
-        },
-    }
-}
-
 impl PositioningErrorDetail {
     /// The engine's message the detail carries.
     fn message(&self) -> &str {
@@ -1086,11 +1071,6 @@ pub(crate) fn positioning_error(detail: &PositioningErrorDetail) -> JsValue {
 /// throwing it.
 pub(crate) fn detail_to_js(detail: &PositioningErrorDetail) -> Result<JsValue, JsValue> {
     crate::error::to_plain_js(detail, "positioning error detail")
-}
-
-/// A thrown `PositioningError` for a failure of the facade's `solve_spp`.
-pub(crate) fn facade_error(error: &sidereon::Error) -> JsValue {
-    positioning_error(&facade_detail(error))
 }
 
 pub(crate) fn core_source_error(error: &sidereon_core::Error) -> JsValue {
