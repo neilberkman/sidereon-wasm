@@ -32,7 +32,7 @@ use sidereon_core::astro::passes::{
     look_angle_batch_at_instants_serial, look_angle_batch_at_instants_serial_with_validity,
     pass_instant_to_utc_epoch as core_pass_instant_to_utc_epoch,
     visible_from_satellites_with_validity, ExactSatellitePass as CoreExactSatellitePass,
-    LookAngle as CoreLookAngle,
+    LookAngle as CoreLookAngle, UtcInstant,
 };
 use sidereon_core::frame::Wgs84Geodetic;
 use sidereon_core::geometry::visible_at_elevation_mask;
@@ -673,14 +673,9 @@ impl Sgp4Satellite {
         let start_unix_us = i64_bigint(start_unix_us, "startUnixUs")?;
         let end_unix_us = i64_bigint(end_unix_us, "endUnixUs")?;
         let options = pass_options(elevation_mask_deg, step_seconds, time_tolerance_s)?;
-        let passes = find_passes_for_satellite(
-            &self.satellite,
-            station.inner,
-            utc_instant("startUnixUs", start_unix_us)?,
-            utc_instant("endUnixUs", end_unix_us)?,
-            options,
-        )
-        .map_err(pass_error)?;
+        let (start, end) = pass_window(start_unix_us, end_unix_us)?;
+        let passes = find_passes_for_satellite(&self.satellite, station.inner, start, end, options)
+            .map_err(pass_error)?;
         Ok(passes.iter().map(SatellitePass::from).collect())
     }
 
@@ -707,11 +702,12 @@ impl Sgp4Satellite {
         let start_unix_us = i64_bigint(start_unix_us, "startUnixUs")?;
         let end_unix_us = i64_bigint(end_unix_us, "endUnixUs")?;
         let options = pass_options(elevation_mask_deg, step_seconds, time_tolerance_s)?;
+        let (start, end) = pass_window(start_unix_us, end_unix_us)?;
         let validated = find_passes_for_satellite_with_validity(
             &self.satellite,
             station.inner,
-            utc_instant("startUnixUs", start_unix_us)?,
-            utc_instant("endUnixUs", end_unix_us)?,
+            start,
+            end,
             options,
             ut1_validity(ut1)?,
         )
@@ -740,14 +736,10 @@ impl Sgp4Satellite {
         let start_unix_us = i64_bigint(start_unix_us, "startUnixUs")?;
         let end_unix_us = i64_bigint(end_unix_us, "endUnixUs")?;
         let options = pass_options(elevation_mask_deg, step_seconds, time_tolerance_s)?;
-        let passes = find_exact_passes_for_satellite(
-            &self.satellite,
-            station.inner,
-            utc_instant("startUnixUs", start_unix_us)?,
-            utc_instant("endUnixUs", end_unix_us)?,
-            options,
-        )
-        .map_err(pass_error)?;
+        let (start, end) = pass_window(start_unix_us, end_unix_us)?;
+        let passes =
+            find_exact_passes_for_satellite(&self.satellite, station.inner, start, end, options)
+                .map_err(pass_error)?;
         Ok(passes.into_iter().map(ExactSatellitePass::from).collect())
     }
 
@@ -774,11 +766,12 @@ impl Sgp4Satellite {
         let start_unix_us = i64_bigint(start_unix_us, "startUnixUs")?;
         let end_unix_us = i64_bigint(end_unix_us, "endUnixUs")?;
         let options = pass_options(elevation_mask_deg, step_seconds, time_tolerance_s)?;
+        let (start, end) = pass_window(start_unix_us, end_unix_us)?;
         let validated = find_exact_passes_for_satellite_with_validity(
             &self.satellite,
             station.inner,
-            utc_instant("startUnixUs", start_unix_us)?,
-            utc_instant("endUnixUs", end_unix_us)?,
+            start,
+            end,
             options,
             ut1_validity(ut1)?,
         )
@@ -1334,17 +1327,9 @@ impl Tle {
         let end_unix_us = crate::error::i64_arg(end_unix_us, "endUnixUs")?;
 
         let options = pass_options(elevation_mask_deg, step_seconds, time_tolerance_s)?;
-        if end_unix_us <= start_unix_us {
-            return Err(range_error("endUnixUs must be after startUnixUs"));
-        }
-        let passes = find_passes_for_satellite(
-            &self.satellite,
-            station.inner,
-            utc_instant("startUnixUs", start_unix_us)?,
-            utc_instant("endUnixUs", end_unix_us)?,
-            options,
-        )
-        .map_err(pass_error)?;
+        let (start, end) = pass_window(start_unix_us, end_unix_us)?;
+        let passes = find_passes_for_satellite(&self.satellite, station.inner, start, end, options)
+            .map_err(pass_error)?;
         Ok(passes.iter().map(SatellitePass::from).collect())
     }
 
@@ -1372,14 +1357,12 @@ impl Tle {
         let end_unix_us = crate::error::i64_arg(end_unix_us, "endUnixUs")?;
 
         let options = pass_options(elevation_mask_deg, step_seconds, time_tolerance_s)?;
-        if end_unix_us <= start_unix_us {
-            return Err(range_error("endUnixUs must be after startUnixUs"));
-        }
+        let (start, end) = pass_window(start_unix_us, end_unix_us)?;
         let validated = find_passes_for_satellite_with_validity(
             &self.satellite,
             station.inner,
-            utc_instant("startUnixUs", start_unix_us)?,
-            utc_instant("endUnixUs", end_unix_us)?,
+            start,
+            end,
             options,
             ut1_validity(ut1)?,
         )
@@ -1486,14 +1469,10 @@ impl Tle {
         let start_unix_us = i64_bigint(start_unix_us, "startUnixUs")?;
         let end_unix_us = i64_bigint(end_unix_us, "endUnixUs")?;
         let options = pass_options(elevation_mask_deg, step_seconds, time_tolerance_s)?;
-        let passes = find_exact_passes_for_satellite(
-            &self.satellite,
-            station.inner,
-            utc_instant("startUnixUs", start_unix_us)?,
-            utc_instant("endUnixUs", end_unix_us)?,
-            options,
-        )
-        .map_err(pass_error)?;
+        let (start, end) = pass_window(start_unix_us, end_unix_us)?;
+        let passes =
+            find_exact_passes_for_satellite(&self.satellite, station.inner, start, end, options)
+                .map_err(pass_error)?;
         Ok(passes.into_iter().map(ExactSatellitePass::from).collect())
     }
 
@@ -1520,11 +1499,12 @@ impl Tle {
         let start_unix_us = i64_bigint(start_unix_us, "startUnixUs")?;
         let end_unix_us = i64_bigint(end_unix_us, "endUnixUs")?;
         let options = pass_options(elevation_mask_deg, step_seconds, time_tolerance_s)?;
+        let (start, end) = pass_window(start_unix_us, end_unix_us)?;
         let validated = find_exact_passes_for_satellite_with_validity(
             &self.satellite,
             station.inner,
-            utc_instant("startUnixUs", start_unix_us)?,
-            utc_instant("endUnixUs", end_unix_us)?,
+            start,
+            end,
             options,
             ut1_validity(ut1)?,
         )
@@ -1882,6 +1862,17 @@ pub fn parse_tle_file(
         satellites,
         rejected: parsed.rejected,
     })
+}
+
+/// The ends of a pass search. Equal ends are a window of one instant.
+fn pass_window(start_unix_us: i64, end_unix_us: i64) -> Result<(UtcInstant, UtcInstant), JsValue> {
+    if end_unix_us < start_unix_us {
+        return Err(range_error("endUnixUs must not be before startUnixUs"));
+    }
+    Ok((
+        utc_instant("startUnixUs", start_unix_us)?,
+        utc_instant("endUnixUs", end_unix_us)?,
+    ))
 }
 
 fn pass_options(
@@ -2630,7 +2621,7 @@ impl Constellation {
     /// [`Tle.findPasses`]. A satellite that fails to
     /// scan contributes no passes, also one whose search would take more than `1e8`
     /// sampling steps; `passOutcomes` returns its error. Throws a `RangeError` on a
-    /// non-positive step or an end at or before the start.
+    /// non-positive step or an end before the start.
     #[wasm_bindgen]
     pub fn passes(
         &self,
@@ -2645,11 +2636,7 @@ impl Constellation {
         let end_unix_us = crate::error::i64_arg(end_unix_us, "endUnixUs")?;
 
         let options = pass_options(elevation_mask_deg, step_seconds, time_tolerance_s)?;
-        if end_unix_us <= start_unix_us {
-            return Err(range_error("endUnixUs must be after startUnixUs"));
-        }
-        let start = utc_instant("startUnixUs", start_unix_us)?;
-        let end = utc_instant("endUnixUs", end_unix_us)?;
+        let (start, end) = pass_window(start_unix_us, end_unix_us)?;
 
         let mut out = Vec::new();
         for (index, satellite) in self.satellites.iter().enumerate() {
@@ -2685,11 +2672,7 @@ impl Constellation {
         let end_unix_us = crate::error::i64_arg(end_unix_us, "endUnixUs")?;
 
         let options = pass_options(elevation_mask_deg, step_seconds, time_tolerance_s)?;
-        if end_unix_us <= start_unix_us {
-            return Err(range_error("endUnixUs must be after startUnixUs"));
-        }
-        let start = utc_instant("startUnixUs", start_unix_us)?;
-        let end = utc_instant("endUnixUs", end_unix_us)?;
+        let (start, end) = pass_window(start_unix_us, end_unix_us)?;
         let outcomes = js_sys::Array::new();
         for (satellite_index, satellite) in self.satellites.iter().enumerate() {
             let outcome = js_sys::Object::new();
@@ -2745,7 +2728,8 @@ impl Constellation {
     /// Full-precision passes over `station` within `[startUnixUs, endUnixUs)` for
     /// every satellite, flattened across the constellation. A satellite whose
     /// search fails contributes no passes, also one that would take more than `1e8`
-    /// sampling steps; `exactPassOutcomes` returns its error.
+    /// sampling steps; `exactPassOutcomes` returns its error. Throws a
+    /// `RangeError` on an end before the start.
     #[wasm_bindgen(js_name = exactPasses)]
     pub fn exact_passes(
         &self,
@@ -2759,8 +2743,7 @@ impl Constellation {
         let start_unix_us = i64_bigint(start_unix_us, "startUnixUs")?;
         let end_unix_us = i64_bigint(end_unix_us, "endUnixUs")?;
         let options = pass_options(elevation_mask_deg, step_seconds, time_tolerance_s)?;
-        let start = utc_instant("startUnixUs", start_unix_us)?;
-        let end = utc_instant("endUnixUs", end_unix_us)?;
+        let (start, end) = pass_window(start_unix_us, end_unix_us)?;
         let mut out = Vec::new();
         for (index, satellite) in self.satellites.iter().enumerate() {
             let passes = match find_exact_passes_for_satellite(
@@ -2800,8 +2783,7 @@ impl Constellation {
         let start_unix_us = i64_bigint(start_unix_us, "startUnixUs")?;
         let end_unix_us = i64_bigint(end_unix_us, "endUnixUs")?;
         let options = pass_options(elevation_mask_deg, step_seconds, time_tolerance_s)?;
-        let start = utc_instant("startUnixUs", start_unix_us)?;
-        let end = utc_instant("endUnixUs", end_unix_us)?;
+        let (start, end) = pass_window(start_unix_us, end_unix_us)?;
         let outcomes = js_sys::Array::new();
         for (satellite_index, satellite) in self.satellites.iter().enumerate() {
             let outcome = js_sys::Object::new();
@@ -2853,8 +2835,7 @@ impl Constellation {
         let start_unix_us = i64_bigint(start_unix_us, "startUnixUs")?;
         let end_unix_us = i64_bigint(end_unix_us, "endUnixUs")?;
         let options = pass_options(elevation_mask_deg, step_seconds, time_tolerance_s)?;
-        let start = utc_instant("startUnixUs", start_unix_us)?;
-        let end = utc_instant("endUnixUs", end_unix_us)?;
+        let (start, end) = pass_window(start_unix_us, end_unix_us)?;
         let mode = ut1_validity(ut1)?;
         let outcomes = js_sys::Array::new();
         for (satellite_index, satellite) in self.satellites.iter().enumerate() {
@@ -3136,15 +3117,10 @@ pub fn find_exact_passes(
     let end_unix_us = i64_bigint(end_unix_us, "endUnixUs")?;
     let options = pass_options(elevation_mask_deg, step_seconds, time_tolerance_s)?;
     let mode = ops_mode(ops_mode_label)?;
-    let passes = find_exact_passes_with_opsmode(
-        &elements,
-        station.inner,
-        utc_instant("startUnixUs", start_unix_us)?,
-        utc_instant("endUnixUs", end_unix_us)?,
-        options,
-        mode,
-    )
-    .map_err(pass_error)?;
+    let (start, end) = pass_window(start_unix_us, end_unix_us)?;
+    let passes =
+        find_exact_passes_with_opsmode(&elements, station.inner, start, end, options, mode)
+            .map_err(pass_error)?;
     Ok(passes.into_iter().map(ExactSatellitePass::from).collect())
 }
 
@@ -3174,11 +3150,12 @@ pub fn find_exact_passes_with_validity_js(
     let end_unix_us = i64_bigint(end_unix_us, "endUnixUs")?;
     let options = pass_options(elevation_mask_deg, step_seconds, time_tolerance_s)?;
     let mode = ops_mode(ops_mode_label)?;
+    let (start, end) = pass_window(start_unix_us, end_unix_us)?;
     let validated = find_exact_passes_with_validity(
         &elements,
         station.inner,
-        utc_instant("startUnixUs", start_unix_us)?,
-        utc_instant("endUnixUs", end_unix_us)?,
+        start,
+        end,
         options,
         mode,
         ut1_validity(ut1)?,
@@ -3215,11 +3192,12 @@ pub fn find_exact_passes_batch(
     let end_unix_us = i64_bigint(end_unix_us, "endUnixUs")?;
     let options = pass_options(elevation_mask_deg, step_seconds, time_tolerance_s)?;
     let mode = ops_mode(ops_mode_label)?;
+    let (start, end) = pass_window(start_unix_us, end_unix_us)?;
     let results = find_exact_passes_batch_serial_with_opsmode(
         &elements,
         station.inner,
-        utc_instant("startUnixUs", start_unix_us)?,
-        utc_instant("endUnixUs", end_unix_us)?,
+        start,
+        end,
         options,
         mode,
     );
@@ -3276,11 +3254,12 @@ pub fn find_exact_passes_batch_with_validity(
     let end_unix_us = i64_bigint(end_unix_us, "endUnixUs")?;
     let options = pass_options(elevation_mask_deg, step_seconds, time_tolerance_s)?;
     let mode = ops_mode(ops_mode_label)?;
+    let (start, end) = pass_window(start_unix_us, end_unix_us)?;
     let results = find_exact_passes_batch_serial_with_validity(
         &elements,
         station.inner,
-        utc_instant("startUnixUs", start_unix_us)?,
-        utc_instant("endUnixUs", end_unix_us)?,
+        start,
+        end,
         options,
         mode,
         ut1_validity(ut1)?,

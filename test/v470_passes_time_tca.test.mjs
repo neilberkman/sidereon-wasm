@@ -200,44 +200,37 @@ test("passesExact: exact pass search, look angles at instants, non-consuming han
     "sat.findPassesWithValidity(strict)",
   );
 
-  // Empty and inverted windows inside UT1 coverage return [] / { value: [], ut1Degraded: null }
-  assert.deepEqual(sat.findPasses(station, endUs, startUs, 10.0, 60.0, 0.0), []);
-  assert.deepEqual(sat.findPasses(station, startUs, startUs, 10.0, 60.0, 0.0), []);
-  assert.deepEqual(sat.findPassesWithValidity(station, endUs, startUs, 10.0, 60.0, 0.0, "strict"), {
-    value: [],
-    ut1Degraded: null,
-  });
-  assert.deepEqual(
-    sat.findPassesWithValidity(station, endUs, startUs, 10.0, 60.0, 0.0, "permissive"),
-    { value: [], ut1Degraded: null },
-  );
-  assert.deepEqual(
-    sat.findPassesWithValidity(station, startUs, startUs, 10.0, 60.0, 0.0, "permissive"),
-    { value: [], ut1Degraded: null },
-  );
-  assert.deepEqual(sat.findExactPasses(station, endUs, startUs, 10.0, 60.0, 0.0), []);
-  assert.deepEqual(
-    sat.findExactPassesWithValidity(station, endUs, startUs, 10.0, 60.0, 0.0, "permissive"),
-    { value: [], ut1Degraded: null },
-  );
-
-  // Out-of-coverage inverted and forward windows check UT1 before returning empty
+  // Equal ends inside UT1 coverage hold no pass; an end before the start is refused.
   const afterStartUs = BigInt(fx.afterCoverageStartUnixUs);
   const afterEndUs = BigInt(fx.afterCoverageEndUnixUs);
+  const noPass = { value: [], ut1Degraded: null };
+  assert.deepEqual(sat.findPasses(station, startUs, startUs, 10.0, 60.0, 0.0), []);
+  assert.deepEqual(sat.findExactPasses(station, startUs, startUs, 10.0, 60.0, 0.0), []);
+  for (const ut1 of ["strict", "permissive"]) {
+    const window = [station, startUs, startUs, 10.0, 60.0, 0.0, ut1];
+    assert.deepEqual(sat.findPassesWithValidity(...window), noPass);
+    assert.deepEqual(sat.findExactPassesWithValidity(...window), noPass);
+  }
+  for (const [end, start] of [
+    [startUs, endUs],
+    [afterStartUs, afterEndUs],
+  ]) {
+    const window = [station, start, end, 10.0, 60.0, 0.0];
+    assert.throws(() => sat.findPasses(...window), RangeError);
+    assert.throws(() => sat.findExactPasses(...window), RangeError);
+    for (const ut1 of ["strict", "permissive"]) {
+      assert.throws(() => sat.findPassesWithValidity(...window, ut1), RangeError);
+      assert.throws(() => sat.findExactPassesWithValidity(...window, ut1), RangeError);
+    }
+  }
+
+  // A window outside the UT1 table is refused under the strict policy.
   const isUt1AfterError = (err) =>
     err?.detail?.family === "pass" &&
     err?.detail?.cause?.kind === "ut1OutsideCoverage" &&
     err?.detail?.cause?.reason === "afterCoverage";
   assert.throws(
-    () => sat.findPasses(station, afterEndUs, afterStartUs, 10.0, 60.0, 0.0),
-    isUt1AfterError,
-  );
-  assert.throws(
     () => sat.findPasses(station, afterStartUs, afterEndUs, 10.0, 60.0, 0.0),
-    isUt1AfterError,
-  );
-  assert.throws(
-    () => sat.findPassesWithValidity(station, afterEndUs, afterStartUs, 10.0, 60.0, 0.0, "strict"),
     isUt1AfterError,
   );
   assert.throws(
@@ -245,7 +238,7 @@ test("passesExact: exact pass search, look angles at instants, non-consuming han
     isUt1AfterError,
   );
   assert.deepEqual(
-    sat.findPassesWithValidity(station, afterEndUs, afterStartUs, 10.0, 60.0, 0.0, "permissive"),
+    sat.findPassesWithValidity(station, afterStartUs, afterStartUs, 10.0, 60.0, 0.0, "permissive"),
     { value: [], ut1Degraded: "afterCoverage" },
   );
   assert.throws(() => sat.findPasses(station, startUs, endUs, Number.NaN), RangeError);
@@ -527,11 +520,8 @@ test("passesExact: exact pass search, look angles at instants, non-consuming han
     (err) => err?.detail?.kind === "COVERAGE",
   );
 
-  // Error paths: empty inverted window, overflowing/non-bigint timestamps, non-finite elevation,
+  // Error paths: inverted window, overflowing/non-bigint timestamps, non-finite elevation,
   // non-positive step, IONEX coverage, invalid array
-  assert.deepEqual(iss.findExactPasses(station, endUs, startUs), []);
-  assert.deepEqual(fleet.exactPasses(station, endUs, startUs), []);
-  assert.deepEqual(fleet.exactPasses(station, startUs, startUs), []);
 
   // Checked i64 BigInt bounds on all 13 pass-search entry points
   const wrappedStart = (1n << 64n) + startUs;
@@ -562,6 +552,23 @@ test("passesExact: exact pass search, look angles at instants, non-consuming han
       (a, b) => s.findExactPassesBatchWithValidity([issEl], station, a, b),
     ],
   ];
+  const allPassCallers = [
+    ...passSearchCallers,
+    ["Tle.findPasses", (a, b) => iss.findPasses(station, a, b)],
+    ["Tle.findPassesWithValidity", (a, b) => iss.findPassesWithValidity(station, a, b)],
+    ["Constellation.passes", (a, b) => fleet.passes(station, a, b)],
+    ["Constellation.passOutcomes", (a, b) => fleet.passOutcomes(station, a, b)],
+  ];
+  for (const [label, call] of allPassCallers) {
+    assert.throws(
+      () => call(endUs, startUs),
+      (err) => err instanceof RangeError && err.message.includes("endUnixUs"),
+      `${label}: end before start`,
+    );
+    // Equal ends are a window of one instant, without a pass.
+    const found = [call(startUs, startUs)].flat().map((row) => row.value ?? row);
+    assert.deepEqual(found.flat(), [], `${label}: equal ends`);
+  }
   for (const [label, call] of passSearchCallers) {
     assert.throws(() => call(hugePos, hugePos + 1000n), RangeError, `${label}: hugePos`);
     assert.throws(() => call(wrappedStart, wrappedEnd), RangeError, `${label}: wrapped 2^64`);
