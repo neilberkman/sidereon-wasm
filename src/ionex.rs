@@ -1559,6 +1559,7 @@ fn make_parse_result(
 
 /// A parsed IONEX vertical-TEC product. Create with `loadIonex` or `Ionex.parse`.
 #[wasm_bindgen]
+#[derive(Clone)]
 pub struct Ionex {
     pub(crate) inner: CoreIonex,
 }

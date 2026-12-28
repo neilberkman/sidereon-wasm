@@ -503,7 +503,12 @@ export interface SppRequest {
      * the solve does not evaluate NeQuick-G.
      */
     nequickGArithmetic?: NequickGArithmetic | null;
-    /** Optional SBAS ionospheric grid handle or plain object. Other ionosphere coefficients are refused beside it. */
+    /**
+     * Optional SBAS ionospheric grid handle or plain object. Other ionosphere coefficients
+     * are refused beside it. Left out, a solve over an SbasCorrectedEphemeris takes the grid
+     * of its GEO where that is usable at the receive time and no coefficients are stated.
+     * Satellites outside of a grid are left out, so that a solve can have too few.
+     */
     sbasIono?: SbasIonoGrid | SbasIonoGridInput | null;
     met?: SurfaceMetInput | null;
     /** Pairs of slot and channel. A slot that is there twice is refused. */
@@ -772,6 +777,12 @@ export interface AssembledSppEpochInputs extends RinexSppEpochInputs {
     galileoNequick: [number, number, number] | "gpsKlobuchar" | null;
     /** Eight zeros where the product has none. */
     klobuchar: { alpha: Vec4; beta: Vec4 };
+    /**
+     * The ionosphere grid of an SBAS-corrected source, where it is usable at the epoch. The
+     * row then has no coefficients. Successive rows can have the same handle, which the
+     * caller frees.
+     */
+    sbasIono?: SbasIonoGrid;
     /** Left out where the options state no weather. */
     met?: SurfaceMetInput;
     beidouKlobuchar?: { alpha: Vec4; beta: Vec4 };
@@ -4554,6 +4565,7 @@ for (const [proto, methodName, argIndex] of [
 
 const __origExtendModernRecords = BroadcastEphemeris.prototype.extendModernRecords;
 BroadcastEphemeris.prototype.extendModernRecords = function(records) {
+    "Ionex",
     const cloned = __cloneModernBroadcastRecordArray(records);
     try {
         return __origExtendModernRecords.call(this, cloned);

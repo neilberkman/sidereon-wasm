@@ -13,12 +13,13 @@ use serde::Deserialize;
 use wasm_bindgen::prelude::*;
 
 use sidereon_core::positioning::{
-    EphemerisSource, GalileoNequickCoeffs, NequickGArithmeticSource, Observation, ReceiverSolution,
-    SolveInputs, DEFAULT_WITH_GEODETIC,
+    GalileoNequickCoeffs, NequickGArithmeticSource, Observation, ReceiverSolution, SolveInputs,
+    DEFAULT_WITH_GEODETIC,
 };
 use sidereon_core::quality::{self, FdeError, FdeOptions, FdeSppError, FdeSppOptions};
 use sidereon_core::GnssSatelliteId;
 
+use crate::ephemeris_source::AnySource;
 use crate::error::type_error;
 use crate::spp::{
     CorrectionsInput, KlobucharInput, RinexSppEpochTimeObject, RobustInput,
@@ -202,10 +203,10 @@ fn fde_error_to_js(err: FdeError<ReceiverSolution, FdeSppError>) -> JsValue {
 
 /// Run FDE against the given ephemeris under the core RAIM-gated exclusion loop.
 /// Omitted `weightsMode` and weights use the solution's pseudorange variances;
-/// accepted modes are `solution`, `unit`, and `bySatellite`. An explicitly
-/// empty legacy `weights` array keeps its unit-weight meaning. The default
-/// exclusion budget is one and the default candidate residual RMS cap is 100 m.
-pub(crate) fn fde(eph: &dyn EphemerisSource, request: JsValue) -> Result<FdeSolution, JsValue> {
+/// accepted modes are `solution`, `unit`, and `bySatellite`. An empty `weights`
+/// array is refused. The default exclusion budget is one and the default
+/// candidate residual RMS cap is 100 m.
+pub(crate) fn fde(source: &dyn AnySource, request: JsValue) -> Result<FdeSolution, JsValue> {
     if js_sys::Reflect::has(&request, &JsValue::from_str("maxIterations")).unwrap_or(false) {
         return Err(type_error(
             "maxIterations is unsupported; use maxExclusions",
@@ -216,7 +217,7 @@ pub(crate) fn fde(eph: &dyn EphemerisSource, request: JsValue) -> Result<FdeSolu
         .map_err(|e| type_error(&format!("invalid FDE request: {e}")))?;
     // The solve takes its time from `tRxJ2000S`.
     if let Some(epoch) = &req.epoch {
-        epoch.check_receive_time(req.t_rx_j2000_s, eph.query_time_scale())?;
+        epoch.check_receive_time(req.t_rx_j2000_s, source.query_time_scale())?;
     }
 
     let observations = req
@@ -257,7 +258,7 @@ pub(crate) fn fde(eph: &dyn EphemerisSource, request: JsValue) -> Result<FdeSolu
     };
     crate::spp::reject_unread_data(&inputs)?;
     if inputs.corrections.ionosphere
-        && !crate::spp::evaluates_nequick(&inputs, eph, inputs.t_rx_j2000_s)
+        && !crate::spp::evaluates_nequick(&inputs, source, inputs.t_rx_j2000_s)
     {
         crate::spp::reject_unused_arithmetic(req.nequick_g_arithmetic.into())?;
     }
@@ -284,7 +285,7 @@ pub(crate) fn fde(eph: &dyn EphemerisSource, request: JsValue) -> Result<FdeSolu
         .with_coarse_search_seeds(policy.coarse_search_seeds);
     let with_geodetic = req.with_geodetic.unwrap_or(DEFAULT_WITH_GEODETIC);
 
-    let source = NequickGArithmeticSource::new(eph, req.nequick_g_arithmetic.into());
+    let source = NequickGArithmeticSource::new(source, req.nequick_g_arithmetic.into());
     let result = if let Some(robust) = &req.robust {
         quality::spp_robust_fde_driver(
             &source,
@@ -329,5 +330,5 @@ pub fn solve_spp_with_fde(
     source: &crate::ephemeris_source::EphemerisSource,
     #[wasm_bindgen(unchecked_param_type = "FdeRequest")] request: JsValue,
 ) -> Result<FdeSolution, JsValue> {
-    source.with(|eph| fde(eph, request))
+    source.with(|source| fde(source, request))
 }

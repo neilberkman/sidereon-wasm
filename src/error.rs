@@ -264,6 +264,13 @@ pub fn fits_memory<T>(count: usize, field: &str) -> Result<(), JsValue> {
     })
 }
 
+/// The largest size of a result that a caller states, or that of the engine.
+pub fn limit_arg(value: Option<f64>, field: &str, default: u64) -> Result<u64, JsValue> {
+    value.map_or(Ok(default), |value| {
+        index_arg(value, field).map(|value| value as u64)
+    })
+}
+
 /// [`fits_memory`] for the list of `T` with one entry for each `step` of `span`.
 /// A step or span that is not positive and finite is left to the engine.
 pub fn steps_fit<T>(span: f64, step: f64, field: &str) -> Result<(), JsValue> {

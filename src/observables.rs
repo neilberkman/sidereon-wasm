@@ -119,6 +119,8 @@ export interface CodeReplicaOptions {
   numSamples?: number | null;
   codePhaseChips?: number | null;
   codeDopplerHz?: number | null;
+  /** More samples are refused. */
+  maxSamples?: number | null;
 }
 
 export interface CorrelationOptions {
@@ -2789,11 +2791,16 @@ struct ReplicaOptionsInput {
     num_samples: Option<usize>,
     code_phase_chips: Option<f64>,
     code_doppler_hz: Option<f64>,
+    max_samples: Option<usize>,
 }
 
-fn replica_options(options: JsValue) -> Result<CoreReplicaOptions, JsValue> {
+/// The options of a replica and the largest number of its samples.
+fn replica_options(options: JsValue) -> Result<(CoreReplicaOptions, u64), JsValue> {
     if options.is_undefined() || options.is_null() {
-        return Ok(CoreReplicaOptions::one_code_period());
+        return Ok((
+            CoreReplicaOptions::one_code_period(),
+            signal::DEFAULT_MAX_REPLICA_SAMPLES,
+        ));
     }
     let input: ReplicaOptionsInput = crate::decode::from_value(options)
         .map_err(|e| type_error(&format!("invalid replica options: {e}")))?;
@@ -2801,7 +2808,7 @@ fn replica_options(options: JsValue) -> Result<CoreReplicaOptions, JsValue> {
     if let Some(count) = input.num_samples {
         crate::error::fits_memory::<i8>(count, "numSamples")?;
     }
-    Ok(CoreReplicaOptions::new(
+    let options = CoreReplicaOptions::new(
         input.sample_rate_hz.unwrap_or(core_default.sample_rate_hz),
         input.num_samples.unwrap_or(core_default.num_samples),
         input
@@ -2810,7 +2817,11 @@ fn replica_options(options: JsValue) -> Result<CoreReplicaOptions, JsValue> {
         input
             .code_doppler_hz
             .unwrap_or(core_default.code_doppler_hz),
-    ))
+    );
+    let max_samples = input
+        .max_samples
+        .map_or(signal::DEFAULT_MAX_REPLICA_SAMPLES, |limit| limit as u64);
+    Ok((options, max_samples))
 }
 
 /// Build a sampled GPS C/A code replica, an `Int8Array`.
@@ -2821,8 +2832,8 @@ pub fn replica(
 ) -> Result<Vec<i8>, JsValue> {
     let prn = crate::error::i64_arg(prn, "prn")?;
 
-    let options = replica_options(options)?;
-    signal::replica(prn, options).map_err(signal_error)
+    let (options, max_samples) = replica_options(options)?;
+    signal::replica_with_limit(prn, options, max_samples).map_err(signal_error)
 }
 
 #[derive(Deserialize, Default)]

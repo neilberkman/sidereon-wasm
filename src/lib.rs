@@ -666,9 +666,11 @@ pub use sbas_pl::{
     SbasKMultipliers, SbasPlError, SbasProtection, SbasSisError,
 };
 pub use scenario::{
-    default_scenario_seed_hex, scenario_engine_version, scenario_schema_version, simulate_scenario,
+    default_scenario_seed_hex, ionex_content_fingerprint, scenario_engine_version,
+    scenario_schema_version, scenario_source_transcript_fingerprint, simulate_scenario,
     simulate_scenario_bytes, simulate_scenario_json, simulate_scenario_json_bytes,
-    simulate_scenario_set, ScenarioSimulation,
+    simulate_scenario_set, simulate_scenario_with_ionex, simulate_scenario_with_source,
+    ScenarioSimulation,
 };
 pub use sgp4::{
     find_exact_passes, find_exact_passes_batch, find_exact_passes_batch_with_validity,

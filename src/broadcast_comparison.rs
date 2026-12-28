@@ -16,7 +16,8 @@ use serde::Serialize;
 use wasm_bindgen::prelude::*;
 
 use sidereon_core::broadcast_comparison::{
-    compare, compare_window, CompareReport as CoreReport, CompareStats, CompareWindow,
+    compare, compare_window_with_limit, CompareReport as CoreReport, CompareStats, CompareWindow,
+    DEFAULT_MAX_WINDOW_EPOCHS,
 };
 use sidereon_core::GnssSatelliteId;
 
@@ -225,7 +226,7 @@ impl BroadcastEphemeris {
     ///
     /// The window-form sibling of [`compareToSp3`]: instead of building the
     /// per-epoch keys here, this hands the core
-    /// `sidereon_core::broadcast_comparison::compare_window` a `CompareWindow`
+    /// `sidereon_core::broadcast_comparison::compare_window_with_limit` a `CompareWindow`
     /// (the inclusive `[fromJ2000S, toJ2000S]` broadcast span, the precise split
     /// Julian-date anchor for the window start, the `stepS` sampling step, and the
     /// velocity finite-difference half step) so the grid sampling, the final snap
@@ -233,8 +234,9 @@ impl BroadcastEphemeris {
     /// The precise anchor is derived from `fromJ2000S` (both products share GPS
     /// system time, as in [`compareToSp3`]), and `velocityHalfS` defaults to
     /// `round(stepS / 2)`. Returns the same `{ overall, perSatellite, missing }`
-    /// report shape.
+    /// report shape. Throws for a window of more than `maxEpochs` epochs.
     #[wasm_bindgen(js_name = compareWindowToSp3, unchecked_return_type = "BroadcastComparisonReport")]
+    #[allow(clippy::too_many_arguments)]
     pub fn compare_window_to_sp3(
         &self,
         precise: &Sp3,
@@ -243,7 +245,10 @@ impl BroadcastEphemeris {
         to_j2000_s: f64,
         step_s: f64,
         velocity_half_s: Option<f64>,
+        max_epochs: Option<f64>,
     ) -> Result<JsValue, JsValue> {
+        let max_epochs =
+            crate::error::limit_arg(max_epochs, "maxEpochs", DEFAULT_MAX_WINDOW_EPOCHS)?;
         if !step_s.is_finite() || step_s <= 0.0 {
             return Err(range_error("stepS must be a positive number"));
         }
@@ -279,7 +284,8 @@ impl BroadcastEphemeris {
         };
 
         let report =
-            compare_window(&self.inner, &precise.inner, &sats, &window).map_err(engine_error)?;
+            compare_window_with_limit(&self.inner, &precise.inner, &sats, &window, max_epochs)
+                .map_err(engine_error)?;
 
         serde_wasm_bindgen::to_value(&ReportJs::from(&report))
             .map_err(|e| engine_error(e.to_string()))

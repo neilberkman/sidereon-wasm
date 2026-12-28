@@ -34,8 +34,8 @@ use sidereon_core::atmosphere::IonexEpochError;
 use sidereon_core::ephemeris::Sp3 as CoreSp3;
 use sidereon_core::positioning::{
     solve_with_fallback_with_options as core_solve_with_fallback_with_options, BroadcastReason,
-    FallbackOptions, FallbackPolicyError, FixSource, NequickGArithmeticSource, SolvePolicy,
-    DEFAULT_WITH_GEODETIC,
+    FallbackOptions, FallbackPolicyError, FixSource, NequickGArithmeticSource, SolveInputs,
+    SolvePolicy, DEFAULT_WITH_GEODETIC,
 };
 use sidereon_core::staleness::{
     select_ionex, select_ionex_over_range, select_sp3, select_sp3_over_range, DegradationKind,
@@ -44,6 +44,7 @@ use sidereon_core::staleness::{
 use sidereon_core::Error as CoreError;
 use sidereon_core::GnssSatelliteId;
 
+use crate::ephemeris_source::{AnySource, EphemerisSource};
 use crate::error::{engine_error, reject_unused, require_finite, stated, type_error};
 use crate::ionex::{slant_delay_at_rtklib_epoch_deg, slant_delay_deg, Ionex};
 use crate::positioning_error::{
@@ -833,7 +834,9 @@ impl BroadcastEphemeris {
 ///
 /// `precise` is a JS array of parsed [`Sp3`] handles (consumed); the staleness
 /// layer selects among them at the request's receive epoch. `broadcast` is the
-/// broadcast store used when no precise product covers the epoch within `policy`.
+/// ephemeris source, most often a `BroadcastEphemeris`, that is used when no precise product
+/// covers the epoch within `policy`. Over an `SbasCorrectedEphemeris` that solve takes the
+/// ionosphere grid of the GEO, as `solveSpp` does; the precise solve does not.
 /// `request` is the SPP request object [`Sp3.solveSpp`] takes. Returns a
 /// [`SourcedSolution`]; throws a typed fallback `Error` if the chosen path's
 /// solve fails.
@@ -847,55 +850,76 @@ impl BroadcastEphemeris {
 #[wasm_bindgen(js_name = solveWithFallback)]
 pub fn solve_with_fallback_js(
     precise: Vec<Sp3>,
-    broadcast: &BroadcastEphemeris,
+    broadcast: &EphemerisSource,
     #[wasm_bindgen(unchecked_param_type = "SppRequestArgument")] request: JsValue,
     #[wasm_bindgen(unchecked_optional_param_type = "StalenessPolicyInput | null")] policy: JsValue,
     #[wasm_bindgen(unchecked_optional_param_type = "SppRequest | null")] broadcast_request: JsValue,
 ) -> Result<SourcedSolution, JsValue> {
     let staleness = parse_policy(policy)?;
-    let call = spp::solve_call(request, broadcast.inner.as_ref())?;
-    let own = if broadcast_request.is_undefined() || broadcast_request.is_null() {
-        None
-    } else {
-        let default = SolvePolicy::default();
-        let own = spp::solve_call(broadcast_request, broadcast.inner.as_ref())?;
-        reject_unused(
-            "solveWithFallback, which takes it from request",
-            &[
-                stated(
-                    "broadcastRequest.withGeodetic",
-                    Some(own.with_geodetic),
-                    &[call.with_geodetic, DEFAULT_WITH_GEODETIC],
-                ),
-                stated(
-                    "a limit or the coarse search of broadcastRequest",
-                    Some(own.policy),
-                    &[call.policy, default],
-                ),
-                stated(
-                    "broadcastRequest.nequickGArithmetic",
-                    Some(own.arithmetic),
-                    &[call.arithmetic, Default::default()],
-                ),
-            ],
-        )?;
-        Some(own.inputs)
-    };
     let core: Vec<_> = precise.into_iter().map(|p| p.inner).collect();
-    let sourced = core_solve_with_fallback_with_options(
-        &core,
-        // The core uses the arithmetic of the broadcast source for both solves.
-        &NequickGArithmeticSource::new(broadcast.inner.as_ref(), call.arithmetic),
-        &call.inputs,
-        FallbackOptions::default()
-            .with_staleness(staleness)
-            .with_geodetic(call.with_geodetic)
-            .with_policy(Some(call.policy))
-            .with_broadcast_inputs(own.as_ref()),
-    )
-    .map_err(|e| fallback_error(&e))?;
+    let sourced = broadcast.with(|source| {
+        let call = spp::solve_call(request, source)?;
+        let own = if broadcast_request.is_undefined() || broadcast_request.is_null() {
+            None
+        } else {
+            Some(broadcast_inputs(broadcast_request, source, &call)?)
+        };
+        let precise = &call.inputs;
+        let broadcast = own.as_ref().unwrap_or(precise);
+        let receive_j2000_s = precise.t_rx_j2000_s;
+        // Both solves read the coefficients of the broadcast source, and only the solve on
+        // broadcast takes its grid.
+        if (precise.corrections.ionosphere || broadcast.corrections.ionosphere)
+            && !spp::evaluates_nequick_of_product(precise, source, receive_j2000_s)
+            && !spp::evaluates_nequick(broadcast, source, receive_j2000_s)
+        {
+            spp::reject_unused_arithmetic(call.arithmetic)?;
+        }
+        core_solve_with_fallback_with_options(
+            &core,
+            // The core uses the arithmetic of the broadcast source for both solves.
+            &NequickGArithmeticSource::new(source, call.arithmetic),
+            &call.inputs,
+            FallbackOptions::default()
+                .with_staleness(staleness)
+                .with_geodetic(call.with_geodetic)
+                .with_policy(Some(call.policy))
+                .with_broadcast_inputs(own.as_ref()),
+        )
+        .map_err(|e| fallback_error(&e))
+    })?;
     Ok(SourcedSolution {
         solution: SppSolution::from_inner(sourced.solution),
         source: sourced.source,
     })
+}
+
+/// The inputs of the broadcast solve that `broadcastRequest` states beside `call`.
+fn broadcast_inputs(
+    request: JsValue,
+    source: &dyn AnySource,
+    call: &spp::SolveCall,
+) -> Result<SolveInputs, JsValue> {
+    let own = spp::solve_call(request, source)?;
+    reject_unused(
+        "solveWithFallback, which takes it from request",
+        &[
+            stated(
+                "broadcastRequest.withGeodetic",
+                Some(own.with_geodetic),
+                &[call.with_geodetic, DEFAULT_WITH_GEODETIC],
+            ),
+            stated(
+                "a limit or the coarse search of broadcastRequest",
+                Some(own.policy),
+                &[call.policy, SolvePolicy::default()],
+            ),
+            stated(
+                "broadcastRequest.nequickGArithmetic",
+                Some(own.arithmetic),
+                &[call.arithmetic, Default::default()],
+            ),
+        ],
+    )?;
+    Ok(own.inputs)
 }

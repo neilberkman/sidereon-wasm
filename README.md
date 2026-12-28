@@ -759,6 +759,14 @@ them or turns the ionosphere off. Without any, the solve throws a
 coefficients RTKLIB takes in this case. `metadata.ionosphereModels` of a solution
 says which model corrected each system.
 
+A solve over an `SbasCorrectedEphemeris` whose request states no coefficients takes
+the ionosphere grid of the GEO, where the store holds one that is usable at the
+receive time. It leaves out the satellites outside of the grid, so that it can have
+too few. This holds for rows and for files; `solveWithFallback` takes the grid for its
+solve on broadcast only. Stated coefficients, or for files a `galileoIonosphere` other
+than `"broadcast"`, keep the models of the table. A row that
+`sppInputsFromRinexObs` assembled with the grid has it as `sbasIono`, a handle to free.
+
 `sppInputsFromRinexObs` and `solveSppFromRinexObs` accept
 `galileoIonosphere: "broadcast"` (default), `"gpsKlobuchar"` or `"nequickG"`.
 `"broadcast"` takes NeQuick-G where the product has Galileo coefficients for the
@@ -1227,7 +1235,8 @@ The package provides these APIs:
   station coordinate with covariance and typed per-mode errors out.
 - **Scenario simulation:** deterministic synthetic observables plus a
   ground-truth error ledger from a versioned scenario; identical bytes for the
-  same scenario and seed.
+  same scenario and seed. The orbits come from the scenario, or from any
+  ephemeris source that the caller holds.
 - **Signal analysis:** closed-form BPSK/BOC spectra, spectral separation
   coefficients, DLL jitter, and multipath error envelopes against published
   constants, plus GPS C/A correlation helpers.

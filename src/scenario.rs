@@ -4,17 +4,23 @@
 //! accepts JS values or JSON text, calls the core simulator, and returns arrays
 //! plus the term ledger.
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use wasm_bindgen::prelude::*;
 
 use sidereon_core::scenario::{
-    simulate_scenario as core_simulate_scenario, Scenario, SyntheticObservableArrays,
-    SyntheticObservationSet, SyntheticReceiverTruth, SyntheticTermArrays, DEFAULT_SCENARIO_SEED,
-    SCENARIO_ENGINE_VERSION, SCENARIO_SCHEMA_VERSION,
+    ionex_content_fingerprint as core_ionex_content_fingerprint,
+    scenario_source_transcript_fingerprint_with_limit, simulate_scenario_with_media_and_limit,
+    simulate_scenario_with_source_media_and_limit, DeclaredIonexSource, DeclaredScenarioSource,
+    Scenario, ScenarioExternalProduct, ScenarioMediaSources, SyntheticObservableArrays,
+    SyntheticObservationSet, SyntheticReceiverTruth, SyntheticTermArrays,
+    DEFAULT_MAX_SCENARIO_EPOCHS, DEFAULT_SCENARIO_SEED, SCENARIO_ENGINE_VERSION,
+    SCENARIO_SCHEMA_VERSION,
 };
 
 use crate::domain_error::scenario_error;
+use crate::ephemeris_source::{sized, EphemerisSource};
 use crate::error::{engine_error, index_arg, type_error};
+use crate::ionex::Ionex;
 use crate::rinex_obs::{rinex_obs_write_error, RinexObs};
 
 #[wasm_bindgen(typescript_custom_section)]
@@ -126,6 +132,12 @@ export interface Scenario {
   };
 }
 
+/** Options of a scenario simulation. */
+export interface ScenarioOptions {
+  /** A scenario with more epochs is refused. */
+  maxEpochs?: number | null;
+}
+
 /** The arrays of one simulation. The arrays of `observations` and of `truthTerms` have one entry for each observation. */
 export interface ScenarioObservationSet {
   schemaVersion: number;
@@ -205,21 +217,73 @@ fn parse_scenario_json_value(text: &str) -> Result<Scenario, JsValue> {
     serde_json::from_str(text).map_err(|e| type_error(&format!("invalid scenario JSON: {e}")))
 }
 
-fn simulate(scenario: &Scenario) -> Result<SyntheticObservationSet, JsValue> {
+#[derive(Deserialize, Default)]
+#[serde(rename_all = "camelCase", default)]
+struct ScenarioOptions {
+    max_epochs: Option<usize>,
+}
+
+/// The largest number of epochs, once the memory holds the epochs of the scenario.
+fn epoch_limit(scenario: &Scenario, options: JsValue) -> Result<u64, JsValue> {
+    let options: ScenarioOptions = if options.is_undefined() || options.is_null() {
+        ScenarioOptions::default()
+    } else {
+        crate::decode::from_value(options)
+            .map_err(|e| type_error(&format!("invalid scenario options: {e}")))?
+    };
     crate::error::fits_memory::<[f64; 8]>(scenario.epochs.count, "epochs.count")?;
-    core_simulate_scenario(scenario).map_err(scenario_error)
+    Ok(options
+        .max_epochs
+        .map_or(DEFAULT_MAX_SCENARIO_EPOCHS, |limit| limit as u64))
 }
 
-fn simulate_value(value: JsValue) -> Result<ScenarioObservationSetJs, JsValue> {
-    let scenario = parse_scenario_value(value)?;
-    let set = simulate(&scenario)?;
-    Ok(ScenarioObservationSetJs::from(set))
+fn simulate(scenario: &Scenario, options: JsValue) -> Result<SyntheticObservationSet, JsValue> {
+    simulate_with_media(scenario, &ScenarioMediaSources::default(), options)
 }
 
-fn simulate_json_value(text: &str) -> Result<ScenarioObservationSetJs, JsValue> {
-    let scenario = parse_scenario_json_value(text)?;
-    let set = simulate(&scenario)?;
-    Ok(ScenarioObservationSetJs::from(set))
+fn simulate_with_media(
+    scenario: &Scenario,
+    media: &ScenarioMediaSources<'_>,
+    options: JsValue,
+) -> Result<SyntheticObservationSet, JsValue> {
+    let max_epochs = epoch_limit(scenario, options)?;
+    simulate_scenario_with_media_and_limit(scenario, media, max_epochs).map_err(scenario_error)
+}
+
+fn simulate_value(value: JsValue, options: JsValue) -> Result<ScenarioObservationSetJs, JsValue> {
+    simulate(&parse_scenario_value(value)?, options).map(ScenarioObservationSetJs::from)
+}
+
+fn simulate_json_value(text: &str, options: JsValue) -> Result<ScenarioObservationSetJs, JsValue> {
+    simulate(&parse_scenario_json_value(text)?, options).map(ScenarioObservationSetJs::from)
+}
+
+/// What a scenario declares of a product.
+fn parse_identity(value: JsValue, name: &str) -> Result<ScenarioExternalProduct, JsValue> {
+    // It is a part of the scenario, a data record of the engine; see `crate::decode`.
+    serde_wasm_bindgen::from_value(value).map_err(|e| type_error(&format!("invalid {name}: {e}")))
+}
+
+/// The IONEX product of a caller with what the scenario declares of it.
+fn declared_ionex(
+    ionex: Option<Ionex>,
+    identity: JsValue,
+) -> Result<Option<(Ionex, ScenarioExternalProduct)>, JsValue> {
+    let stated = !identity.is_undefined() && !identity.is_null();
+    match (ionex, stated) {
+        (None, false) => Ok(None),
+        (Some(ionex), true) => Ok(Some((ionex, parse_identity(identity, "ionexIdentity")?))),
+        (Some(_), false) => Err(type_error("ionexIdentity is required with ionex")),
+        (None, true) => Err(type_error("ionexIdentity has no effect without ionex")),
+    }
+}
+
+fn media(ionex: &Option<(Ionex, ScenarioExternalProduct)>) -> ScenarioMediaSources<'_> {
+    ScenarioMediaSources {
+        ionex: ionex
+            .as_ref()
+            .map(|(ionex, identity)| DeclaredIonexSource::new(&ionex.inner, identity)),
+    }
 }
 
 fn deterministic_bytes(set: &ScenarioObservationSetJs) -> Result<Vec<u8>, JsValue> {
@@ -253,22 +317,27 @@ pub fn default_scenario_seed_hex() -> String {
 #[wasm_bindgen(js_name = simulateScenario, unchecked_return_type = "ScenarioObservationSet")]
 pub fn simulate_scenario(
     #[wasm_bindgen(unchecked_param_type = "Scenario | string")] value: JsValue,
+    #[wasm_bindgen(unchecked_optional_param_type = "ScenarioOptions | null")] options: JsValue,
 ) -> Result<JsValue, JsValue> {
-    to_js(&simulate_value(value)?)
+    to_js(&simulate_value(value, options)?)
 }
 
 /// Simulate a scenario from JSON text and return JS arrays.
 #[wasm_bindgen(js_name = simulateScenarioJson, unchecked_return_type = "ScenarioObservationSet")]
-pub fn simulate_scenario_json(text: &str) -> Result<JsValue, JsValue> {
-    to_js(&simulate_json_value(text)?)
+pub fn simulate_scenario_json(
+    text: &str,
+    #[wasm_bindgen(unchecked_optional_param_type = "ScenarioOptions | null")] options: JsValue,
+) -> Result<JsValue, JsValue> {
+    to_js(&simulate_json_value(text, options)?)
 }
 
 /// Simulate a scenario from a JS object or JSON string and return deterministic JSON bytes.
 #[wasm_bindgen(js_name = simulateScenarioBytes)]
 pub fn simulate_scenario_bytes(
     #[wasm_bindgen(unchecked_param_type = "Scenario | string")] value: JsValue,
+    #[wasm_bindgen(unchecked_optional_param_type = "ScenarioOptions | null")] options: JsValue,
 ) -> Result<Vec<u8>, JsValue> {
-    deterministic_bytes(&simulate_value(value)?)
+    deterministic_bytes(&simulate_value(value, options)?)
 }
 
 /// A simulated scenario held on the engine side, for the exports that work on
@@ -343,16 +412,109 @@ impl ScenarioSimulation {
 #[wasm_bindgen(js_name = simulateScenarioSet)]
 pub fn simulate_scenario_set(
     #[wasm_bindgen(unchecked_param_type = "Scenario | string")] value: JsValue,
+    #[wasm_bindgen(unchecked_optional_param_type = "ScenarioOptions | null")] options: JsValue,
+) -> Result<ScenarioSimulation, JsValue> {
+    let inner = simulate(&parse_scenario_value(value)?, options)?;
+    Ok(ScenarioSimulation { inner })
+}
+
+/// Simulate a scenario whose ionosphere is an IONEX product (`supplied_ionex`).
+/// `ionexIdentity` is what the scenario declares of the product, with
+/// `ionexContentFingerprint(ionex)` as its `content_digest`.
+#[wasm_bindgen(js_name = simulateScenarioWithIonex)]
+pub fn simulate_scenario_with_ionex(
+    #[wasm_bindgen(unchecked_param_type = "Scenario | string")] value: JsValue,
+    ionex: &Ionex,
+    #[wasm_bindgen(unchecked_param_type = "ScenarioExternalProduct")] ionex_identity: JsValue,
+    #[wasm_bindgen(unchecked_optional_param_type = "ScenarioOptions | null")] options: JsValue,
 ) -> Result<ScenarioSimulation, JsValue> {
     let scenario = parse_scenario_value(value)?;
-    let inner = simulate(&scenario)?;
+    let identity = parse_identity(ionex_identity, "ionexIdentity")?;
+    let media = ScenarioMediaSources {
+        ionex: Some(DeclaredIonexSource::new(&ionex.inner, &identity)),
+    };
+    let inner = simulate_with_media(&scenario, &media, options)?;
     Ok(ScenarioSimulation { inner })
+}
+
+/// Simulate a scenario of `external_products` over an ephemeris source.
+///
+/// `sourceIdentity` is what the scenario declares of the source, with the result of
+/// `scenarioSourceTranscriptFingerprint` as its `content_digest`. The call throws a
+/// `ScenarioError` where the states that the source gives have another digest. `ionex` and
+/// `ionexIdentity` are for a scenario with a `supplied_ionex` ionosphere.
+#[wasm_bindgen(js_name = simulateScenarioWithSource)]
+pub fn simulate_scenario_with_source(
+    #[wasm_bindgen(unchecked_param_type = "Scenario | string")] value: JsValue,
+    source: &EphemerisSource,
+    #[wasm_bindgen(unchecked_param_type = "ScenarioExternalProduct")] source_identity: JsValue,
+    #[wasm_bindgen(unchecked_optional_param_type = "ScenarioOptions | null")] options: JsValue,
+    #[wasm_bindgen(unchecked_optional_param_type = "Ionex | null")] ionex: Option<Ionex>,
+    #[wasm_bindgen(unchecked_optional_param_type = "ScenarioExternalProduct | null")]
+    ionex_identity: JsValue,
+) -> Result<ScenarioSimulation, JsValue> {
+    let scenario = parse_scenario_value(value)?;
+    let identity = parse_identity(source_identity, "sourceIdentity")?;
+    let ionex = declared_ionex(ionex, ionex_identity)?;
+    let max_epochs = epoch_limit(&scenario, options)?;
+    source.with(|source| {
+        let source = sized(source);
+        let declared = DeclaredScenarioSource::new(&source, identity);
+        simulate_scenario_with_source_media_and_limit(
+            &scenario,
+            &declared,
+            &media(&ionex),
+            max_epochs,
+        )
+        .map(|inner| ScenarioSimulation { inner })
+        .map_err(scenario_error)
+    })
+}
+
+/// The digest of the states that a scenario takes from an ephemeris source, for the
+/// `content_digest` that the scenario declares of it. The parameters are those of
+/// `simulateScenarioWithSource`; the digests of the source in `value` and in
+/// `sourceIdentity` are not read.
+#[wasm_bindgen(js_name = scenarioSourceTranscriptFingerprint)]
+pub fn scenario_source_transcript_fingerprint(
+    #[wasm_bindgen(unchecked_param_type = "Scenario | string")] value: JsValue,
+    source: &EphemerisSource,
+    #[wasm_bindgen(unchecked_param_type = "ScenarioExternalProduct")] source_identity: JsValue,
+    #[wasm_bindgen(unchecked_optional_param_type = "ScenarioOptions | null")] options: JsValue,
+    #[wasm_bindgen(unchecked_optional_param_type = "Ionex | null")] ionex: Option<Ionex>,
+    #[wasm_bindgen(unchecked_optional_param_type = "ScenarioExternalProduct | null")]
+    ionex_identity: JsValue,
+) -> Result<String, JsValue> {
+    let scenario = parse_scenario_value(value)?;
+    let identity = parse_identity(source_identity, "sourceIdentity")?;
+    let ionex = declared_ionex(ionex, ionex_identity)?;
+    let max_epochs = epoch_limit(&scenario, options)?;
+    source.with(|source| {
+        let source = sized(source);
+        let declared = DeclaredScenarioSource::new(&source, identity);
+        scenario_source_transcript_fingerprint_with_limit(
+            &scenario,
+            &declared,
+            &media(&ionex),
+            max_epochs,
+        )
+        .map_err(scenario_error)
+    })
+}
+
+/// The digest of an IONEX product, for the `content_digest` that a scenario declares of it.
+#[wasm_bindgen(js_name = ionexContentFingerprint)]
+pub fn ionex_content_fingerprint(ionex: &Ionex) -> Result<String, JsValue> {
+    core_ionex_content_fingerprint(&ionex.inner).map_err(scenario_error)
 }
 
 /// Simulate a scenario from JSON text and return deterministic JSON bytes.
 #[wasm_bindgen(js_name = simulateScenarioJsonBytes)]
-pub fn simulate_scenario_json_bytes(text: &str) -> Result<Vec<u8>, JsValue> {
-    deterministic_bytes(&simulate_json_value(text)?)
+pub fn simulate_scenario_json_bytes(
+    text: &str,
+    #[wasm_bindgen(unchecked_optional_param_type = "ScenarioOptions | null")] options: JsValue,
+) -> Result<Vec<u8>, JsValue> {
+    deterministic_bytes(&simulate_json_value(text, options)?)
 }
 
 #[derive(Serialize)]
