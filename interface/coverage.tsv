@@ -1,9 +1,9 @@
 # How far the package reaches each feature of the engine. names are those of sidereon.d.ts; scripts/check-interface.mjs checks the table.
 feature	digest	status	names	reason
 almanac.eclipses	577f28bf37b6	full	AlmanacTimeScale EclipseEventJd EphemerisSource lunarSolarEclipses lunarSolarEclipsesSpk lunarSolarEclipsesJd lunarSolarEclipsesSpkJd	
-almanac.ecliptic_position	e6574a2672ea	absent		Not available yet: geocentric ecliptic coordinates of a body.
+almanac.ecliptic_position	e6574a2672ea	full	geocentricEcliptic EclipticLonLat	
 almanac.meridian_transits	dbf8de4a9bd0	full	meridianTransits meridianTransitsSpk meridianTransitsSpkWithValidity meridianTransitsWithValidity	
-almanac.moon_phase_angle	7023c9d6c739	partial	moonPhaseDegJd moonPhaseDegSpkJd	Not available yet: the phase angle for an instant; it takes a split Julian date in TT.
+almanac.moon_phase_angle	7023c9d6c739	full	moonPhaseDegJd moonPhaseDegSpkJd moonPhaseDeg moonPhaseDegSpk	
 almanac.moon_phases	767db3e2e239	full	MoonPhaseEvent MoonPhaseEventJd moonPhases moonPhasesSpk moonPhasesJd moonPhasesSpkJd	
 almanac.planetary_events	b0555ed72fac	full	PlanetaryEvent planetaryEvents	
 almanac.seasons	e3b7f2b6ec42	full	SeasonEvent SeasonEventJd seasons seasonsSpk seasonsJd seasonsSpkJd	
@@ -35,19 +35,19 @@ bias.report	4faaa3dd2325	full	BiasLineCounts BiasSet.lineCounts BiasSet.noticeDe
 bias.set	d28cadb1e89a	full	BiasSet.records BiasSet.recordCount BiasSet.mode BiasSet.timeScale BiasRecord BiasLookup BiasSet.header	
 bias.write_dcb	4f193cd1408b	full	BiasSet.toCodeDcbText BiasSet.toCodeDcb BiasSet.toCodeDcbBytes	
 bias.write_sinex	61b9ecb9a259	full	BiasSet.toBiasSinexText BiasSet.toBiasSinex BiasSet.toBiasSinexBytes	
-bodies.apparent_geocentric	1f65775bfb17	absent		Not available yet: the apparent geocentric place of a body.
-bodies.apparent_topocentric	f2a42d996a96	absent		Not available yet: the apparent topocentric place of a body.
+bodies.apparent_geocentric	1f65775bfb17	full	apparentGeocentric apparentGeocentricSpk	
+bodies.apparent_topocentric	f2a42d996a96	full	TopocentricApparent topocentricApparent topocentricApparentSpk	
 bodies.moon_illumination	6fae0f15c326	full	moonIllumination moonIlluminationWithValidity	
 bodies.moon_look_angle	236584af448d	full	BodyAzEl moonAzEl moonElevationDeg moonAzElWithValidity	
 bodies.moon_rise_set	f646baa5b43e	full	MoonElevationCrossing MoonElevationOptions findMoonElevationCrossings findMoonElevationCrossingsWithValidity	
 bodies.moon_transits	6379b519a00f	full	MoonTransit findMoonTransits findMoonTransitsWithValidity	
-bodies.observe	d22a38c5e43b	partial	ObserveOptions ObserveResult observe observeWithValidity observeBarycentricState	Not available yet: an observation for time scales of the caller; the instants are whole microseconds in UTC.
+bodies.observe	d22a38c5e43b	full	ObserveOptions ObserveResult observe observeWithValidity observeBarycentricState observeBarycentricStateWithValidity EpochInput	
 bodies.observe_spk_body	d4b1ae18f58f	full	observeSpkBody observeSpkBodyWithValidity	
 bodies.sun_look_angle	0c97e8a43193	full	sunAzEl sunAzElWithValidity	
-bodies.sun_moon_earth_fixed	1dadde3fa651	partial	SunMoon sunMoonEcef	Not available yet: the positions with stated polar motion.
+bodies.sun_moon_earth_fixed	1dadde3fa651	full	SunMoon sunMoonEcef sunMoonEcefAt sunMoonEcefWithValidity PolarMotionInput	
 bodies.sun_moon_gcrs	3efd2524b4e9	full	sunMoonGcrs sunMoonGcrsAt sunMoonGcrsAtTdbSeconds	
-bodies.sun_moon_mean_of_date	0a99f345b26b	partial	sunMoonEci	Not available yet: the positions for time scales of the caller; the instants are whole microseconds in UTC.
-bodies.sun_rise_set	67a411b1c7c0	absent		Not available yet: the times at which the Sun crosses an elevation.
+bodies.sun_moon_mean_of_date	0a99f345b26b	full	sunMoonEci sunMoonEciAt	
+bodies.sun_rise_set	67a411b1c7c0	full	SunElevationCrossing SunElevationOptions findSunElevationCrossings findSunElevationCrossingsWithValidity sunElevationDeg	
 body_frames.ellipsoid	6f316be584bb	full	BodyEllipsoid	
 body_frames.iau_orientation	5ae0cf98996e	full	BodyOrientation BodyInertialPositionKm BodyInertialStateKm iauOrientation iauOrientationAngles iauOrientationByNaifId iauBodyFrame	
 body_frames.illumination	75482f46e2b8	full	IlluminationAngles surfaceIlluminationAngles	
@@ -155,7 +155,7 @@ eop.finals	13b3e97f6867	full	FinalsTable FinalsRow FinalsConversionOptions parse
 eop.leap_seconds	428176b8a6b9	full	LeapSecondFile LeapSecondTable LeapSecondEntry parseIersLeapSecondDat parseLeapSecondsList parseTaiUtcDat	
 eop.providers	d3159a6538b5	full	PolarMotionSample PolarMotionSeriesEarthOrientationProvider Iers2010EarthOrientationProvider	
 eop.ut1_entries	3ffe1328ec37	full	Ut1Entry FinalsTable.toUt1Entries	
-eop.ut1_validity	fd49506fee72	partial	ut1CoverageInfo Ut1Coverage Ut1Validated Validity	Not available yet: the check of a time against the UT1 table before a computation.
+eop.ut1_validity	fd49506fee72	full	ut1CoverageInfo Ut1Coverage Ut1Validated Validity Ut1Coverage.check Ut1Coverage.coversJdTt TimeTables.checkUt1Coverage TimeScales.withUt1Validity	
 ephemeris.sample	b358fb0dbdd8	full	EphemerisSampleRow sampleBroadcastEphemeris sampleSp3Ephemeris sampleEphemeris	
 erp.evaluate	b0224af775ec	full	ErpEvalOptions ErpValue IgsErpFile.evaluate	
 erp.providers	f3d7c0550156	full	MissingFieldPolicy IgsErpFile.toIers2010EopSamples IgsErpFile.toIers2010Provider IgsErpFile.toPolarMotionSamples	
@@ -169,7 +169,7 @@ estimation.strategies	436ed535296c	full	describeEstimationStrategy ambiguityIdPo
 events.bisect	3cd6ffcd8c6c	absent		Not available yet: refinement of a bracketed zero crossing of a caller's function.
 events.constellation_seasons	da5db30cb1bd	full	SatelliteSeasons constellationSeasonsSerial	
 events.eclipse_seasons	7bcdec985853	full	EclipseSeason SeasonGeometry SeasonOptions eclipseSeasons seasonGeometry	
-events.eclipse_status	63f6ef740d1d	partial	eclipseStatus statusWithModelAndMoon statusWithMoon	Not available yet: the status with a stated Earth shadow model and without the Moon.
+events.eclipse_status	63f6ef740d1d	full	eclipseStatus statusWithModelAndMoon statusWithMoon statusWithModel	
 events.finder	c91b14689f4e	absent		Not available yet: the search for crossings, extrema and state changes of a caller's function.
 events.lighting_ratio	1556812ef7b1	full	EarthShadowModel orekitEarthLightingRatioM orekitEarthMoonLightingRatioM orekitEarthMoonShadowFractionM orekitMoonLightingRatioM	
 events.shadow	7548181b3320	full	moonShadowFraction shadowFraction shadowFractionWithGradient shadowFractionWithModel shadowFractionWithModelAndGradient shadowFractionWithModelAndMoon shadowFractionWithModelMoonAndGradient shadowFractionWithMoon	
@@ -202,16 +202,16 @@ frame_catalog.propagate_position	93819b36cadf	full	frameCatalogPropagatePosition
 frame_catalog.transform	7a9ffebbef72	full	frameCatalogTransform frameCatalogTransformFromEpoch transformBetweenEpochs	
 frames.earth_orientation	c539b14acd34	full	EarthOrientation OrbitFrame	
 frames.earth_orientation_provider	be033ccbd5f7	full	Iers2010EarthOrientationProvider PolarMotionSeriesEarthOrientationProvider	
-frames.gcrs_to_itrs	1279f6e5224e	partial	gcrsToItrs gcrsToItrsWithTables gcrsToItrsWithValidity TimeScales.gcrsToItrsMatrix	Not available yet: the conversion with stated polar motion.
-frames.gcrs_to_teme	beec2358b860	absent		Not available yet: the conversion of a state from the GCRS to TEME.
+frames.gcrs_to_itrs	1279f6e5224e	full	gcrsToItrs gcrsToItrsWithTables gcrsToItrsWithValidity TimeScales.gcrsToItrsMatrix TimeScales.gcrsToItrs PolarMotionInput	
+frames.gcrs_to_teme	beec2358b860	full	gcrsToTeme gcrsToTemeWithTables TimeScales.gcrsToTeme	
 frames.geodetic	c8d189171f55	full	geodeticToEcef ecefToGeodetic	
 frames.iau2006_rotation	603463d00bc3	full	Iau2006Rotation Iers2010EopSample	
-frames.itrs_to_gcrs	1eebdcba3097	partial	itrsToGcrs itrsToGcrsWithTables itrsToGcrsWithValidity TimeScales.itrsToGcrsMatrix	Not available yet: the conversion with stated polar motion.
-frames.mean_of_date	4cfad483665d	partial	gcrsToMeanOfDateMatrix gcrsToMeanOfDateVector meanOfDateToGcrsMatrix meanOfDateToGcrsVector	Not available yet: the rotation from mean of date to the ITRS.
+frames.itrs_to_gcrs	1eebdcba3097	full	itrsToGcrs itrsToGcrsWithTables itrsToGcrsWithValidity TimeScales.itrsToGcrsMatrix TimeScales.itrsToGcrs PolarMotionInput	
+frames.mean_of_date	4cfad483665d	full	gcrsToMeanOfDateMatrix gcrsToMeanOfDateVector meanOfDateToGcrsMatrix meanOfDateToGcrsVector TimeScales.meanOfDateToItrsMatrix	
 frames.sidereal_time	fa57125ca474	full	Instant.gastRadians Instant.gmstRadians TimeScales.gastRadians TimeScales.gmstRadians	
 frames.teme_to_gcrs	3e93dc409b25	full	temeToGcrs temeToGcrsMatrix temeToGcrsWithTables TimeScales.temeToGcrsMatrix	
-frames.topocentric	3ff3dba2b863	partial	itrsToTopocentricSkyfield	Not available yet: the conversion from the GCRS.
-frames.true_of_date	c334a0481598	absent		Not available yet: the rotation from the GCRS to true of date.
+frames.topocentric	3ff3dba2b863	full	itrsToTopocentricSkyfield itrsToTopocentric TimeScales.gcrsToTopocentric	
+frames.true_of_date	c334a0481598	full	TimeScales.gcrsToTrueOfDateMatrix	
 frames.ut1_validity	5658f3eec301	full	Instant.gastRadiansWithValidity Instant.gmstRadiansWithValidity gcrsToItrsWithValidity itrsToGcrsWithValidity	
 frequencies.carrier	f26403e4a837	full	carrierFrequencyHz glonassG1FrequencyHz wavelengthM	
 frequencies.default_pair	8092d36809c3	full	CarrierPair defaultPair	
@@ -553,7 +553,7 @@ space_weather.value	f2b0899d3b33	full	SpaceWeatherTable.spaceWeatherAt SpaceWeat
 space_weather.write	f9f515a853e4	full	SpaceWeatherTable.toCsv SpaceWeatherTable.toTxt	
 spk.inertial_frames	33f2390b2713	full	spkInertialFrameName spkInertialFrameRotation	
 spk.read	667fefcf0d7d	full	Spk SpkKernels SpkSegment	
-spk.segments	01508d668b59	partial	Spk.segments Spk.state	Not available yet: one stated segment; a state is taken from the segment of highest priority.
+spk.segments	01508d668b59	full	Spk.segments Spk.state spkSegmentState	
 spk.state	8001a9cba985	full	Spk.state Spk.stateInFrame SpkState	
 spp.ephemeris_source	874f30af5cf3	full	solveSpp EphemerisSource EphemerisSourceInput EphemerisFunctionSource EphemerisFunctionState IonosphereSetSource BroadcastIonosphere Sp3.solveSpp BroadcastEphemeris.solveBroadcast solveSppSbas solveSppWithSsrExactEpoch	
 spp.from_rtcm	a383e1fff821	full	RtcmSppEpochInputs sppInputsFromRtcmMsm	
@@ -613,26 +613,26 @@ tides.ocean_loading	73203153da20	full	oceanTideLoading oceanTideLoadingArg2 ocea
 tides.pole	c66a5be725b4	full	solidEarthPoleTide	
 tides.solid_earth	b74182adcb5f	full	solidEarthTide StationTideConstants	
 tides.station_displacement	d6a0d88fee7e	full	stationTideDisplacementBatch stationTideDisplacement	
-time.calendar	9cf124979da4	partial	CivilDateTime ClockInstant.fromCivil j2000SecondsToCivil	Not available yet: the calendar date of an instant except as text.
+time.calendar	9cf124979da4	full	CivilDateTime ClockInstant.fromCivil j2000SecondsToCivil ClockInstant.fromCalendar ClockInstant.toCalendar	
 time.ccsds_binary	6ab4632446aa	full	CcsdsCdsPField CcsdsCdsTime CcsdsCucPField CcsdsCucTime decodeCcsdsCds decodeCcsdsCuc encodeCcsdsCds encodeCcsdsCuc	
-time.coordinate_scales	0f24c31a5f78	absent		Not available yet: the conversions between TT and TCG and between TDB and TCB.
-time.day_of_year	fbee1f7bb894	partial	dayOfYear	Not available yet: the day of the year of an instant and the way back.
+time.coordinate_scales	0f24c31a5f78	full	ttToTcgJd tcgToTtJd tdbToTcbJd tcbToTdbJd	
+time.day_of_year	fbee1f7bb894	full	dayOfYear ClockInstant.fromDayOfYear ClockInstant.toDayOfYear	
 time.exact_epoch	419202e8cc1e	full	ExactEpoch ExactEpochQuery	
-time.gnss_week	05828daaea45	partial	GnssWeekTow GnssWeekTow.normalized GnssWeekTow.unrolledWeek	Not available yet: the conversion between an instant and week and seconds of week.
+time.gnss_week	05828daaea45	full	GnssWeekTow GnssWeekTow.normalized GnssWeekTow.unrolledWeek ClockInstant.fromGnssWeekTow ClockInstant.toGnssWeekTow	
 time.gps_seconds	0882a5a6eaa6	full	GpsCoordDays GpsCoordSeconds ClockInstant.fromGpsCoordDays ClockInstant.fromGpsCoordSeconds ClockInstant.gpsCoordDays ClockInstant.gpsCoordSeconds	
 time.instant	cb79816acb4b	full	ClockInstant Instant	
 time.iso8601	88bef633e886	full	parseIso8601 formatIso8601 formatIso8601WithOptions formatIso8601FullPrecision Iso8601DateTime ClockInstant.parseIso8601 ClockInstant.toIso8601	
 time.j2000	2a85014bfc64	full	civilToJ2000Seconds j2000SecondsToCivil splitJdToJ2000Seconds	
 time.julian_date	d341f8f68bb3	full	JulianDate ClockInstant.fromSplitJulianDate ClockInstant.jdWhole ClockInstant.fraction	
-time.label	22adb1144faf	absent		Not available yet: the comparison of an epoch label with a count of seconds; the solves make it for their own inputs.
+time.label	22adb1144faf	full	labelStatesTime	
 time.modified_julian_date	6a29f75bd1ff	full	ModifiedJulianDateSplit ClockInstant.fromMjdSplit ClockInstant.mjdSplit	
 time.rtklib_epoch	bc86ae8716a9	full	RtklibEpoch	
 time.scale_offsets	73b89e92b505	full	leapSeconds leapSecondsBatch timescaleOffsetS timescaleOffsetAtS gpsUtcOffsetS taiUtcOffsetS taiToUtcJd utcToTaiJd tryFindLeapSeconds	
-time.scales	48f9548e073b	partial	TimeScales Instant	Not available yet: the values in TCG and TCB.
+time.scales	48f9548e073b	full	TimeScales Instant TimeScales.fromCalendarWithTables TimeScales.tcgJd TimeScales.tcbJd TimeScales.tcgInstant TimeScales.tcbInstant Instant.timeScales	
 time.tables	1cadf5e23caa	full	TimeTables leapSecondTableInfo ut1CoverageInfo	
 time.tdb_tt	b6b9af4b97b2	full	tdbFromTtJ2000Seconds tdbMinusTtSeconds ttFromTdbJ2000Seconds	
-time.unix	d6baf7a24f17	partial	Instant.fromUnixMicros Instant.unixMicros	Not available yet: the unix time of an instant in its own scale.
-time.utc_unix	b158a2b1a8b4	partial	Instant.fromUnixMicros Instant.unixMicros	Not available yet: the unix time in UTC of an instant in another scale.
+time.unix	d6baf7a24f17	full	Instant.fromUnixMicros Instant.unixMicros ClockInstant.fromUnixSeconds ClockInstant.toUnixSeconds ClockInstant.fromUnixMicroseconds ClockInstant.toUnixMicroseconds ClockInstant.fromUnixNanoseconds ClockInstant.toUnixNanoseconds	
+time.utc_unix	b158a2b1a8b4	full	Instant.fromUnixMicros Instant.unixMicros ClockInstant.fromUtcUnixSeconds ClockInstant.toUtcUnixSeconds ClockInstant.fromUtcUnixMicroseconds ClockInstant.toUtcUnixMicroseconds ClockInstant.fromUtcUnixNanoseconds ClockInstant.toUtcUnixNanoseconds TimeScales.fromUtcUnixNanoseconds	
 tle.catalog_number	69360be4adb8	full	encodeTleCatalogNumber decodeTleCatalogNumber	
 tle.read	cc24ae4996a0	full	Tle TleElements parseTleFile	
 tle.write	4f273e8d4da6	full	Tle.toLines encodeTle tleLineChecksum	

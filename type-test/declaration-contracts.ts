@@ -2625,9 +2625,9 @@ type _WebObserveParameters = Assert<
     Parameters<typeof WebBindings.observe>,
     [
       station: WebBindings.ObserveStation,
-      epoch_unix_us: bigint,
+      epoch: WebBindings.EpochInput,
       target: string,
-      options?: WebBindings.ObserveOptions | undefined,
+      options?: WebBindings.ObserveOptions | null | undefined,
     ]
   >
 >;

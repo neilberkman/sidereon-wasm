@@ -168,18 +168,20 @@ mod terrain_horizon;
 mod terrain_store;
 mod tides;
 mod time_formats;
+mod time_labels;
 mod tolerances;
 mod trls;
 mod tropo;
 mod variational;
 
 pub use almanac::{
-    almanac_time_scale_label, lunar_solar_eclipses, lunar_solar_eclipses_jd,
-    lunar_solar_eclipses_spk, lunar_solar_eclipses_spk_jd, meridian_transits,
-    meridian_transits_spk, meridian_transits_spk_with_validity, meridian_transits_with_validity,
-    moon_phase_deg_jd, moon_phase_deg_spk_jd, moon_phases, moon_phases_jd, moon_phases_spk,
-    moon_phases_spk_jd, planetary_events, seasons, seasons_jd, seasons_spk, seasons_spk_jd,
-    AlmanacTimeScale,
+    almanac_time_scale_label, apparent_geocentric, apparent_geocentric_spk, geocentric_ecliptic,
+    lunar_solar_eclipses, lunar_solar_eclipses_jd, lunar_solar_eclipses_spk,
+    lunar_solar_eclipses_spk_jd, meridian_transits, meridian_transits_spk,
+    meridian_transits_spk_with_validity, meridian_transits_with_validity, moon_phase_deg,
+    moon_phase_deg_jd, moon_phase_deg_spk, moon_phase_deg_spk_jd, moon_phases, moon_phases_jd,
+    moon_phases_spk, moon_phases_spk_jd, planetary_events, seasons, seasons_jd, seasons_spk,
+    seasons_spk_jd, topocentric_apparent, topocentric_apparent_spk, AlmanacTimeScale,
 };
 pub use anomaly::{
     eccentric_to_mean, eccentric_to_true, mean_to_eccentric, mean_to_true, propagate_kepler,
@@ -194,7 +196,10 @@ pub use atmosphere::{atmosphere_density, AtmosphereDensity};
 pub use bias::{
     load_bias_sinex, load_bias_sinex_lossy, load_code_dcb, load_code_dcb_lossy, BiasSet,
 };
-pub use bodies::{sun_moon_ecef_batch, sun_moon_eci, SunMoon};
+pub use bodies::{
+    sun_moon_ecef_at_epoch, sun_moon_ecef_batch, sun_moon_ecef_with_validity, sun_moon_eci,
+    sun_moon_eci_at_epoch, SunMoon,
+};
 pub use body_frames::{
     body_fixed_to_planetocentric, body_fixed_to_planetographic, iau_body_all, iau_body_frame,
     iau_body_frame_name, iau_body_from_naif_id, iau_body_is_retrograde, iau_body_naif_id,
@@ -476,9 +481,9 @@ pub use observables::{
     SatelliteVector, SlipReason, SlipResult, SmoothCodeResult, VelocitySolution,
 };
 pub use observation::{
-    observe, observe_barycentric_state, observe_spk_body, observe_spk_body_with_validity,
-    observe_with_validity, parallactic_angle_deg, satellite_visual_magnitude, sub_observer_point,
-    sub_solar_point, terminator_latitude_deg,
+    observe, observe_barycentric_state, observe_barycentric_state_with_validity, observe_spk_body,
+    observe_spk_body_with_validity, observe_with_validity, parallactic_angle_deg,
+    satellite_visual_magnitude, sub_observer_point, sub_solar_point, terminator_latitude_deg,
 };
 pub use oem::{
     parse_oem_kvn, parse_oem_xml, Oem, OemCovariance, OemMetadata, OemSegment, OemState,
@@ -697,9 +702,11 @@ pub use signal_analysis::{
 };
 pub use sky::{
     find_moon_elevation_crossings, find_moon_elevation_crossings_with_validity, find_moon_transits,
-    find_moon_transits_with_validity, moon_az_el, moon_az_el_with_validity, moon_elevation_deg,
-    moon_illumination, moon_illumination_with_validity, sun_az_el, sun_az_el_with_validity,
-    MoonElevationCrossing, MoonTransit,
+    find_moon_transits_with_validity, find_sun_elevation_crossings,
+    find_sun_elevation_crossings_with_validity, moon_az_el, moon_az_el_with_validity,
+    moon_elevation_deg, moon_illumination, moon_illumination_with_validity, sun_az_el,
+    sun_az_el_with_validity, sun_elevation_deg, MoonElevationCrossing, MoonTransit,
+    SunElevationCrossing,
 };
 pub use source_localization::{
     chan_ho_initial_guess, closed_form_initial_guess, locate_source, source_crlb, source_dop,
@@ -722,7 +729,8 @@ pub use space_weather::{
     parse_space_weather_csv, parse_space_weather_txt, SpaceWeatherTable,
 };
 pub use spk::{
-    spk_inertial_frame_name, spk_inertial_frame_rotation, Spk, SpkKernels, SpkSegment, SpkState,
+    spk_inertial_frame_name, spk_inertial_frame_rotation, spk_segment_state, Spk, SpkKernels,
+    SpkSegment, SpkState,
 };
 pub use spp::{
     doppler_earth_rotation_label, solve_rtklib, solve_spp, solve_spp_batch,
@@ -783,6 +791,9 @@ pub use time_formats::{
     GpsCoordSeconds, Iso8601DateFormat, Iso8601DateTime, Iso8601Separator, Iso8601UtcSuffix,
     ModifiedJulianDateSplit,
 };
+pub use time_labels::{
+    label_states_time, tcb_to_tdb_jd, tcg_to_tt_jd, tdb_to_tcb_jd, tt_to_tcg_jd,
+};
 pub use tolerances::{
     doppler_grid_edge_eps_hz, eccentricity_zero_eps, frequency_denominator_eps_hz,
     frequency_match_eps_hz, glonass_time_eps_s, lambda_reduction_eps, pivot_epsilon,
@@ -803,7 +814,8 @@ pub use tropo::{
 
 pub use bodies::{sun_moon_gcrs, sun_moon_gcrs_at, sun_moon_gcrs_at_tdb_seconds};
 pub use frames::{
-    gcrs_to_mean_of_date_matrix, gcrs_to_mean_of_date_vector, itrs_to_topocentric_skyfield,
+    gcrs_to_mean_of_date_matrix, gcrs_to_mean_of_date_vector, gcrs_to_teme,
+    gcrs_to_teme_with_tables, itrs_to_topocentric, itrs_to_topocentric_skyfield,
     mean_of_date_to_gcrs_matrix, mean_of_date_to_gcrs_vector, RtklibEpoch,
 };
 
@@ -814,7 +826,7 @@ pub use events::{
     orekit_earth_moon_lighting_ratio_m, orekit_earth_moon_shadow_fraction_m,
     orekit_moon_lighting_ratio_m, shadow_fraction_with_gradient,
     shadow_fraction_with_model_and_gradient, shadow_fraction_with_model_and_moon,
-    shadow_fraction_with_model_moon_and_gradient, shadow_fraction_with_moon,
+    shadow_fraction_with_model_moon_and_gradient, shadow_fraction_with_moon, status_with_model,
     status_with_model_and_moon, status_with_moon, ShadowFractionGradient, ShadowFunction,
 };
 

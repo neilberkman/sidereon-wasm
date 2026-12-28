@@ -7,15 +7,17 @@ use sidereon::almanac::{
     lunar_solar_eclipses_jd as core_lunar_solar_eclipses_jd,
     meridian_transits as core_meridian_transits,
     meridian_transits_with_validity as core_meridian_transits_with_validity,
-    moon_phase_deg_jd as core_moon_phase_deg_jd, moon_phases as core_moon_phases,
-    moon_phases_jd as core_moon_phases_jd, planetary_events as core_planetary_events,
-    seasons as core_seasons, seasons_jd as core_seasons_jd,
-    AlmanacTimeScale as CoreAlmanacTimeScale, CulminationKind, EclipseKind, EphemerisSource,
-    MoonPhaseKind, Planet, PlanetaryEventKind, SeasonKind, TransitBody,
+    moon_phase_deg as core_moon_phase_deg, moon_phase_deg_jd as core_moon_phase_deg_jd,
+    moon_phases as core_moon_phases, moon_phases_jd as core_moon_phases_jd,
+    planetary_events as core_planetary_events, seasons as core_seasons,
+    seasons_jd as core_seasons_jd, AlmanacTimeScale as CoreAlmanacTimeScale, CulminationKind,
+    EclipseKind, EphemerisSource, MoonPhaseKind, Planet, PlanetaryEventKind, SeasonKind,
+    TransitBody,
 };
 use sidereon_core::astro::almanac::{
     DEFAULT_STEP_SECONDS, DEFAULT_TIME_TOLERANCE_SECONDS, DEFAULT_TRANSIT_STEP_SECONDS,
 };
+use sidereon_core::astro::apparent;
 use sidereon_core::astro::frames::transforms::GeodeticStationKm;
 use sidereon_core::astro::time::JulianDateSplit;
 
@@ -23,6 +25,7 @@ use crate::astro_error::almanac_error;
 use crate::error::{
     enum_arg, reject_unknown_keys, to_plain_js, type_error, ut1_validity, validated_object,
 };
+use crate::frames::epoch_arg;
 use crate::label::{lower_camel_variant, Label};
 use crate::marshal::{carry_split_jd, utc_instant};
 use crate::spk::Spk;
@@ -66,6 +69,21 @@ export interface LunarSolarEclipseEvent {
 
 #[wasm_bindgen(typescript_custom_section)]
 const TS_ALMANAC_JD: &str = r#"
+/** Ecliptic longitude and latitude of date. */
+export interface EclipticLonLat {
+  longitudeDeg: number;
+  latitudeDeg: number;
+}
+
+/** An apparent place from a station, on the true equator and equinox of date. */
+export interface TopocentricApparent {
+  rightAscensionDeg: number;
+  declinationDeg: number;
+  distanceKm: number;
+  hourAngleDeg: number;
+  altitudeDeg: number;
+}
+
 export interface AlmanacSplitJd {
   jdWhole: number;
   fraction: number;
@@ -987,6 +1005,151 @@ pub fn moon_phases_spk_jd(
     tolerance_s: Option<f64>,
 ) -> Result<JsValue, JsValue> {
     moon_phases_jd_with_source(source_spk(spk), scale, start, end, step_s, tolerance_s)
+}
+
+/// The phase angle of the Moon at a unix-microsecond UTC instant, degrees on `[0, 360)`:
+/// ecliptic longitude of the Moon less that of the Sun, 0 at new Moon and 180 at full Moon.
+/// Without an SPK the time has to lie in the two centuries on each side of J2000.0.
+#[wasm_bindgen(js_name = moonPhaseDeg)]
+pub fn moon_phase_deg(epoch_unix_us: js_sys::BigInt) -> Result<f64, JsValue> {
+    moon_phase_with_source(EphemerisSource::Analytic, epoch_unix_us)
+}
+
+/// SPK-backed variant of [`moonPhaseDeg`].
+#[wasm_bindgen(js_name = moonPhaseDegSpk)]
+pub fn moon_phase_deg_spk(spk: &Spk, epoch_unix_us: js_sys::BigInt) -> Result<f64, JsValue> {
+    moon_phase_with_source(source_spk(spk), epoch_unix_us)
+}
+
+fn moon_phase_with_source(
+    source: EphemerisSource<'_>,
+    epoch_unix_us: js_sys::BigInt,
+) -> Result<f64, JsValue> {
+    let epoch_unix_us = crate::error::i64_arg(epoch_unix_us, "epochUnixUs")?;
+    core_moon_phase_deg(source, utc_instant("epochUnixUs", epoch_unix_us)?).map_err(almanac_error)
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct EclipticLonLatJs {
+    longitude_deg: f64,
+    latitude_deg: f64,
+}
+
+/// The ecliptic longitude and latitude of date, degrees, of a geocentric position in metres
+/// on the true equator and equinox of date, as from `apparentGeocentric`.
+#[wasm_bindgen(js_name = geocentricEcliptic, unchecked_return_type = "EclipticLonLat")]
+pub fn geocentric_ecliptic(
+    #[wasm_bindgen(js_name = positionTrueOfDateM)] position_true_of_date_m: &[f64],
+    #[wasm_bindgen(unchecked_param_type = "EpochInput")] epoch: &JsValue,
+) -> Result<JsValue, JsValue> {
+    let position = crate::marshal::vec3("positionTrueOfDateM", position_true_of_date_m)?;
+    let ecliptic =
+        sidereon_core::astro::almanac::geocentric_ecliptic(position, &epoch_arg(epoch, "epoch")?)
+            .map_err(almanac_error)?;
+    to_plain_js(
+        &EclipticLonLatJs {
+            longitude_deg: ecliptic.longitude_deg,
+            latitude_deg: ecliptic.latitude_deg,
+        },
+        "ecliptic coordinates",
+    )
+}
+
+fn apparent_with_source(
+    source: EphemerisSource<'_>,
+    naif_id: f64,
+    epoch: &JsValue,
+) -> Result<Vec<f64>, JsValue> {
+    let naif_id = crate::error::i32_arg(naif_id, "naifId")?;
+    apparent::apparent_geocentric(naif_id, &epoch_arg(epoch, "epoch")?, source)
+        .map(|position| position.to_vec())
+        .map_err(almanac_error)
+}
+
+/// The geocentric apparent position of the Sun (NAIF id 10) or the Moon (301), `[x, y, z]`
+/// in metres on the true equator and equinox of date. Other bodies need an SPK.
+#[wasm_bindgen(js_name = apparentGeocentric)]
+pub fn apparent_geocentric(
+    naif_id: f64,
+    #[wasm_bindgen(unchecked_param_type = "EpochInput")] epoch: &JsValue,
+) -> Result<Vec<f64>, JsValue> {
+    apparent_with_source(EphemerisSource::Analytic, naif_id, epoch)
+}
+
+/// SPK-backed variant of [`apparentGeocentric`], for every body of the kernel.
+#[wasm_bindgen(js_name = apparentGeocentricSpk)]
+pub fn apparent_geocentric_spk(
+    spk: &Spk,
+    naif_id: f64,
+    #[wasm_bindgen(unchecked_param_type = "EpochInput")] epoch: &JsValue,
+) -> Result<Vec<f64>, JsValue> {
+    apparent_with_source(source_spk(spk), naif_id, epoch)
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct TopocentricApparentJs {
+    right_ascension_deg: f64,
+    declination_deg: f64,
+    distance_km: f64,
+    hour_angle_deg: f64,
+    altitude_deg: f64,
+}
+
+fn topocentric_with_source(
+    source: EphemerisSource<'_>,
+    naif_id: f64,
+    [latitude_deg, longitude_deg, altitude_km]: [f64; 3],
+    epoch: &JsValue,
+) -> Result<JsValue, JsValue> {
+    let naif_id = crate::error::i32_arg(naif_id, "naifId")?;
+    let station = GeodeticStationKm {
+        latitude_deg,
+        longitude_deg,
+        altitude_km,
+    };
+    let place =
+        apparent::topocentric_apparent(naif_id, &station, &epoch_arg(epoch, "epoch")?, source)
+            .map_err(almanac_error)?;
+    to_plain_js(
+        &TopocentricApparentJs {
+            right_ascension_deg: place.radec.right_ascension_deg,
+            declination_deg: place.radec.declination_deg,
+            distance_km: place.radec.distance_km,
+            hour_angle_deg: place.hour_angle_deg,
+            altitude_deg: place.altitude_deg,
+        },
+        "an apparent place",
+    )
+}
+
+/// The apparent place of the Sun (NAIF id 10) or the Moon (301) from a station, without
+/// refraction. Other bodies need an SPK.
+#[wasm_bindgen(js_name = topocentricApparent, unchecked_return_type = "TopocentricApparent")]
+pub fn topocentric_apparent(
+    naif_id: f64,
+    latitude_deg: f64,
+    longitude_deg: f64,
+    altitude_km: f64,
+    #[wasm_bindgen(unchecked_param_type = "EpochInput")] epoch: &JsValue,
+) -> Result<JsValue, JsValue> {
+    let station = [latitude_deg, longitude_deg, altitude_km];
+    topocentric_with_source(EphemerisSource::Analytic, naif_id, station, epoch)
+}
+
+/// SPK-backed variant of [`topocentricApparent`], for every body of the kernel.
+#[wasm_bindgen(js_name = topocentricApparentSpk, unchecked_return_type = "TopocentricApparent")]
+pub fn topocentric_apparent_spk(
+    spk: &Spk,
+    naif_id: f64,
+    latitude_deg: f64,
+    longitude_deg: f64,
+    altitude_km: f64,
+    #[wasm_bindgen(unchecked_param_type = "EpochInput")] epoch: &JsValue,
+) -> Result<JsValue, JsValue> {
+    let station = [latitude_deg, longitude_deg, altitude_km];
+    topocentric_with_source(source_spk(spk), naif_id, station, epoch)
 }
 
 /// Continuous Moon phase angle (`wrap360(L_moon - L_sun)`, degrees) at a split

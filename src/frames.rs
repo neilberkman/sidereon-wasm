@@ -19,16 +19,17 @@ use sidereon_core::astro::frames::nutation::{
 };
 use sidereon_core::astro::frames::precession::compute_skyfield_precession_matrix;
 use sidereon_core::astro::frames::transforms::{
-    gcrs_to_itrs_compute, gcrs_to_itrs_matrix as core_gcrs_to_itrs_matrix, geodetic_to_itrs,
-    greenwich_apparent_sidereal_time_radians, greenwich_mean_sidereal_time_radians,
-    itrs_to_gcrs_compute, itrs_to_gcrs_matrix as core_itrs_to_gcrs_matrix,
-    itrs_to_geodetic_compute, teme_to_gcrs_compute, with_ut1_validity, FrameTransformError,
-    TemeStateKm,
+    self as transforms, gcrs_to_itrs_compute, gcrs_to_itrs_compute_with_polar_motion,
+    gcrs_to_teme_compute, geodetic_to_itrs, greenwich_apparent_sidereal_time_radians,
+    greenwich_mean_sidereal_time_radians, itrs_to_gcrs_compute,
+    itrs_to_gcrs_compute_with_polar_motion, itrs_to_geodetic_compute, teme_to_gcrs_compute,
+    with_ut1_validity, FrameTransformError, PolarMotion, TemeStateKm,
 };
 use sidereon_core::astro::time::civil::{
     civil_from_j2000_seconds, day_of_year as core_day_of_year, j2000_seconds,
     j2000_seconds_from_split, second_of_day as core_second_of_day,
 };
+use sidereon_core::astro::time::eop::check_ut1_coverage;
 use sidereon_core::astro::time::model::Instant as CoreInstant;
 use sidereon_core::astro::time::scales::{
     find_leap_seconds, gps_utc_offset_s as core_gps_utc_offset_s, julian_day_number,
@@ -39,6 +40,7 @@ use sidereon_core::astro::time::{
     ExactEpoch as CoreExactEpoch, ExactEpochQuery as CoreExactEpochQuery,
     GnssWeekTow as CoreGnssWeekTow, JulianDateSplit, LeapSecondHandling, TimeConversionError,
     TimeOffsetError, TimeRounding, TimeScale as CoreTimeScale, TimeScales as CoreTimeScales,
+    Ut1Provenance,
 };
 use sidereon_core::data::{day_of_year as core_data_day_of_year, ProductDate};
 
@@ -661,7 +663,7 @@ impl JulianDate {
 }
 
 impl JulianDate {
-    fn from_split(
+    pub(crate) fn from_split(
         split: Result<JulianDateSplit, TimeConversionError>,
     ) -> Result<JulianDate, JsValue> {
         split
@@ -902,6 +904,83 @@ impl TimeScales {
         })
     }
 
+    /// Resolve time scales from nanoseconds since 1970-01-01 in UTC under `ut1`
+    /// (`"strict"` by default, or `"permissive"`), with the embedded tables. Returns
+    /// `{ value, ut1Degraded }`.
+    #[wasm_bindgen(
+        js_name = fromUtcUnixNanoseconds,
+        unchecked_return_type = "Ut1Validated<TimeScales>"
+    )]
+    pub fn from_utc_unix_nanoseconds(
+        unix_nanoseconds: js_sys::BigInt,
+        #[wasm_bindgen(unchecked_optional_param_type = "Ut1Validity | null")] ut1: Option<String>,
+    ) -> Result<JsValue, JsValue> {
+        let validated = CoreTimeScales::from_utc_unix_nanoseconds_validated_with_tables(
+            crate::time_labels::i128_arg(unix_nanoseconds, "unixNanoseconds")?,
+            ut1_validity(ut1)?,
+            sidereon_core::astro::time::TimeTables::embedded(),
+        )
+        .map_err(coverage_error)?;
+        validated_object(
+            &JsValue::from(Self {
+                inner: validated.value,
+            }),
+            validated.degraded,
+        )
+    }
+
+    /// These time scales as every function accepts them, under a rule for an instant
+    /// outside the UT1 table: `"strict"` (the default) throws, `"permissive"` takes UT1 from
+    /// the long-term curve. The functions that need UT1 refuse other time scales outside the
+    /// table.
+    #[wasm_bindgen(js_name = withUt1Validity, unchecked_return_type = "Ut1Validated<TimeScales>")]
+    pub fn with_ut1_validity(
+        &self,
+        #[wasm_bindgen(unchecked_optional_param_type = "Ut1Validity | null")] ut1: Option<String>,
+    ) -> Result<JsValue, JsValue> {
+        let accepted = with_ut1_validity(&self.inner, ut1_validity(ut1)?, |scales| {
+            Ok::<_, FrameTransformError>(*scales)
+        })
+        .map_err(frame_error)?;
+        validated_object(
+            &JsValue::from(Self {
+                inner: accepted.value,
+            }),
+            accepted.degraded,
+        )
+    }
+
+    /// An independent copy.
+    #[allow(clippy::should_implement_trait)]
+    #[wasm_bindgen(js_name = clone)]
+    pub fn copy(&self) -> TimeScales {
+        *self
+    }
+
+    /// The instant in TT.
+    #[wasm_bindgen(js_name = ttInstant)]
+    pub fn tt_instant(&self) -> Result<crate::rinex_clock::ClockInstant, JsValue> {
+        crate::time_labels::clock_instant(self.inner.tt_instant())
+    }
+
+    /// The instant in TDB.
+    #[wasm_bindgen(js_name = tdbInstant)]
+    pub fn tdb_instant(&self) -> Result<crate::rinex_clock::ClockInstant, JsValue> {
+        crate::time_labels::clock_instant(self.inner.tdb_instant())
+    }
+
+    /// The instant in TCG.
+    #[wasm_bindgen(js_name = tcgInstant)]
+    pub fn tcg_instant(&self) -> Result<crate::rinex_clock::ClockInstant, JsValue> {
+        crate::time_labels::clock_instant(self.inner.tcg_instant())
+    }
+
+    /// The instant in TCB.
+    #[wasm_bindgen(js_name = tcbInstant)]
+    pub fn tcb_instant(&self) -> Result<crate::rinex_clock::ClockInstant, JsValue> {
+        crate::time_labels::clock_instant(self.inner.tcb_instant())
+    }
+
     /// Compare two resolved time-scale snapshots for equality.
     pub fn equals(&self, other: &TimeScales) -> bool {
         self.inner == other.inner
@@ -965,6 +1044,42 @@ impl TimeScales {
     #[wasm_bindgen(getter, js_name = tdbJdSplit)]
     pub fn tdb_jd_split(&self) -> Result<JulianDate, JsValue> {
         JulianDate::from_split(self.inner.tdb_julian_date_split())
+    }
+
+    /// Full Geocentric Coordinate Time (TCG) Julian date.
+    #[wasm_bindgen(getter, js_name = tcgJd)]
+    pub fn tcg_jd(&self) -> f64 {
+        self.inner.jd_tcg()
+    }
+
+    /// TCG day fraction relative to `jdWhole`.
+    #[wasm_bindgen(getter, js_name = tcgFraction)]
+    pub fn tcg_fraction(&self) -> f64 {
+        self.inner.tcg_fraction()
+    }
+
+    /// Two-part TCG Julian date.
+    #[wasm_bindgen(getter, js_name = tcgJdSplit)]
+    pub fn tcg_jd_split(&self) -> Result<JulianDate, JsValue> {
+        JulianDate::from_split(self.inner.tcg_julian_date_split())
+    }
+
+    /// Full Barycentric Coordinate Time (TCB) Julian date.
+    #[wasm_bindgen(getter, js_name = tcbJd)]
+    pub fn tcb_jd(&self) -> f64 {
+        self.inner.jd_tcb()
+    }
+
+    /// TCB day fraction relative to `jdWhole`.
+    #[wasm_bindgen(getter, js_name = tcbFraction)]
+    pub fn tcb_fraction(&self) -> f64 {
+        self.inner.tcb_fraction()
+    }
+
+    /// Two-part TCB Julian date.
+    #[wasm_bindgen(getter, js_name = tcbJdSplit)]
+    pub fn tcb_jd_split(&self) -> Result<JulianDate, JsValue> {
+        JulianDate::from_split(self.inner.tcb_julian_date_split())
     }
 
     /// Delta-T (TT minus UT1) in seconds.
@@ -1047,20 +1162,36 @@ impl TimeScales {
         Ok(mat3_flat(&m))
     }
 
-    /// GCRS-to-ITRS rotation matrix, flat row-major length 9.
+    /// GCRS-to-ITRS rotation matrix, flat row-major length 9, with zero polar motion
+    /// unless it is stated.
     #[wasm_bindgen(js_name = gcrsToItrsMatrix)]
-    pub fn gcrs_to_itrs_matrix(&self) -> Result<Vec<f64>, JsValue> {
-        core_gcrs_to_itrs_matrix(&self.inner)
-            .map(|m| mat3_flat(&m))
-            .map_err(frame_error)
+    pub fn gcrs_to_itrs_matrix(
+        &self,
+        #[wasm_bindgen(unchecked_optional_param_type = "PolarMotionInput | null")]
+        polar_motion: JsValue,
+    ) -> Result<Vec<f64>, JsValue> {
+        match self::polar_motion(polar_motion)? {
+            Some(pole) => transforms::gcrs_to_itrs_matrix_with_polar_motion(&self.inner, pole),
+            None => transforms::gcrs_to_itrs_matrix(&self.inner),
+        }
+        .map(|m| mat3_flat(&m))
+        .map_err(frame_error)
     }
 
-    /// ITRS-to-GCRS rotation matrix, flat row-major length 9.
+    /// ITRS-to-GCRS rotation matrix, flat row-major length 9, with zero polar motion
+    /// unless it is stated.
     #[wasm_bindgen(js_name = itrsToGcrsMatrix)]
-    pub fn itrs_to_gcrs_matrix(&self) -> Result<Vec<f64>, JsValue> {
-        core_itrs_to_gcrs_matrix(&self.inner)
-            .map(|m| mat3_flat(&m))
-            .map_err(frame_error)
+    pub fn itrs_to_gcrs_matrix(
+        &self,
+        #[wasm_bindgen(unchecked_optional_param_type = "PolarMotionInput | null")]
+        polar_motion: JsValue,
+    ) -> Result<Vec<f64>, JsValue> {
+        match self::polar_motion(polar_motion)? {
+            Some(pole) => transforms::itrs_to_gcrs_matrix_with_polar_motion(&self.inner, pole),
+            None => transforms::itrs_to_gcrs_matrix(&self.inner),
+        }
+        .map(|m| mat3_flat(&m))
+        .map_err(frame_error)
     }
 
     /// GCRS to mean-of-date rotation matrix, flat row-major length 9.
@@ -1079,32 +1210,96 @@ impl TimeScales {
             .map_err(frame_error)
     }
 
+    /// Rotation from the mean equator and equinox of date to the ITRS, flat row-major
+    /// length 9, with zero polar motion unless it is stated.
+    #[wasm_bindgen(js_name = meanOfDateToItrsMatrix)]
+    pub fn mean_of_date_to_itrs_matrix(
+        &self,
+        #[wasm_bindgen(unchecked_optional_param_type = "PolarMotionInput | null")]
+        polar_motion: JsValue,
+    ) -> Result<Vec<f64>, JsValue> {
+        match self::polar_motion(polar_motion)? {
+            Some(pole) => {
+                transforms::mean_of_date_to_itrs_matrix_with_polar_motion(&self.inner, pole)
+            }
+            None => transforms::mean_of_date_to_itrs_matrix(&self.inner),
+        }
+        .map(|m| mat3_flat(&m))
+        .map_err(frame_error)
+    }
+
+    /// Rotation from the GCRS to the true equator and equinox of date, flat row-major
+    /// length 9.
+    #[wasm_bindgen(js_name = gcrsToTrueOfDateMatrix)]
+    pub fn gcrs_to_true_of_date_matrix(&self) -> Result<Vec<f64>, JsValue> {
+        transforms::gcrs_to_true_of_date_matrix(&self.inner)
+            .map(|m| mat3_flat(&m))
+            .map_err(frame_error)
+    }
+
+    /// Azimuth and elevation in degrees and range in kilometres, `[azimuthDeg,
+    /// elevationDeg, rangeKm]`, from a station to a GCRS position. `skyfieldCompat`
+    /// defaults to false.
+    #[wasm_bindgen(js_name = gcrsToTopocentric)]
+    pub fn gcrs_to_topocentric(
+        &self,
+        position_km: &[f64],
+        latitude_deg: f64,
+        longitude_deg: f64,
+        altitude_km: f64,
+        skyfield_compat: Option<bool>,
+    ) -> Result<Vec<f64>, JsValue> {
+        let station = transforms::GeodeticStationKm {
+            latitude_deg,
+            longitude_deg,
+            altitude_km,
+        };
+        transforms::gcrs_to_topocentric_compute(
+            crate::marshal::vec3("positionKm", position_km)?,
+            &station,
+            &self.inner,
+            skyfield_compat.unwrap_or(SKYFIELD_COMPAT),
+        )
+        .map(|(azimuth, elevation, range)| vec![azimuth, elevation, range])
+        .map_err(frame_error)
+    }
+
     /// Transform a single GCRS position `[xKm, yKm, zKm]` to ITRS at these time scales.
-    /// `skyfieldCompat` defaults to false.
+    /// `skyfieldCompat` defaults to false, `polarMotion` to zero.
     #[wasm_bindgen(js_name = gcrsToItrs)]
     pub fn gcrs_to_itrs(
         &self,
         position_km: &[f64],
         skyfield_compat: Option<bool>,
+        #[wasm_bindgen(unchecked_optional_param_type = "PolarMotionInput | null")]
+        polar_motion: JsValue,
     ) -> Result<Vec<f64>, JsValue> {
-        let p = crate::marshal::vec3("positionKm", position_km)?;
-        let (x, y, z) = gcrs_to_itrs_compute(
-            p[0],
-            p[1],
-            p[2],
+        gcrs_to_itrs_at(
+            crate::marshal::vec3("positionKm", position_km)?,
             &self.inner,
             skyfield_compat.unwrap_or(SKYFIELD_COMPAT),
+            self::polar_motion(polar_motion)?,
         )
-        .map_err(frame_error)?;
-        Ok(vec![x, y, z])
+        .map(|position| position.to_vec())
+        .map_err(frame_error)
     }
 
     /// Transform a single ITRS position `[xKm, yKm, zKm]` to GCRS at these time scales.
+    /// `polarMotion` defaults to zero.
     #[wasm_bindgen(js_name = itrsToGcrs)]
-    pub fn itrs_to_gcrs(&self, position_km: &[f64]) -> Result<Vec<f64>, JsValue> {
-        let p = crate::marshal::vec3("positionKm", position_km)?;
-        let (x, y, z) = itrs_to_gcrs_compute(p[0], p[1], p[2], &self.inner).map_err(frame_error)?;
-        Ok(vec![x, y, z])
+    pub fn itrs_to_gcrs(
+        &self,
+        position_km: &[f64],
+        #[wasm_bindgen(unchecked_optional_param_type = "PolarMotionInput | null")]
+        polar_motion: JsValue,
+    ) -> Result<Vec<f64>, JsValue> {
+        itrs_to_gcrs_at(
+            crate::marshal::vec3("positionKm", position_km)?,
+            &self.inner,
+            self::polar_motion(polar_motion)?,
+        )
+        .map(|position| position.to_vec())
+        .map_err(frame_error)
     }
 
     /// Transform a single TEME position and velocity to GCRS at these time scales.
@@ -1116,21 +1311,39 @@ impl TimeScales {
         velocity_km_s: &[f64],
         skyfield_compat: Option<bool>,
     ) -> Result<FrameStates, JsValue> {
-        let pos = crate::marshal::vec3("positionKm", position_km)?;
-        let vel = crate::marshal::vec3("velocityKmS", velocity_km_s)?;
-        let (p, v) = teme_to_gcrs_compute(
-            &TemeStateKm {
-                position_km: pos,
-                velocity_km_s: vel,
-            },
-            &self.inner,
-            skyfield_compat.unwrap_or(SKYFIELD_COMPAT),
+        crate::marshal::vec3("positionKm", position_km)?;
+        crate::marshal::vec3("velocityKmS", velocity_km_s)?;
+        transform_states(
+            teme_to_gcrs_compute,
+            position_km,
+            velocity_km_s,
+            std::slice::from_ref(&self.inner),
+            skyfield_compat,
+            None,
         )
-        .map_err(frame_error)?;
-        Ok(FrameStates {
-            positions: vec![p.0, p.1, p.2],
-            velocities: vec![v.0, v.1, v.2],
-        })
+        .map(|(states, _)| states)
+    }
+
+    /// Transform a single GCRS position and velocity to TEME at these time scales.
+    /// `skyfieldCompat` defaults to false.
+    #[wasm_bindgen(js_name = gcrsToTeme)]
+    pub fn gcrs_to_teme(
+        &self,
+        position_km: &[f64],
+        velocity_km_s: &[f64],
+        skyfield_compat: Option<bool>,
+    ) -> Result<FrameStates, JsValue> {
+        crate::marshal::vec3("positionKm", position_km)?;
+        crate::marshal::vec3("velocityKmS", velocity_km_s)?;
+        transform_states(
+            gcrs_to_teme_compute,
+            position_km,
+            velocity_km_s,
+            std::slice::from_ref(&self.inner),
+            skyfield_compat,
+            None,
+        )
+        .map(|(states, _)| states)
     }
 }
 
@@ -1251,6 +1464,42 @@ impl Instant {
         JulianDate::from_split(self.time_scales()?.tdb_julian_date_split())
     }
 
+    /// Full Geocentric Coordinate Time (TCG) Julian date.
+    #[wasm_bindgen(getter, js_name = tcgJd)]
+    pub fn tcg_jd(&self) -> Result<f64, JsValue> {
+        Ok(self.time_scales()?.jd_tcg())
+    }
+
+    /// TCG day fraction relative to `jdWhole`.
+    #[wasm_bindgen(getter, js_name = tcgFraction)]
+    pub fn tcg_fraction(&self) -> Result<f64, JsValue> {
+        Ok(self.time_scales()?.tcg_fraction())
+    }
+
+    /// Two-part TCG Julian date.
+    #[wasm_bindgen(getter, js_name = tcgJdSplit)]
+    pub fn tcg_jd_split(&self) -> Result<JulianDate, JsValue> {
+        JulianDate::from_split(self.time_scales()?.tcg_julian_date_split())
+    }
+
+    /// Full Barycentric Coordinate Time (TCB) Julian date.
+    #[wasm_bindgen(getter, js_name = tcbJd)]
+    pub fn tcb_jd(&self) -> Result<f64, JsValue> {
+        Ok(self.time_scales()?.jd_tcb())
+    }
+
+    /// TCB day fraction relative to `jdWhole`.
+    #[wasm_bindgen(getter, js_name = tcbFraction)]
+    pub fn tcb_fraction(&self) -> Result<f64, JsValue> {
+        Ok(self.time_scales()?.tcb_fraction())
+    }
+
+    /// Two-part TCB Julian date.
+    #[wasm_bindgen(getter, js_name = tcbJdSplit)]
+    pub fn tcb_jd_split(&self) -> Result<JulianDate, JsValue> {
+        JulianDate::from_split(self.time_scales()?.tcb_julian_date_split())
+    }
+
     /// Delta-T (TT minus UT1), seconds.
     #[wasm_bindgen(getter, js_name = deltaTSeconds)]
     pub fn delta_t_seconds(&self) -> Result<f64, JsValue> {
@@ -1342,6 +1591,14 @@ impl Instant {
         let m = build_skyfield_nutation_matrix(mean_ob, mean_ob + deps, dpsi)
             .map_err(nutation_error)?;
         Ok(mat3_flat(&m))
+    }
+
+    /// The time scales of this instant by the embedded tables. Outside the UT1 table they
+    /// carry the mark `ut1Degraded`, and the functions that need UT1 refuse them;
+    /// `TimeScales.withUt1Validity` accepts them.
+    #[wasm_bindgen(js_name = timeScales)]
+    pub fn resolved(&self) -> Result<TimeScales, JsValue> {
+        self.time_scales().map(TimeScales::from_core)
     }
 
     /// Resolve [`TimeScales`] at this instant using caller-loaded [`TimeTables`]
@@ -1466,53 +1723,70 @@ impl LeapSecondTable {
     }
 }
 
-/// Provenance and coverage of the embedded UT1-UTC / delta-T (EOP) table.
+/// Provenance and coverage of a UT1-UTC / delta-T (EOP) table.
 #[wasm_bindgen]
-pub struct Ut1Coverage {
-    source: String,
-    first_mjd: i32,
-    last_mjd: i32,
-    first_jd_tt: f64,
-    last_jd_tt: f64,
-    entries: usize,
-}
+pub struct Ut1Coverage(pub(crate) Ut1Provenance);
 
 #[wasm_bindgen]
 impl Ut1Coverage {
     /// Human-readable provenance string for the table.
     #[wasm_bindgen(getter)]
     pub fn source(&self) -> String {
-        self.source.clone()
+        self.0.source.to_string()
     }
 
     /// Modified Julian date of the first table entry.
     #[wasm_bindgen(getter, js_name = firstMjd)]
     pub fn first_mjd(&self) -> i32 {
-        self.first_mjd
+        self.0.first_mjd
     }
 
     /// Modified Julian date of the last table entry.
     #[wasm_bindgen(getter, js_name = lastMjd)]
     pub fn last_mjd(&self) -> i32 {
-        self.last_mjd
+        self.0.last_mjd
     }
 
     /// TT Julian date of the first table entry (coverage lower bound).
     #[wasm_bindgen(getter, js_name = firstJdTt)]
     pub fn first_jd_tt(&self) -> f64 {
-        self.first_jd_tt
+        self.0.first_jd_tt
     }
 
     /// TT Julian date of the last table entry (coverage upper bound).
     #[wasm_bindgen(getter, js_name = lastJdTt)]
     pub fn last_jd_tt(&self) -> f64 {
-        self.last_jd_tt
+        self.0.last_jd_tt
     }
 
     /// Number of entries in the table.
     #[wasm_bindgen(getter)]
     pub fn entries(&self) -> usize {
-        self.entries
+        self.0.entries
+    }
+
+    /// Whether the table covers a TT Julian date.
+    #[wasm_bindgen(js_name = coversJdTt)]
+    pub fn covers_jd_tt(&self, jd_tt: f64) -> bool {
+        self.0.covers_jd_tt(jd_tt)
+    }
+
+    /// Check a TT Julian date against the table under a UT1 validity policy. `null` inside
+    /// it. Outside it, `"permissive"` gives on which side, and `"strict"` (the default)
+    /// throws a `CoverageError`.
+    #[wasm_bindgen(unchecked_return_type = "Ut1DegradeReason | null")]
+    pub fn check(
+        &self,
+        jd_tt: f64,
+        #[wasm_bindgen(unchecked_optional_param_type = "Ut1Validity | null")] ut1: Option<String>,
+    ) -> Result<JsValue, JsValue> {
+        check_ut1_coverage(&self.0, jd_tt, ut1_validity(ut1)?)
+            .map(|reason| {
+                reason.map_or(JsValue::NULL, |reason| {
+                    crate::spp::degrade_reason_label(reason).into()
+                })
+            })
+            .map_err(coverage_error)
     }
 }
 
@@ -1573,15 +1847,7 @@ pub fn leap_second_table_info() -> LeapSecondTable {
 /// Provenance and coverage of the embedded UT1-UTC / delta-T (EOP) table.
 #[wasm_bindgen(js_name = ut1CoverageInfo)]
 pub fn ut1_coverage_info() -> Ut1Coverage {
-    let prov = ut1_coverage();
-    Ut1Coverage {
-        source: prov.source.to_string(),
-        first_mjd: prov.first_mjd,
-        last_mjd: prov.last_mjd,
-        first_jd_tt: prov.first_jd_tt,
-        last_jd_tt: prov.last_jd_tt,
-        entries: prov.entries,
-    }
+    Ut1Coverage(ut1_coverage())
 }
 
 /// A batch of transformed states from [`temeToGcrs`]: flat row-major
@@ -1613,7 +1879,98 @@ impl FrameStates {
     }
 }
 
-fn scales_from_epochs(epochs_unix_us: &[i64]) -> Result<Vec<CoreTimeScales>, JsValue> {
+#[wasm_bindgen(typescript_custom_section)]
+const TS_EPOCH_INPUT: &str = r#"
+/** One epoch: unix microseconds in UTC, or time scales, as of the caller's own tables. */
+export type EpochInput = bigint | Instant | TimeScales;
+"#;
+
+/// The time scales of an `EpochInput`.
+pub(crate) fn epoch_arg(value: &JsValue, name: &str) -> Result<CoreTimeScales, JsValue> {
+    if let Some(unix_us) = value.dyn_ref::<js_sys::BigInt>() {
+        return utc_time_scales(name, crate::error::i64_arg(unix_us.clone(), name)?);
+    }
+    let expected = "a bigint of unix microseconds, an Instant or a TimeScales";
+    let resolve = js_sys::Reflect::get(value, &JsValue::from_str("timeScales"))
+        .ok()
+        .and_then(|member| member.dyn_into::<js_sys::Function>().ok());
+    let scales = match resolve {
+        Some(resolve) => TimeScales::try_from_js_value(resolve.call0(value)?)
+            .map_err(|_| type_error(&format!("{name} must be {expected}")))?,
+        None => crate::handles::copy_of::<TimeScales>(value, name, expected, "timeScales")?,
+    };
+    Ok(scales.inner)
+}
+
+#[wasm_bindgen(typescript_custom_section)]
+const TS_POLAR_MOTION: &str = r#"
+/** The pole of the Earth in arcseconds, the unit of the IERS tables. */
+export interface PolarMotionInput {
+    xpArcsec: number;
+    ypArcsec: number;
+}
+"#;
+
+#[derive(serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct PolarMotionInput {
+    pub(crate) xp_arcsec: f64,
+    pub(crate) yp_arcsec: f64,
+}
+
+impl PolarMotionInput {
+    pub(crate) fn to_core(&self) -> Result<PolarMotion, JsValue> {
+        PolarMotion::from_arcseconds(self.xp_arcsec, self.yp_arcsec).map_err(engine_error)
+    }
+}
+
+/// The stated pole of one epoch.
+pub(crate) fn polar_motion(value: JsValue) -> Result<Option<PolarMotion>, JsValue> {
+    let input: Option<PolarMotionInput> = crate::decode::from_value(value)
+        .map_err(|e| type_error(&format!("invalid polarMotion: {e}")))?;
+    input.map(|pole| pole.to_core()).transpose()
+}
+
+/// The stated pole of each epoch: one for all of them, or a list with one for each.
+pub(crate) fn polar_motions(
+    value: JsValue,
+    epochs: usize,
+) -> Result<Vec<Option<PolarMotion>>, JsValue> {
+    if !js_sys::Array::is_array(&value) {
+        return Ok(vec![polar_motion(value)?; epochs]);
+    }
+    let list: Vec<PolarMotionInput> = crate::decode::from_value(value)
+        .map_err(|e| type_error(&format!("invalid polarMotion: {e}")))?;
+    same_len("polarMotion", list.len(), "epochs", epochs)?;
+    list.iter().map(|pole| pole.to_core().map(Some)).collect()
+}
+
+fn gcrs_to_itrs_at(
+    [x, y, z]: [f64; 3],
+    ts: &CoreTimeScales,
+    skyfield_compat: bool,
+    pole: Option<PolarMotion>,
+) -> Result<[f64; 3], FrameTransformError> {
+    let (x, y, z) = match pole {
+        Some(pole) => gcrs_to_itrs_compute_with_polar_motion(x, y, z, ts, skyfield_compat, pole)?,
+        None => gcrs_to_itrs_compute(x, y, z, ts, skyfield_compat)?,
+    };
+    Ok([x, y, z])
+}
+
+fn itrs_to_gcrs_at(
+    [x, y, z]: [f64; 3],
+    ts: &CoreTimeScales,
+    pole: Option<PolarMotion>,
+) -> Result<[f64; 3], FrameTransformError> {
+    let (x, y, z) = match pole {
+        Some(pole) => itrs_to_gcrs_compute_with_polar_motion(x, y, z, ts, pole)?,
+        None => itrs_to_gcrs_compute(x, y, z, ts)?,
+    };
+    Ok([x, y, z])
+}
+
+pub(crate) fn scales_from_epochs(epochs_unix_us: &[i64]) -> Result<Vec<CoreTimeScales>, JsValue> {
     if epochs_unix_us.is_empty() {
         return Err(type_error("epochsUnixUs must not be empty"));
     }
@@ -1641,6 +1998,57 @@ fn scales_from_epochs_with_tables(
         .collect()
 }
 
+type Vec3 = (f64, f64, f64);
+
+type StateTransform =
+    fn(&TemeStateKm, &CoreTimeScales, bool) -> Result<(Vec3, Vec3), FrameTransformError>;
+
+/// Transform one state at each epoch.
+fn transform_states(
+    transform: StateTransform,
+    position_km: &[f64],
+    velocity_km_s: &[f64],
+    scales: &[CoreTimeScales],
+    skyfield_compat: Option<bool>,
+    mode: Option<sidereon_core::astro::time::ValidityMode>,
+) -> Result<
+    (
+        FrameStates,
+        Option<sidereon_core::astro::time::DegradeReason>,
+    ),
+    JsValue,
+> {
+    let compat = skyfield_compat.unwrap_or(SKYFIELD_COMPAT);
+    let positions = rows3("positionKm", position_km, false)?;
+    let velocities = rows3("velocityKmS", velocity_km_s, false)?;
+    same_len("positionKm rows", positions.len(), "epochs", scales.len())?;
+    same_len("velocityKmS rows", velocities.len(), "epochs", scales.len())?;
+    let at = |index: usize, ts: &CoreTimeScales| {
+        let state = TemeStateKm {
+            position_km: positions[index],
+            velocity_km_s: velocities[index],
+        };
+        let (p, v) = transform(&state, ts, compat)?;
+        Ok(([p.0, p.1, p.2], [v.0, v.1, v.2]))
+    };
+    let (states, degraded) = match mode {
+        Some(mode) => per_epoch_with_validity(scales, mode, at)?,
+        None => {
+            let states = scales.iter().enumerate().map(|(index, ts)| at(index, ts));
+            (
+                states.collect::<Result<Vec<_>, _>>().map_err(frame_error)?,
+                None,
+            )
+        }
+    };
+    let (positions, velocities): (Vec<_>, Vec<_>) = states.into_iter().unzip();
+    let states = FrameStates {
+        positions: flat3(&positions),
+        velocities: flat3(&velocities),
+    };
+    Ok((states, degraded))
+}
+
 /// Transform a batch of TEME states to GCRS, each at its own epoch.
 ///
 /// `positionKm` and `velocityKmS` are flat row-major `(n, 3)` `Float64Array`s;
@@ -1653,55 +2061,62 @@ pub fn teme_to_gcrs(
     epochs_unix_us: &[i64],
     skyfield_compat: Option<bool>,
 ) -> Result<FrameStates, JsValue> {
-    let compat = skyfield_compat.unwrap_or(SKYFIELD_COMPAT);
-    let positions = rows3("positionKm", position_km, false)?;
-    let velocities = rows3("velocityKmS", velocity_km_s, false)?;
-    let scales = scales_from_epochs(epochs_unix_us)?;
-    same_len("positionKm rows", positions.len(), "epochs", scales.len())?;
-    same_len("velocityKmS rows", velocities.len(), "epochs", scales.len())?;
+    transform_states(
+        teme_to_gcrs_compute,
+        position_km,
+        velocity_km_s,
+        &scales_from_epochs(epochs_unix_us)?,
+        skyfield_compat,
+        None,
+    )
+    .map(|(states, _)| states)
+}
 
-    let mut out_pos = Vec::with_capacity(scales.len());
-    let mut out_vel = Vec::with_capacity(scales.len());
-    for ((pos, vel), ts) in positions.iter().zip(velocities.iter()).zip(scales.iter()) {
-        let (p, v) = teme_to_gcrs_compute(
-            &TemeStateKm {
-                position_km: *pos,
-                velocity_km_s: *vel,
-            },
-            ts,
-            compat,
-        )
-        .map_err(frame_error)?;
-        out_pos.push([p.0, p.1, p.2]);
-        out_vel.push([v.0, v.1, v.2]);
-    }
-    Ok(FrameStates {
-        positions: flat3(&out_pos),
-        velocities: flat3(&out_vel),
-    })
+/// Transform a batch of GCRS states to TEME, each at its own epoch: the inverse of
+/// `temeToGcrs`, with the same arguments.
+#[wasm_bindgen(js_name = gcrsToTeme)]
+pub fn gcrs_to_teme(
+    position_km: &[f64],
+    velocity_km_s: &[f64],
+    epochs_unix_us: &[i64],
+    skyfield_compat: Option<bool>,
+) -> Result<FrameStates, JsValue> {
+    transform_states(
+        gcrs_to_teme_compute,
+        position_km,
+        velocity_km_s,
+        &scales_from_epochs(epochs_unix_us)?,
+        skyfield_compat,
+        None,
+    )
+    .map(|(states, _)| states)
 }
 
 /// Transform a batch of GCRS positions to ITRS (Earth-fixed / ECEF), each at its
 /// own epoch. Returns a flat row-major `(n, 3)` `Float64Array`. `skyfieldCompat`
 /// (default false) selects the AU-scaled Skyfield path.
+///
+/// `polarMotion` is the pole of the Earth, one for all epochs or a list with one for each,
+/// and zero where it is left out.
 #[wasm_bindgen(js_name = gcrsToItrs)]
 pub fn gcrs_to_itrs(
     position_km: &[f64],
     epochs_unix_us: &[i64],
     skyfield_compat: Option<bool>,
+    #[wasm_bindgen(
+        unchecked_optional_param_type = "PolarMotionInput | readonly PolarMotionInput[] | null"
+    )]
+    polar_motion: JsValue,
 ) -> Result<Vec<f64>, JsValue> {
     let compat = skyfield_compat.unwrap_or(SKYFIELD_COMPAT);
     let positions = rows3("positionKm", position_km, false)?;
     let scales = scales_from_epochs(epochs_unix_us)?;
     same_len("positionKm rows", positions.len(), "epochs", scales.len())?;
+    let poles = polar_motions(polar_motion, scales.len())?;
     let out: Vec<[f64; 3]> = positions
         .iter()
-        .zip(scales.iter())
-        .map(|(p, ts)| {
-            gcrs_to_itrs_compute(p[0], p[1], p[2], ts, compat)
-                .map(|(x, y, z)| [x, y, z])
-                .map_err(frame_error)
-        })
+        .zip(scales.iter().zip(poles))
+        .map(|(&p, (ts, pole))| gcrs_to_itrs_at(p, ts, compat, pole).map_err(frame_error))
         .collect::<Result<Vec<_>, JsValue>>()?;
     Ok(flat3(&out))
 }
@@ -1711,13 +2126,21 @@ pub fn gcrs_to_itrs(
 fn per_epoch_with_validity<T>(
     scales: &[CoreTimeScales],
     mode: sidereon_core::astro::time::ValidityMode,
-    mut compute: impl FnMut(usize, &CoreTimeScales) -> Result<T, FrameTransformError>,
+    compute: impl FnMut(usize, &CoreTimeScales) -> Result<T, FrameTransformError>,
 ) -> Result<(Vec<T>, Option<sidereon_core::astro::time::DegradeReason>), JsValue> {
+    at_epochs(scales, mode, compute).map_err(frame_error)
+}
+
+/// As [`per_epoch_with_validity`], for a `compute` with an error of its own.
+pub(crate) fn at_epochs<T, E: From<FrameTransformError>>(
+    scales: &[CoreTimeScales],
+    mode: sidereon_core::astro::time::ValidityMode,
+    mut compute: impl FnMut(usize, &CoreTimeScales) -> Result<T, E>,
+) -> Result<(Vec<T>, Option<sidereon_core::astro::time::DegradeReason>), E> {
     let mut out = Vec::with_capacity(scales.len());
     let mut degraded = None;
     for (index, ts) in scales.iter().enumerate() {
-        let validated = with_ut1_validity(ts, mode, |accepted| compute(index, accepted))
-            .map_err(frame_error)?;
+        let validated = with_ut1_validity(ts, mode, |accepted| compute(index, accepted))?;
         degraded = degraded.or(validated.degraded);
         out.push(validated.value);
     }
@@ -1734,15 +2157,19 @@ pub fn gcrs_to_itrs_with_validity(
     epochs_unix_us: &[i64],
     skyfield_compat: Option<bool>,
     ut1: Option<String>,
+    #[wasm_bindgen(
+        unchecked_optional_param_type = "PolarMotionInput | readonly PolarMotionInput[] | null"
+    )]
+    polar_motion: JsValue,
 ) -> Result<JsValue, JsValue> {
     let compat = skyfield_compat.unwrap_or(SKYFIELD_COMPAT);
     let mode = ut1_validity(ut1)?;
     let positions = rows3("positionKm", position_km, false)?;
     let scales = scales_from_epochs(epochs_unix_us)?;
     same_len("positionKm rows", positions.len(), "epochs", scales.len())?;
+    let poles = polar_motions(polar_motion, scales.len())?;
     let (out, degraded) = per_epoch_with_validity(&scales, mode, |index, ts| {
-        let p = positions[index];
-        gcrs_to_itrs_compute(p[0], p[1], p[2], ts, compat).map(|(x, y, z)| [x, y, z])
+        gcrs_to_itrs_at(positions[index], ts, compat, poles[index])
     })?;
     let value = js_sys::Float64Array::from(flat3(&out).as_slice());
     validated_object(&value.into(), degraded)
@@ -1754,14 +2181,18 @@ pub fn itrs_to_gcrs_with_validity(
     position_km: &[f64],
     epochs_unix_us: &[i64],
     ut1: Option<String>,
+    #[wasm_bindgen(
+        unchecked_optional_param_type = "PolarMotionInput | readonly PolarMotionInput[] | null"
+    )]
+    polar_motion: JsValue,
 ) -> Result<JsValue, JsValue> {
     let mode = ut1_validity(ut1)?;
     let positions = rows3("positionKm", position_km, false)?;
     let scales = scales_from_epochs(epochs_unix_us)?;
     same_len("positionKm rows", positions.len(), "epochs", scales.len())?;
+    let poles = polar_motions(polar_motion, scales.len())?;
     let (out, degraded) = per_epoch_with_validity(&scales, mode, |index, ts| {
-        let p = positions[index];
-        itrs_to_gcrs_compute(p[0], p[1], p[2], ts).map(|(x, y, z)| [x, y, z])
+        itrs_to_gcrs_at(positions[index], ts, poles[index])
     })?;
     let value = js_sys::Float64Array::from(flat3(&out).as_slice());
     validated_object(&value.into(), degraded)
@@ -1769,19 +2200,26 @@ pub fn itrs_to_gcrs_with_validity(
 
 /// Transform a batch of ITRS (ECEF) positions to GCRS, each at its own epoch.
 /// Returns a flat row-major `(n, 3)` `Float64Array`.
+///
+/// `polarMotion` is the pole of the Earth, one for all epochs or a list with one for each,
+/// and zero where it is left out.
 #[wasm_bindgen(js_name = itrsToGcrs)]
-pub fn itrs_to_gcrs(position_km: &[f64], epochs_unix_us: &[i64]) -> Result<Vec<f64>, JsValue> {
+pub fn itrs_to_gcrs(
+    position_km: &[f64],
+    epochs_unix_us: &[i64],
+    #[wasm_bindgen(
+        unchecked_optional_param_type = "PolarMotionInput | readonly PolarMotionInput[] | null"
+    )]
+    polar_motion: JsValue,
+) -> Result<Vec<f64>, JsValue> {
     let positions = rows3("positionKm", position_km, false)?;
     let scales = scales_from_epochs(epochs_unix_us)?;
     same_len("positionKm rows", positions.len(), "epochs", scales.len())?;
+    let poles = polar_motions(polar_motion, scales.len())?;
     let out: Vec<[f64; 3]> = positions
         .iter()
-        .zip(scales.iter())
-        .map(|(p, ts)| {
-            itrs_to_gcrs_compute(p[0], p[1], p[2], ts)
-                .map(|(x, y, z)| [x, y, z])
-                .map_err(frame_error)
-        })
+        .zip(scales.iter().zip(poles))
+        .map(|(&p, (ts, pole))| itrs_to_gcrs_at(p, ts, pole).map_err(frame_error))
         .collect::<Result<Vec<_>, JsValue>>()?;
     Ok(flat3(&out))
 }
@@ -1798,35 +2236,39 @@ pub fn teme_to_gcrs_with_tables(
     skyfield_compat: Option<bool>,
     #[wasm_bindgen(unchecked_optional_param_type = "Ut1Validity | null")] ut1: Option<String>,
 ) -> Result<JsValue, JsValue> {
-    let compat = skyfield_compat.unwrap_or(SKYFIELD_COMPAT);
     let mode = ut1_validity(ut1)?;
-    let positions = rows3("positionKm", position_km, false)?;
-    let velocities = rows3("velocityKmS", velocity_km_s, false)?;
-    let scales = scales_from_epochs_with_tables(epochs_unix_us, tables, mode)?;
-    same_len("positionKm rows", positions.len(), "epochs", scales.len())?;
-    same_len("velocityKmS rows", velocities.len(), "epochs", scales.len())?;
+    let (states, degraded) = transform_states(
+        teme_to_gcrs_compute,
+        position_km,
+        velocity_km_s,
+        &scales_from_epochs_with_tables(epochs_unix_us, tables, mode)?,
+        skyfield_compat,
+        Some(mode),
+    )?;
+    validated_object(&JsValue::from(states), degraded)
+}
 
-    let (out, degraded) = per_epoch_with_validity(&scales, mode, |index, ts| {
-        let (p, v) = teme_to_gcrs_compute(
-            &TemeStateKm {
-                position_km: positions[index],
-                velocity_km_s: velocities[index],
-            },
-            ts,
-            compat,
-        )?;
-        Ok(([p.0, p.1, p.2], [v.0, v.1, v.2]))
-    })?;
-    let mut out_pos = Vec::with_capacity(out.len());
-    let mut out_vel = Vec::with_capacity(out.len());
-    for (p, v) in out {
-        out_pos.push(p);
-        out_vel.push(v);
-    }
-    let states = FrameStates {
-        positions: flat3(&out_pos),
-        velocities: flat3(&out_vel),
-    };
+/// [`gcrsToTeme`] evaluated against caller-loaded [`TimeTables`] under `ut1`
+/// (`"strict"` by default, or `"permissive"`). Returns `{ value, ut1Degraded }`.
+/// `skyfieldCompat` defaults to false.
+#[wasm_bindgen(js_name = gcrsToTemeWithTables, unchecked_return_type = "Ut1Validated<FrameStates>")]
+pub fn gcrs_to_teme_with_tables(
+    position_km: &[f64],
+    velocity_km_s: &[f64],
+    epochs_unix_us: &[i64],
+    tables: &TimeTables,
+    skyfield_compat: Option<bool>,
+    #[wasm_bindgen(unchecked_optional_param_type = "Ut1Validity | null")] ut1: Option<String>,
+) -> Result<JsValue, JsValue> {
+    let mode = ut1_validity(ut1)?;
+    let (states, degraded) = transform_states(
+        gcrs_to_teme_compute,
+        position_km,
+        velocity_km_s,
+        &scales_from_epochs_with_tables(epochs_unix_us, tables, mode)?,
+        skyfield_compat,
+        Some(mode),
+    )?;
     validated_object(&JsValue::from(states), degraded)
 }
 
@@ -1834,21 +2276,26 @@ pub fn teme_to_gcrs_with_tables(
 /// (`"strict"` by default, or `"permissive"`). Returns `{ value, ut1Degraded }`.
 /// `skyfieldCompat` defaults to false.
 #[wasm_bindgen(js_name = gcrsToItrsWithTables, unchecked_return_type = "Ut1Validated<Float64Array>")]
+#[allow(clippy::too_many_arguments)]
 pub fn gcrs_to_itrs_with_tables(
     position_km: &[f64],
     epochs_unix_us: &[i64],
     tables: &TimeTables,
     skyfield_compat: Option<bool>,
     #[wasm_bindgen(unchecked_optional_param_type = "Ut1Validity | null")] ut1: Option<String>,
+    #[wasm_bindgen(
+        unchecked_optional_param_type = "PolarMotionInput | readonly PolarMotionInput[] | null"
+    )]
+    polar_motion: JsValue,
 ) -> Result<JsValue, JsValue> {
     let compat = skyfield_compat.unwrap_or(SKYFIELD_COMPAT);
     let mode = ut1_validity(ut1)?;
     let positions = rows3("positionKm", position_km, false)?;
     let scales = scales_from_epochs_with_tables(epochs_unix_us, tables, mode)?;
     same_len("positionKm rows", positions.len(), "epochs", scales.len())?;
+    let poles = polar_motions(polar_motion, scales.len())?;
     let (out, degraded) = per_epoch_with_validity(&scales, mode, |index, ts| {
-        let p = positions[index];
-        gcrs_to_itrs_compute(p[0], p[1], p[2], ts, compat).map(|(x, y, z)| [x, y, z])
+        gcrs_to_itrs_at(positions[index], ts, compat, poles[index])
     })?;
     let value = js_sys::Float64Array::from(flat3(&out).as_slice());
     validated_object(&value.into(), degraded)
@@ -1862,14 +2309,18 @@ pub fn itrs_to_gcrs_with_tables(
     epochs_unix_us: &[i64],
     tables: &TimeTables,
     #[wasm_bindgen(unchecked_optional_param_type = "Ut1Validity | null")] ut1: Option<String>,
+    #[wasm_bindgen(
+        unchecked_optional_param_type = "PolarMotionInput | readonly PolarMotionInput[] | null"
+    )]
+    polar_motion: JsValue,
 ) -> Result<JsValue, JsValue> {
     let mode = ut1_validity(ut1)?;
     let positions = rows3("positionKm", position_km, false)?;
     let scales = scales_from_epochs_with_tables(epochs_unix_us, tables, mode)?;
     same_len("positionKm rows", positions.len(), "epochs", scales.len())?;
+    let poles = polar_motions(polar_motion, scales.len())?;
     let (out, degraded) = per_epoch_with_validity(&scales, mode, |index, ts| {
-        let p = positions[index];
-        itrs_to_gcrs_compute(p[0], p[1], p[2], ts).map(|(x, y, z)| [x, y, z])
+        itrs_to_gcrs_at(positions[index], ts, poles[index])
     })?;
     let value = js_sys::Float64Array::from(flat3(&out).as_slice());
     validated_object(&value.into(), degraded)
@@ -1978,6 +2429,28 @@ pub fn mean_of_date_to_gcrs_vector(vector: &[f64], instant: &Instant) -> Result<
         &instant.time_scales()?,
     )
     .map(|out| out.to_vec())
+    .map_err(frame_error)
+}
+
+/// Azimuth and elevation in degrees and range in kilometres, `[azimuthDeg, elevationDeg,
+/// rangeKm]`, from a station to an ITRS position in kilometres.
+#[wasm_bindgen(js_name = itrsToTopocentric)]
+pub fn itrs_to_topocentric(
+    target_itrs_km: &[f64],
+    latitude_deg: f64,
+    longitude_deg: f64,
+    altitude_km: f64,
+) -> Result<Vec<f64>, JsValue> {
+    let station = transforms::GeodeticStationKm {
+        latitude_deg,
+        longitude_deg,
+        altitude_km,
+    };
+    transforms::itrs_to_topocentric(
+        crate::marshal::vec3("targetItrsKm", target_itrs_km)?,
+        &station,
+    )
+    .map(|(azimuth, elevation, range)| vec![azimuth, elevation, range])
     .map_err(frame_error)
 }
 
