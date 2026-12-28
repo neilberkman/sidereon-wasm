@@ -241,6 +241,20 @@ test("batchMedia: predictBatch, predictWithMedia*, predictBatchWithMedia*, and M
     TypeError,
   );
 
+  // null beside a nested option counts as not stated, like undefined
+  const nested = { prediction: { lightTime: true }, media: mediaOptsIonex };
+  const withoutNull = s.predictWithMedia(sp3, sats[0], rx, tSp3, nested);
+  const withNull = s.predictWithMedia(sp3, sats[0], rx, tSp3, {
+    ...nested,
+    carrierHz: null,
+    lightTime: null,
+    sagnac: null,
+    extrapolate: null,
+    troposphere: null,
+    ionosphere: null,
+  });
+  assert.equal(withNull.rangeM, withoutNull.rangeM);
+
   // MmapTerrain.fromDtedTileList / fromDtedTree validation + typed Io refusal under wasm32
   assert.throws(
     () => s.MmapTerrain.fromDtedTileList([{ latIndex: 0, lonIndex: 0, path: "/tile.dt0", bad: 1 }]),

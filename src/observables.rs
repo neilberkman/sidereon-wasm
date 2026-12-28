@@ -1900,7 +1900,7 @@ fn parse_media_predict_options<'a>(
     let extrapolate_val = js_sys::Reflect::get(&options, &JsValue::from_str("extrapolate"))?;
     let has_flat_pred = [&carrier_val, &light_time_val, &sagnac_val, &extrapolate_val]
         .iter()
-        .any(|value| !value.is_undefined());
+        .any(|value| !value.is_undefined() && !value.is_null());
     let has_nested_pred = !pred_val.is_undefined() && !pred_val.is_null();
     if has_nested_pred && has_flat_pred {
         return Err(type_error(
@@ -1942,7 +1942,9 @@ fn parse_media_predict_options<'a>(
     let media_val = js_sys::Reflect::get(&options, &JsValue::from_str("media"))?;
     let tropo_flat = js_sys::Reflect::get(&options, &JsValue::from_str("troposphere"))?;
     let iono_flat = js_sys::Reflect::get(&options, &JsValue::from_str("ionosphere"))?;
-    let has_flat_media = !tropo_flat.is_undefined() || !iono_flat.is_undefined();
+    let has_flat_media = [&tropo_flat, &iono_flat]
+        .iter()
+        .any(|value| !value.is_undefined() && !value.is_null());
     let has_nested_media = !media_val.is_undefined() && !media_val.is_null();
     if has_nested_media && has_flat_media {
         return Err(type_error(

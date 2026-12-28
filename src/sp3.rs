@@ -3736,9 +3736,26 @@ export interface Sp3PreciseEphemerisSample {
   clockEvent: boolean;
 }
 
-export interface Sp3PreciseEphemerisSampleInput extends Omit<Sp3PreciseEphemerisSample, "instant"> {
-  instant?: Sp3SampleInstant | null;
-}
+/** The accuracy of one sample. Its time is `instant` or, without one, `epoch`. */
+export type Sp3PreciseEphemerisAccuracySampleInput = Omit<
+  Sp3PreciseEphemerisAccuracySample,
+  "epoch" | "instant"
+> &
+  (
+    | { epoch: number; instant?: Sp3SampleInstant | null }
+    | { epoch?: number | null; instant: Sp3SampleInstant }
+  );
+
+/** A sample to interpolate. Its time is `instant` or, without one, `epoch`. */
+export type Sp3PreciseEphemerisSampleInput = {
+  sat: string;
+  positionEcefM: [number, number, number];
+  clockS?: number | null;
+  clockEvent?: boolean | null;
+} & (
+  | { epoch: number; instant?: Sp3SampleInstant | null }
+  | { epoch?: number | null; instant: Sp3SampleInstant }
+);
 
 export interface Sp3RoundingReport {
   /** Maps to core `position_x_m`; maximum absolute change in meters. */

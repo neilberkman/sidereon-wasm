@@ -81,6 +81,25 @@ test("extracted SP3 samples and cached interpolants reproduce parsed range predi
   }
 });
 
+test("a sample takes its time from the instant alone, and null for what is not stated", () => {
+  const sp3 = setup();
+  const samples = sp3PreciseEphemerisSamples(sp3).filter((sample) => sample.sat === "G01");
+  const requests = queryGrid(sp3).map((tRxJ2000S) => ({
+    sat: "G01",
+    receiverEcefM: RECEIVERS[0],
+    tRxJ2000S,
+  }));
+  const ranges = (list) => preciseEphemerisSamplesFromSamples(list).predictRanges(requests);
+  const expected = ranges(samples);
+  assert.equal(expected.length, requests.length);
+  const short = samples.map(({ sat, instant, positionEcefM, clockS }) => {
+    return { sat, instant, positionEcefM, clockS };
+  });
+  assert.deepEqual(ranges(short), expected);
+  const withNull = samples.map((sample) => ({ ...sample, epoch: null, clockEvent: null }));
+  assert.deepEqual(ranges(withNull), expected);
+});
+
 test("sample extraction omits a record with an SP3 coordinate sentinel", () => {
   const record = "PG16 -18542.498741   3963.044566  18565.705143   -174.186452";
   const text = fixture("GRG0MGXFIN_20201760000_01D_15M_ORB.SP3").toString("utf8");
