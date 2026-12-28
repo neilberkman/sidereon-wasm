@@ -4478,6 +4478,7 @@ RinexNavFile.fromModernEphemerides = function(records) {
     "ClockInstant",
     "ForceModel",
     "GnssAttitudeLaw",
+    "GnssProductIdentity",
     "GroundStation",
     "Iers2010EopSample",
     "InertialPositionSample",

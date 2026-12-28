@@ -111,7 +111,7 @@ pub(crate) struct ForceModelObject {
     geopotential: Option<ComponentInput<SphericalHarmonicInput>>,
     third_body: Option<ComponentInput<ThirdBodyInput>>,
     solid_earth_tide: Option<ComponentInput<TideInput>>,
-    solid_earth_pole_tide: Option<ComponentInput<TideInput>>,
+    solid_earth_pole_tide: Option<ComponentInput<PoleTideInput>>,
     solar_radiation_pressure: Option<ComponentInput<SolarRadiationPressureInput>>,
     srp: Option<ComponentInput<SolarRadiationPressureInput>>,
     relativity: Option<ComponentInput<RelativityInput>>,
@@ -213,8 +213,71 @@ struct RelativityInput {
 
 #[derive(Clone, Deserialize, Default)]
 #[serde(rename_all = "camelCase", default)]
-struct TideInput {
+pub(crate) struct TideInput {
     tide_system: Option<TideSystemInput>,
+    mu_earth_km3_s2: Option<f64>,
+    reference_radius_km: Option<f64>,
+    gm_sun_km3_s2: Option<f64>,
+    gm_moon_km3_s2: Option<f64>,
+    frequency_dependent: Option<bool>,
+}
+
+impl TideInput {
+    /// The constants that are not stated are those of the engine.
+    fn to_core(&self) -> SolidEarthTideGravity {
+        let default = SolidEarthTideGravity::default();
+        SolidEarthTideGravity {
+            mu_earth_km3_s2: self.mu_earth_km3_s2.unwrap_or(default.mu_earth_km3_s2),
+            reference_radius_km: self
+                .reference_radius_km
+                .unwrap_or(default.reference_radius_km),
+            gm_sun_km3_s2: self.gm_sun_km3_s2.unwrap_or(default.gm_sun_km3_s2),
+            gm_moon_km3_s2: self.gm_moon_km3_s2.unwrap_or(default.gm_moon_km3_s2),
+            frequency_dependent: self
+                .frequency_dependent
+                .unwrap_or(default.frequency_dependent),
+            tide_system: self.tide_system.map_or(default.tide_system, Into::into),
+        }
+    }
+}
+
+#[derive(Clone, Copy, Deserialize, Default)]
+#[serde(rename_all = "camelCase", default)]
+pub(crate) struct PoleTideInput {
+    mu_earth_km3_s2: Option<f64>,
+    reference_radius_km: Option<f64>,
+}
+
+impl PoleTideInput {
+    fn to_core(self) -> SolidEarthPoleTideGravity {
+        let default = SolidEarthPoleTideGravity::default();
+        SolidEarthPoleTideGravity {
+            mu_earth_km3_s2: self.mu_earth_km3_s2.unwrap_or(default.mu_earth_km3_s2),
+            reference_radius_km: self
+                .reference_radius_km
+                .unwrap_or(default.reference_radius_km),
+        }
+    }
+}
+
+/// The solid tide of the Earth that the options of a call state.
+pub(crate) fn solid_earth_tide_arg(options: JsValue) -> Result<SolidEarthTideGravity, JsValue> {
+    if options.is_undefined() || options.is_null() {
+        return Ok(SolidEarthTideGravity::default());
+    }
+    crate::decode::from_value::<TideInput>(options)
+        .map(|input| input.to_core())
+        .map_err(|error| type_error(&format!("invalid tide: {error}")))
+}
+
+/// The pole tide of the Earth that the options of a call state.
+pub(crate) fn pole_tide_arg(options: JsValue) -> Result<SolidEarthPoleTideGravity, JsValue> {
+    if options.is_undefined() || options.is_null() {
+        return Ok(SolidEarthPoleTideGravity::default());
+    }
+    crate::decode::from_value::<PoleTideInput>(options)
+        .map(PoleTideInput::to_core)
+        .map_err(|error| type_error(&format!("invalid tide: {error}")))
 }
 
 const FORCE_MODEL_OBJECT_KEYS: &[&str] = &[
@@ -265,7 +328,15 @@ const SRP_KEYS: &[&str] = &[
     "moonEclipse",
 ];
 const RELATIVITY_KEYS: &[&str] = &["muKm3S2", "cKmS"];
-const SOLID_EARTH_TIDE_KEYS: &[&str] = &["tideSystem"];
+const SOLID_EARTH_TIDE_KEYS: &[&str] = &[
+    "tideSystem",
+    "muEarthKm3S2",
+    "referenceRadiusKm",
+    "gmSunKm3S2",
+    "gmMoonKm3S2",
+    "frequencyDependent",
+];
+const SOLID_EARTH_POLE_TIDE_KEYS: &[&str] = &["muEarthKm3S2", "referenceRadiusKm"];
 
 pub(crate) fn reject_object_property_keys(
     parent: &JsValue,
@@ -320,7 +391,7 @@ fn reject_force_model_object(value: &JsValue) -> Result<(), JsValue> {
         value,
         "solidEarthPoleTide",
         "solid-earth pole-tide gravity",
-        &[],
+        SOLID_EARTH_POLE_TIDE_KEYS,
     )?;
     reject_object_property_keys(
         value,
@@ -351,7 +422,24 @@ export type ZonalCoefficientsInput = {
   j2?: number | null; j3?: number | null; j4?: number | null; j5?: number | null; j6?: number | null;
   tideSystem?: TideSystem | null;
 };
-export type SolidEarthTideGravityInput = { tideSystem?: TideSystem | null };
+/**
+ * The solid tides of the Earth. A constant that is left out is the one of the engine.
+ * `frequencyDependent`, true by default, adds the corrections of the tables 6.5a to 6.5c of
+ * the IERS Conventions (2010). `tideSystem` is the one of the gravity field.
+ */
+export type SolidEarthTideGravityInput = {
+  tideSystem?: TideSystem | null;
+  muEarthKm3S2?: number | null;
+  referenceRadiusKm?: number | null;
+  gmSunKm3S2?: number | null;
+  gmMoonKm3S2?: number | null;
+  frequencyDependent?: boolean | null;
+};
+/** The pole tide of the Earth. A constant that is left out is the one of the engine. */
+export type SolidEarthPoleTideGravityInput = {
+  muEarthKm3S2?: number | null;
+  referenceRadiusKm?: number | null;
+};
 
 /** Parameters and eclipse settings for cannonball solar radiation pressure. */
 export type SolarRadiationPressureInput = {
@@ -414,7 +502,7 @@ export type NumericalForceModel =
       geopotential?: boolean | "none" | "earth" | "egm96" | SphericalHarmonicInput | null;
       thirdBody?: boolean | "none" | "sun" | "moon" | "sun_moon" | "sunMoon" | "sun_and_moon" | { sun?: boolean | null; moon?: boolean | null; gmSunKm3S2?: number | null; gmMoonKm3S2?: number | null } | null;
       solidEarthTide?: boolean | "none" | "default" | "solidEarthTide" | "solid_earth_tide" | SolidEarthTideGravityInput | null;
-      solidEarthPoleTide?: boolean | "none" | "default" | "solidEarthPoleTide" | "solid_earth_pole_tide" | Record<string, never> | null;
+      solidEarthPoleTide?: boolean | "none" | "default" | "solidEarthPoleTide" | "solid_earth_pole_tide" | SolidEarthPoleTideGravityInput | null;
       solarRadiationPressure?: false | "none" | SolarRadiationPressureInput | null;
       srp?: false | "none" | SolarRadiationPressureInput | null;
       earthRadiationPressure?: EarthRadiationPressureInput | null;
@@ -878,6 +966,30 @@ fn parse_tide_js(value: &JsValue, path: &str) -> Result<TideInput, JsValue> {
             &get_js_prop(value, "tideSystem", path)?,
             &format!("{path}.tideSystem"),
         )?,
+        mu_earth_km3_s2: opt_f64_prop(value, "muEarthKm3S2", &format!("{path}.muEarthKm3S2"))?,
+        reference_radius_km: opt_f64_prop(
+            value,
+            "referenceRadiusKm",
+            &format!("{path}.referenceRadiusKm"),
+        )?,
+        gm_sun_km3_s2: opt_f64_prop(value, "gmSunKm3S2", &format!("{path}.gmSunKm3S2"))?,
+        gm_moon_km3_s2: opt_f64_prop(value, "gmMoonKm3S2", &format!("{path}.gmMoonKm3S2"))?,
+        frequency_dependent: opt_bool_prop(
+            value,
+            "frequencyDependent",
+            &format!("{path}.frequencyDependent"),
+        )?,
+    })
+}
+
+fn parse_pole_tide_js(value: &JsValue, path: &str) -> Result<PoleTideInput, JsValue> {
+    Ok(PoleTideInput {
+        mu_earth_km3_s2: opt_f64_prop(value, "muEarthKm3S2", &format!("{path}.muEarthKm3S2"))?,
+        reference_radius_km: opt_f64_prop(
+            value,
+            "referenceRadiusKm",
+            &format!("{path}.referenceRadiusKm"),
+        )?,
     })
 }
 
@@ -991,7 +1103,7 @@ pub(crate) fn parse_force_model_js(value: &JsValue) -> Result<Option<ForceModelI
         solid_earth_pole_tide: parse_component_js(
             &get_js_prop(value, "solidEarthPoleTide", "forceModel")?,
             "forceModel.solidEarthPoleTide",
-            parse_tide_js,
+            parse_pole_tide_js,
         )?,
         solar_radiation_pressure: parse_component_js(
             &get_js_prop(value, "solarRadiationPressure", "forceModel")?,
@@ -1685,13 +1797,7 @@ fn component_solid_earth_tide(
     match input {
         ComponentInput::Enabled(false) => Ok(None),
         ComponentInput::Enabled(true) => Ok(Some(SolidEarthTideGravity::default())),
-        ComponentInput::Object(input) => {
-            let mut model = SolidEarthTideGravity::default();
-            if let Some(tide_system) = input.tide_system {
-                model.tide_system = tide_system.into();
-            }
-            Ok(Some(model))
-        }
+        ComponentInput::Object(input) => Ok(Some(input.to_core())),
         ComponentInput::Label(label) => match label.as_str() {
             "none" => Ok(None),
             "default" | "solidEarthTide" | "solid_earth_tide" => {
@@ -1705,13 +1811,12 @@ fn component_solid_earth_tide(
 }
 
 fn component_solid_earth_pole_tide(
-    input: &ComponentInput<TideInput>,
+    input: &ComponentInput<PoleTideInput>,
 ) -> Result<Option<SolidEarthPoleTideGravity>, JsValue> {
     match input {
         ComponentInput::Enabled(false) => Ok(None),
-        ComponentInput::Enabled(true) | ComponentInput::Object(_) => {
-            Ok(Some(SolidEarthPoleTideGravity::default()))
-        }
+        ComponentInput::Enabled(true) => Ok(Some(SolidEarthPoleTideGravity::default())),
+        ComponentInput::Object(input) => Ok(Some(input.to_core())),
         ComponentInput::Label(label) => match label.as_str() {
             "none" => Ok(None),
             "default" | "solidEarthPoleTide" | "solid_earth_pole_tide" => {

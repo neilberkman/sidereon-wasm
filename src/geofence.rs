@@ -10,9 +10,9 @@ use wasm_bindgen::prelude::*;
 
 use sidereon_core::error_metrics::PercentileRadius;
 use sidereon_core::geofence::{
-    containment, containment_probability_with_options, crossing_probability_with_options,
-    distance_to_boundary as core_distance_to_boundary, CrossingKind as CoreCrossingKind,
-    Fence as CoreFence, GeofenceError as CoreGeofenceError,
+    containment, containment_probability_with_options, crossing, crossing_probability_with_options,
+    distance_to_boundary as core_distance_to_boundary, CrossingEvent,
+    CrossingKind as CoreCrossingKind, Fence as CoreFence, GeofenceError as CoreGeofenceError,
     GeofencePositionEstimate as CorePositionEstimate,
     PositionUncertainty as CorePositionUncertainty, ProbabilityHysteresis as CoreHysteresis,
     ProbabilityMethod as CoreProbabilityMethod, ProbabilityOptions as CoreProbabilityOptions,
@@ -292,6 +292,17 @@ fn uncertainty(input: UncertaintyInput) -> Result<CorePositionUncertainty, JsVal
     }
 }
 
+fn crossing_events(events: Vec<CrossingEvent>) -> Vec<CrossingEventJs> {
+    events
+        .into_iter()
+        .map(|event| CrossingEventJs {
+            sample_index: event.sample_index,
+            kind: crossing_kind_name(crossing_kind_from_core(event.kind)),
+            inside_probability: event.inside_probability,
+        })
+        .collect()
+}
+
 fn crossing_kind_from_core(kind: CoreCrossingKind) -> GeofenceCrossingKind {
     match kind {
         CoreCrossingKind::Entered => GeofenceCrossingKind::Entered,
@@ -494,6 +505,24 @@ impl Geofence {
             .map_err(geofence_error)
     }
 
+    /// The crossings of a sequence of positions, as `[lat, lon, height]` rows in radians
+    /// and metres.
+    ///
+    /// `sampleIndex` is the place of the first position on the other side. Without an
+    /// uncertainty `insideProbability` is 1 or 0. An empty sequence is refused.
+    #[wasm_bindgen(unchecked_return_type = "GeofenceCrossingEvent[]")]
+    pub fn crossings(&self, positions: &[f64]) -> Result<JsValue, JsValue> {
+        let positions = crate::marshal::rows3("positions", positions, true)?
+            .into_iter()
+            .map(|[lat_rad, lon_rad, height_m]| geodetic(lat_rad, lon_rad, height_m))
+            .collect::<Result<Vec<_>, JsValue>>()?;
+        if positions.is_empty() {
+            return Err(type_error("positions must not be empty"));
+        }
+        let events = crossing(&positions, &self.inner).map_err(geofence_error)?;
+        to_js(&crossing_events(events))
+    }
+
     /// Probabilistic crossing detection over geodetic position estimates.
     ///
     /// `samples` is an array of `{ latRad, lonRad, heightM?, uncertainty }`.
@@ -536,18 +565,7 @@ impl Geofence {
             probability_options,
         )
         .map_err(geofence_error)?;
-        let out: Vec<CrossingEventJs> = events
-            .into_iter()
-            .map(|event| {
-                let kind = crossing_kind_from_core(event.kind);
-                CrossingEventJs {
-                    sample_index: event.sample_index,
-                    kind: crossing_kind_name(kind),
-                    inside_probability: event.inside_probability,
-                }
-            })
-            .collect();
-        to_js(&out)
+        to_js(&crossing_events(events))
     }
 }
 

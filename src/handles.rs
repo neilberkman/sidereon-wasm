@@ -8,6 +8,7 @@ use wasm_bindgen::convert::TryFromJsValue;
 use wasm_bindgen::prelude::*;
 use wasm_bindgen::JsCast;
 
+use crate::data_distribution::GnssProductIdentity;
 use crate::earth_orientation::{Iers2010EopSample, PolarMotionSample};
 use crate::error::type_error;
 use crate::force_models::ForceModel;
@@ -80,6 +81,7 @@ copied_by_calls!(
     ClockInstant,
     ForceModel,
     GnssAttitudeLaw,
+    GnssProductIdentity,
     GroundStation,
     Iers2010EopSample,
     InertialPositionSample,

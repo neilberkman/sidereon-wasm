@@ -1,3 +1,2 @@
 # Shared cases, or single results of them, that this package does not reproduce.
 case	what	reason
-nmea.write_gga_latitude_out_of_range	error.field	the error names the coordinate, not which of the two

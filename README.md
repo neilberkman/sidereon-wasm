@@ -241,6 +241,12 @@ greater than `Number.MAX_SAFE_INTEGER`. Retrieval timestamps, URLs, HTTP metadat
 credentials, cache paths, and retry history are intentionally not accepted as
 canonical inputs.
 
+`productCatalog` lists the centers with their products, archives and issues,
+`latestUltraIssue` the newest issue of an ultra-rapid product, and
+`resolveFirstPublished` the first of several products that an archive listing
+has. The names and addresses of terrain tiles, station observations and space
+weather have functions of their own, and `hgtToDted` converts an SRTM tile.
+
 `productIdentity` returns publisher, solution class, campaign, date, issue,
 coverage span, cadence, official filename, format, and a validated cache key.
 `distributionLocation` accepts `direct`, `nasa_cddis`, `local_file`, or
@@ -617,7 +623,10 @@ The force APIs expose estimable parameters, replacement parameter values,
 state partials and parameter partials. Matrices are flat row-major
 `Float64Array`s. Parameter partials contain one consecutive three-vector per
 parameter. `propagateVariational` returns the state, state transition matrix,
-and sensitivity to selected parameters. Each propagation epoch is labeled
+and sensitivity to selected parameters. `ForceModel.fromOptions` gives the
+force of the `forceModel` options as a handle, `stateDerivative` the rates of a
+state under a force, and `differenceQuotientPartials` the partials of a force
+or of a function of the caller. Each propagation epoch is labeled
 in TDB seconds from J2000 and integrated in elapsed Terrestrial Time.
 `VariationalEpoch.fromTdbSeconds` derives the elapsed TT from the TDB epochs.
 
@@ -1184,7 +1193,9 @@ The package provides these APIs:
   relative motion in RIC/RTN/LVLH frames with Clohessy-Wiltshire propagation,
   look angles, eclipse and shadow geometry, eclipse and GNSS yaw-turn season
   planning (`eclipseSeasons`, `gnssTurnSeasons`, `gnssTurnLimits`,
-  `constellationSeasonsSerial`, `seasonGeometry`), angular separation, position
+  `constellationSeasonsSerial`, `seasonGeometry`), the crossings, extrema and
+  state changes of a function of the caller (`EventFinder`, `bisectCrossing`),
+  angular separation, position
   angle, phase angle, beta angle, conjunction screening (pairwise and
   catalog-wide via `screenTcaCatalog` and `defaultCatalogGridMemoryBytes`) with
   GCRS collision probability (`tcaCollisionProbability`), also with covariances

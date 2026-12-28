@@ -445,7 +445,7 @@ impl IcgemTimeVariableTerm {
 /// Fully normalized real spherical harmonic coefficient.
 #[wasm_bindgen]
 #[derive(Clone, PartialEq)]
-pub struct SphericalHarmonicCoefficient(forces::SphericalHarmonicCoefficient);
+pub struct SphericalHarmonicCoefficient(pub(crate) forces::SphericalHarmonicCoefficient);
 
 #[wasm_bindgen]
 impl SphericalHarmonicCoefficient {

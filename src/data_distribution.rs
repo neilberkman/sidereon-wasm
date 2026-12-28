@@ -56,6 +56,7 @@ fn content_start_to_core(value: Sp3ContentStartConvention) -> CoreSp3ContentStar
 
 /// Exact public GNSS product identity, independent of distributor.
 #[wasm_bindgen]
+#[derive(Clone)]
 pub struct GnssProductIdentity {
     pub(crate) inner: ProductIdentity,
 }
@@ -315,7 +316,7 @@ impl GnssDistributionLocation {
     }
 }
 
-fn product_type(value: &str) -> Result<ProductType, JsValue> {
+pub(crate) fn product_type(value: &str) -> Result<ProductType, JsValue> {
     ProductType::from_code(value)
         .ok_or_else(|| type_error("family must be sp3, ionex, clk, or nav"))
 }

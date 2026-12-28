@@ -111,8 +111,8 @@ conjunction.encounter_frame	92088516c6dd	full	EncounterFrame encounterFrame enco
 constellation.diff	93416e67d733	full	ConstellationDiff changed diff	
 constellation.from_celestrak	be4de99903df	full	fromCelestrakJson fromCelestrakJsonLenient	
 constellation.from_sat_metadata	9db69b4cd94f	full	DatedCatalog DatedRecord SatMetadataSource datedRecords fromSatMetadataAt mergeSatMetadataAt	
-constellation.galileo_prn	c8a38f77416b	absent		Not available yet: the PRN of a Galileo satellite from its GSAT number.
-constellation.glonass_slot	200bec538087	partial	glonassFdmaChannel	Not available yet: the orbital slot from the vehicle number.
+constellation.galileo_prn	c8a38f77416b	full	galileoPrnForGsat	
+constellation.glonass_slot	200bec538087	full	glonassFdmaChannel glonassSlotForNumber	
 constellation.navcen	cae5fd58a880	full	NavcenAssessment NavcenStatus mergeNavcen mergeNavcenAt parseNavcen parseNavcenAt	
 constellation.satellite_token	7b0dd28feff3	full	gnssSp3Id	
 constellation.to_csv	9d36b42733e6	full	toCsv	
@@ -166,11 +166,11 @@ error_metrics.from_covariance	e4d63d2079f7	full	PositionErrorMetrics metricsFrom
 error_metrics.from_kinematic_solution	a749b485f2aa	full	metricsFromKinematicSolution	
 error_metrics.percentile_radius	c763c65dea35	full	PercentileRadius horizontalRadiusAt sphericalRadiusAt verticalRadiusAt	
 estimation.strategies	436ed535296c	full	describeEstimationStrategy ambiguityIdPolicy EstimationStrategy EstimationStrategyDescription EstimationRecipe SppSolveOptions solveSpp solveRtkFloat solveRtkFixed solvePppFloat solvePppFixed	
-events.bisect	3cd6ffcd8c6c	absent		Not available yet: refinement of a bracketed zero crossing of a caller's function.
+events.bisect	3cd6ffcd8c6c	full	bisectCrossing bisectCrossingByIterations signChangeBracketed	
 events.constellation_seasons	da5db30cb1bd	full	SatelliteSeasons constellationSeasonsSerial	
 events.eclipse_seasons	7bcdec985853	full	EclipseSeason SeasonGeometry SeasonOptions eclipseSeasons seasonGeometry	
 events.eclipse_status	63f6ef740d1d	full	eclipseStatus statusWithModelAndMoon statusWithMoon statusWithModel	
-events.finder	c91b14689f4e	absent		Not available yet: the search for crossings, extrema and state changes of a caller's function.
+events.finder	c91b14689f4e	full	EventFinder EventFinder.findCrossings EventFinder.findExtrema EventFinder.findStateChanges	
 events.lighting_ratio	1556812ef7b1	full	EarthShadowModel orekitEarthLightingRatioM orekitEarthMoonLightingRatioM orekitEarthMoonShadowFractionM orekitMoonLightingRatioM	
 events.shadow	7548181b3320	full	moonShadowFraction shadowFraction shadowFractionWithGradient shadowFractionWithModel shadowFractionWithModelAndGradient shadowFractionWithModelAndMoon shadowFractionWithModelMoonAndGradient shadowFractionWithMoon	
 events.yaw_turn_seasons	dddd3d944378	full	GnssTurnLimits GnssTurnSeasons YawTurnSeason gnssTurnLimits gnssTurnSeasons	
@@ -190,10 +190,10 @@ forces.ecom1	8a2595ea8a67	full	Ecom1Coefficients Ecom1SolarRadiationPressure
 forces.ecom2	4012b3fc0eab	full	Ecom2D2b1Coefficients Ecom2D4b1Coefficients Ecom2SolarRadiationPressure	
 forces.ecom_geometry	7d67a9c8f91e	full	EcomGeometry ShadowFunction ecomGeometry ecomGeometryWithShadow	
 forces.empirical_rtn	0ddcf201317e	full	EmpiricalHarmonic EmpiricalRtnAcceleration empiricalHarmonicAll empiricalHarmonicCompare	
-forces.partials	429baba58c59	partial	AccelerationPartials AccelerationPartials.positionOnly AccelerationPartials.zeros	Not available yet: difference quotients for a caller's force.
+forces.partials	429baba58c59	full	AccelerationPartials AccelerationPartials.positionOnly AccelerationPartials.zeros ForceModel.accelerationPartials differenceQuotientPartials	
 forces.read_icgem	7ab8a930b7f6	full	IcgemGravityField IcgemHeader IcgemErrors IcgemFormat	
 forces.solar_radiation_pressure	3cac1269d966	full	SolarRadiationPressure	
-forces.solid_earth_tides	03e02e5ec48b	partial	TideSystem SolidEarthTideGravityInput	Not available yet: the coefficient corrections; the tides are offered as a part of a propagation.
+forces.solid_earth_tides	03e02e5ec48b	full	TideSystem SolidEarthTideGravityInput solidEarthTideCorrections solidEarthTideCorrectionsForBodies	
 forces.spherical_harmonics	628ffea0a1e0	full	SphericalHarmonicGravity SphericalHarmonicCoefficient SphericalHarmonicInput	
 frame_catalog.catalog	d1fb32531acc	full	HelmertParameters HelmertRates HelmertTransform frameCatalog frameCatalogEntry	
 frame_catalog.plate_model	d9fe8b5f11a0	full	PlateMotionModel PlateRotationPole itrf2014PmmPoles itrf2020PmmPoles plateMotionPoles plateRotationPole plateMotionOriginRateBias itrf2020PmmOriginRateBias	
@@ -240,7 +240,7 @@ geodetic.geocentric_axes	225670a30e86	full	geocentricEast geocentricNeuBasis geo
 geodetic.to_itrf	f393a3262b5f	full	ItrfPositionM geodeticToItrf	
 geofence.contains	bec7ab4235bd	full	Geofence.contains geofenceContains geofenceFromVertices geofenceFromVertices3d	
 geofence.contains_probability	9085dd6dac7e	full	Geofence.containmentProbability geofenceContainmentProbability	
-geofence.crossings	04ee762954d2	absent		Not available yet: the crossings of a sequence of positions without uncertainty.
+geofence.crossings	04ee762954d2	full	Geofence.crossings	
 geofence.crossings_probability	66582fed6ef1	full	GeofencePositionEstimate Geofence.crossingProbability geofenceCrossingProbability GeofenceCrossingEvent	
 geofence.distance	31e608c8b9ef	full	Geofence.distanceToBoundary	
 geoid.coarse	ad37f67820b8	full	coarseEllipsoidalHeightM coarseGeoidUndulation coarseGeoidUndulationsDeg coarseGeoidUndulationsRad coarseOrthometricHeightM	
@@ -279,8 +279,8 @@ ionex.from_samples	3d09e89db26d	full	ionexFromNodeSamples ionexFromSamples Ionex
 ionex.read	85e4bd4df7a1	full	Ionex loadIonex loadIonexWithWarnings IonexHeader IonexParseResult	
 ionex.slant_delay	bb563189a226	full	ionexSlantDelay ionexSlantDelayResults ionexSlantDelayWithPolicy Ionex.slantDelay Ionex.slantDelayWithPolicy Ionex.slantDelaysBatchResults IonexSlantPolicy	
 ionex.write	c9e3a059f0b2	full	Ionex.toIonexString	
-ionosphere.broadcast_delay	9bc4cbaf3d3f	partial	klobucharDelay galileoNequickDelay	Not available yet: one call for any broadcast model; each model has its own function.
-ionosphere.galileo_nequick_delay	709fedb9c17d	partial	galileoNequickDelay	Not available yet: the effective ionisation level.
+ionosphere.broadcast_delay	9bc4cbaf3d3f	full	klobucharDelay galileoNequickDelay broadcastIonosphereDelay BroadcastIonosphereModel	
+ionosphere.galileo_nequick_delay	709fedb9c17d	full	galileoNequickDelay galileoEffectiveIonisationLevel	
 ionosphere.klobuchar_delay	ab47498a6d5b	full	klobucharDelay	
 ionosphere.nequick_g	d38adaa25de3	full	NequickGArithmetic nequickGDelayM nequickGStecTecu	
 lambert.solve	b5d6b539ee24	full	lambertBattin	
@@ -307,7 +307,7 @@ nmea.accumulate_limits	e4f06d27e1c9	full	NmeaAccumulator.constructor NmeaAccumul
 nmea.epochs	f8542ae28b46	full	NmeaParseResult NmeaParseResult.epochs NmeaParseResult.epochCount parseNmea nmeaEpochs	
 nmea.read	f73238780d93	full	parseNmea NmeaParseResult NmeaSentence NmeaSatNumber	
 nmea.read_messages	4a46f7874dc3	full	parseNmeaMessage parseNmeaMessages parseNmeaMessagesStr NmeaMessage NmeaMessageParseResult NmeaParseOptions	
-nmea.write_gga	7f5c0fa9e7d9	partial	nmeaWriteGga NmeaGgaWriteRequest	Not available yet: the name of the refused coordinate in an error.
+nmea.write_gga	7f5c0fa9e7d9	full	nmeaWriteGga NmeaGgaWriteRequest	
 nmea.write_gns	18a7bdbd2f75	full	nmeaWriteGns nmeaGnsModeForSystem	
 nmea.write_gst	64f6b8c25158	full	nmeaWriteGst	
 nmea.write_heading	72f291274da7	full	nmeaWriteHdt nmeaWriteThs	
@@ -370,31 +370,31 @@ ppp.troposphere	c5cfba940737	full	PppTroposphere
 ppp_corrections.build	6841c2f2b5ee	full	pppCorrections pppCorrectionsWithCodeBias PppCorrectionOptions PppCorrections	
 prediction_quality.assess	77c4311e8bb5	full	assessPrediction PredictionQualityReport PredictionEpochSeries PredictionSpan	
 prediction_quality.continuity	376da985e7f3	full	PredictionContinuity PredictionContinuityReport predictionContinuity	
-products.candidates	5b4ea20ad01e	partial	predictedIonexLineCandidates UltraIssue	Not available yet: candidate issues of ultra-rapid orbits and dates of ionosphere products.
-products.catalog	b43e8c44fad3	partial	defaultSampleForDate allowedHosts productSolutionClass sp3ContentStartConvention sp3ContentStartOffsetSeconds	Not available yet: the list of centers with their products, conventions and mirrors.
+products.candidates	5b4ea20ad01e	full	predictedIonexLineCandidates UltraIssue ultraIssueCandidates latestUltraIssue latestUltraSp3 ultraSp3Locations gimDateCandidates predictedDayOffset	
+products.catalog	b43e8c44fad3	full	defaultSampleForDate allowedHosts productSolutionClass sp3ContentStartConvention sp3ContentStartOffsetSeconds productCatalog analysisCenters productTypes productConvention noOpenMirrors requireOpenMirror defaultSample	
 products.celestrak	6362405e65dd	full	celestrakGpUrl celestrakGpFormatString celestrakGpSpecialString celestrakGpSourceEntry parseCelestrakGpResponse CelestrakGpResponse	
 products.distribution	b248be71f93b	full	GnssDistributionLocation distributionLocation	
 products.earth_orientation	215cf7f63e04	full	EarthOrientationProduct earthOrientationProductFromCode earthOrientationArchiveUrl earthOrientationCacheRelpath earthOrientationFilename	
-products.hgt_to_dted	36fe16a91e40	absent		Not available yet: the conversion of an HGT tile to DTED.
+products.hgt_to_dted	36fe16a91e40	full	hgtToDted	
 products.identity	bdfdb74fe80c	full	GnssExactProductSet GnssProductIdentity productIdentity	
 products.navcen	4b18bd351127	full	NavcenSourceEntry navcenConstellationUrl navcenSourceEntry	
 products.next_issue	edd85c501a00	full	NominalCoverage NominalCoverageInterval NominalIssue nextIssueDue	
-products.published	f411da90df59	partial	newestPublishedProduct parseArchiveListing publicationListingUrls publishedIssueAgeMinutes resolveFirstPublishedPredictedIonex	Not available yet: the first published candidate of another product than predicted IONEX.
-products.space_weather	e835c8a0a15d	absent		Not available yet: the address and file names of space weather products.
-products.spec	ca40e09c50bc	partial	productIdentity distributionLocation GnssProductIdentity.officialFilename dataDayOfYear	Not available yet: a product from GPS week and day.
-products.station_observations	615552a565aa	absent		Not available yet: the file names and addresses of station observations.
-products.terrain	b61b4be1e9ed	absent		Not available yet: the names and addresses of terrain tiles.
+products.published	f411da90df59	full	newestPublishedProduct parseArchiveListing publicationListingUrls publishedIssueAgeMinutes resolveFirstPublishedPredictedIonex resolveFirstPublished	
+products.space_weather	e835c8a0a15d	full	spaceWeatherFilename spaceWeatherArchiveUrl spaceWeatherCacheRelpath spaceWeatherSource	
+products.spec	ca40e09c50bc	full	productIdentity distributionLocation GnssProductIdentity.officialFilename dataDayOfYear productDateFromGpsWeek productGpsWeek	
+products.station_observations	615552a565aa	full	stationObservationFile StationObservationFile	
+products.terrain	b61b4be1e9ed	full	terrainTileIndex skadiTileId parseSkadiTileId skadiBand skadiArchiveUrl skadiSource dtedTileFilename dtedBlockDir dtedCacheRelpath	
 propagation.brouwer_lyddane	b61629cec3cf	full	BrouwerLyddanePropagator brouwerLyddaneMeanElements brouwerLyddaneOsculatingElements	
 propagation.context	90a64e0fc343	full	PropagationContext	
 propagation.covariance	37b947af59d5	full	StatePropagator.propagateCovarianceWithContext StatePropagator.propagateStateWithCovarianceWithContext propagateCovariance CovarianceEphemeris StateWithCovariance transportCovariance	
 propagation.decay	063f35dbf0fb	full	estimateDecay estimateDecayWithContext estimateDecayWithSourceAndContext estimateDecayWithSpaceWeather	
-propagation.dense_output	890652b25c49	partial	DenseOutput DenseOutput.coverageTdbSeconds PropagationResult.dense	Not available yet: the state at a time between the steps.
+propagation.dense_output	890652b25c49	full	DenseOutput DenseOutput.coverageTdbSeconds PropagationResult.dense DenseOutput.stateAt	
 propagation.eckstein_hechler	f6b6873d7d0e	full	EcksteinHechlerPropagator ecksteinHechlerMeanElements ecksteinHechlerOsculatingElements	
 propagation.ephemeris	da5ce4782db9	full	StatePropagator.ephemerisWithContext propagateState	
-propagation.equations_of_motion	520a44c2d3ca	absent		Not available yet: the state derivative of an orbit.
-propagation.force_model	49fba9f02ea5	partial	ForceModel StatePropagatorOptions ZonalGravityInput	Not available yet: the coefficient corrections of the pole tide; the tide itself is offered.
+propagation.equations_of_motion	520a44c2d3ca	full	stateDerivative StateDerivative	
+propagation.force_model	49fba9f02ea5	full	ForceModel StatePropagatorOptions ZonalGravityInput ForceModel.fromOptions poleTideCorrection	
 propagation.integrators	c563d8e7e418	full	IntegrationMethod IntegratorOptions	
-propagation.state	b041e33244a8	partial	StatePropagator StatePropagator.propagateTo CartesianState PropagationPoint PropagationResult propagateState	Not available yet: the counts of accepted and rejected steps.
+propagation.state	b041e33244a8	full	StatePropagator StatePropagator.propagateTo CartesianState PropagationPoint PropagationResult propagateState PropagationResult.stats	
 propagation.transition_matrix	ca05a6aa2790	full	StatePropagator.stateTransitionMatrixToWithContext VariationalEquations VariationalState VariationalEpoch propagateVariational	
 quality.normality	69415e23ef17	full	jarqueBera kurtosis moments shapiroWilk skewness	
 quality.residual_diagnostics	9a4139ab7951	full	residualDiagnostics ResidualDiagnostics	
