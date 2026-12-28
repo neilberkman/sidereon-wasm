@@ -46,7 +46,7 @@ const hexes = (values) => Array.from(values, hex);
 
 const nav = s.loadRinexNav(fixture("nav/ESBC00DNK_R_20201770000_01D_MN.rnx"));
 nav.setSelectionPolicy(s.BroadcastSelectionPolicy.RtklibNearestReference);
-const sp3Bytes = fixture("sp3/COD0MGXFIN_20201770000_01D_05M_ORB.SP3");
+const sp3Bytes = fixture("sp3/made_up_day_20201770000_01D_05M.sp3");
 const sp3 = s.loadSp3(sp3Bytes);
 const obs = s.parseRinexObs(fixture("obs/ESBC00DNK_R_20201770000_01D_30S_MO_trim.rnx"));
 

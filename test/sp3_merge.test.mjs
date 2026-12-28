@@ -7,7 +7,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 
 import { loadSp3, mergeSp3 } from "../pkg-node/sidereon.js";
-import { fixture } from "./helpers.mjs";
+import { fixture, partOfTheDay } from "./helpers.mjs";
 
 const load = (name) => loadSp3(fixture(`sp3/${name}`));
 const encode = new TextEncoder();
@@ -39,40 +39,40 @@ function miniSp3(label, records) {
   return loadSp3(encode.encode(`${lines.join("\n")}\n`));
 }
 
-test("merge real GBM products spans union coverage and interpolates", () => {
-  const full = load("GBM0MGXRAP_20201770000_01D_05M_ORB_120epoch.sp3");
-  const trim = load("GBM_BDS_C21_C08_trim.sp3");
+test("merge spans union coverage and interpolates", () => {
+  const full = loadSp3(partOfTheDay({ epochs: 120 }));
+  const trim = loadSp3(partOfTheDay({ satellites: ["C08", "C14"] }));
   const fullAxis = full.epochsJ2000Seconds();
   const trimAxis = trim.epochsJ2000Seconds();
 
-  const { sp3: merged, report } = mergeSp3([full, trim], {
+  const { sp3: product, report } = mergeSp3([full, trim], {
     positionToleranceM: 1e-6,
     clockMinCommon: 1,
     systems: ["C"],
   });
 
-  const mergedAxis = merged.epochsJ2000Seconds();
-  assert.equal(mergedAxis[0], Math.min(fullAxis[0], trimAxis[0]));
+  const productAxis = product.epochsJ2000Seconds();
+  assert.equal(productAxis[0], Math.min(fullAxis[0], trimAxis[0]));
   assert.equal(
-    mergedAxis[mergedAxis.length - 1],
+    productAxis[productAxis.length - 1],
     Math.max(fullAxis[fullAxis.length - 1], trimAxis[trimAxis.length - 1]),
   );
 
-  const sats = merged.satellites;
+  const sats = product.satellites;
   assert.ok(sats.includes("C08"));
-  assert.ok(sats.includes("C21"));
+  assert.ok(sats.includes("C14"));
   assert.ok(sats.every((s) => s.startsWith("C")));
 
   assert.equal(report.quarantinedCount, 0);
   assert.equal(report.positionOutlierCount, 0);
   assert.ok(report.singleSourceCount > 0);
 
-  // Single-source C21 cells must match the source product exactly.
+  // Single-source C14 cells must match the source product exactly.
   const query = Float64Array.from([
-    (mergedAxis[mergedAxis.length - 3] + mergedAxis[mergedAxis.length - 2]) / 2.0,
+    (productAxis[productAxis.length - 3] + productAxis[productAxis.length - 2]) / 2.0,
   ]);
-  const expected = trim.interpolate("C21", query);
-  const actual = merged.interpolate("C21", query);
+  const expected = trim.interpolate("C14", query);
+  const actual = product.interpolate("C14", query);
   for (let i = 0; i < 3; i++) {
     assert.ok(Math.abs(actual.positionM[i] - expected.positionM[i]) <= 1e-6);
   }
@@ -173,9 +173,10 @@ test("merged on-grid means serialize and expose the typed rounding result", () =
 test("merge rejects empty sources and mismatched frames", () => {
   assert.throws(() => mergeSp3([], undefined), TypeError);
 
-  const cod = load("COD0MGXFIN_20201770000_01D_05M_ORB.SP3");
-  const gbm = load("GBM0MGXRAP_20201770000_01D_05M_ORB_120epoch.sp3");
-  assert.throws(() => mergeSp3([cod, gbm], undefined), Error);
+  const products = ["IGS14", "ITRF2"].map((label) =>
+    miniSp3(label, [["G01", [15000.0, -20000.0, 5000.0], 100.0]]),
+  );
+  assert.throws(() => mergeSp3(products, undefined), /coordinate system/);
 });
 
 test("merge accepts asserted frame equivalence and reports it", () => {

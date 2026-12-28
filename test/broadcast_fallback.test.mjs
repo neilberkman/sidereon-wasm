@@ -47,9 +47,7 @@ function geodeticToEcef(latDeg, lonDeg, hM) {
   ];
 }
 
-const sp3Day177Bytes = await readFile(
-  here("./fixtures/sp3/GBM0MGXRAP_20201770000_01D_05M_ORB_120epoch.sp3"),
-);
+const sp3Day177Bytes = await readFile(here("./fixtures/sp3/made_up_day_20201770000_01D_05M.sp3"));
 const sp3Day176Bytes = await readFile(here("./fixtures/GRG0MGXFIN_20201760000_01D_15M_ORB.SP3"));
 const navBytes = await readFile(here("./fixtures/nav/ESBC00DNK_R_20201770000_01D_MN.rnx"));
 

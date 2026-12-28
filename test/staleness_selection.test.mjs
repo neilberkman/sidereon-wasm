@@ -31,9 +31,7 @@ const DAY_S = 86_400;
 const ionexBytes = await readFile(here("./fixtures/synthetic_2map_7x7.20i"));
 const ionex = () => loadIonex(ionexBytes);
 
-const sp3Day177Bytes = await readFile(
-  here("./fixtures/sp3/GBM0MGXRAP_20201770000_01D_05M_ORB_120epoch.sp3"),
-);
+const sp3Day177Bytes = await readFile(here("./fixtures/sp3/made_up_day_20201770000_01D_05M.sp3"));
 const sp3Day177 = () => loadSp3(sp3Day177Bytes);
 
 const sp3Day176Bytes = await readFile(here("./fixtures/GRG0MGXFIN_20201760000_01D_15M_ORB.SP3"));

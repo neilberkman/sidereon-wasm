@@ -206,10 +206,10 @@ test("fitBroadcastEphemeris, broadcastRecordFitAccuracy, and quantizeBroadcastRe
   }
 
   // Polymorphic source check on 2020 CODE SP3 via PreciseEphemerisInterpolant.
-  using sp32020 = loadSp3(fixture("sp3/COD0MGXFIN_20201770000_01D_05M_ORB.SP3"));
+  using sp32020 = loadSp3(fixture("sp3/made_up_day_20201770000_01D_05M.sp3"));
   using samples2020 = preciseEphemerisSamplesFromSamples(sp3PreciseEphemerisSamples(sp32020));
   using interp2020 = PreciseEphemerisInterpolant.fromPreciseEphemerisSamples(samples2020);
   using toe2020 = new GnssWeekTow(TimeScale.Gpst, 2111, 345_600.0 + 14_400.0);
   using fit2020 = fitBroadcastEphemeris(interp2020, "G01", toe2020);
-  assertFitMatches(fit2020, ref.code2020G01LnavFit, "code2020G01LnavFit");
+  assertFitMatches(fit2020, ref.day2020G01LnavFit, "day2020G01LnavFit");
 });

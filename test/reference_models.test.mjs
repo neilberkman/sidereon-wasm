@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 
 import * as s from "../pkg-node/sidereon.js";
-import { f64Bits, fixture, fixtureJson, hexToF64 } from "./helpers.mjs";
+import { f64Bits, fixture, fixtureJson, hexToF64, partOfTheDay } from "./helpers.mjs";
 
 const goldens = fixtureJson("reference_models.json");
 
@@ -67,7 +67,7 @@ test("RtklibEpoch construction, arithmetic, equality and refusals", () => {
 test("SP3 RTKLIB interpolation and transmit state match core bits", () => {
   const fx = goldens.rtklib.sp3;
   // The last record of the product is at 01:55.
-  using product = s.loadSp3(fixture("sp3/GBM0MGXRAP_20201770000_01D_05M_ORB_120epoch.sp3"));
+  using product = s.loadSp3(partOfTheDay({ epochs: 24 }));
   using sp3 = product.withExtrapolate(true);
   using epoch = s.RtklibEpoch.fromCivil(2020, 6, 25, 2, 0, 0.25);
   assert.throws(
@@ -912,7 +912,7 @@ test("Brouwer-Lyddane Orekit terms, gravity SI perturbation and TNW projection",
 
 test("Hermite scoring uses supplied Earth orientation and reproduces the zero-EOP default", () => {
   const fx = goldens.analyticGravityScoring;
-  using reference = s.loadSp3(fixture("sp3/GBM0MGXRAP_20201770000_01D_05M_ORB_120epoch.sp3"));
+  using reference = s.loadSp3(fixture("sp3/made_up_day_20201770000_01D_05M.sp3"));
   const epochSeconds = reference.epochsJ2000Seconds();
   const originNanos = BigInt(Math.round(epochSeconds[0])) * 1_000_000_000n;
   using origin = s.ClockInstant.fromNanos(s.TimeScale.Gpst, originNanos);
@@ -1201,7 +1201,7 @@ test("Orbit parameter integrator selection, normalized QR options and formal cov
   assertBitsEqual(zeroDof.sigma("x_km"), fx.zeroDof.sigmaXKm, "zeroDof.sigmaXKm");
 
   // SP3 ECEF formal covariance fit + validity
-  using sp3 = s.loadSp3(fixture("sp3/GBM0MGXRAP_20201770000_01D_05M_ORB_120epoch.sp3"));
+  using sp3 = s.loadSp3(fixture("sp3/made_up_day_20201770000_01D_05M.sp3"));
   using eop = new s.Iers2010EarthOrientationProvider([
     new s.Iers2010EopSample(59_024, 0, 0, 0, 0, 0, 0),
     new s.Iers2010EopSample(59_026, 0, 0, 0, 0, 0, 0),

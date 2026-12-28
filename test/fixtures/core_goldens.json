@@ -519,34 +519,34 @@
     "observations": [
       {
         "satelliteId": "G05",
-        "pseudorangeM": "0x4175364734ba5b99"
+        "pseudorangeM": "0x41753647342d19bf"
       },
       {
         "satelliteId": "G07",
-        "pseudorangeM": "0x417639685cecefb9"
+        "pseudorangeM": "0x417639685b8a8e38"
       },
       {
         "satelliteId": "G08",
-        "pseudorangeM": "0x417714b67a962f62"
+        "pseudorangeM": "0x417714b67975c7f8"
       },
       {
         "satelliteId": "G10",
-        "pseudorangeM": "0x417ab78a2cecf5f4"
+        "pseudorangeM": "0x417ab78a2d8d9b92"
       },
       {
         "satelliteId": "G13",
-        "pseudorangeM": "0x41735feb3569339f"
+        "pseudorangeM": "0x41735feb35c7801d"
       },
       {
         "satelliteId": "G15",
-        "pseudorangeM": "0x4174ba58c238cd61"
+        "pseudorangeM": "0x4174ba58c1e97625"
       }
     ],
     "usedSatCount": 5,
     "faultDetected": false,
     "dof": 1,
     "worstSat": "G07",
-    "testStatistic": "0x4009798f65dc491e"
+    "testStatistic": "0x400979900ea37e64"
   },
   "navStore": {
     "satellite": "G01",
@@ -702,26 +702,26 @@
       "epochClockCount": 120,
       "residualCount": 1282,
       "positionCovarianceEcefM2": [
-        "0x3fb4e129d79aa936",
-        "0x3f8a24f9957fbcfe",
-        "0x3f75f30910fa3607",
-        "0x3f8a24f9957fbcfe",
-        "0x3fa7f35c36a6de25",
-        "0xbf39252610af37d8",
-        "0x3f75f30910fa3607",
-        "0xbf39252610af37d8",
-        "0x3fa8688ca623854a"
+        "0x3fb4ff3b95bca2bb",
+        "0x3f8a4aa058e3d04e",
+        "0x3f7612a5298b854d",
+        "0x3f8a4aa058e3d04e",
+        "0x3fa815da2cfbabee",
+        "0xbf39495cb30bb4b8",
+        "0x3f7612a5298b854d",
+        "0xbf39495cb30bb4b8",
+        "0x3fa88bb3624bfb99"
       ],
       "temporalPositionCovarianceEcefM2": [
-        "0x401a617776703818",
-        "0x3ff08431d4f86a0f",
-        "0x3fdbbb7f0fb74d64",
-        "0x3ff08431d4f86a0f",
-        "0x400e42cdf95575bb",
-        "0xbf9fc528ef754916",
-        "0x3fdbbb7f0fb74d64",
-        "0xbf9fc528ef754916",
-        "0x400ed6deb2760e74"
+        "0x401a8775592c90c4",
+        "0x3ff09bfafcdbc3ee",
+        "0x3fdbe36f3398d49b",
+        "0x3ff09bfafcdbc3ee",
+        "0x400e6e6263470865",
+        "0xbf9ff2ea204aa309",
+        "0x3fdbe36f3398d49b",
+        "0xbf9ff2ea204aa309",
+        "0x400f034859c69a3d"
       ],
       "temporalCorrelation": {
         "lag1Autocorrelation": "0x3fefae147ae147ae",
@@ -737,19 +737,19 @@
       "usedSatCount": 6
     },
     "gradients": {
-      "northM": "0x3fa56a6666f2f3b9",
-      "eastM": "0x3f940adb5774d226",
+      "northM": "0x3fa583fb3c4a6c8e",
+      "eastM": "0x3f941a2434cc931b",
       "covarianceM2": [
-        "0x3ea2014b315c2672",
-        "0x3e8fd386a29603a7",
-        "0x3e8fd386a29603a7",
-        "0x3ead96693d09d6ef"
+        "0x3ea2044e1184a54f",
+        "0x3e8fd8d92243b159",
+        "0x3e8fd8d92243b159",
+        "0x3ead9b5b6f3d70a9"
       ],
       "formalCovarianceM2": [
-        "0x3df809c275648973",
-        "0x3de53ec8fb23088f",
-        "0x3de53ec8fb23088f",
-        "0x3e03c03582401612"
+        "0x3df809c2cf89f1f0",
+        "0x3de53ec9359c2537",
+        "0x3de53ec9359c2537",
+        "0x3e03c03569cbfbd5"
       ]
     },
     "fixed": {
@@ -760,40 +760,40 @@
   },
   "rtkStaticReference": {
     "provenance": "Core 4.0.0 uses RTKLIB ecef2pos/satazel arithmetic for elevation-weighted RTK results.",
-    "integerRatio": "0x4055ce633809be78",
+    "integerRatio": "0x4055ce67e8c041a8",
     "referencePositionM": [
       "0x414f181e2da372f7",
       "0x412c701c211f4e38",
       "0x415251081565efd8"
     ],
     "positionM": [
-      "0x414f181daf5f86d6",
-      "0x412c701ad35a97e1",
-      "0x4152510859bc8a80"
+      "0x414f181daf5f86dd",
+      "0x412c701ad35a9796",
+      "0x4152510859bc8a78"
     ],
     "baselineVectorM": [
-      "0xbfef90fb085eb16a",
-      "0xbfe4dc4b656f7d82",
-      "0x3ff115a6aa094e23"
+      "0xbfef90fb06796397",
+      "0xbfe4dc4b6a259683",
+      "0x3ff115a6a80f4fbe"
     ],
     "positionCovarianceEcefM2": [
       [
-        "0x3f04714c2259df90",
-        "0x3eded4741ff020e0",
-        "0x3ef2f6943aef19b3"
+        "0x3f04714c23b30c59",
+        "0x3eded4742c775f3d",
+        "0x3ef2f6943fb0e4a3"
       ],
       [
-        "0x3eded4741ff020e1",
-        "0x3eec2a218ba73145",
-        "0x3ed80783fb1f3aca"
+        "0x3eded4742c775f3d",
+        "0x3eec2a218e9d1303",
+        "0x3ed80783f65de99a"
       ],
       [
-        "0x3ef2f6943aef19b4",
-        "0x3ed80783fb1f3aca",
-        "0x3f090f6527135012"
+        "0x3ef2f6943fb0e4a3",
+        "0x3ed80783f65de999",
+        "0x3f090f65242afa0f"
       ]
     ],
-    "heightM": "0x4084d166d76c939d",
+    "heightM": "0x4084d166d76be575",
     "usedMeasurements": 432
   },
   "tleFit": {

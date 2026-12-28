@@ -696,43 +696,43 @@
       "adotMS": "0x3f62a00000000000",
       "deltaN0DotRadS2": "0xbd2006eb857c79c2"
     },
-    "code2020G01LnavFit": {
+    "day2020G01LnavFit": {
       "float": {
         "record": {
           "satellite": "G01",
           "week": 2111,
           "toeSow": "0x4115f90000000000",
-          "sqrtA": "0x40b421b508c88167",
-          "e": "0x3f847ceeadb7dab4",
-          "m0": "0x3fe44b77a1c7c437",
-          "deltaN": "0x3e328bb004035542",
-          "omega0": "0x4004952c628e1398",
-          "i0": "0x3fef618003b134a1",
-          "omega": "0x3fe969d1bd36c283",
-          "omegaDot": "0xbe420165741d46f5",
-          "idot": "0xbdd273f87f1feaab",
-          "cuc": "0xbec24b8f89edea7c",
-          "cus": "0x3ec034ad303003d6",
-          "crc": "0x407624e0603c79c0",
-          "crs": "0xc043ce42fa63571c",
-          "cic": "0xbe8341c776756b6d",
-          "cis": "0x3e7f6e2ad49f437a",
-          "af0": "0x3ef0d3c2a5e8199b",
-          "af1": "0x3d9f48fbfa25027e",
-          "af2": "0xbc554b9d73de1d04",
+          "sqrtA": "0x40b421b508d3d4db",
+          "e": "0x3f847ceed042d5b5",
+          "m0": "0x3fe44b77d47d4a12",
+          "deltaN": "0x3e328b786bc5a8b9",
+          "omega0": "0x4004952c624bf990",
+          "i0": "0x3fef61800359dfa1",
+          "omega": "0x3fe969d18a2ee7a2",
+          "omegaDot": "0xbe420156c2a151e5",
+          "idot": "0xbdd2669e1d20e475",
+          "cuc": "0xbec249d703ec527a",
+          "cus": "0x3ec0353d250eaec3",
+          "crc": "0x407624d18ca16638",
+          "crs": "0xc043ce984b06a256",
+          "cic": "0xbe834cddb67f08a2",
+          "cis": "0x3e7f7fc0582d08a0",
+          "af0": "0x3ef0d39fc51122d5",
+          "af1": "0x3d9f506f5306c341",
+          "af2": "0xbc56076502e24994",
           "tocSow": "0x4115f90000000000",
           "adotMS": null,
           "deltaN0DotRadS2": null
         },
         "accuracy": {
-          "positionMaxM": "0x3fdd15c6037673cb",
-          "positionRmsM": "0x3fc1fca2bb848e16",
-          "orbitUreMaxM": "0x3fc187bbbd9db8d6",
-          "orbitUreRmsM": "0x3fa3bfed06435b45",
-          "clockMaxM": "0x3f95db4335085223",
-          "clockRmsM": "0x3f807206373e4f5b",
-          "ureMaxM": "0x3fc2f7d9f3532d36",
-          "ureRmsM": "0x3fa604703776b835"
+          "positionMaxM": "0x3fdcf3650ffdb2ed",
+          "positionRmsM": "0x3fc1d3015081bd8d",
+          "orbitUreMaxM": "0x3fc16823c110a965",
+          "orbitUreRmsM": "0x3fa390e91c112796",
+          "clockMaxM": "0x3f99e469a0ec22f5",
+          "clockRmsM": "0x3f8177c6298d5f01",
+          "ureMaxM": "0x3fc33f43e0b4c858",
+          "ureRmsM": "0x3fa672e10b0d36db"
         }
       },
       "quantized": {
@@ -740,22 +740,22 @@
           "satellite": "G01",
           "week": 2111,
           "toeSow": "0x4115f90000000000",
-          "sqrtA": "0x40b421b508c00000",
-          "e": "0x3f847ceeac000000",
-          "m0": "0x3fe44b77a19f8547",
-          "deltaN": "0x3e328bbb5da66ee6",
-          "omega0": "0x4004952c62916ba5",
-          "i0": "0x3fef6180040fe2a0",
-          "omega": "0x3fe969d1bd76c172",
+          "sqrtA": "0x40b421b508e00000",
+          "e": "0x3f847ceed0000000",
+          "m0": "0x3fe44b77d4ac8bca",
+          "deltaN": "0x3e328b56d5b91dd6",
+          "omega0": "0x4004952c625f27af",
+          "i0": "0x3fef61800346d2c5",
+          "omega": "0x3fe969d18a69baef",
           "omegaDot": "0xbe42014e33604f66",
-          "idot": "0xbdd274f491e2111e",
-          "cuc": "0xbec24c0000000000",
+          "idot": "0xbdd25bd2968dccf1",
+          "cuc": "0xbec2480000000000",
           "cus": "0x3ec0340000000000",
           "crc": "0x4076250000000000",
           "crs": "0xc043d00000000000",
           "cic": "0xbe83400000000000",
           "cis": "0x3e7f800000000000",
-          "af0": "0x3ef0d3c000000000",
+          "af0": "0x3ef0d3a000000000",
           "af1": "0x3d9f800000000000",
           "af2": "0x0000000000000000",
           "tocSow": "0x4115f90000000000",
@@ -763,22 +763,22 @@
           "deltaN0DotRadS2": null
         },
         "accuracy": {
-          "positionMaxM": "0x3fdad0ea625b60d5",
-          "positionRmsM": "0x3fc29e2a671f9bcc",
-          "orbitUreMaxM": "0x3fc20d22cf55d4a1",
-          "orbitUreRmsM": "0x3fa4ea667ad6d4ea",
-          "clockMaxM": "0x3fc2f4d4f62e245e",
-          "clockRmsM": "0x3fb15dcbb10b814c",
-          "ureMaxM": "0x3fbd54be76752eea",
-          "ureRmsM": "0x3fb18587fcd51dcf"
+          "positionMaxM": "0x3fe06a7da9a7b22e",
+          "positionRmsM": "0x3fc24e902b95af34",
+          "orbitUreMaxM": "0x3fc114f64094ab35",
+          "orbitUreRmsM": "0x3fa43c3cd6adbfbe",
+          "clockMaxM": "0x3fc377dde16b215c",
+          "clockRmsM": "0x3fb09b5612fc722d",
+          "ureMaxM": "0x3fc11579c53d469f",
+          "ureRmsM": "0x3fb0ef8343bd2a8e"
         }
       },
       "sampleCount": 49,
       "status": 3,
       "nfev": 4,
       "njev": 3,
-      "cost": "0x3fdef669c236c81a",
-      "optimality": "0x3eb119a5201f9ac0"
+      "cost": "0x3fde67bc3fee3bbf",
+      "optimality": "0x3ec7a8888593ebf0"
     }
   },
   "eclipseSeason": {
@@ -1177,48 +1177,48 @@
     "rinexObsSpp": {
       "sp3ObsCount": 39,
       "sp3PositionM": [
-        "0x414b544b02ecd204",
-        "0x412040db690a8ef2",
-        "0x4153f61d3e464e93"
+        "0x414b544b479c49f6",
+        "0x412040da809090bf",
+        "0x4153f61de404d609"
       ],
-      "sp3RxClockS": "0x3f3f847caa2aed48",
+      "sp3RxClockS": "0x3f3f84911ad9edcd",
       "composedObsCount": 39,
       "composedPositionM": [
-        "0x414b544b936af286",
-        "0x412040dbc9305af7",
-        "0x4153f61c676f0711"
+        "0x414b544b89dc7f57",
+        "0x412040dba74e33cd",
+        "0x4153f61c8784a724"
       ],
-      "composedRxClockS": "0x3f3f8485a7479f77",
+      "composedRxClockS": "0x3f3f848689dc4b34",
       "interpPositionM": [
-        "0x414b544b02ecd204",
-        "0x412040db690a8ef2",
-        "0x4153f61d3e464e93"
+        "0x414b544b479c49f6",
+        "0x412040da809090bf",
+        "0x4153f61de404d609"
       ],
-      "interpRxClockS": "0x3f3f847caa2aed48"
+      "interpRxClockS": "0x3f3f84911ad9edcd"
     },
     "pppAutoInit": {
       "floatInterpPositionM": [
-        "0x414b544c9fbace8b",
-        "0x412040dc7a49b9de",
-        "0x4153f61ce25da781"
+        "0x414b544c9aab6886",
+        "0x412040dc6a5e8d3f",
+        "0x4153f61ce2ef74dd"
       ],
-      "floatInterpClock0M": "0x41019992be37aeee",
+      "floatInterpClock0M": "0x4101999299f6dd6f",
       "floatCanonicalPositionM": [
-        "0x414b544c9fbace8b",
-        "0x412040dc7a49b9de",
-        "0x4153f61ce25da781"
+        "0x414b544c9aab6886",
+        "0x412040dc6a5e8d3f",
+        "0x4153f61ce2ef74dd"
       ],
-      "floatCanonicalClock0M": "0x41019992be37aeee",
+      "floatCanonicalClock0M": "0x4101999299f6dd6f",
       "fixedInterpPositionM": [
-        "0x414b544ca241ba6d",
-        "0x412040dc34728d51",
-        "0x4153f61cdede5fe5"
+        "0x414b544c99aa52ef",
+        "0x412040dca8cbc1ba",
+        "0x4153f61cdf58bc7e"
       ],
       "fixedInterpStatus": "NotFixed",
       "fixedCanonicalPositionM": [
-        "0x414b544ca241ba6d",
-        "0x412040dc34728d51",
-        "0x4153f61cdede5fe5"
+        "0x414b544c99aa52ef",
+        "0x412040dca8cbc1ba",
+        "0x4153f61cdf58bc7e"
       ],
       "fixedCanonicalStatus": "NotFixed"
     },
@@ -1257,9 +1257,9 @@
     "wideLaneRtk": {
       "sequentialEpochs": 120,
       "sequentialFinalBaselineM": [
-        "0xbfef7fb04c240d7e",
-        "0xbfe4de39a9df22b7",
-        "0x3ff0f829b4f8afc0"
+        "0xbfef7fb04ba9b0c3",
+        "0xbfe4de39ae1bdff8",
+        "0x3ff0f829b327e417"
       ],
       "sequentialWideLaneCycles": {
         "G05": 12,
@@ -1271,14 +1271,14 @@
         "G28": 6
       },
       "staticFloatBaselineM": [
-        "0xbfefd5abd29c3aeb",
-        "0xbfe5a435df0a3c6b",
-        "0x3ff10d0b25c0c3ef"
+        "0xbfefd5abd78c05ef",
+        "0xbfe5a435e2cde8df",
+        "0x3ff10d0b25a4f168"
       ],
       "staticFixedBaselineM": [
-        "0xbfef7fb0ca54a567",
-        "0xbfe4de39bf4bf579",
-        "0x3ff0f8296d4a0b32"
+        "0xbfef7fb0c993f060",
+        "0xbfe4de39c4362e3c",
+        "0x3ff0f8296b4e0ab9"
       ],
       "staticIntegerStatus": "Fixed",
       "staticWideLaneCycles": {

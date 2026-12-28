@@ -131,9 +131,7 @@ test("raimForSolution runs over a real SPP solution", () => {
   // real receiver, and the engine's RAIM result over their SPP solve, all
   // reproduced natively by test/golden-gen.
   const ref = coreGoldens().raimSolution;
-  const sp3 = loadSp3(
-    readFileSync(here("./fixtures/sp3/GBM0MGXRAP_20201770000_01D_05M_ORB_120epoch.sp3")),
-  );
+  const sp3 = loadSp3(readFileSync(here("./fixtures/sp3/made_up_day_20201770000_01D_05M.sp3")));
   const tRx = sp3.epochsJ2000Seconds()[12];
   assert.equal(f64Bits(tRx), BigInt(ref.tRxJ2000S));
   const rx = [3582105.291, 532589.7313, 5232754.8054];

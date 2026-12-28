@@ -2016,9 +2016,9 @@ test("error details and degraded flags: temeToGcrsWithTables, ErpError, TCA TLE 
 
   // ErpError keeps structured detail fields (ZONAL_TIDES_REMOVED, OUT_OF_COVERAGE;
   // ProviderError's nested FrameTransformCause is pinned in src/igs_erp.rs::tests in CI).
-  using jplErp = s.IgsErpFile.parse(readFixtureText("igs_erp/jpl10007.erp"));
+  using regularizedErp = s.IgsErpFile.parse(readFixtureText("igs_erp/made_up_ut1r_10007.erp"));
   assert.throws(
-    () => jplErp.toIers2010Provider(s.ErpZonalTidePolicy.RefuseRegularized),
+    () => regularizedErp.toIers2010Provider(s.ErpZonalTidePolicy.RefuseRegularized),
     (err) =>
       err.name === "ErpError" &&
       err.detail?.kind === "ZONAL_TIDES_REMOVED" &&

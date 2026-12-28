@@ -80,7 +80,7 @@ test("a range rate of a tight update states the satellite clock drift", () => {
     imuSpec: "mems",
     tight: {},
   });
-  const sp3 = s.loadSp3(fixture("sp3/COD0MGXFIN_20201770000_01D_05M_ORB.SP3"));
+  const sp3 = s.loadSp3(fixture("sp3/made_up_day_20201770000_01D_05M.sp3"));
   assert.throws(
     () =>
       filter.updateTightSp3(sp3, {
@@ -137,7 +137,7 @@ test("a collision probability needs the hard-body radius", () => {
 });
 
 test("Klobuchar coefficients come with both rows", () => {
-  const sp3 = s.loadSp3(fixture("sp3/COD0MGXFIN_20201770000_01D_05M_ORB.SP3"));
+  const sp3 = s.loadSp3(fixture("sp3/made_up_day_20201770000_01D_05M.sp3"));
   const request = { observations: [], tRxJ2000S: 0, tRxSecondOfDayS: 0, dayOfYear: 1 };
   const row = [1e-8, 0, 0, 0];
   const corrections = { ionosphere: true };

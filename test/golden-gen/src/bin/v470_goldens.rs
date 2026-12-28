@@ -853,7 +853,7 @@ fn igs_erp_section(fixtures: &Path) -> Value {
         &std::fs::read_to_string(dir.join("GFZ0OPSFIN_20240350000_07D_01D_ERP.ERP")).unwrap(),
     )
     .unwrap();
-    let jpl = IgsErpFile::parse(&std::fs::read_to_string(dir.join("jpl10007.erp")).unwrap()).unwrap();
+    let regularized = IgsErpFile::parse(&std::fs::read_to_string(dir.join("made_up_ut1r_10007.erp")).unwrap()).unwrap();
 
     let cod_val = cod
         .evaluate_at_utc_mjd(60344.25, ErpEvalOptions::default())
@@ -861,7 +861,7 @@ fn igs_erp_section(fixtures: &Path) -> Value {
     let gfz_val = gfz
         .evaluate_at_utc_mjd(60345.0, ErpEvalOptions::default())
         .unwrap();
-    let jpl_restored_val = jpl
+    let ut1r_restored_val = regularized
         .evaluate_at_utc_mjd(
             51246.0,
             ErpEvalOptions::default().with_zonal_tide_policy(ErpZonalTidePolicy::RestoreIers2010),
@@ -901,11 +901,11 @@ fn igs_erp_section(fixtures: &Path) -> Value {
             f64_hex(gfz_val.ut1_minus_tai_s),
             f64_hex(gfz_val.lod_s_d),
         ],
-        "jplRestoredHex": [
-            f64_hex(jpl_restored_val.xp_rad),
-            f64_hex(jpl_restored_val.yp_rad),
-            f64_hex(jpl_restored_val.ut1_minus_utc_s),
-            f64_hex(jpl_restored_val.lod_s_d),
+        "ut1rRestoredHex": [
+            f64_hex(ut1r_restored_val.xp_rad),
+            f64_hex(ut1r_restored_val.yp_rad),
+            f64_hex(ut1r_restored_val.ut1_minus_utc_s),
+            f64_hex(ut1r_restored_val.lod_s_d),
         ],
         "codeExtrapUt1Hex": f64_hex(cod_extrap.ut1_minus_utc_s),
         "tJc": t_jc,
@@ -2165,7 +2165,7 @@ fn extended_surface_section(fixtures: &Path) -> Value {
         sidereon_core::ephemeris::BroadcastSelectionPolicy::RtklibNearestReference,
     );
     let sp3_177 = Sp3::parse(
-        &std::fs::read(fixtures.join("sp3/GBM0MGXRAP_20201770000_01D_05M_ORB_120epoch.sp3"))
+        &std::fs::read(fixtures.join("sp3/made_up_day_20201770000_01D_05M.sp3"))
             .unwrap(),
     )
     .unwrap();
@@ -2689,7 +2689,7 @@ fn option_contracts_section(fixtures: &Path) -> Value {
 
     // --- 3. DGNSS robust + qzssClock: "separate" ---
     let cod_sp3_bytes =
-        std::fs::read(fixtures.join("sp3/COD0MGXFIN_20201770000_01D_05M_ORB.SP3")).unwrap();
+        std::fs::read(fixtures.join("sp3/made_up_day_20201770000_01D_05M.sp3")).unwrap();
     let cod_sp3 = Sp3::parse(&cod_sp3_bytes).unwrap();
     let dgnss_epoch_idx = 144usize;
     let dgnss_t_rx = instant_j2000(cod_sp3.epochs[dgnss_epoch_idx]);
@@ -3838,7 +3838,7 @@ fn passes_exact_section(fixtures: &Path) -> Value {
     let utc_pass = first.to_utc_pass().unwrap();
 
     // OMM-initialized Sgp4Satellite passes (both event-finder and bisection modes,
-    // plus empty/inverted and out-of-coverage UT1 checks).
+    // plus empty and reversed windows and a window outside the UT1 table).
     let iss_tle = parse_tle_with_policy(iss.line1(), iss.line2(), TlePolicy::Strict).unwrap();
     let iss_omm = Omm::from_tle(&iss_tle.elements, Some("ISS".to_owned())).unwrap();
     let omm_sat = Satellite::from_omm(&iss_omm).unwrap();
@@ -3860,54 +3860,31 @@ fn passes_exact_section(fixtures: &Path) -> Value {
     let sat_passes_bisect =
         find_passes_for_satellite(&omm_sat, station, start, end, bisect_opts).unwrap();
     assert!(!sat_passes_bisect.is_empty());
-    assert!(find_passes_for_satellite(&omm_sat, station, end, start, opts)
-        .unwrap()
-        .is_empty());
     assert!(find_passes_for_satellite(&omm_sat, station, start, start, opts)
         .unwrap()
         .is_empty());
-    let sat_inverted_val = find_passes_for_satellite_with_validity(
-        &omm_sat,
-        station,
-        end,
-        start,
-        opts,
-        ValidityMode::Permissive,
-    )
-    .unwrap();
-    assert!(sat_inverted_val.value.is_empty());
-    assert!(sat_inverted_val.degraded.is_none());
-    // Out-of-coverage inverted window (2100-01-01T01:00:00Z .. 2100-01-01T00:00:00Z).
+    // A window that ends before it starts is refused, also outside the UT1 table
+    // (2100-01-01T00:00:00Z .. 2100-01-01T01:00:00Z), which the strict rule refuses too.
     let after_start_us: i64 = 4_102_444_800_000_000;
     let after_end_us: i64 = after_start_us + 3_600_000_000;
     let after_start = UtcInstant::from_unix_microseconds(after_start_us);
     let after_end = UtcInstant::from_unix_microseconds(after_end_us);
-    assert!(matches!(
-        find_passes_for_satellite(&omm_sat, station, after_end, after_start, opts),
-        Err(PassError::Ut1OutsideCoverage(DegradeReason::AfterCoverage))
-    ));
-    assert!(matches!(
-        find_passes_for_satellite_with_validity(
+    for (from, to) in [(end, start), (after_end, after_start)] {
+        assert!(find_passes_for_satellite(&omm_sat, station, from, to, opts).is_err());
+        assert!(find_passes_for_satellite_with_validity(
             &omm_sat,
             station,
-            after_end,
-            after_start,
+            from,
+            to,
             opts,
-            ValidityMode::Strict
-        ),
+            ValidityMode::Permissive,
+        )
+        .is_err());
+    }
+    assert!(matches!(
+        find_passes_for_satellite(&omm_sat, station, after_start, after_end, opts),
         Err(PassError::Ut1OutsideCoverage(DegradeReason::AfterCoverage))
     ));
-    let after_inv_perm = find_passes_for_satellite_with_validity(
-        &omm_sat,
-        station,
-        after_end,
-        after_start,
-        opts,
-        ValidityMode::Permissive,
-    )
-    .unwrap();
-    assert!(after_inv_perm.value.is_empty());
-    assert_eq!(after_inv_perm.degraded, Some(DegradeReason::AfterCoverage));
 
     let serialize_utc_pass = |p: &sidereon_core::astro::passes::SatellitePass| {
         json!({
@@ -6088,7 +6065,7 @@ fn nequick_g_arithmetic_section(fixtures: &Path) -> Value {
     )
     .unwrap();
     let sp3_bytes =
-        std::fs::read(fixtures.join("sp3/COD0MGXFIN_20201770000_01D_05M_ORB.SP3")).unwrap();
+        std::fs::read(fixtures.join("sp3/made_up_day_20201770000_01D_05M.sp3")).unwrap();
     let sp3 = Sp3::parse(&sp3_bytes).unwrap();
 
     // The second epoch, six GPS and two Galileo satellites.

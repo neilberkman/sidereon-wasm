@@ -8,7 +8,7 @@ import { fixture } from "./helpers.mjs";
 
 const C_M_S = 299792458;
 const nav = s.parseRinexNav(fixture("nav/ESBC00DNK_R_20201770000_01D_MN.rnx"));
-const sp3 = s.loadSp3(fixture("sp3/COD0MGXFIN_20201770000_01D_05M_ORB.SP3"));
+const sp3 = s.loadSp3(fixture("sp3/made_up_day_20201770000_01D_05M.sp3"));
 
 const station = Float64Array.of(3582105, 532590, 5232755);
 /** 2020-06-25 02:00 in GPS time. */

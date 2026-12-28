@@ -239,8 +239,8 @@ fn prediction_clocks(doc: &mut Value, fixtures: &std::path::Path) {
     };
     let read =
         |name: &str| sidereon::load_sp3(&std::fs::read(fixtures.join(name)).unwrap()).unwrap();
-    let gbm = read("sp3/GBM0MGXRAP_20201770000_01D_05M_ORB_120epoch.sp3");
-    let extent = StencilExtent::for_sp3(&gbm).unwrap();
+    let product = read("sp3/made_up_day_20201770000_01D_05M.sp3");
+    let extent = StencilExtent::for_sp3(&product).unwrap();
     doc["fiveMinuteStencil"] = json!({"beforeS":extent.before_s(), "afterS":extent.after_s()});
     let sp3 = read("GRG0MGXFIN_20201760000_01D_15M_ORB.SP3");
     let samples = PreciseEphemerisSamples::from_samples(sp3.precise_ephemeris_samples()).unwrap();

@@ -11,7 +11,7 @@ import { coreGoldens, fixtureJson, hexToF64 } from "./helpers.mjs";
 const fixture = (name) => readFileSync(new URL(`fixtures/${name}`, import.meta.url));
 const loadNav = () => s.parseRinexNav(fixture("nav/ESBC00DNK_R_20201770000_01D_MN.rnx"));
 const loadObs = () => s.parseRinexObs(fixture("obs/ESBC00DNK_R_20201770000_01D_30S_MO_trim.rnx"));
-const loadCod = () => s.loadSp3(fixture("sp3/COD0MGXFIN_20201770000_01D_05M_ORB.SP3"));
+const loadDay = () => s.loadSp3(fixture("sp3/made_up_day_20201770000_01D_05M.sp3"));
 const distance = (a, b) => Math.hypot(...Array.from(a, (x, i) => x - b[i]));
 
 const IONOSPHERE_DATA = ["klobuchar", "beidouKlobuchar", "galileoNequick"];
@@ -23,7 +23,7 @@ const without = (object, names) =>
 /** One epoch of the station ESBC and every solve that takes its request. */
 function solves() {
   const nav = loadNav();
-  const sp3 = loadCod();
+  const sp3 = loadDay();
   const [row] = s.sppInputsFromRinexObs(nav, loadObs(), {});
   const request = without(row, ["epoch", "epochIndex"]);
   const placement = {
@@ -44,7 +44,7 @@ function solves() {
       placement: (r) => nav.solveSppWithPlacementPseudoranges(r, placement),
       doppler: (r) => sp3.solveSppWithDopplerVelocity(r, []).receiver,
       fde: (r) => sp3.fde(r).solution,
-      fallback: (r) => s.solveWithFallback([loadCod()], nav, r, {}).solution,
+      fallback: (r) => s.solveWithFallback([loadDay()], nav, r, {}).solution,
       batch: (r) => {
         const batch = sp3.solveSppBatch([r]);
         if (!batch.isOk(0)) throw new Error(batch.error(0));
@@ -151,7 +151,7 @@ test("the broadcast record sent last is the default", () => {
 });
 
 test("states outside the records of a product are refused unless extrapolation is stated", () => {
-  using sp3 = loadCod();
+  using sp3 = loadDay();
   const last = sp3.epochsJ2000Seconds().at(-1);
   const late = Float64Array.of(last + 300);
   const receiver = Float64Array.of(3_582_105, 532_590, 5_232_755);
@@ -250,7 +250,7 @@ test("a stated and empty selection is refused", () => {
   const kept = satellites(policy().withSystem(s.GnssSystem.Gps, ["C1C"]));
   assert.deepEqual(kept, satellites(undefined));
 
-  using sp3 = loadCod();
+  using sp3 = loadDay();
   const start = sp3.epochsJ2000Seconds()[0];
   const station = Float64Array.of(3_582_105, 532_590, 5_232_755);
   const samples = (options) =>
@@ -400,7 +400,7 @@ function esbcArc() {
       freq2Hz: o.freq2_hz,
     })),
   }));
-  return { sp3, epochs };
+  return { sp3, epochs, expected: fx.expected };
 }
 
 const NO_WEATHER = { pressureHpa: 0, temperatureK: 0, relativeHumidity: 0 };
@@ -431,15 +431,15 @@ test("weather that is not stated is the standard atmosphere at the receiver", ()
     );
   }
 
-  const { sp3, epochs } = esbcArc();
+  const { sp3, epochs, expected } = esbcArc();
   const ppp = (estimateZtd, weather) =>
     s.solvePppAutoInitFloat(sp3, epochs, null, {
       tropo: { enabled: true, estimateZtd, ...weather },
     }).positionM;
-  // Solutions of 4.7.0, which took the values at sea level.
+  // The solutions with the standard atmosphere at sea level.
   for (const [estimateZtd, position] of [
-    [true, [3582101.97126509, 532588.3039418211, 5232751.060288116]],
-    [false, [3582104.3953286717, 532587.3651867562, 5232753.358699613]],
+    [true, expected.auto_ztd_position_m],
+    [false, expected.auto_position_m],
   ]) {
     const plain = ppp(estimateZtd, {});
     const left = { pressureHpa: null, temperatureK: undefined, relativeHumidity: null };
@@ -527,7 +527,7 @@ test("an SBAS solve takes the grid of the store, and the broadcast coefficients 
 });
 
 test("weather of a PPP solve is stated as a whole", () => {
-  using sp3 = loadCod();
+  using sp3 = loadDay();
   const solve = (tropo) => s.solvePppAutoInitFloat(sp3, [], null, { tropo });
   const weather = { pressureHpa: 980, temperatureK: 285, relativeHumidity: 0 };
   const refusal = (tropo) => {
@@ -555,7 +555,10 @@ test("weather of a PPP solve is stated as a whole", () => {
 });
 
 test("residual ionosphere states of a PPP solve sum to zero from every start", () => {
-  const { sp3, epochs } = esbcArc();
+  const { sp3, epochs, expected } = esbcArc();
+  const [position, clock] = ["position_m", "clock_m"].map(
+    (name) => expected[`auto_residual_ionosphere_${name}`],
+  );
   const config = {
     tropo: { enabled: true, estimateZtd: true, ...SEA_LEVEL },
     estimateResidualIonosphere: true,
@@ -568,9 +571,8 @@ test("residual ionosphere states of a PPP solve sum to zero from every start", (
     const states = Object.values(solution.residualIonosphereM);
     assert.equal(states.length, 12);
     assert.ok(Math.abs(states.reduce((sum, value) => sum + value, 0)) < 1e-3);
-    // Clock plus the mean of the states before they had a condition.
-    assert.ok(Math.abs(solution.epochClocksM[0] - 144_175.8856) < 1e-3);
-    assert.ok(distance(solution.positionM, [3582101.96333, 532588.29286, 5232751.04935]) < 1e-3);
+    assert.ok(Math.abs(solution.epochClocksM[0] - clock) < 1e-3);
+    assert.ok(distance(solution.positionM, position) < 1e-3);
   }
 });
 

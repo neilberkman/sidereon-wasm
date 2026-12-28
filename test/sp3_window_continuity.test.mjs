@@ -195,14 +195,11 @@ function everyThirdEpochDisplaced(product) {
 }
 
 test("a verdict holds the report of its check, for a product and for a merge", () => {
-  const fine = loadSp3(fixture("sp3/COD0MGXFIN_20201770000_01D_05M_ORB.SP3"));
+  const fine = loadSp3(fixture("sp3/made_up_day_20201770000_01D_05M.sp3"));
   const text = everyThirdEpochDisplaced(fine).toSp3String();
   const found = [undefined, {}, { baseM: 0.5 }].map((orbitResidualTolerance) => {
     const { sp3: product, report: merge } = mergeSp3(
-      [
-        loadSp3(encode.encode(text)),
-        loadSp3(fixture("sp3/COD0MGXFIN_20201770000_01D_05M_ORB.SP3")),
-      ],
+      [loadSp3(encode.encode(text)), loadSp3(fixture("sp3/made_up_day_20201770000_01D_05M.sp3"))],
       {
         combine: "precedence",
         minAgree: 1,
@@ -234,7 +231,7 @@ test("a verdict holds the report of its check, for a product and for a merge", (
 });
 
 test("orbitResidualTolerance states the constants and limits of the residual check", () => {
-  const product = loadSp3(fixture("sp3/COD0MGXFIN_20201770000_01D_05M_ORB.SP3"));
+  const product = loadSp3(fixture("sp3/made_up_day_20201770000_01D_05M.sp3"));
   const check = (tolerance, flat) => product.checkContinuity(undefined, flat, undefined, tolerance);
 
   assert.deepEqual(check({}), product.checkContinuity());

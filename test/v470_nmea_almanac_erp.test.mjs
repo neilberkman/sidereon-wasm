@@ -225,17 +225,17 @@ test("igs_erp: parsing, zonal tides, RTKLIB eval, and provider conversions match
   const ut1s = s.zonalTideUt1sCorrection(fx.tJc);
   assert.deepEqual([f64Hex(ut1s.dut1S), f64Hex(ut1s.dlodSD), f64Hex(ut1s.domegaRadS)], fx.ut1sHex);
 
-  // Parse CODE (UT1-UTC + correlations + nutation), GFZ (spaced UT1 -TAI), JPL (UT1R-UTC/LODR).
+  // Parse CODE (UT1-UTC + correlations + nutation), GFZ (spaced UT1 -TAI), regularized (UT1R-UTC/LODR).
   using cod = s.IgsErpFile.parse(readFixtureText("igs_erp/COD0OPSFIN_20240350000_01D_01D_ERP.ERP"));
   using gfz = s.IgsErpFile.parse(readFixtureText("igs_erp/GFZ0OPSFIN_20240350000_07D_01D_ERP.ERP"));
-  using jpl = s.IgsErpFile.parse(readFixtureText("igs_erp/jpl10007.erp"));
+  using regularized = s.IgsErpFile.parse(readFixtureText("igs_erp/made_up_ut1r_10007.erp"));
 
   assert.equal(cod.length, fx.codRecords);
   assert.equal(cod.hasZonalTidesRemoved, false);
   assert.equal(gfz.header.ut1Convention, s.ErpUt1Convention.Ut1MinusTai);
-  assert.equal(jpl.header.ut1Convention, s.ErpUt1Convention.Ut1rMinusUtc);
-  assert.equal(jpl.header.lodConvention, s.ErpLodConvention.LodR);
-  assert.equal(jpl.hasZonalTidesRemoved, true);
+  assert.equal(regularized.header.ut1Convention, s.ErpUt1Convention.Ut1rMinusUtc);
+  assert.equal(regularized.header.lodConvention, s.ErpLodConvention.LodR);
+  assert.equal(regularized.hasZonalTidesRemoved, true);
 
   const codVal = cod.evaluateAtUtcMjd(60344.25);
   assert.deepEqual(
@@ -263,21 +263,26 @@ test("igs_erp: parsing, zonal tides, RTKLIB eval, and provider conversions match
 
   // Regularized UT1R refused by default; restored cleanly under RestoreIers2010 or restoreZonalTides().
   assert.throws(
-    () => jpl.evaluateAtUtcMjd(51246.0),
+    () => regularized.evaluateAtUtcMjd(51246.0),
     (e) => e.name === "ErpError" && e.detail.kind === "ZONAL_TIDES_REMOVED",
   );
-  const jplVal = jpl.evaluateAtUtcMjd(51246.0, {
+  const regularizedVal = regularized.evaluateAtUtcMjd(51246.0, {
     zonalTidePolicy: s.ErpZonalTidePolicy.RestoreIers2010,
   });
-  assert.equal(jplVal.zonalTidesRestored, true);
+  assert.equal(regularizedVal.zonalTidesRestored, true);
   assert.deepEqual(
-    [f64Hex(jplVal.xpRad), f64Hex(jplVal.ypRad), f64Hex(jplVal.ut1MinusUtcS), f64Hex(jplVal.lodSD)],
-    fx.jplRestoredHex,
+    [
+      f64Hex(regularizedVal.xpRad),
+      f64Hex(regularizedVal.ypRad),
+      f64Hex(regularizedVal.ut1MinusUtcS),
+      f64Hex(regularizedVal.lodSD),
+    ],
+    fx.ut1rRestoredHex,
   );
-  using jplRestored = jpl.restoreZonalTides();
-  assert.equal(jplRestored.hasZonalTidesRemoved, false);
-  const jplVal2 = jplRestored.evaluateAtUtcMjd(51246.0);
-  assert.equal(f64Hex(jplVal2.ut1MinusUtcS), fx.jplRestoredHex[2]);
+  using restored = regularized.restoreZonalTides();
+  assert.equal(restored.hasZonalTidesRemoved, false);
+  const restoredVal = restored.evaluateAtUtcMjd(51246.0);
+  assert.equal(f64Hex(restoredVal.ut1MinusUtcS), fx.ut1rRestoredHex[2]);
 
   // Strict out-of-coverage refusal vs ExtrapolateRtklib.
   assert.throws(

@@ -535,7 +535,7 @@ const observations = (name) =>
   s.parseRinexObs(fixture(`obs/${name}00DEU_R_20201770000_01D_30S_MO_120epoch.rnx`));
 
 test("a baseline from files takes every source", () => {
-  using sp3 = s.loadSp3(fixture("sp3/GBM0MGXRAP_20201770000_01D_05M_ORB_120epoch.sp3"));
+  using sp3 = s.loadSp3(fixture("sp3/made_up_day_20201770000_01D_05M.sp3"));
   using baseObs = observations("WTZR");
   using roverObs = observations("WTZZ");
   using handle = sp3.asEphemerisSource();

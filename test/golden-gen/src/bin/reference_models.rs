@@ -87,11 +87,17 @@ fn rtklib_section(fixtures: &Path) -> Value {
     let e1 = e0.checked_add_seconds(1.875).unwrap();
     let e_civil = RtklibEpoch::from_civil(2020, 6, 25, 0, 0, 12.5).unwrap();
 
-    let sp3 = Sp3::parse(
-        &std::fs::read(fixtures.join("sp3/GBM0MGXRAP_20201770000_01D_05M_ORB_120epoch.sp3"))
-            .unwrap(),
-    )
-    .unwrap();
+    let day =
+        std::fs::read_to_string(fixtures.join("sp3/made_up_day_20201770000_01D_05M.sp3")).unwrap();
+    let mut epochs = 0;
+    let first_two_hours: Vec<_> = day
+        .lines()
+        .filter(|line| {
+            epochs += usize::from(line.starts_with('*'));
+            epochs <= 24 || !line.starts_with(['*', 'P'])
+        })
+        .collect();
+    let sp3 = Sp3::parse(first_two_hours.join("\n").as_bytes()).unwrap();
     // The last record of the product is at 01:55.
     let interpolation = sp3.interpolation_options().with_extrapolate(true);
     let sp3 = sp3.with_interpolation_options(interpolation);
@@ -116,7 +122,7 @@ fn rtklib_section(fixtures: &Path) -> Value {
     .unwrap();
     use sidereon_core::positioning::{
         solve_spp_from_rinex_obs_exact_with_policy, spp_inputs_from_rinex_obs,
-        GalileoIonosphereModel, RinexSppOptions, SolvePolicy, TroposphereModel,
+        GalileoIonosphereModel, GalileoNequickCoeffs, RinexSppOptions, SolvePolicy, TroposphereModel,
     };
     use sidereon_core::rtcm::{Message, MsmHeader, MsmKind, MsmMessage, MsmSatellite, MsmSignal};
     let msm = MsmMessage {
@@ -155,6 +161,10 @@ fn rtklib_section(fixtures: &Path) -> Value {
         }],
         trailing_bits: vec![],
     };
+    // Nothing for the inputs that send the Galileo satellites to the GPS coefficients.
+    let own_coefficients = |c: &GalileoNequickCoeffs| {
+        (*c != GalileoNequickCoeffs::USE_GPS_KLOBUCHAR).then(|| hexes(&[c.ai0, c.ai1, c.ai2]))
+    };
     let galileo = [
         GalileoIonosphereModel::GpsKlobuchar,
         GalileoIonosphereModel::NequickG,
@@ -169,7 +179,7 @@ fn rtklib_section(fixtures: &Path) -> Value {
             .inputs
             .galileo_nequick
             .as_ref()
-            .map(|c| hexes(&[c.ai0, c.ai1, c.ai2]));
+            .and_then(own_coefficients);
         let solved = solve_spp_from_rinex_obs_exact_with_policy(
             &nav,
             &obs_doc,
@@ -191,7 +201,7 @@ fn rtklib_section(fixtures: &Path) -> Value {
                 "range": hex(inputs.observations[0].pseudorange_m),
                 "seconds": hex(inputs.t_rx_second_of_day_s),
                 "day": hex(inputs.day_of_year),
-                "coefficients": inputs.galileo_nequick.as_ref().map(|c| hexes(&[c.ai0, c.ai1, c.ai2]))
+                "coefficients": inputs.galileo_nequick.as_ref().and_then(own_coefficients)
             },
             "coefficients": coefficients,
             "positionM": hexes(&solved[0].solution.as_ref().unwrap().position.as_array()),
@@ -834,7 +844,7 @@ gfc 2 2 2.43914352398e-06 -1.40016683654e-06
     .unwrap();
 
     let reference = Sp3::parse(
-        &std::fs::read(fixtures.join("sp3/GBM0MGXRAP_20201770000_01D_05M_ORB_120epoch.sp3"))
+        &std::fs::read(fixtures.join("sp3/made_up_day_20201770000_01D_05M.sp3"))
             .unwrap(),
     )
     .unwrap();
@@ -1028,7 +1038,7 @@ fn fits_and_reduced_orbit_section(fixtures: &Path) -> Value {
     let zero_dof_cov = zero_dof.formal_covariance.as_ref().unwrap();
 
     let sp3 = Sp3::parse(
-        &std::fs::read(fixtures.join("sp3/GBM0MGXRAP_20201770000_01D_05M_ORB_120epoch.sp3"))
+        &std::fs::read(fixtures.join("sp3/made_up_day_20201770000_01D_05M.sp3"))
             .unwrap(),
     )
     .unwrap();
@@ -1172,7 +1182,7 @@ fn ppp_tide_section(fixtures: &Path) -> Value {
         serde_json::from_str(&std::fs::read_to_string(fixtures.join("ppp_esbc.json")).unwrap())
             .unwrap();
     let sp3 = Sp3::parse(
-        &std::fs::read(fixtures.join("sp3/GBM0MGXRAP_20201770000_01D_05M_ORB_120epoch.sp3"))
+        &std::fs::read(fixtures.join("sp3/made_up_day_20201770000_01D_05M.sp3"))
             .unwrap(),
     )
     .unwrap();

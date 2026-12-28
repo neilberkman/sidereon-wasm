@@ -21,7 +21,7 @@ const later = (epoch, seconds) => {
 
 test("a solve refuses an epoch that is another instant than tRxJ2000S", () => {
   using nav = s.parseRinexNav(NAV);
-  using sp3 = s.loadSp3(fixture("sp3/GBM0MGXRAP_20201770000_01D_05M_ORB_120epoch.sp3"));
+  using sp3 = s.loadSp3(fixture("sp3/made_up_day_20201770000_01D_05M.sp3"));
   using obs = s.parseRinexObs(OBS);
   const [row] = s.sppInputsFromRinexObs(nav, obs);
   const plain = {
