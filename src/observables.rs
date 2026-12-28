@@ -10,7 +10,8 @@ use wasm_bindgen::prelude::*;
 
 use sidereon_core::carrier_phase::CarrierPhaseError;
 use sidereon_core::carrier_phase::{
-    self, ArcEpoch, CycleSlipOptions as CoreCycleSlipOptions, IonoFreeSmoothResult as CoreIfSmooth,
+    self, code_minus_carrier as core_code_minus_carrier, ArcEpoch,
+    CycleSlipOptions as CoreCycleSlipOptions, IonoFreeSmoothResult as CoreIfSmooth,
     SlipReason as CoreSlipReason, SlipResult as CoreSlipResult, SmoothCodeResult as CoreSmoothCode,
     DEFAULT_HATCH_WINDOW_CAP,
 };
@@ -22,12 +23,17 @@ use sidereon_core::frequencies::{
     rinex_observation_wavelength_m, wavelength_m, CarrierPair as CoreCarrierPair,
 };
 use sidereon_core::observables::{
-    predict as core_predict, predict_batch as core_predict_batch,
-    predict_batch_with_media as core_predict_batch_with_media,
-    predict_with_media as core_predict_with_media, MediaPredictOptions as CoreMediaPredictOptions,
+    observable_media_corrections as core_observable_media_corrections, predict as core_predict,
+    predict_batch as core_predict_batch, predict_batch_with_media as core_predict_batch_with_media,
+    predict_with_media as core_predict_with_media,
+    pseudorange_transmit_epoch_j2000_s as core_pseudorange_transmit_epoch,
+    pseudorange_transmit_satellite_state as core_pseudorange_transmit_state,
+    transmit_time_satellite_state as core_transmit_time_satellite_state, AppliedMediaCorrections,
+    MediaPredictOptions as CoreMediaPredictOptions,
     MediaPredictedObservables as CoreMediaPredicted, ObservableEphemerisSource,
-    ObservableMediaOptions as CoreObservableMediaOptions, PredictOptions as CorePredictOptions,
-    PredictRequest, PredictedObservables as CorePredicted,
+    ObservableMediaOptions as CoreObservableMediaOptions, ObservablesError,
+    PredictOptions as CorePredictOptions, PredictRequest, PredictedObservables as CorePredicted,
+    TransmitTimeOptions as CoreTransmitTimeOptions, TransmitTimeSatelliteState,
 };
 use sidereon_core::positioning::{
     solve_doppler_velocity as core_solve_doppler_velocity, DopplerVelocityInputs,
@@ -535,6 +541,13 @@ pub fn ionosphere_free_phase_cycles(
 #[wasm_bindgen(js_name = phaseMeters)]
 pub fn phase_meters(phi_cycles: f64, f_hz: f64) -> Result<f64, JsValue> {
     carrier_phase::phase_meters(phi_cycles, f_hz).map_err(carrier_phase_error)
+}
+
+/// Code minus carrier, the pseudorange less the carrier phase in metres: twice the
+/// ionosphere delay, the ambiguity and the multipath.
+#[wasm_bindgen(js_name = codeMinusCarrier)]
+pub fn code_minus_carrier(p_m: f64, phi_cycles: f64, f_hz: f64) -> Result<f64, JsValue> {
+    core_code_minus_carrier(p_m, phi_cycles, f_hz).map_err(carrier_phase_error)
 }
 
 /// Geometry-free phase combination `L_GF = L1 - L2`, metres.
@@ -1967,7 +1980,13 @@ export interface ObservableMediaOptionsInput {
     ionosphere?: boolean | MediaPredictIonosphereOptions | null;
 }
 
-/** Options for `predictWithMedia*` and `predictBatchWithMedia*`. */
+/** Options of `observableMediaCorrections`. */
+export interface ObservableMediaCorrectionOptions extends ObservableMediaOptionsInput {
+    /** The carrier of the ionosphere delay, GPS L1 when left out. */
+    carrierHz?: number | null;
+}
+
+/** Options for `predictWithMedia*`, `predictBatchWithMedia*` and `predictRangesWithMedia`. */
 export interface MediaPredictOptionsInput {
     prediction?: PredictOptions | null;
     media?: ObservableMediaOptionsInput | null;
@@ -2001,7 +2020,7 @@ fn predict_options_strict(options: JsValue, label: &str) -> Result<CorePredictOp
     predict_options(options)
 }
 
-fn parse_media_predict_options<'a>(
+pub(crate) fn parse_media_predict_options<'a>(
     options: JsValue,
     ionex: Option<&'a sidereon_core::atmosphere::Ionex>,
 ) -> Result<CoreMediaPredictOptions<'a>, JsValue> {
@@ -2103,6 +2122,264 @@ fn parse_media_predict_options<'a>(
     Ok(core)
 }
 
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct AppliedMediaCorrectionsJs {
+    troposphere_m: f64,
+    ionosphere_m: f64,
+    total_m: f64,
+}
+
+impl From<AppliedMediaCorrections> for AppliedMediaCorrectionsJs {
+    fn from(media: AppliedMediaCorrections) -> Self {
+        Self {
+            troposphere_m: media.troposphere_m,
+            ionosphere_m: media.ionosphere_m,
+            total_m: media.total_m,
+        }
+    }
+}
+
+/// The delays of the troposphere and the ionosphere on a signal from a stated direction.
+///
+/// These are the delays of `predictWithMedia`. A delay that is not asked for is zero.
+/// `options.carrierHz` is the carrier of the ionosphere delay, GPS L1 when left out; it is
+/// refused without an ionosphere. `ionex` gives the ionosphere unless
+/// `options.ionosphere` states otherwise. `tRxJ2000S` is in GPS time.
+#[wasm_bindgen(js_name = observableMediaCorrections, unchecked_return_type = "AppliedMediaCorrections")]
+pub fn observable_media_corrections(
+    receiver: &crate::dop::Wgs84Geodetic,
+    elevation_rad: f64,
+    azimuth_rad: f64,
+    t_rx_j2000_s: f64,
+    #[wasm_bindgen(unchecked_param_type = "ObservableMediaCorrectionOptions | null | undefined")]
+    options: JsValue,
+    #[wasm_bindgen(unchecked_optional_param_type = "Ionex | null")] ionex: Option<Ionex>,
+) -> Result<JsValue, JsValue> {
+    let options = if options.is_undefined() || options.is_null() {
+        js_sys::Object::new().into()
+    } else {
+        options
+    };
+    reject_unknown_keys(
+        &options,
+        "ObservableMediaCorrectionOptions",
+        &["troposphere", "ionosphere", "carrierHz"],
+    )?;
+    let member = |name: &str| js_sys::Reflect::get(&options, &JsValue::from_str(name));
+    let carrier = member("carrierHz")?;
+    let carrier_hz = if carrier.is_undefined() || carrier.is_null() {
+        None
+    } else {
+        Some(carrier.as_f64().ok_or_else(|| {
+            type_error("ObservableMediaCorrectionOptions.carrierHz must be a number")
+        })?)
+    };
+    let media = CoreObservableMediaOptions::default()
+        .with_troposphere(parse_troposphere_option(member("troposphere")?)?)
+        .with_ionosphere(parse_ionosphere_option_with_hint(
+            member("ionosphere")?,
+            ionex.as_ref().map(|ionex| &ionex.inner),
+            "an Ionex handle",
+        )?);
+    if carrier_hz.is_some() && media.ionosphere.is_none() {
+        return Err(type_error(
+            "carrierHz has no effect without an ionosphere: leave it out",
+        ));
+    }
+    core_observable_media_corrections(
+        receiver.to_core()?,
+        elevation_rad,
+        azimuth_rad,
+        t_rx_j2000_s,
+        carrier_hz.unwrap_or(CorePredictOptions::default().carrier_hz),
+        media,
+    )
+    .map_err(observables_error)
+    .and_then(|media| {
+        to_plain_js(
+            &AppliedMediaCorrectionsJs::from(media),
+            "AppliedMediaCorrections",
+        )
+    })
+}
+
+fn observables_error(error: ObservablesError) -> JsValue {
+    crate::core_error::observables_error_js(&crate::core_error::ObservablesErrorDetail::from(
+        &error,
+    ))
+}
+
+#[wasm_bindgen(typescript_custom_section)]
+const TS_TRANSMIT_STATE: &str = r#"
+/** Options of `transmitTimeSatelliteState`. */
+export interface TransmitTimeOptions {
+    /** Defaults to `true`. */
+    lightTime?: boolean | null;
+    /** Defaults to `true`. */
+    sagnac?: boolean | null;
+    /**
+     * Take a precise product up to 900 s past the records of the satellite. Defaults to
+     * `false`.
+     */
+    extrapolate?: boolean | null;
+}
+
+/** Options of `pseudorangeTransmitState`. */
+export interface PseudorangeTransmitOptions {
+    /** Defaults to `true`. */
+    sagnac?: boolean | null;
+}
+
+/**
+ * The state of a satellite at the emission of a signal. `transmitPositionEcefM` is in the
+ * earth-fixed frame of the emission, `positionEcefM` and `velocityMS` in that of the
+ * reception. From `pseudorangeTransmitState`, and without `sagnac`, all are in the frame of
+ * the emission.
+ */
+export interface TransmitTimeSatelliteState {
+    /** The reception less the emission. */
+    signalFlightTimeS: number;
+    /** `signalFlightTimeS` in whole microseconds. */
+    transmitOffsetUs: number;
+    transmitTimeJ2000S: number;
+    clockS: number | null;
+    transmitPositionEcefM: [number, number, number];
+    positionEcefM: [number, number, number];
+    velocityMS: [number, number, number];
+    geometricRangeM: number;
+    /** From the receiver to the satellite. */
+    losUnit: [number, number, number];
+}
+"#;
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct TransmitTimeSatelliteStateJs {
+    signal_flight_time_s: f64,
+    transmit_offset_us: i64,
+    transmit_time_j2000_s: f64,
+    clock_s: Option<f64>,
+    transmit_position_ecef_m: [f64; 3],
+    position_ecef_m: [f64; 3],
+    velocity_m_s: [f64; 3],
+    geometric_range_m: f64,
+    los_unit: [f64; 3],
+}
+
+fn transmit_state_js(state: TransmitTimeSatelliteState) -> Result<JsValue, JsValue> {
+    to_plain_js(
+        &TransmitTimeSatelliteStateJs {
+            signal_flight_time_s: state.signal_flight_time_s,
+            transmit_offset_us: state.transmit_offset_us,
+            transmit_time_j2000_s: state.transmit_time_j2000_s,
+            clock_s: state.clock_s,
+            transmit_position_ecef_m: state.transmit_position_ecef_m,
+            position_ecef_m: state.position_ecef_m,
+            velocity_m_s: state.velocity_m_s,
+            geometric_range_m: state.geometric_range_m,
+            los_unit: state.los_unit,
+        },
+        "TransmitTimeSatelliteState",
+    )
+}
+
+#[derive(Deserialize, Default)]
+#[serde(rename_all = "camelCase", default)]
+struct TransmitTimeOptionsInput {
+    light_time: Option<bool>,
+    sagnac: Option<bool>,
+    extrapolate: Option<bool>,
+}
+
+/// The state of a satellite at the emission of a signal, from the geometry alone and over
+/// any ephemeris source.
+///
+/// The flight time is iterated from the true time of the reception, `tRxJ2000S` in the time
+/// scale of the source, as in the predictions. `pseudorangeTransmitState` places the
+/// satellite of a measured pseudorange.
+#[wasm_bindgen(
+    js_name = transmitTimeSatelliteState,
+    unchecked_return_type = "TransmitTimeSatelliteState"
+)]
+pub fn transmit_time_satellite_state(
+    source: &EphemerisSource,
+    satellite: &str,
+    receiver_ecef_m: &[f64],
+    t_rx_j2000_s: f64,
+    #[wasm_bindgen(unchecked_optional_param_type = "TransmitTimeOptions | null")] options: JsValue,
+) -> Result<JsValue, JsValue> {
+    let input: TransmitTimeOptionsInput = if options.is_undefined() || options.is_null() {
+        Default::default()
+    } else {
+        crate::decode::from_value(options)
+            .map_err(|e| type_error(&format!("invalid transmit time options: {e}")))?
+    };
+    let mut options = CoreTransmitTimeOptions::default();
+    options.light_time = input.light_time.unwrap_or(options.light_time);
+    options.sagnac = input.sagnac.unwrap_or(options.sagnac);
+    options.extrapolate = input.extrapolate.unwrap_or(options.extrapolate);
+    let sat = parse_sat(satellite)?;
+    let receiver = receiver_ecef(receiver_ecef_m)?;
+    source.with_observable(|source| {
+        core_transmit_time_satellite_state(source, sat, receiver, t_rx_j2000_s, options)
+            .map_err(observables_error)
+            .and_then(transmit_state_js)
+    })
+}
+
+#[derive(Deserialize, Default)]
+#[serde(rename_all = "camelCase", default)]
+struct PseudorangeTransmitOptionsInput {
+    sagnac: Option<bool>,
+}
+
+/// The state of a satellite at the emission of a measured pseudorange, over any ephemeris
+/// source.
+///
+/// The position solves place their satellites this way: `tRxJ2000S` is the time tag of the
+/// receiver, and the emission is that time less the pseudorange over the speed of light and
+/// less the satellite clock. With `sagnac` the range contains the rotation of the Earth to
+/// first order, as `sagnacRangeFirstOrderM` gives it. A pseudorange that is not positive has
+/// no emission and throws.
+#[wasm_bindgen(
+    js_name = pseudorangeTransmitState,
+    unchecked_return_type = "TransmitTimeSatelliteState"
+)]
+pub fn pseudorange_transmit_state(
+    source: &EphemerisSource,
+    satellite: &str,
+    receiver_ecef_m: &[f64],
+    t_rx_j2000_s: f64,
+    pseudorange_m: f64,
+    #[wasm_bindgen(unchecked_optional_param_type = "PseudorangeTransmitOptions | null")]
+    options: JsValue,
+) -> Result<JsValue, JsValue> {
+    let options: PseudorangeTransmitOptionsInput = if options.is_undefined() || options.is_null() {
+        Default::default()
+    } else {
+        crate::decode::from_value(options)
+            .map_err(|e| type_error(&format!("invalid pseudorange transmit options: {e}")))?
+    };
+    let sat = parse_sat(satellite)?;
+    let receiver = receiver_ecef(receiver_ecef_m)?;
+    source.with_observable(|source| {
+        core_pseudorange_transmit_epoch(source, sat, t_rx_j2000_s, pseudorange_m)
+            .and_then(|t_tx_j2000_s| {
+                core_pseudorange_transmit_state(
+                    source,
+                    sat,
+                    receiver,
+                    t_rx_j2000_s,
+                    t_tx_j2000_s,
+                    options.sagnac.unwrap_or(true),
+                )
+            })
+            .map_err(observables_error)
+            .and_then(transmit_state_js)
+    })
+}
+
 /// Predicted GNSS observables paired with optional troposphere and ionosphere
 /// range delays.
 #[wasm_bindgen]
@@ -2148,11 +2425,7 @@ impl MediaPredictedObservables {
     #[wasm_bindgen(getter, unchecked_return_type = "AppliedMediaCorrections")]
     pub fn media(&self) -> Result<JsValue, JsValue> {
         to_plain_js(
-            &serde_json::json!({
-                "troposphereM": self.inner.media.troposphere_m,
-                "ionosphereM": self.inner.media.ionosphere_m,
-                "totalM": self.inner.media.total_m,
-            }),
+            &AppliedMediaCorrectionsJs::from(self.inner.media),
             "AppliedMediaCorrections",
         )
     }

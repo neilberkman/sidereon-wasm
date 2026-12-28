@@ -23,6 +23,16 @@
 - `solution` of a `DgnssSolution`: the corrected position with dilution of precision, covariance, rejected satellites and UT1 mark.
 - `ut1Degraded` of a `StaticSolution`.
 - `residualDiagnostics`: the weighted sum of squares, the normalized residuals and the chi-square test of the residuals of a fit.
+- `gnssVisible`, `gnssVisibilitySeries`, `gnssPasses`, `gnssDopAtEpoch`, `gnssDopSeries`, `gnssDopSeriesWindow`, `pppFdeFloatEpoch`, `solvePppFloatEpochWithRaim`, `solveKinematicPpp` and `correctKinematicState` take every ephemeris source. They took an `Sp3`.
+- `satellites` in the options of `gnssVisible`, `gnssVisibilitySeries` and `gnssPasses`: the satellites to look at. An `EphemerisFunctionSource` does not list its satellites, so these three and the DOP functions need them there.
+- `observableStatesAtJ2000S`, `observableStatesAtSharedJ2000S`, `sampleEphemeris`, `predictRanges`, `predictRangesWithMedia` and `emissionMediaBatch` as functions over any ephemeris source. The methods of `Sp3`, `BroadcastEphemeris` and `PreciseEphemerisInterpolant` stay.
+- `transmitTimeSatelliteState` and `pseudorangeTransmitState`: the state of a satellite when it sent the signal, from the geometry or from a measured pseudorange.
+- `observableMediaCorrections`: the ionosphere and troposphere delay for a direction, without a satellite.
+- `geometryCofactor`, `geometryCofactorFromDesignRows`, `positionCovarianceFromGeometry` and `errorEllipseFromGeometry`: the accuracy that a geometry gives, without a solve. With them `lineOfSightFromAzElDeg`, `ecefToEnuRotation` and `rotateCovarianceEcefToEnuM2`.
+- `sagnacRotateEcefM` and `sagnacRangeFirstOrderM`: the rotation of the Earth during the flight of a signal, for a position and for a range.
+- `codeMinusCarrier`, and `dopplerShiftAt` for `TimeScales` of the caller.
+- `withSsrBiases` of a `PppCorrectionLookup`: the code and phase biases of an SSR store for the observations of a precise point position, with a report for each and the arcs of the phase biases in a `PppPhaseContinuity`. `withObservationBiases` takes biases of the caller, and `ssrCodeBiasM`, `phaseBiasM`, `ssrCodeBiasEnabled` and `phaseBiasEnabled` give what a lookup has.
+- `ssrBiasExclusions` of a `PppFloatSolution` and a `PppFixedSolution`: the observations that were left out because a bias is missing.
 
 ### Changed
 
@@ -52,6 +62,9 @@
 - `hasBroadcastContext` of a `RinexSppSource` is `true` for a navigation product as its ephemeris. It was `false`.
 - `dgnssApply` and the differential solve match corrections by satellite: a rover row `G5` takes the correction of `G05`. It was dropped.
 - `galileoNequickDelay` converts its civil time from the stated `TimeScale` to Galileo System Time. The numbers went into the model as they were, in every scale. Pass `TimeScale.Gst` with the same numbers for the delay as before; for a time in UTC the delay changes by at most about 0.06 %.
+- `ssrBiasExclusions` of a kinematic PPP solution are `PppSsrBiasExclusion` objects: `transmitTimeFailure` has a `kind` with its values, and `application` the whole report of the observation. They were the texts `transmitTimeFailureMessage` and `applicationMessage`, and the interface `PppKinematicSsrBiasExclusion` is gone. Read `transmitTimeFailure?.kind` and `application?.codeStatus` or `phaseStatus`.
+- The physical signal of an SSR bias record is a text such as `"GPS 1C"`. It was a debug text of the engine.
+- `correctKinematicState` leaves the state as it was if it throws. The state could be partly corrected.
 - A call copies the options and the lookups that it gets as handles: `PppRaimConfig`, `PppCycleSlipConfig`, `PppTecConfig`, `PppCorrectionLookup`, `PppRangeCorrections`, `PppReceiverAntennaOptions`, `PppSatelliteClockCorrections`, `PppKinematicConfig` and its parts, `ExactEpoch`, `CartesianState`, `ObservationFilter`, `SignalPolicy`, `AirborneModel`, `DegradationParams`, and the parts of an `Opm`. The caller can use them again and frees them. A call used them up, so a second one with the same handle threw.
 
 ## [4.15.0] - 2026-12-28

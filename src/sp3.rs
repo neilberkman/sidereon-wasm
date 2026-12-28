@@ -2233,8 +2233,9 @@ impl Sp3 {
         #[wasm_bindgen(unchecked_optional_param_type = "EmissionMediaOptions | null")]
         options: JsValue,
     ) -> Result<crate::emission_media::EmissionMediaBatch, JsValue> {
-        crate::emission_media::emission_media_batch_sp3(
+        crate::emission_media::emission_media_batch_over(
             &self.inner,
+            None,
             satellites,
             emission_epochs_j2000_s,
             receiver_ecef_m,
@@ -2256,9 +2257,9 @@ impl Sp3 {
         #[wasm_bindgen(unchecked_optional_param_type = "EmissionMediaOptions | null")]
         options: JsValue,
     ) -> Result<crate::emission_media::EmissionMediaBatch, JsValue> {
-        crate::emission_media::emission_media_batch_sp3_ionex(
+        crate::emission_media::emission_media_batch_over(
             &self.inner,
-            ionex,
+            Some(ionex),
             satellites,
             emission_epochs_j2000_s,
             receiver_ecef_m,

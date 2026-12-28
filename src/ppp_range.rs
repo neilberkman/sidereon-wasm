@@ -296,7 +296,7 @@ fn correction_sat(token: String) -> Result<GnssSatelliteId, JsValue> {
 #[derive(Clone)]
 pub struct PppCorrectionLookup {
     pub(crate) inner: CoreLookup,
-    degraded: Option<&'static str>,
+    pub(crate) degraded: Option<&'static str>,
 }
 
 #[wasm_bindgen]

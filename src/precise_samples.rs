@@ -33,8 +33,10 @@ use sidereon_core::ephemeris::{
 use sidereon_core::observables::{
     observable_states_at_j2000_s as core_observable_states_at_j2000_s,
     observable_states_at_shared_j2000_s as core_observable_states_at_shared_j2000_s,
-    predict_ranges as core_predict_ranges, ObservableEphemerisSource,
-    ObservablesError as CoreObservablesError, RangePrediction, RangePredictionRequest,
+    predict_ranges as core_predict_ranges,
+    predict_ranges_with_media as core_predict_ranges_with_media, MediaRangePrediction,
+    ObservableEphemerisSource, ObservablesError as CoreObservablesError, RangePrediction,
+    RangePredictionRequest,
 };
 use sidereon_core::positioning::EphemerisSource;
 use sidereon_core::GnssSatelliteId;
@@ -75,6 +77,13 @@ export interface RangePrediction {
   satClockS: number | null;
   transmitTimeJ2000S: number;
   satPosEcefM: [number, number, number];
+}
+
+/** A range with the media delays added. */
+export interface MediaRangePrediction {
+  prediction: RangePrediction;
+  rangeM: number;
+  media: AppliedMediaCorrections;
 }
 "#;
 
@@ -1441,75 +1450,187 @@ impl BroadcastEphemeris {
     }
 }
 
-/// Predict geometric ranges for many `(satellite, receiver, epoch)` requests in
-/// one call, over any `ObservableEphemerisSource`.
-///
-/// This is the shared kernel behind the `predictRanges` methods on both source
-/// handles, so the same call accepts an [`Sp3`] product or a
-/// [`PreciseEphemerisSampleSource`] (`source.predictRanges(requests, options)`),
-/// mirroring how the observable batch predictors route both an SP3 and a
-/// broadcast source through one `&dyn ObservableEphemerisSource` path.
-///
-/// `requests` is an array of `{ sat, receiverEcefM, tRxJ2000S }` objects and
-/// `options` the shared `{ carrierHz?, lightTime?, sagnac?, extrapolate? }` predict
-/// options (`carrierHz` is unused for ranges, the others are honored).
-/// Returns an array of `{ geometricRangeM, satClockS, transmitTimeJ2000S,
-/// satPosEcefM }`, index-aligned to `requests`. Throws a `TypeError` for a
-/// malformed request, a `RangeError` for a non-finite receiver or epoch, and an
-/// `Error` if a request has no ephemeris (the first request error aborts the
-/// batch). Delegates to the serial reference kernel
-/// `sidereon_core::observables::predict_ranges`; the binding never spawns a
-/// rayon thread pool.
+fn range_requests(requests: JsValue) -> Result<Vec<RangePredictionRequest>, JsValue> {
+    let requests: Vec<RangeRequestJs> = crate::decode::from_value(requests)
+        .map_err(|e| type_error(&format!("invalid requests: {e}")))?;
+    requests
+        .iter()
+        .enumerate()
+        .map(|(i, request)| {
+            let sat = parse_sat(&request.sat)?;
+            if request.receiver_ecef_m.iter().any(|c| !c.is_finite()) {
+                return Err(range_error(&format!(
+                    "requests[{i}].receiverEcefM must contain only finite values"
+                )));
+            }
+            if !request.t_rx_j2000_s.is_finite() {
+                return Err(range_error(&format!(
+                    "requests[{i}].tRxJ2000S must be a finite number"
+                )));
+            }
+            Ok(RangePredictionRequest::new(
+                sat,
+                request.receiver_ecef_m,
+                request.t_rx_j2000_s,
+            ))
+        })
+        .collect()
+}
+
+const NO_RANGE: RangePrediction = RangePrediction {
+    geometric_range_m: 0.0,
+    sat_clock_s: None,
+    transmit_time_j2000_s: 0.0,
+    sat_pos_ecef_m: [0.0; 3],
+};
+
+impl From<RangePrediction> for RangePredictionJs {
+    fn from(p: RangePrediction) -> Self {
+        Self {
+            geometric_range_m: p.geometric_range_m,
+            sat_clock_s: p.sat_clock_s,
+            transmit_time_j2000_s: p.transmit_time_j2000_s,
+            sat_pos_ecef_m: p.sat_pos_ecef_m,
+        }
+    }
+}
+
 pub(crate) fn predict_ranges_over(
     source: &dyn ObservableEphemerisSource,
     requests: JsValue,
     options: JsValue,
 ) -> Result<JsValue, JsValue> {
-    let requests: Vec<RangeRequestJs> = crate::decode::from_value(requests)
-        .map_err(|e| type_error(&format!("invalid requests: {e}")))?;
-
-    let mut core_requests = Vec::with_capacity(requests.len());
-    for (i, request) in requests.iter().enumerate() {
-        let sat = parse_sat(&request.sat)?;
-        if request.receiver_ecef_m.iter().any(|c| !c.is_finite()) {
-            return Err(range_error(&format!(
-                "requests[{i}].receiverEcefM must contain only finite values"
-            )));
-        }
-        if !request.t_rx_j2000_s.is_finite() {
-            return Err(range_error(&format!(
-                "requests[{i}].tRxJ2000S must be a finite number"
-            )));
-        }
-        core_requests.push(RangePredictionRequest::new(
-            sat,
-            request.receiver_ecef_m,
-            request.t_rx_j2000_s,
-        ));
-    }
-
+    let requests = range_requests(requests)?;
     let options = crate::observables::predict_options(options)?;
+    let mut out = vec![NO_RANGE; requests.len()];
+    core_predict_ranges(source, &requests, options, &mut out).map_err(observables_error_to_js)?;
+    to_js(
+        &out.into_iter()
+            .map(Into::into)
+            .collect::<Vec<RangePredictionJs>>(),
+    )
+}
+
+/// Geometric ranges of many `(satellite, receiver, epoch)` requests, over any ephemeris
+/// source.
+///
+/// `tRxJ2000S` is in the time scale of the source. The results have the order of
+/// `requests`. The first request without an ephemeris or with a malformed value ends the
+/// call with its error. `carrierHz` is refused: it has no effect on a range.
+#[wasm_bindgen(js_name = predictRanges, unchecked_return_type = "RangePrediction[]")]
+pub fn predict_ranges(
+    source: &crate::ephemeris_source::EphemerisSource,
+    #[wasm_bindgen(unchecked_param_type = "readonly RangePredictionRequest[]")] requests: JsValue,
+    #[wasm_bindgen(unchecked_optional_param_type = "PredictOptions | null")] options: JsValue,
+) -> Result<JsValue, JsValue> {
+    source.with_observable(|source| predict_ranges_over(source, requests, options))
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct MediaRangePredictionJs {
+    prediction: RangePredictionJs,
+    range_m: f64,
+    media: crate::observables::AppliedMediaCorrectionsJs,
+}
+
+/// The ranges of `predictRanges` with the delays of the troposphere and the ionosphere.
+///
+/// `options` and `ionex` are those of `predictWithMedia`.
+#[wasm_bindgen(js_name = predictRangesWithMedia, unchecked_return_type = "MediaRangePrediction[]")]
+pub fn predict_ranges_with_media(
+    source: &crate::ephemeris_source::EphemerisSource,
+    #[wasm_bindgen(unchecked_param_type = "readonly RangePredictionRequest[]")] requests: JsValue,
+    #[wasm_bindgen(unchecked_optional_param_type = "MediaPredictOptionsInput | null")]
+    options: JsValue,
+    #[wasm_bindgen(unchecked_optional_param_type = "Ionex | null")] ionex: Option<
+        crate::ionex::Ionex,
+    >,
+) -> Result<JsValue, JsValue> {
+    let requests = range_requests(requests)?;
+    let options = crate::observables::parse_media_predict_options(
+        options,
+        ionex.as_ref().map(|ionex| &ionex.inner),
+    )?;
     let mut out = vec![
-        RangePrediction {
-            geometric_range_m: 0.0,
-            sat_clock_s: None,
-            transmit_time_j2000_s: 0.0,
-            sat_pos_ecef_m: [0.0; 3],
+        MediaRangePrediction {
+            prediction: NO_RANGE,
+            range_m: 0.0,
+            media: Default::default(),
         };
-        core_requests.len()
+        requests.len()
     ];
+    source.with_observable(|source| {
+        core_predict_ranges_with_media(source, &requests, options, &mut out)
+            .map_err(observables_error_to_js)
+    })?;
+    to_js(
+        &out.into_iter()
+            .map(|range| MediaRangePredictionJs {
+                prediction: range.prediction.into(),
+                range_m: range.range_m,
+                media: range.media.into(),
+            })
+            .collect::<Vec<_>>(),
+    )
+}
 
-    core_predict_ranges(source, &core_requests, options, &mut out)
-        .map_err(observables_error_to_js)?;
+/// Earth-fixed positions and clocks for pairs of a satellite and an epoch, from any
+/// ephemeris source.
+///
+/// `epochsJ2000S[i]`, in the time scale of the source, belongs to `satellites[i]`. An
+/// element without a state has its error in `elementResults[i]`.
+#[wasm_bindgen(
+    js_name = observableStatesAtJ2000S,
+    unchecked_return_type = "PreciseObservableStateBatch"
+)]
+pub fn observable_states_at_j2000_s(
+    source: &crate::ephemeris_source::EphemerisSource,
+    #[wasm_bindgen(unchecked_param_type = "readonly string[]")] satellites: JsValue,
+    #[wasm_bindgen(unchecked_param_type = "NumberArray")] epochs_j2000_s: JsValue,
+) -> Result<JsValue, JsValue> {
+    source.with_observable(|source| {
+        observable_states_at_j2000_s_over(source, satellites, epochs_j2000_s)
+    })
+}
 
-    let results: Vec<RangePredictionJs> = out
-        .into_iter()
-        .map(|p| RangePredictionJs {
-            geometric_range_m: p.geometric_range_m,
-            sat_clock_s: p.sat_clock_s,
-            transmit_time_j2000_s: p.transmit_time_j2000_s,
-            sat_pos_ecef_m: p.sat_pos_ecef_m,
-        })
+/// Earth-fixed positions and clocks of many satellites at one epoch, from any ephemeris
+/// source. The result is that of `observableStatesAtJ2000S`.
+#[wasm_bindgen(
+    js_name = observableStatesAtSharedJ2000S,
+    unchecked_return_type = "PreciseObservableStateBatch"
+)]
+pub fn observable_states_at_shared_j2000_s(
+    source: &crate::ephemeris_source::EphemerisSource,
+    #[wasm_bindgen(unchecked_param_type = "readonly string[]")] satellites: JsValue,
+    epoch_j2000_s: f64,
+) -> Result<JsValue, JsValue> {
+    source.with_observable(|source| {
+        observable_states_at_shared_j2000_s_over(source, satellites, epoch_j2000_s)
+    })
+}
+
+/// Positions and clocks from `startJ2000S` to `stopJ2000S` every `stepS` seconds, from any
+/// ephemeris source and in its time scale.
+///
+/// `satellites` are all of the source when `null` or left out; an
+/// `EphemerisFunctionSource` lists none and requires them. A row without a state is a
+/// `"gap"`.
+#[wasm_bindgen(js_name = sampleEphemeris, unchecked_return_type = "EphemerisSampleRow[]")]
+pub fn sample_ephemeris(
+    source: &crate::ephemeris_source::EphemerisSource,
+    #[wasm_bindgen(unchecked_param_type = "readonly string[] | null | undefined")]
+    satellites: Option<Vec<String>>,
+    start_j2000_s: f64,
+    stop_j2000_s: f64,
+    step_s: f64,
+) -> Result<JsValue, JsValue> {
+    let satellites = source
+        .satellites_or(satellites)?
+        .iter()
+        .map(ToString::to_string)
         .collect();
-    to_js(&results)
+    source.with_observable(|source| {
+        sample_over(source, satellites, start_j2000_s, stop_j2000_s, step_s)
+    })
 }

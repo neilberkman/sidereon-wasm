@@ -6,21 +6,20 @@ use serde::{Deserialize, Serialize};
 use wasm_bindgen::prelude::*;
 
 use sidereon_core::astro::time::DegradeReason;
-use sidereon_core::positioning::EphemerisSource;
 use sidereon_core::precise_positioning::{
     correct_kinematic_state as core_correct, predict_kinematic_state as core_predict,
     solve_kinematic_ppp as core_solve, KinematicConfig, KinematicEpochSolution,
     KinematicEpochStatus, KinematicMotionModel, KinematicPositionProcessNoise,
     KinematicProcessNoise, KinematicSolveError, KinematicState, KinematicUpdateSummary,
-    MissingCorrection, NoEphemerisReason, SsrBiasExclusion,
+    MissingCorrection, NoEphemerisReason,
 };
 
+use crate::ephemeris_source::EphemerisSource;
 use crate::error::type_error;
 use crate::ppp::{
     epoch_from_js, epochs_from_js, unplaced_observations, TroposphereInput, WeightsInput,
 };
 use crate::ppp_range::PppRangeCorrections;
-use crate::sp3::Sp3;
 
 fn to_js<T: Serialize>(value: &T) -> JsValue {
     value
@@ -460,39 +459,6 @@ impl PppKinematicConfig {
     }
 }
 
-#[derive(Serialize)]
-#[serde(rename_all = "camelCase")]
-struct ExclusionJs<'a> {
-    epoch_index: usize,
-    satellite_id: &'a str,
-    ambiguity_id: &'a str,
-    code_bias_missing: bool,
-    phase_bias_missing: bool,
-    transmit_time_failure_message: Option<String>,
-    application_message: Option<String>,
-}
-fn exclusions(rows: &[SsrBiasExclusion]) -> JsValue {
-    to_js(
-        &rows
-            .iter()
-            .map(|v| ExclusionJs {
-                epoch_index: v.epoch_index,
-                satellite_id: &v.satellite_id,
-                ambiguity_id: &v.ambiguity_id,
-                code_bias_missing: v.code_bias_missing,
-                phase_bias_missing: v.phase_bias_missing,
-                // These nested core report types do not implement Display or serde yet;
-                // Debug is retained only as a message, never as a discriminator.
-                transmit_time_failure_message: v
-                    .transmit_time_failure
-                    .as_ref()
-                    .map(|x| format!("{x:?}")),
-                application_message: v.application.as_ref().map(|x| format!("{x:?}")),
-            })
-            .collect::<Vec<_>>(),
-    )
-}
-
 /// Summary of one core measurement update.
 #[wasm_bindgen]
 pub struct PppKinematicUpdateSummary {
@@ -508,9 +474,9 @@ impl PppKinematicUpdateSummary {
     pub fn sats(&self) -> Vec<String> {
         self.inner.used_sats.clone()
     }
-    #[wasm_bindgen(getter,js_name=ssrBiasExclusions, unchecked_return_type = "PppKinematicSsrBiasExclusion[]")]
-    pub fn exclusions(&self) -> JsValue {
-        exclusions(&self.inner.ssr_bias_exclusions)
+    #[wasm_bindgen(getter,js_name=ssrBiasExclusions, unchecked_return_type = "PppSsrBiasExclusion[]")]
+    pub fn exclusions(&self) -> Result<JsValue, JsValue> {
+        crate::ppp_ssr::exclusions_js(&self.inner.ssr_bias_exclusions)
     }
     #[wasm_bindgen(getter,js_name=unplacedObservations, unchecked_return_type = "PppUnplacedObservation[]")]
     pub fn unplaced(&self) -> JsValue {
@@ -560,9 +526,9 @@ impl PppKinematicEpochSolution {
     pub fn rms(&self) -> f64 {
         self.inner.innovation_rms_m
     }
-    #[wasm_bindgen(getter,js_name=ssrBiasExclusions, unchecked_return_type = "PppKinematicSsrBiasExclusion[]")]
-    pub fn exclusions(&self) -> JsValue {
-        exclusions(&self.inner.ssr_bias_exclusions)
+    #[wasm_bindgen(getter,js_name=ssrBiasExclusions, unchecked_return_type = "PppSsrBiasExclusion[]")]
+    pub fn exclusions(&self) -> Result<JsValue, JsValue> {
+        crate::ppp_ssr::exclusions_js(&self.inner.ssr_bias_exclusions)
     }
     #[wasm_bindgen(getter,js_name=unplacedObservations, unchecked_return_type = "PppUnplacedObservation[]")]
     pub fn unplaced(&self) -> JsValue {
@@ -599,10 +565,11 @@ pub fn predict(
     .map_err(solve_error)
 }
 
-/// Correct a mutable kinematic state with one PPP epoch.
+/// Correct a mutable kinematic state with one PPP epoch, over any ephemeris source. A call
+/// that throws leaves the state as it was.
 #[wasm_bindgen(js_name=correctKinematicState)]
 pub fn correct(
-    source: &Sp3,
+    source: &EphemerisSource,
     epoch_index: f64,
     #[wasm_bindgen(unchecked_param_type = "PppEpoch")] epoch: JsValue,
     state: &mut PppKinematicState,
@@ -610,37 +577,42 @@ pub fn correct(
 ) -> Result<PppKinematicUpdateSummary, JsValue> {
     let epoch_index = crate::error::index_arg(epoch_index, "epochIndex")?;
 
-    let epoch = epoch_from_js(epoch, source.inner.query_time_scale())?;
-    core_correct(
-        &source.inner,
-        epoch_index,
-        &epoch,
-        &mut state.inner,
-        &mut state.covariance_m2,
-        &config.inner,
-    )
-    .map(|inner| PppKinematicUpdateSummary { inner })
-    .map_err(solve_error)
+    let epoch = epoch_from_js(epoch, source.time_scale())?;
+    let mut corrected = state.clone();
+    let summary = source.with_observable(|source| {
+        core_correct(
+            source,
+            epoch_index,
+            &epoch,
+            &mut corrected.inner,
+            &mut corrected.covariance_m2,
+            &config.inner,
+        )
+        .map(|inner| PppKinematicUpdateSummary { inner })
+        .map_err(solve_error)
+    })?;
+    *state = corrected;
+    Ok(summary)
 }
 
-/// Solve an ordered epoch sequence with the core kinematic PPP driver.
+/// Solve an ordered epoch sequence with the kinematic PPP filter, over any ephemeris source.
 #[wasm_bindgen(js_name=solveKinematicPpp)]
 pub fn solve(
-    source: &Sp3,
+    source: &EphemerisSource,
     #[wasm_bindgen(unchecked_param_type = "readonly PppEpoch[]")] epochs: JsValue,
     config: Option<PppKinematicConfig>,
 ) -> Result<Vec<PppKinematicEpochSolution>, JsValue> {
-    core_solve(
-        &source.inner,
-        &epochs_from_js(epochs, source.inner.query_time_scale())?,
-        config.map_or_else(KinematicConfig::default, |v| v.inner),
-    )
-    .map(|v| {
-        v.into_iter()
-            .map(|inner| PppKinematicEpochSolution { inner })
-            .collect()
+    let epochs = epochs_from_js(epochs, source.time_scale())?;
+    let config = config.map_or_else(KinematicConfig::default, |v| v.inner);
+    source.with_observable(|source| {
+        core_solve(source, &epochs, config)
+            .map(|v| {
+                v.into_iter()
+                    .map(|inner| PppKinematicEpochSolution { inner })
+                    .collect()
+            })
+            .map_err(solve_error)
     })
-    .map_err(solve_error)
 }
 
 #[wasm_bindgen(typescript_custom_section)]
@@ -654,7 +626,6 @@ export interface PppKinematicVmfSample { mjd: number; ah: number; aw: number; }
 /** State all three weather values or none. Without them, the default, the filter takes the standard atmosphere at the height of the receiver. */
 export interface PppKinematicTroposphereOptions { enabled: boolean; estimateZtd: boolean; estimateTropoGradients: boolean; pressureHpa?: number; temperatureK?: number; relativeHumidity?: number; vmf1: PppKinematicVmfSample[]; }
 export interface PppKinematicMeasurementOptions { weights: PppKinematicMeasurementWeights; tropo: PppKinematicTroposphereOptions; }
-export interface PppKinematicSsrBiasExclusion { epochIndex: number; satelliteId: string; ambiguityId: string; codeBiasMissing: boolean; phaseBiasMissing: boolean; transmitTimeFailureMessage?: string; applicationMessage?: string; }
 export type PppKinematicNoEphemerisReason = { kind: "NO_EPHEMERIS" | "MISSING_SATELLITE_CLOCK"; message: string } | { kind: "REASON"; detail: string; message: string };
 export type PppKinematicSolveErrorDetail =
   | { family: "KinematicSolveError"; kind: "NO_EPHEMERIS"; satelliteId: string; reason: PppKinematicNoEphemerisReason; message: string }

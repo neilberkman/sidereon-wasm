@@ -795,6 +795,10 @@ impl TimeScales {
         })
     }
 
+    pub(crate) fn core(&self) -> &CoreTimeScales {
+        &self.inner
+    }
+
     pub(crate) fn from_core(inner: CoreTimeScales) -> Self {
         Self { inner }
     }

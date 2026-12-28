@@ -20,6 +20,11 @@
   "PiecewiseOrbit#position": ["0"],
   "PiecewiseOrbit#positionVelocity": ["0"],
   "PiecewiseOrbit#segmentIndexAt": ["0"],
+  "PppCorrectionLookup#withSsrBiases": [
+    "1 [].civil",
+    "1 [].observations.[]",
+    "1 [].observations.[].signals"
+  ],
   "PppCorrectionLookup.fromCorrections": ["0"],
   "PreciseEphemerisInterpolant.fromSamples": ["0 []"],
   "ReducedOrbit#position": ["0"],
@@ -56,10 +61,12 @@
   "coe2mee": ["0"],
   "coe2rv": ["0"],
   "computeAllanDeviations": ["0 series"],
+  "correctKinematicState": ["2 civil", "2 observations.[]"],
   "cwPropagate": ["0"],
   "datedRecords": ["0 []"],
   "detectCycleSlips": ["0 []"],
   "dgnssApply": ["0 []", "1 []"],
+  "dgnssCorrections": ["1 baseObservations.[]"],
   "diff": ["0 []", "1 []"],
   "encodeHasMt1": ["0"],
   "encodeHasMt1WithContext": ["0"],
@@ -173,7 +180,10 @@
   "solveRtkFixed": ["0 epochs.[]"],
   "solveRtkFloat": ["0 epochs.[]"],
   "solveRtklib": ["1 observations.[]"],
+  "solveSpp": ["1 observations.[]"],
+  "solveSppBatch": ["1 [].observations.[]"],
   "solveSppSbas": ["3 observations.[]"],
+  "solveSppWithFde": ["1 observations.[]"],
   "solveSppWithSsrExactEpoch": ["2 observations.[]"],
   "solveStatic": ["1 [].observations.[]"],
   "solveStaticRtkArc": [
@@ -186,6 +196,7 @@
   "solveVelocityLeastSquares": ["0 []"],
   "solveWideLaneFixedRtkArc": ["0 [].observations.[]"],
   "solveWithExactEpoch": ["1 observations.[]"],
+  "solveWithFallback": ["2 observations.[]", "4 observations.[]"],
   "sourceCrlb": ["0 []"],
   "sourceDop": ["0 []"],
   "splitPppFloatCycleSlipEpochs": ["0 []"],
@@ -197,10 +208,5 @@
   "validateAgainstSp3Ids": ["0 []"],
   "velocityMatchOutage": ["0 []", "1"],
   "velocityMidas": ["0 frame.reference", "0 samples.[]"],
-  "weightVector": ["0 []"],
-  "solveSpp": ["1 observations.[]"],
-  "solveSppBatch": ["1 [].observations.[]"],
-  "solveSppWithFde": ["1 observations.[]"],
-  "dgnssCorrections": ["1 baseObservations.[]"],
-  "solveWithFallback": ["2 observations.[]", "4 observations.[]"]
+  "weightVector": ["0 []"]
 }
