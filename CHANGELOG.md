@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [4.14.0] - 2026-12-27
+
 ### Added
 
 - `orbitResidualTolerance` of `sp3OrbitEvents`: the hold-out tolerance that follows the orbit of the satellite, as in the continuity checks.
@@ -10,6 +12,7 @@
 
 ### Changed
 
+- Engine update to the published `sidereon` and `sidereon-core` 4.14.0 releases.
 - `sp3OrbitEvents` judges the hold-out residual by `orbitResidualTolerance`, no longer by a flat 1 m. A stated `holdOutToleranceM` is used as a flat tolerance instead, and `null` for either still leaves the check out. For the nearly circular GNSS orbits the tolerance is lower than 1 m, so smaller discontinuities are found, and an event can begin and end a few samples farther out. A satellite without built-in orbit limits, such as one of SBAS or NavIC, is listed as untested, until limits are stated in `orbitResidualTolerance` or a flat tolerance in `holdOutToleranceM`. At a spacing of 1800 s the interpolation error is too large for the check for most satellites, and those spans are listed as untested as well.
 - TypeScript declarations: every parameter that was `any` has its own type, and so have the results and properties whose shape is fixed. The compiler reports a misspelled property, a missing one or a value of the wrong type. The names, shapes and defaults that the functions accept are the same as before. Code that passed or read such a value under another type may need a change to compile.
 - TypeScript declarations: `FusionConfig`, `FusionState` and the other fusion interfaces list their properties and have no index signature. `ImuSampleInput` is a union of a rate sample and an increment sample.
