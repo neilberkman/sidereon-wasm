@@ -29,6 +29,7 @@ mod body_frames;
 mod broadcast_comparison;
 mod broadcast_fit;
 mod broadcast_parameters;
+mod callback;
 mod cdm;
 mod celestrak;
 mod clock_stability;
@@ -58,6 +59,7 @@ mod error;
 mod error_metrics;
 mod estimation;
 mod estimation_strategy;
+mod event_finder;
 mod events;
 mod exact;
 mod exact_cache;
@@ -108,6 +110,7 @@ mod orbit_fit_error;
 mod orbit_parameters;
 mod orbit_scoring;
 mod orbit_state;
+mod perturbations;
 mod positioning_error;
 mod ppp;
 mod ppp_corrections;
@@ -120,6 +123,7 @@ mod ppp_tec;
 mod ppp_velocity;
 mod precise_samples;
 mod prediction_quality;
+mod product_catalog;
 mod propagation;
 mod qc;
 mod radiation_pressure;
@@ -247,9 +251,10 @@ pub use conjunction::{
 };
 pub use constellation::{
     changed_js, dated_records, diff_js, from_celestrak_json, from_celestrak_json_lenient,
-    from_sat_metadata_at, glonass_fdma_channel_js, gnss_sp3_id_js, is_valid_js, merge_navcen_at_js,
-    merge_navcen_js, merge_sat_metadata_at, parse_navcen, parse_navcen_at, to_csv_js,
-    validate_against_sp3_ids_js, validate_js,
+    from_sat_metadata_at, galileo_prn_for_gsat_js, glonass_fdma_channel_js,
+    glonass_slot_for_number_js, gnss_sp3_id_js, is_valid_js, merge_navcen_at_js, merge_navcen_js,
+    merge_sat_metadata_at, parse_navcen, parse_navcen_at, to_csv_js, validate_against_sp3_ids_js,
+    validate_js,
 };
 pub use covariance::{
     covariance6_km_to_m, covariance6_m_to_km, eci_to_rtn_covariance6, interpolate_covariance6,
@@ -312,6 +317,9 @@ pub use estimation::{
     TrackFilter, TrackFilterConfig, TrackRtsHistory, TrackRtsHistoryBuilder,
 };
 pub use estimation_strategy::{ambiguity_id_policy, describe_estimation_strategy};
+pub use event_finder::{
+    bisect_crossing, bisect_crossing_by_iterations, sign_change_bracketed, EventFinder,
+};
 pub use events::{
     angular_separation, angular_separation_coords, beta_angle, beta_angle_from_state,
     earth_angular_radius, eclipse_status, moon_angle, phase_angle, position_angle, shadow_fraction,
@@ -435,7 +443,8 @@ pub use ionex::{
     TecGrid, TecGridEpoch, TecGridEvalOptions, TecGridShellGeometry,
 };
 pub use ionosphere::{
-    galileo_nequick_delay, klobuchar_delay, nequick_g_delay_m_js, nequick_g_stec_tecu_js,
+    broadcast_ionosphere_delay, galileo_effective_ionisation_level, galileo_nequick_delay,
+    klobuchar_delay, nequick_g_delay_m_js, nequick_g_stec_tecu_js,
 };
 pub use lambert::{lambert_battin, LambertTransfer};
 pub use least_squares::{covariance_from_jacobian, hessian_trace, normal_covariance};
@@ -514,6 +523,10 @@ pub use orbit_determination::{
     fit_sp3_precise_orbits, fit_sp3_precise_orbits_with_validity, orbit_fit_options_trust_region,
     OrbitFitEstimator, OrientedPreciseEphemerisStateSample,
 };
+pub use perturbations::{
+    difference_quotient_partials, pole_tide_correction, solid_earth_tide_corrections,
+    solid_earth_tide_corrections_for_bodies, state_derivative, StateDerivative,
+};
 pub use ppp::{
     default_ppp_auto_init_strategy, ppp_filter_update, solve_ppp_auto_init_fixed_js,
     solve_ppp_auto_init_fixed_with_strategy_js, solve_ppp_auto_init_float_js,
@@ -586,6 +599,16 @@ pub use prediction_quality::{
     default_grid_longitudes, max_grid_receivers, max_span_epochs, prediction_continuity,
     ComparedSource, PredictionContinuityReport, PredictionEpochSeries, PredictionQualityReport,
     PredictionSpan, ReceiverGrid,
+};
+pub use product_catalog::{
+    analysis_centers, default_sample, dted_block_dir, dted_cache_relpath, dted_tile_filename,
+    gim_date_candidates, hgt_to_dted, latest_ultra_issue, latest_ultra_sp3, no_open_mirrors,
+    parse_skadi_tile_id, predicted_day_offset, product_catalog, product_convention,
+    product_date_from_gps_week, product_gps_week, product_types, require_open_mirror,
+    resolve_first_published, skadi_archive_url, skadi_band, skadi_source, skadi_tile_id,
+    space_weather_archive_url, space_weather_cache_relpath, space_weather_filename,
+    space_weather_source, station_observation_file, terrain_tile_index, ultra_issue_candidates,
+    ultra_sp3_locations,
 };
 pub use propagation::{
     propagate_state, propagate_state_with_space_weather, Ephemeris, StatePropagator,

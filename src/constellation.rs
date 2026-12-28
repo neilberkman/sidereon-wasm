@@ -17,7 +17,9 @@ use sidereon_core::constellation::{
     changed as core_changed, dated_records as core_dated_records, diff as core_diff,
     from_celestrak_omm, from_celestrak_omm_lenient,
     from_sat_metadata_at as core_from_sat_metadata_at,
-    glonass_fdma_channel as core_glonass_fdma_channel, gnss_sp3_id as core_gnss_sp3_id,
+    galileo_prn_for_gsat as core_galileo_prn_for_gsat,
+    glonass_fdma_channel as core_glonass_fdma_channel,
+    glonass_slot_for_number as core_glonass_slot_for_number, gnss_sp3_id as core_gnss_sp3_id,
     is_valid as core_is_valid, merge_navcen, merge_navcen_at as core_merge_navcen_at,
     merge_sat_metadata_at as core_merge_sat_metadata_at, parse_navcen as core_parse_navcen,
     parse_navcen_at as core_parse_navcen_at, to_csv, validate as core_validate,
@@ -743,6 +745,24 @@ pub fn gnss_sp3_id_js(system: &str, prn: f64) -> Result<String, JsValue> {
 pub fn glonass_fdma_channel_js(slot: f64) -> Result<Option<i8>, JsValue> {
     let slot = crate::error::u16_arg(slot, "slot")?;
     Ok(core_glonass_fdma_channel(slot))
+}
+
+/// The orbital slot of a GLONASS satellite from its number, the one in the names of
+/// CelesTrak, from the published table. `undefined` for a number without a slot.
+#[wasm_bindgen(js_name = glonassSlotForNumber)]
+pub fn glonass_slot_for_number_js(number: f64) -> Result<Option<u16>, JsValue> {
+    Ok(core_glonass_slot_for_number(crate::error::u16_arg(
+        number, "number",
+    )?))
+}
+
+/// The number of a Galileo satellite in its signals, the 11 of `"E11"`, from its GSAT
+/// number, the 101 of `GSAT0101`. `undefined` for a number without one.
+#[wasm_bindgen(js_name = galileoPrnForGsat)]
+pub fn galileo_prn_for_gsat_js(gsat: f64) -> Result<Option<u16>, JsValue> {
+    Ok(core_galileo_prn_for_gsat(crate::error::u16_arg(
+        gsat, "gsat",
+    )?))
 }
 
 /// Parse NAVCEN's GPS constellation status HTML into status rows.

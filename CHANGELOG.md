@@ -90,6 +90,18 @@
 - `sunMoonEciAt` and `sunMoonEcefAt` for one epoch, `sunMoonEcefWithValidity`, and `observeBarycentricStateWithValidity`.
 - `statusWithModel`: the eclipse status with a chosen figure of the Earth and without the Moon.
 - `spkSegmentState`: the state of one segment of a kernel by itself.
+- `EventFinder` searches a function of the caller in a window of time: `findCrossings`, `findExtrema` and `findStateChanges`. `bisectCrossing`, `bisectCrossingByIterations` and `signChangeBracketed` refine one crossing between two times.
+- `ForceModel.fromOptions`: the force of the `forceModel` options of a propagation as a handle. `stateDerivative` gives the rates of a state under a force, and `differenceQuotientPartials` the derivatives of the acceleration of a force or of a function of the caller.
+- `solidEarthTideCorrections`, `solidEarthTideCorrectionsForBodies` and `poleTideCorrection`: the changes of the gravity coefficients by the tides. The options of both tides take their constants, such as `muEarthKm3S2`, and those of the solid tide `frequencyDependent`.
+- `stateAt` of a `DenseOutput`: the state at a time between the steps. `stats` of a `PropagationResult`: the accepted and rejected steps and the evaluations of the forces.
+- `crossings` of a `Geofence`: where a sequence of positions without uncertainty enters and leaves.
+- `broadcastIonosphereDelay`: the delay by the Klobuchar or the Galileo model, with one call for both and the time as a `ClockInstant`. `galileoEffectiveIonisationLevel`: the ionisation level of the Galileo model.
+- `glonassSlotForNumber` and `galileoPrnForGsat`: the slot of a GLONASS satellite and the PRN of a Galileo satellite from their numbers.
+- `productCatalog`, `analysisCenters`, `productTypes`, `productConvention`, `noOpenMirrors`, `requireOpenMirror` and `defaultSample`: the centers with their products, archives and issues. `productDateFromGpsWeek` and `productGpsWeek` convert a date.
+- `ultraIssueCandidates`, `latestUltraIssue`, `latestUltraSp3` and `ultraSp3Locations`: the issues of ultra-rapid orbits and their addresses. `gimDateCandidates` and `predictedDayOffset`: the dates to try for an ionosphere map.
+- `resolveFirstPublished`: the first of a list of products, of any center and family, that an archive listing has.
+- `stationObservationFile`, `spaceWeatherFilename`, `spaceWeatherArchiveUrl`, `spaceWeatherCacheRelpath` and `spaceWeatherSource`: names and addresses of station observations and space weather.
+- `terrainTileIndex`, `skadiTileId`, `parseSkadiTileId`, `skadiBand`, `skadiArchiveUrl`, `skadiSource`, `dtedTileFilename`, `dtedBlockDir` and `dtedCacheRelpath`: names and addresses of terrain tiles. `hgtToDted` converts an SRTM tile to DTED.
 
 ### Changed
 
@@ -141,6 +153,7 @@
 - The errors of `relativeState` and `cwPropagate` name the state and the value that they refuse, such as `chief: zero position vector`. They held a debug text such as `ZeroPosition`.
 - A call copies the handles that it gets in an array, and the caller frees them: the `Sp3` products of `mergeSp3`, `selectSp3` and `solveWithFallback`, the `Ionex` products of `selectIonex`, the records of `encodeRinexNav`, the stations of `coverageLookAngles`, the samples of the orbit fits and of the Earth orientation providers, the epochs of `propagateVariational`, the models of a `CompositeForceModel`, the parts of an `Oem` and an `Opm`, the parts of the receiver antenna options, and the instants and samples of the orbit scoring. A call used them up, so a second one with the same handle threw. Code that did not free them has to do so now.
 - `observe`, `observeSpkBody`, `observeBarycentricState`, `sunMoonGcrsAt` and their forms with `WithValidity` take the epoch as unix microseconds, an `Instant` or `TimeScales`. The first three took only microseconds, and `sunMoonGcrsAt` only an `Instant`. The argument is named `epoch` in errors; it was `epochUnixUs`.
+- An error of `nmeaWriteGga` for a coordinate names `latDeg` or `lonDeg` in the `field` of its `detail`. It named neither.
 
 ## [4.15.0] - 2026-12-28
 

@@ -759,6 +759,8 @@ const FIELDS = {
   codes: "signals",
   "outlierReject.clockToleranceS": "clock_tolerance_s",
   tow_s: "time_of_week_s",
+  latDeg: "latitude_deg",
+  lonDeg: "longitude_deg",
 };
 
 /** Engine texts without a detail, and what they refuse. */

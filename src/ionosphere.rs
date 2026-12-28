@@ -16,13 +16,13 @@ use serde::{Deserialize, Deserializer};
 use wasm_bindgen::prelude::*;
 
 use sidereon_core::atmosphere::ionosphere::{
-    ionosphere_delay, klobuchar_native, nequick_g_delay_m_with_arithmetic,
-    nequick_g_stec_tecu_with_arithmetic, GalileoNequickCoeffs, IonoModel, KlobucharParams,
-    NequickGArithmetic, NequickGRayEval,
+    galileo_effective_ionisation_level as core_effective_ionisation_level, ionosphere_delay,
+    klobuchar_native, nequick_g_delay_m_with_arithmetic, nequick_g_stec_tecu_with_arithmetic,
+    GalileoNequickCoeffs, IonoModel, KlobucharParams, NequickGArithmetic, NequickGRayEval,
 };
 use sidereon_core::Wgs84Geodetic;
 
-use crate::error::{engine_error, type_error};
+use crate::error::{engine_error, range_error, type_error};
 use crate::marshal::{instant_from_civil_fields, time_input_error};
 
 /// pi/180 as a single rounded constant, matching the engine's other bindings.
@@ -77,6 +77,129 @@ pub fn klobuchar_delay(
         frequency_hz,
     )
     .map_err(engine_error)
+}
+
+#[wasm_bindgen(typescript_custom_section)]
+const TS_BROADCAST_IONOSPHERE: &str = r#"
+/** The coefficients that a navigation message states for a model of the ionosphere. */
+export type BroadcastIonosphereModel =
+  | { kind: "klobuchar"; alpha: ArrayLike<number>; beta: ArrayLike<number> }
+  | { kind: "galileoNequickG"; ai0: number; ai1: number; ai2: number };
+"#;
+
+#[derive(serde::Deserialize)]
+struct BroadcastModelInput {
+    kind: String,
+    alpha: Option<Vec<f64>>,
+    beta: Option<Vec<f64>>,
+    ai0: Option<f64>,
+    ai1: Option<f64>,
+    ai2: Option<f64>,
+}
+
+impl BroadcastModelInput {
+    fn to_core(&self) -> Result<IonoModel, JsValue> {
+        let kind = &self.kind;
+        let series = [
+            ("alpha", self.alpha.is_some()),
+            ("beta", self.beta.is_some()),
+        ];
+        let levels = [
+            ("ai0", self.ai0.is_some()),
+            ("ai1", self.ai1.is_some()),
+            ("ai2", self.ai2.is_some()),
+        ];
+        let (own, others): (&[_], &[_]) = match kind.as_str() {
+            "klobuchar" => (&series, &levels),
+            "galileoNequickG" => (&levels, &series),
+            _ => {
+                return Err(type_error(
+                    "model.kind must be \"klobuchar\" or \"galileoNequickG\"",
+                ))
+            }
+        };
+        if let Some((name, _)) = own.iter().find(|(_, stated)| !stated) {
+            return Err(type_error(&format!("model.{name} is required for {kind}")));
+        }
+        if let Some((name, _)) = others.iter().find(|(_, stated)| *stated) {
+            return Err(type_error(&format!(
+                "model.{name} has no effect for {kind}"
+            )));
+        }
+        Ok(
+            match (&self.alpha, &self.beta, self.ai0, self.ai1, self.ai2) {
+                (Some(alpha), Some(beta), ..) => IonoModel::Klobuchar(KlobucharParams {
+                    alpha: coeffs4("alpha", alpha)?,
+                    beta: coeffs4("beta", beta)?,
+                }),
+                (_, _, ai0, ai1, ai2) => IonoModel::GalileoNequickG(GalileoNequickCoeffs {
+                    ai0: ai0.unwrap_or_default(),
+                    ai1: ai1.unwrap_or_default(),
+                    ai2: ai2.unwrap_or_default(),
+                }),
+            },
+        )
+    }
+}
+
+/// The delay of the ionosphere on a carrier by the model of a navigation message, in metres,
+/// positive for a longer code range.
+///
+/// The angles are degrees, the azimuth from north to east. `epoch` is a `ClockInstant` in
+/// any time scale; GPS time and Galileo time are taken from it. `"galileoNequickG"` is the
+/// compact formula of `galileoNequickDelay`; `nequickGDelayM` has the full model along the
+/// ray.
+#[wasm_bindgen(js_name = broadcastIonosphereDelay)]
+pub fn broadcast_ionosphere_delay(
+    #[wasm_bindgen(unchecked_param_type = "BroadcastIonosphereModel")] model: JsValue,
+    lat_deg: f64,
+    lon_deg: f64,
+    azimuth_deg: f64,
+    elevation_deg: f64,
+    epoch: &crate::rinex_clock::ClockInstant,
+    frequency_hz: f64,
+) -> Result<f64, JsValue> {
+    let model: BroadcastModelInput = crate::decode::from_value(model)
+        .map_err(|error| type_error(&format!("invalid model: {error}")))?;
+    let model = model.to_core()?;
+    let receiver = Wgs84Geodetic::new(lat_deg * DEG_TO_RAD, lon_deg * DEG_TO_RAD, 0.0)
+        .map_err(engine_error)?;
+    ionosphere_delay(
+        receiver,
+        elevation_deg * DEG_TO_RAD,
+        azimuth_deg * DEG_TO_RAD,
+        epoch.0,
+        frequency_hz,
+        &model,
+    )
+    .map_err(engine_error)
+}
+
+/// The effective ionisation level Az that the Galileo model takes from its broadcast
+/// coefficients at a modified dip latitude, in solar flux units.
+///
+/// It is `ai0 + ai1 * mu + ai2 * mu^2` within 0 to 400, and 63.7 with three zero
+/// coefficients. A value that is not finite and a latitude outside -90 to 90 degrees throw a
+/// `RangeError`.
+#[wasm_bindgen(js_name = galileoEffectiveIonisationLevel)]
+pub fn galileo_effective_ionisation_level(
+    ai0: f64,
+    ai1: f64,
+    ai2: f64,
+    modified_dip_latitude_deg: f64,
+) -> Result<f64, JsValue> {
+    if ![ai0, ai1, ai2].iter().all(|value| value.is_finite()) {
+        return Err(range_error("ai0, ai1 and ai2 must be finite"));
+    }
+    if !(-90.0..=90.0).contains(&modified_dip_latitude_deg) {
+        return Err(range_error(
+            "modifiedDipLatitudeDeg must be within -90 to 90",
+        ));
+    }
+    Ok(core_effective_ionisation_level(
+        &GalileoNequickCoeffs { ai0, ai1, ai2 },
+        modified_dip_latitude_deg,
+    ))
 }
 
 /// Galileo NeQuick-G single-frequency ionospheric group delay (positive metres).

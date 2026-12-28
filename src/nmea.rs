@@ -1245,17 +1245,32 @@ pub fn nmea_write_gga(
     let input: GgaInput = crate::decode::from_value(request)
         .map_err(|e| type_error(&format!("invalid GGA request: {e}")))?;
     let decimals = input.coordinate_decimals.unwrap_or(3);
+    if decimals > 9 {
+        return Err(crate::error::range_error(
+            "coordinateDecimals must be at most 9",
+        ));
+    }
+    let coordinate = |field: &'static str, degrees: f64, is_latitude: bool| {
+        NmeaCoordinate::from_degrees(degrees, is_latitude, decimals).map_err(|error| {
+            nmea_error(match error {
+                NmeaError::InvalidInput { reason, .. } if degrees.is_finite() => {
+                    NmeaError::InvalidInput { field, reason }
+                }
+                NmeaError::InvalidInput { .. } => NmeaError::InvalidInput {
+                    field,
+                    reason: "must be finite",
+                },
+                other => other,
+            })
+        })
+    };
     let gga = Gga {
         time: Some(
             NmeaTime::from_seconds_of_day_floor_centis(input.time_seconds_of_day)
                 .map_err(engine_error)?,
         ),
-        latitude: Some(
-            NmeaCoordinate::from_degrees(input.lat_deg, true, decimals).map_err(engine_error)?,
-        ),
-        longitude: Some(
-            NmeaCoordinate::from_degrees(input.lon_deg, false, decimals).map_err(engine_error)?,
-        ),
+        latitude: Some(coordinate("latDeg", input.lat_deg, true)?),
+        longitude: Some(coordinate("lonDeg", input.lon_deg, false)?),
         quality: Some(quality(input.quality.unwrap_or(1))),
         satellites_used: input.satellites_used,
         hdop: input.hdop,

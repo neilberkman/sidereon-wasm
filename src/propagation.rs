@@ -280,6 +280,19 @@ impl DenseOutput {
             .coverage_tdb_seconds()
             .map(|(start, end)| vec![start, end])
     }
+
+    /// The state at TDB seconds from J2000 between the steps. A time outside
+    /// `coverageTdbSeconds` throws a `RangeError`.
+    #[wasm_bindgen(js_name = stateAt)]
+    pub fn state_at(
+        &self,
+        epoch_tdb_seconds: f64,
+    ) -> Result<crate::orbit_state::CartesianState, JsValue> {
+        self.0
+            .eval(epoch_tdb_seconds)
+            .map(crate::orbit_state::CartesianState)
+            .map_err(|error| range_error(&error.to_string()))
+    }
 }
 
 /// Final Cartesian state and optional continuous output of numerical propagation.
@@ -288,6 +301,15 @@ pub struct PropagationResult {
     final_state: CartesianState,
     dense: Option<DenseOutput>,
     points: Vec<sidereon_core::astro::propagator::PropagationPoint>,
+    stats: sidereon_core::astro::propagator::PropagationStats,
+}
+
+#[derive(serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+struct PropagationStatsObject {
+    accepted_steps: u32,
+    rejected_steps: u32,
+    evaluations: u32,
 }
 
 #[derive(serde::Serialize)]
@@ -304,6 +326,7 @@ impl From<sidereon_core::astro::propagator::PropagationResult> for PropagationRe
             final_state: result.final_state,
             dense: result.dense.map(|output| DenseOutput(Arc::new(output))),
             points: result.points,
+            stats: result.stats,
         }
     }
 }
@@ -330,6 +353,20 @@ impl PropagationResult {
             })
             .collect();
         crate::error::to_plain_js(&points, "the propagation points")
+    }
+
+    /// How many steps the integrator took and rejected, and how often it evaluated the
+    /// forces.
+    #[wasm_bindgen(getter, unchecked_return_type = "PropagationStats")]
+    pub fn stats(&self) -> Result<JsValue, JsValue> {
+        crate::error::to_plain_js(
+            &PropagationStatsObject {
+                accepted_steps: self.stats.accepted_steps,
+                rejected_steps: self.stats.rejected_steps,
+                evaluations: self.stats.evaluations,
+            },
+            "the propagation statistics",
+        )
     }
 
     /// Continuous output with `denseOutput: true` and Dormand–Prince 5(4).
@@ -696,6 +733,14 @@ export interface PropagationPoint {
     epochTdbSeconds: number;
     positionKm: [number, number, number];
     velocityKmS: [number, number, number];
+}
+
+/** The work of an integrator. A method with a fixed step rejects none. */
+export interface PropagationStats {
+    acceptedSteps: number;
+    rejectedSteps: number;
+    /** Evaluations of the forces, also those of rejected steps. */
+    evaluations: number;
 }
 
 /** Options for a propagation that returns a final state and optional dense output. */
