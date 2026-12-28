@@ -458,7 +458,7 @@ pub fn gnss_turn_limits(law: &GnssAttitudeLaw) -> Result<JsValue, JsValue> {
 #[wasm_bindgen(js_name = seasonGeometry, unchecked_return_type = "SeasonGeometry")]
 pub fn season_geometry(
     sample: &AttitudeSample,
-    #[wasm_bindgen(unchecked_param_type = "SeasonOptions | undefined | null")] options: JsValue,
+    #[wasm_bindgen(unchecked_optional_param_type = "SeasonOptions | null")] options: JsValue,
 ) -> Result<JsValue, JsValue> {
     let options = parse_options(options)?;
     let geometry = core_es::season_geometry(&sample.0, &options).map_err(season_error)?;
@@ -472,7 +472,7 @@ pub fn eclipse_seasons(
     trajectory: &OrbitAttitudeTrajectory,
     start_s: f64,
     end_s: f64,
-    #[wasm_bindgen(unchecked_param_type = "SeasonOptions | undefined | null")] options: JsValue,
+    #[wasm_bindgen(unchecked_optional_param_type = "SeasonOptions | null")] options: JsValue,
 ) -> Result<JsValue, JsValue> {
     let options = parse_options(options)?;
     let seasons = trajectory
@@ -490,7 +490,7 @@ pub fn gnss_turn_seasons(
     trajectory: &OrbitAttitudeTrajectory,
     start_s: f64,
     end_s: f64,
-    #[wasm_bindgen(unchecked_param_type = "SeasonOptions | undefined | null")] options: JsValue,
+    #[wasm_bindgen(unchecked_optional_param_type = "SeasonOptions | null")] options: JsValue,
 ) -> Result<JsValue, JsValue> {
     let options = parse_options(options)?;
     let turns = trajectory
@@ -514,7 +514,7 @@ pub fn constellation_seasons_serial(
     trajectories: Vec<OrbitAttitudeTrajectory>,
     start_s: f64,
     end_s: f64,
-    #[wasm_bindgen(unchecked_param_type = "SeasonOptions | undefined | null")] options: JsValue,
+    #[wasm_bindgen(unchecked_optional_param_type = "SeasonOptions | null")] options: JsValue,
 ) -> Result<JsValue, JsValue> {
     if law_indices.len() != trajectories.len() {
         return Err(type_error(&format!(

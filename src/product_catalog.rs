@@ -441,7 +441,7 @@ pub fn latest_ultra_issue(
 pub fn latest_ultra_sp3(
     center: &str,
     target: &js_sys::Date,
-    sample: Option<String>,
+    #[wasm_bindgen(unchecked_optional_param_type = "string | null")] sample: Option<String>,
     #[wasm_bindgen(unchecked_optional_param_type = "readonly UltraIssue[] | null")]
     available_issues: JsValue,
 ) -> Result<GnssProductIdentity, JsValue> {

@@ -657,8 +657,7 @@ pub fn prepare(
     min_epochs: f64,
     tolerance_cycles: f64,
     cycle_slip_policy: String,
-    #[wasm_bindgen(unchecked_param_type = "PppCycleSlipOptions | null | undefined")]
-    options: JsValue,
+    #[wasm_bindgen(unchecked_optional_param_type = "PppCycleSlipOptions | null")] options: JsValue,
 ) -> Result<PppWideLanePrepResult, JsValue> {
     let min_epochs = crate::error::index_arg(min_epochs, "minEpochs")?;
 
@@ -720,8 +719,7 @@ fn tagged_output(value: &[FloatCycleSlipTaggedEpoch]) -> Vec<serde_json::Value> 
 #[wasm_bindgen(js_name=splitPppFloatCycleSlipEpochs,unchecked_return_type="PppFloatCycleSlipTaggedEpoch[]")]
 pub fn split(
     #[wasm_bindgen(unchecked_param_type = "PppFloatCycleSlipEpoch[]")] value: JsValue,
-    #[wasm_bindgen(unchecked_param_type = "PppCycleSlipOptions | null | undefined")]
-    options: JsValue,
+    #[wasm_bindgen(unchecked_optional_param_type = "PppCycleSlipOptions | null")] options: JsValue,
 ) -> Result<JsValue, JsValue> {
     tagged_output(&core_split(&float_epochs(value)?, cycle_options(options)?))
         .serialize(&serde_wasm_bindgen::Serializer::new().serialize_maps_as_objects(true))

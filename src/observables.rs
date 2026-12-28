@@ -1308,8 +1308,8 @@ pub fn detect_cycle_slips(
 #[wasm_bindgen(js_name = smoothCode)]
 pub fn smooth_code(
     #[wasm_bindgen(unchecked_param_type = "CarrierPhaseArcEpoch[]")] arc: JsValue,
-    #[wasm_bindgen(unchecked_param_type = "CycleSlipOptions | null | undefined")] options: JsValue,
-    hatch_window_cap: Option<f64>,
+    #[wasm_bindgen(unchecked_optional_param_type = "CycleSlipOptions | null")] options: JsValue,
+    #[wasm_bindgen(unchecked_optional_param_type = "number | null")] hatch_window_cap: Option<f64>,
 ) -> Result<Vec<SmoothCodeResult>, JsValue> {
     let hatch_window_cap = hatch_window_cap
         .map(|value| crate::error::index_arg(value, "hatchWindowCap"))
@@ -1332,8 +1332,8 @@ pub fn smooth_code(
 #[wasm_bindgen(js_name = smoothIonoFreeCode)]
 pub fn smooth_iono_free_code(
     #[wasm_bindgen(unchecked_param_type = "CarrierPhaseArcEpoch[]")] arc: JsValue,
-    #[wasm_bindgen(unchecked_param_type = "CycleSlipOptions | null | undefined")] options: JsValue,
-    hatch_window_cap: Option<f64>,
+    #[wasm_bindgen(unchecked_optional_param_type = "CycleSlipOptions | null")] options: JsValue,
+    #[wasm_bindgen(unchecked_optional_param_type = "number | null")] hatch_window_cap: Option<f64>,
 ) -> Result<Vec<IonoFreeSmoothResult>, JsValue> {
     let hatch_window_cap = hatch_window_cap
         .map(|value| crate::error::index_arg(value, "hatchWindowCap"))
@@ -2154,7 +2154,7 @@ pub fn observable_media_corrections(
     elevation_rad: f64,
     azimuth_rad: f64,
     t_rx_j2000_s: f64,
-    #[wasm_bindgen(unchecked_param_type = "ObservableMediaCorrectionOptions | null | undefined")]
+    #[wasm_bindgen(unchecked_optional_param_type = "ObservableMediaCorrectionOptions | null")]
     options: JsValue,
     #[wasm_bindgen(unchecked_optional_param_type = "Ionex | null")] ionex: Option<Ionex>,
 ) -> Result<JsValue, JsValue> {

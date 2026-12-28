@@ -1270,7 +1270,9 @@ impl TimeScales {
     pub fn gcrs_to_itrs(
         &self,
         position_km: &[f64],
-        skyfield_compat: Option<bool>,
+        #[wasm_bindgen(unchecked_optional_param_type = "boolean | null")] skyfield_compat: Option<
+            bool,
+        >,
         #[wasm_bindgen(unchecked_optional_param_type = "PolarMotionInput | null")]
         polar_motion: JsValue,
     ) -> Result<Vec<f64>, JsValue> {
@@ -2102,7 +2104,7 @@ pub fn gcrs_to_teme(
 pub fn gcrs_to_itrs(
     position_km: &[f64],
     epochs_unix_us: &[i64],
-    skyfield_compat: Option<bool>,
+    #[wasm_bindgen(unchecked_optional_param_type = "boolean | null")] skyfield_compat: Option<bool>,
     #[wasm_bindgen(
         unchecked_optional_param_type = "PolarMotionInput | readonly PolarMotionInput[] | null"
     )]
@@ -2155,8 +2157,8 @@ pub(crate) fn at_epochs<T, E: From<FrameTransformError>>(
 pub fn gcrs_to_itrs_with_validity(
     position_km: &[f64],
     epochs_unix_us: &[i64],
-    skyfield_compat: Option<bool>,
-    ut1: Option<String>,
+    #[wasm_bindgen(unchecked_optional_param_type = "boolean | null")] skyfield_compat: Option<bool>,
+    #[wasm_bindgen(unchecked_optional_param_type = "string | null")] ut1: Option<String>,
     #[wasm_bindgen(
         unchecked_optional_param_type = "PolarMotionInput | readonly PolarMotionInput[] | null"
     )]
@@ -2180,7 +2182,7 @@ pub fn gcrs_to_itrs_with_validity(
 pub fn itrs_to_gcrs_with_validity(
     position_km: &[f64],
     epochs_unix_us: &[i64],
-    ut1: Option<String>,
+    #[wasm_bindgen(unchecked_optional_param_type = "string | null")] ut1: Option<String>,
     #[wasm_bindgen(
         unchecked_optional_param_type = "PolarMotionInput | readonly PolarMotionInput[] | null"
     )]
@@ -2233,7 +2235,7 @@ pub fn teme_to_gcrs_with_tables(
     velocity_km_s: &[f64],
     epochs_unix_us: &[i64],
     tables: &TimeTables,
-    skyfield_compat: Option<bool>,
+    #[wasm_bindgen(unchecked_optional_param_type = "boolean | null")] skyfield_compat: Option<bool>,
     #[wasm_bindgen(unchecked_optional_param_type = "Ut1Validity | null")] ut1: Option<String>,
 ) -> Result<JsValue, JsValue> {
     let mode = ut1_validity(ut1)?;
@@ -2257,7 +2259,7 @@ pub fn gcrs_to_teme_with_tables(
     velocity_km_s: &[f64],
     epochs_unix_us: &[i64],
     tables: &TimeTables,
-    skyfield_compat: Option<bool>,
+    #[wasm_bindgen(unchecked_optional_param_type = "boolean | null")] skyfield_compat: Option<bool>,
     #[wasm_bindgen(unchecked_optional_param_type = "Ut1Validity | null")] ut1: Option<String>,
 ) -> Result<JsValue, JsValue> {
     let mode = ut1_validity(ut1)?;
@@ -2281,7 +2283,7 @@ pub fn gcrs_to_itrs_with_tables(
     position_km: &[f64],
     epochs_unix_us: &[i64],
     tables: &TimeTables,
-    skyfield_compat: Option<bool>,
+    #[wasm_bindgen(unchecked_optional_param_type = "boolean | null")] skyfield_compat: Option<bool>,
     #[wasm_bindgen(unchecked_optional_param_type = "Ut1Validity | null")] ut1: Option<String>,
     #[wasm_bindgen(
         unchecked_optional_param_type = "PolarMotionInput | readonly PolarMotionInput[] | null"

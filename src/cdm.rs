@@ -309,7 +309,7 @@ impl CdmObject {
         position_km: &[f64],
         velocity_km_s: &[f64],
         covariance_rtn: &[f64],
-        #[wasm_bindgen(unchecked_param_type = "CdmObjectMeta | undefined | null")] meta: JsValue,
+        #[wasm_bindgen(unchecked_optional_param_type = "CdmObjectMeta | null")] meta: JsValue,
     ) -> Result<CdmObject, JsValue> {
         let p = vec3("positionKm", position_km)?;
         let v = vec3("velocityKmS", velocity_km_s)?;
@@ -605,7 +605,7 @@ impl Cdm {
     pub fn new(
         object1: &CdmObject,
         object2: &CdmObject,
-        #[wasm_bindgen(unchecked_param_type = "CdmMeta | undefined | null")] meta: JsValue,
+        #[wasm_bindgen(unchecked_optional_param_type = "CdmMeta | null")] meta: JsValue,
     ) -> Result<Cdm, JsValue> {
         let m: CdmMeta = parse_meta(meta, "Cdm meta", CDM_META_KEYS)?;
         Ok(Cdm {

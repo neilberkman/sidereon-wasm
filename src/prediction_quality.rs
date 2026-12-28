@@ -898,9 +898,11 @@ pub fn assess_prediction(
     truth: &EphemerisSource,
     #[wasm_bindgen(unchecked_param_type = "string[]")] satellites: JsValue,
     span: &PredictionSpan,
-    #[wasm_bindgen(unchecked_param_type = "PredictionQualityOptions | undefined | null")]
+    #[wasm_bindgen(unchecked_optional_param_type = "PredictionQualityOptions | null")]
     options: JsValue,
-    grid: Option<ReceiverGrid>,
+    #[wasm_bindgen(unchecked_optional_param_type = "ReceiverGrid | null")] grid: Option<
+        ReceiverGrid,
+    >,
 ) -> Result<PredictionQualityReport, JsValue> {
     let sats = parse_satellites(satellites)?;
     let options = parse_options(options, grid)?;
@@ -921,9 +923,11 @@ pub fn prediction_continuity(
     later: &EphemerisSource,
     #[wasm_bindgen(unchecked_param_type = "string[]")] satellites: JsValue,
     span: &PredictionSpan,
-    #[wasm_bindgen(unchecked_param_type = "PredictionQualityOptions | undefined | null")]
+    #[wasm_bindgen(unchecked_optional_param_type = "PredictionQualityOptions | null")]
     options: JsValue,
-    grid: Option<ReceiverGrid>,
+    #[wasm_bindgen(unchecked_optional_param_type = "ReceiverGrid | null")] grid: Option<
+        ReceiverGrid,
+    >,
 ) -> Result<PredictionContinuityReport, JsValue> {
     let sats = parse_satellites(satellites)?;
     let options = parse_options(options, grid)?;

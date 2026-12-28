@@ -1073,10 +1073,12 @@ pub fn solve_ppp_float_with_ssr(
     #[wasm_bindgen(unchecked_param_type = "readonly PppEpoch[]")] epochs: JsValue,
     #[wasm_bindgen(unchecked_param_type = "PppFloatState")] initial_state: JsValue,
     #[wasm_bindgen(unchecked_param_type = "PppFloatConfig")] config: JsValue,
-    fallback_to_broadcast: Option<bool>,
-    #[wasm_bindgen(unchecked_param_type = "number | null | undefined")]
+    #[wasm_bindgen(unchecked_optional_param_type = "boolean | null")] fallback_to_broadcast: Option<
+        bool,
+    >,
+    #[wasm_bindgen(unchecked_optional_param_type = "number | null")]
     allow_regional_provider: JsValue,
-    validity: Option<String>,
+    #[wasm_bindgen(unchecked_optional_param_type = "string | null")] validity: Option<String>,
 ) -> Result<PppFloatSolution, JsValue> {
     let allow_regional_provider =
         crate::ssr::optional_regional_provider(allow_regional_provider, "allowRegionalProvider")?;
@@ -1209,10 +1211,12 @@ pub fn solve_ppp_fixed_with_ssr(
     #[wasm_bindgen(unchecked_param_type = "readonly PppEpoch[]")] epochs: JsValue,
     float_solution: &PppFloatSolution,
     #[wasm_bindgen(unchecked_param_type = "PppFixedConfig")] config: JsValue,
-    fallback_to_broadcast: Option<bool>,
-    #[wasm_bindgen(unchecked_param_type = "number | null | undefined")]
+    #[wasm_bindgen(unchecked_optional_param_type = "boolean | null")] fallback_to_broadcast: Option<
+        bool,
+    >,
+    #[wasm_bindgen(unchecked_optional_param_type = "number | null")]
     allow_regional_provider: JsValue,
-    validity: Option<String>,
+    #[wasm_bindgen(unchecked_optional_param_type = "string | null")] validity: Option<String>,
 ) -> Result<PppFixedSolution, JsValue> {
     let allow_regional_provider =
         crate::ssr::optional_regional_provider(allow_regional_provider, "allowRegionalProvider")?;

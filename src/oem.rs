@@ -180,7 +180,7 @@ impl OemMetadata {
         time_system: String,
         start_time: String,
         stop_time: String,
-        #[wasm_bindgen(unchecked_param_type = "OemMetadataMeta | undefined | null")] meta: JsValue,
+        #[wasm_bindgen(unchecked_optional_param_type = "OemMetadataMeta | null")] meta: JsValue,
     ) -> Result<OemMetadata, JsValue> {
         let m: OemMetadataMeta = parse_meta(meta, "OemMetadata meta", OEM_METADATA_KEYS)?;
         Ok(OemMetadata {
@@ -424,9 +424,9 @@ impl OemSegment {
         metadata: &OemMetadata,
         states: Vec<OemState>,
         covariances: Vec<OemCovariance>,
-        #[wasm_bindgen(unchecked_param_type = "OemComment[] | undefined | null")]
+        #[wasm_bindgen(unchecked_optional_param_type = "OemComment[] | null")]
         data_comments: JsValue,
-        #[wasm_bindgen(unchecked_param_type = "OemComment[] | undefined | null")]
+        #[wasm_bindgen(unchecked_optional_param_type = "OemComment[] | null")]
         covariance_comments: JsValue,
     ) -> Result<OemSegment, JsValue> {
         Ok(OemSegment {
@@ -499,7 +499,7 @@ impl Oem {
     #[wasm_bindgen(constructor)]
     pub fn new(
         segments: Vec<OemSegment>,
-        #[wasm_bindgen(unchecked_param_type = "OemMeta | undefined | null")] meta: JsValue,
+        #[wasm_bindgen(unchecked_optional_param_type = "OemMeta | null")] meta: JsValue,
     ) -> Result<Oem, JsValue> {
         if segments.is_empty() {
             return Err(type_error("Oem requires at least one segment"));

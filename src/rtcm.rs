@@ -3942,7 +3942,7 @@ pub fn rtcm_ephemeris_satellite(
 #[wasm_bindgen(js_name = rtcmEphemerisToBroadcastRecord)]
 pub fn rtcm_ephemeris_to_broadcast_record(
     #[wasm_bindgen(unchecked_param_type = "RtcmMessage")] message: JsValue,
-    #[wasm_bindgen(unchecked_param_type = "number | undefined")] full_week: Option<JsValue>,
+    #[wasm_bindgen(unchecked_optional_param_type = "number | null")] full_week: Option<JsValue>,
 ) -> Result<BroadcastRecordJs, JsValue> {
     let record = match message_from_value(message)? {
         Message::GpsEphemeris(value) => {

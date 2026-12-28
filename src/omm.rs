@@ -414,8 +414,8 @@ impl Omm {
         ra_of_asc_node_deg: f64,
         arg_of_pericenter_deg: f64,
         mean_anomaly_deg: f64,
-        norad_cat_id: Option<f64>,
-        #[wasm_bindgen(unchecked_param_type = "OmmMeta | undefined | null")] meta: JsValue,
+        #[wasm_bindgen(unchecked_optional_param_type = "number | null")] norad_cat_id: Option<f64>,
+        #[wasm_bindgen(unchecked_optional_param_type = "OmmMeta | null")] meta: JsValue,
     ) -> Result<Omm, JsValue> {
         let norad_cat_id = norad_cat_id
             .map(|value| crate::error::u32_arg(value, "noradCatId"))

@@ -2810,11 +2810,11 @@ const topLevelReplacements = [
     "export function scoreOrbitWithHermiteReference(source: OrbitSource | PredictedSp3 | BroadcastOrbit | OrbitTrajectory, reference: Sp3, satellites: string[], options: OrbitScoreOptions, orientation?: Iers2010EarthOrientationProvider | null): OrbitScoreReport;",
   ],
   [
-    "export function fitBroadcastEphemeris(source: EphemerisSource, satellite: string, toe: GnssWeekTow, options: BroadcastFitOptions | undefined | null): BroadcastFit;",
+    "export function fitBroadcastEphemeris(source: EphemerisSource, satellite: string, toe: GnssWeekTow, options?: BroadcastFitOptions | null): BroadcastFit;",
     "export function fitBroadcastEphemeris(source: EphemerisSourceInput, satellite: string, toe: GnssWeekTow, options?: BroadcastFitOptions | null): BroadcastFit;",
   ],
   [
-    "export function broadcastRecordFitAccuracy(source: EphemerisSource, record: BroadcastRecordJs, options: BroadcastFitOptions | undefined | null): BroadcastFitAccuracy;",
+    "export function broadcastRecordFitAccuracy(source: EphemerisSource, record: BroadcastRecordJs, options?: BroadcastFitOptions | null): BroadcastFitAccuracy;",
     "export function broadcastRecordFitAccuracy(source: EphemerisSourceInput, record: BroadcastRecordJs, options?: BroadcastFitOptions | null): BroadcastFitAccuracy;",
   ],
   [
@@ -2830,47 +2830,27 @@ const topLevelReplacements = [
     "export function smoothRtkCode<T extends RtkObservationEpoch>(epochs: readonly T[], hatch_window_cap: number): T[];",
   ],
   [
-    "export function seasonGeometry(sample: AttitudeSample, options: SeasonOptions | undefined | null): SeasonGeometry;",
-    "export function seasonGeometry(sample: AttitudeSample, options?: SeasonOptions | null): SeasonGeometry;",
-  ],
-  [
-    "export function eclipseSeasons(trajectory: OrbitAttitudeTrajectory, start_s: number, end_s: number, options: SeasonOptions | undefined | null): EclipseSeason[];",
+    "export function eclipseSeasons(trajectory: OrbitAttitudeTrajectory, start_s: number, end_s: number, options?: SeasonOptions | null): EclipseSeason[];",
     "export function eclipseSeasons(trajectory: OrbitAttitudeTrajectory, startS: number, endS: number, options?: SeasonOptions | null): EclipseSeason[];",
   ],
   [
-    "export function gnssTurnSeasons(law: GnssAttitudeLaw, trajectory: OrbitAttitudeTrajectory, start_s: number, end_s: number, options: SeasonOptions | undefined | null): GnssTurnSeasons;",
+    "export function gnssTurnSeasons(law: GnssAttitudeLaw, trajectory: OrbitAttitudeTrajectory, start_s: number, end_s: number, options?: SeasonOptions | null): GnssTurnSeasons;",
     "export function gnssTurnSeasons(law: GnssAttitudeLaw, trajectory: OrbitAttitudeTrajectory, startS: number, endS: number, options?: SeasonOptions | null): GnssTurnSeasons;",
   ],
   [
-    "export function constellationSeasonsSerial(law_indices: Int32Array, laws: GnssAttitudeLaw[], trajectories: OrbitAttitudeTrajectory[], start_s: number, end_s: number, options: SeasonOptions | undefined | null): SatelliteSeasonsResult[];",
+    "export function constellationSeasonsSerial(law_indices: Int32Array, laws: GnssAttitudeLaw[], trajectories: OrbitAttitudeTrajectory[], start_s: number, end_s: number, options?: SeasonOptions | null): SatelliteSeasonsResult[];",
     "export function constellationSeasonsSerial(laws: Array<GnssAttitudeLaw | null | undefined>, trajectories: OrbitAttitudeTrajectory[] | ((index: number) => OrbitAttitudeTrajectory), startS: number, endS: number, options?: SeasonOptions | null): SatelliteSeasonsResult[];",
   ],
   [
-    "export function assessPrediction(predicted: EphemerisSource, truth: EphemerisSource, satellites: string[], span: PredictionSpan, options: PredictionQualityOptions | undefined | null, grid?: ReceiverGrid | null): PredictionQualityReport;",
+    "export function assessPrediction(predicted: EphemerisSource, truth: EphemerisSource, satellites: string[], span: PredictionSpan, options?: PredictionQualityOptions | null, grid?: ReceiverGrid | null): PredictionQualityReport;",
     "export function assessPrediction(predicted: EphemerisSourceInput, truth: EphemerisSourceInput, satellites: string[], span: PredictionSpan, options?: PredictionQualityOptions | null): PredictionQualityReport;",
   ],
   [
-    "export function predictionContinuity(earlier: EphemerisSource, later: EphemerisSource, satellites: string[], span: PredictionSpan, options: PredictionQualityOptions | undefined | null, grid?: ReceiverGrid | null): PredictionContinuityReport;",
+    "export function predictionContinuity(earlier: EphemerisSource, later: EphemerisSource, satellites: string[], span: PredictionSpan, options?: PredictionQualityOptions | null, grid?: ReceiverGrid | null): PredictionContinuityReport;",
     "export function predictionContinuity(earlier: EphemerisSourceInput, later: EphemerisSourceInput, satellites: string[], span: PredictionSpan, options?: PredictionQualityOptions | null): PredictionContinuityReport;",
   ],
   [
-    "export function sp3OrbitEvents(products: Sp3[], options: Sp3OrbitEventOptions | undefined | null): SatelliteEventReport;",
-    "export function sp3OrbitEvents(products: Sp3[], options?: Sp3OrbitEventOptions | null): SatelliteEventReport;",
-  ],
-  [
-    "export function sp3ClockEvents(products: Sp3[], options: ClockJumpOptions | undefined | null): SatelliteEventReport;",
-    "export function sp3ClockEvents(products: Sp3[], options?: ClockJumpOptions | null): SatelliteEventReport;",
-  ],
-  [
-    "export function clockSeriesJumps(satellite: string, samples: ClockSampleSeriesInput, options: ClockJumpOptions | undefined | null): SatelliteTimeline;",
-    "export function clockSeriesJumps(satellite: string, samples: ClockSampleSeriesInput, options?: ClockJumpOptions | null): SatelliteTimeline;",
-  ],
-  [
-    "export function broadcastEvents(broadcast: BroadcastEphemeris, options: BroadcastEventOptions | undefined | null): SatelliteEventReport;",
-    "export function broadcastEvents(broadcast: BroadcastEphemeris, options?: BroadcastEventOptions | null): SatelliteEventReport;",
-  ],
-  [
-    "export function postEventBroadcastSeed(broadcast: BroadcastEphemeris, event: SatelliteEvent, epoch_j2000_s: number | null | undefined, options: BroadcastEventOptions | undefined | null): PostEventSeed;",
+    "export function postEventBroadcastSeed(broadcast: BroadcastEphemeris, event: SatelliteEvent, epoch_j2000_s?: number | null, options?: BroadcastEventOptions | null): PostEventSeed;",
     "export function postEventBroadcastSeed(broadcast: BroadcastEphemeris, event: SatelliteEvent, epochJ2000S?: number | null, options?: BroadcastEventOptions | null): PostEventSeed;",
   ],
   ["export function sourceSolveModeToa(): string;", 'export function sourceSolveModeToa(): "toa";'],
@@ -2939,7 +2919,7 @@ const topLevelReplacements = [
     "export function raimFdeDesign(rows: RangeFdeRow[], options?: RangeFdeOptions | null): RangeFdeResult;",
   ],
   [
-    "export function classifyGeometryQuality(rank: number, n_params: number, redundancy: number, condition_number: number, gdop: number, has_valid_prior: boolean, thresholds_input: GeometryQualityThresholdsInput | undefined | null, thresholds_handle?: GeometryQualityThresholds | null): GeometryQuality;",
+    "export function classifyGeometryQuality(rank: number, n_params: number, redundancy: number, condition_number: number, gdop: number, has_valid_prior: boolean, thresholds_input?: GeometryQualityThresholdsInput | null, thresholds_handle?: GeometryQualityThresholds | null): GeometryQuality;",
     "export function classifyGeometryQuality(rank: number, nParams: number, redundancy: number, conditionNumber: number, gdop: number, hasValidPrior: boolean, thresholds?: GeometryQualityThresholdsInput | null): GeometryQuality;",
   ],
   [
