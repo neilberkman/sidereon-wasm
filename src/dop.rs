@@ -680,7 +680,7 @@ fn dop_options_from(
 /// satellites or singular geometry are omitted. `options` is
 /// `{ satellites?, elevationMaskDeg?=5, systems?, weighting?="unit", lightTime?=false }`.
 /// Without `satellites` and `systems` every satellite of the product counts; an
-/// empty list of either selects none, and no sample is returned.
+/// empty list of either is refused.
 #[wasm_bindgen(js_name = gnssDopSeries)]
 pub fn gnss_dop_series(
     sp3: &Sp3,
