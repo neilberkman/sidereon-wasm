@@ -35,7 +35,7 @@ export interface DecodedSsrMessage {
   system: RinexLintSystem;
   kind: RtcmSsrMessage["kind"];
   header: RtcmSsrHeader;
-  orbit: Array<Omit<RtcmSsrOrbit, "iodCrc"> & { iodCrc: number | undefined }>;
+  orbit: RtcmSsrOrbit[];
   clock: RtcmSsrClock[];
   codeBias: Array<{ satelliteId: number; biases: Array<{ signalId: number; bias: number }> }>;
   phaseBias: RtcmSsrPhaseBias[];

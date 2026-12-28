@@ -6722,3 +6722,30 @@ type _RecordAccuracy = Assert<
     ]
   >
 >;
+
+type DecodedMsm = NodeBindings.RtcmMsmMessage;
+type DecodedSsr = NodeBindings.RtcmSsrMessage;
+type _decodedRtcmResults = Assert<
+  Equal<
+    [DecodedMsm["kind"], DecodedSsr["igsSsrVersion"], DecodedSsr["orbit"][number]["iodCrc"]],
+    [
+      "msm1" | "msm2" | "msm3" | "msm4" | "msm5" | "msm6" | "msm7",
+      number | undefined,
+      number | undefined,
+    ]
+  >
+>;
+
+type SampleInput = Parameters<
+  typeof NodeBindings.PreciseEphemerisInterpolant.fromSamples
+>[0][number];
+const sampleWithEpoch: SampleInput = { sat: "G01", epoch: 0, positionEcefM: [1, 2, 3] };
+const sampleWithInstant: SampleInput = {
+  sat: "G01",
+  instant: {} as NonNullable<Sp3PreciseEphemerisSample["instant"]>,
+  positionEcefM: [1, 2, 3],
+  clockS: null,
+};
+// @ts-expect-error a sample without a time
+const sampleWithoutTime: SampleInput = { sat: "G01", positionEcefM: [1, 2, 3] };
+void [sampleWithEpoch, sampleWithInstant, sampleWithoutTime];

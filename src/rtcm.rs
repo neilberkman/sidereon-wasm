@@ -4693,7 +4693,7 @@ export interface RtcmSsrHeader {
 export interface RtcmSsrOrbit {
     satelliteId: number;
     iode: number;
-    iodCrc: number | null;
+    iodCrc: number | undefined;
     deltaRadial: number;
     deltaAlong: number;
     deltaCross: number;
@@ -4733,7 +4733,7 @@ export interface RtcmMsmMessage {
     type: "msm";
     messageNumber: number;
     system: RtcmGnssSystem;
-    kind: "msm4" | "msm7";
+    kind: "msm1" | "msm2" | "msm3" | "msm4" | "msm5" | "msm6" | "msm7";
     header: RtcmMsmHeader;
     signalMask: number;
     satellites: RtcmMsmSatellite[];
@@ -5037,7 +5037,7 @@ export interface RtcmSsrMessage {
     messageNumber: number;
     system: RtcmGnssSystem;
     kind: "orbit" | "clock" | "combinedOrbitClock" | "codeBias" | "phaseBias" | "ura" | "highRateClock";
-    igsSsrVersion: number | null;
+    igsSsrVersion: number | undefined;
     header: RtcmSsrHeader;
     orbit: RtcmSsrOrbit[];
     clock: RtcmSsrClock[];
@@ -5747,7 +5747,7 @@ export type RtcmFkpGradientsInput = Omit<RtcmFkpGradients, "trailingBits"> & {
 export interface RtcmSsrMessageInput {
     type: "ssr";
     messageNumber: number;
-    igsSsrVersion?: number | null;
+    igsSsrVersion?: number | undefined | null;
     system: RtcmGnssSystem;
     kind: RtcmSsrMessage["kind"];
     header: {
@@ -5762,7 +5762,7 @@ export interface RtcmSsrMessageInput {
         mwConsistency?: boolean | undefined | null;
         satelliteCount: number;
     };
-    orbit?: Array<Omit<RtcmSsrOrbit, "iodCrc"> & { iodCrc?: number | null }> | null;
+    orbit?: Array<Omit<RtcmSsrOrbit, "iodCrc"> & { iodCrc?: number | undefined | null }> | null;
     clock?: RtcmSsrClock[] | null;
     codeBias?: RtcmSsrCodeBias[] | null;
     phaseBias?: RtcmSsrPhaseBias[] | null;
