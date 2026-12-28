@@ -473,7 +473,8 @@ export interface SppRequest {
     klobuchar?: { alpha: Vec4; beta: Vec4 } | null;
     /**
      * Coefficients for BeiDou satellites. Without them a solve over a broadcast product
-     * takes those of the product, and klobuchar if the product has none.
+     * takes those of the product, and klobuchar if the product has none. Eight zeros
+     * in a product count as none.
      */
     beidouKlobuchar?: { alpha: Vec4; beta: Vec4 } | null;
     /** Galileo broadcast [ai0, ai1, ai2]. Null or absent selects GPS Klobuchar. */
@@ -1633,13 +1634,13 @@ export interface PppObservationRef {
 }
 
 export interface PppEpoch {
-    civil: PppCivil;
-    jdWhole: number;
     /**
      * The receive time as a civil label. It has to be the instant of tRxJ2000S, in the
      * time scale of the ephemeris or in GPS time, UTC, BeiDou time or TAI. Another
      * instant is refused with a RangeError.
      */
+    civil: PppCivil;
+    jdWhole: number;
     jdFraction: number;
     tRxJ2000S: number;
     observations: PppObservation[];

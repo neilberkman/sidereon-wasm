@@ -95,6 +95,11 @@ export interface Scenario {
     satellite_clock: ScenarioClockModel;
     ionosphere:
       | { kind: "off" }
+      /**
+       * One set for the satellites of every system. A solve of the observations over a
+       * broadcast product with a BeiDou set of its own takes that set for BeiDou, unless
+       * the request states this one as beidouKlobuchar too.
+       */
       | { kind: "klobuchar"; alpha: Vec4; beta: Vec4 }
       | { kind: "supplied_ionex"; source: ScenarioExternalProduct };
     troposphere:

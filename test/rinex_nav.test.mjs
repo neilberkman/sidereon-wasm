@@ -19,9 +19,12 @@ import {
   cnavUraNominalM,
   civilToJ2000Seconds,
   navMessageLabel,
+  parseRinexObs,
+  sppInputsFromRinexObs,
+  predictBatch,
 } from "../pkg-node/sidereon.js";
 
-import { coreGoldens, fixture, fixtureJson, f64Bits, hexToF64, norm } from "./helpers.mjs";
+import { C_M_S, coreGoldens, fixture, fixtureJson, f64Bits, hexToF64, norm } from "./helpers.mjs";
 
 const ESBC = "nav/ESBC00DNK_R_20201770000_01D_MN.rnx";
 const BRDC = "nav/BRDC00GOP_R_20210010000_01D_MN.rnx";
@@ -305,4 +308,66 @@ test("ionoCorrectionsAt returns the header coefficients where no frame replaces 
   assert.deepEqual(Array.from(at.gps.beta), Array.from(header.gps.beta));
   assert.deepEqual(Array.from(at.beidou.alpha), Array.from(header.beidou.alpha));
   assert.deepEqual(Array.from(at.beidou.beta), Array.from(header.beidou.beta));
+});
+
+test("a Klobuchar set of eight zeros in a navigation file counts as not transmitted", () => {
+  const text = fixture(ESBC).toString();
+  const row = (label) => `${label}${"  0.0000e+00".repeat(4)}`.padEnd(60) + "IONOSPHERIC CORR\n";
+  const end = text.indexOf("GAGP");
+  const zeros = Buffer.from(
+    `${text.slice(0, end)}${row("BDSA ")}${row("BDSB ")}${text.slice(end)}`,
+  );
+  const noGps = Buffer.from(
+    text.replace(/^GPSA.*\n/m, row("GPSA ")).replace(/^GPSB.*\n/m, row("GPSB ")),
+  );
+  using plain = parseRinexNav(fixture(ESBC));
+  using product = parseRinexNav(zeros);
+  assert.equal(parseRinexIonoCorrections(zeros).beidou, undefined);
+  assert.equal(product.ionoCorrections.beidou, undefined);
+  assert.ok(product.ionoCorrections.gps);
+  assert.equal(parseRinexIonoCorrections(noGps).gps, undefined);
+  using obs = parseRinexObs(fixture("obs/ESBC00DNK_R_20201770000_01D_30S_MO_trim.rnx"));
+  const [assembled] = sppInputsFromRinexObs(product, obs);
+  assert.ok(assembled.observations.some(({ satelliteId }) => satelliteId.startsWith("C")));
+  assert.ok(!assembled.beidouKlobuchar);
+
+  // At 13:00 the delay depends on the coefficients. BeiDou takes those of GPS, unless
+  // the request states the zeros.
+  const receiver = [3_582_105.291, 532_589.731, 5_232_754.805];
+  const tRxJ2000S = civilToJ2000Seconds(2020, 6, 25, 13, 0, 0);
+  assert.equal(product.ionoCorrectionsAt(tRxJ2000S).beidou, undefined);
+  const satellites = [...new Set(plain.records.map(({ satellite }) => satellite))].filter((sat) =>
+    /^[GC]/.test(sat),
+  );
+  const at = predictBatch(
+    plain.asEphemerisSource(),
+    satellites,
+    Float64Array.from(satellites.flatMap(() => receiver)),
+    new Float64Array(satellites.length).fill(tRxJ2000S),
+  );
+  const observations = satellites.flatMap((satelliteId, i) => {
+    if (!at.isOk(i)) return [];
+    const { elevationDeg, geometricRangeM, satClockS } = at.observables(i);
+    const pseudorangeM = geometricRangeM - satClockS * C_M_S;
+    return elevationDeg > 15 ? [{ satelliteId, pseudorangeM }] : [];
+  });
+  assert.ok(observations.filter(({ satelliteId }) => satelliteId[0] === "C").length > 3);
+  const { alpha, beta } = plain.ionoCorrections.gps;
+  const fix = (nav, more) =>
+    Array.from(
+      nav.solveBroadcast({
+        observations,
+        tRxJ2000S,
+        tRxSecondOfDayS: 13 * 3600,
+        dayOfYear: 177,
+        initialGuess: [...receiver, 0],
+        corrections: { ionosphere: true, troposphere: false },
+        klobuchar: { alpha: Array.from(alpha), beta: Array.from(beta) },
+        ...more,
+      }).positionM,
+    );
+  const none = [0, 0, 0, 0];
+  const stated = fix(product, { beidouKlobuchar: { alpha: none, beta: none } });
+  assert.deepEqual(fix(product), fix(plain));
+  assert.ok(Math.hypot(...stated.map((x, i) => x - fix(plain)[i])) > 0.01);
 });

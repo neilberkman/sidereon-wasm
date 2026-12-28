@@ -1612,13 +1612,14 @@ impl IonoCorrectionsJs {
 
 #[wasm_bindgen]
 impl IonoCorrectionsJs {
-    /// GPS Klobuchar coefficients, if the header has GPSA and GPSB.
+    /// GPS Klobuchar coefficients (`GPSA`/`GPSB` or a RINEX 4 frame). Eight zeros count
+    /// as not transmitted, for every Klobuchar set here.
     #[wasm_bindgen(getter)]
     pub fn gps(&self) -> Option<KlobucharAlphaBetaJs> {
         self.inner.gps.map(|inner| KlobucharAlphaBetaJs { inner })
     }
 
-    /// BeiDou Klobuchar coefficients, if the header has BDSA and BDSB.
+    /// BeiDou Klobuchar coefficients (`BDSA`/`BDSB` or a RINEX 4 frame).
     #[wasm_bindgen(getter)]
     pub fn beidou(&self) -> Option<KlobucharAlphaBetaJs> {
         self.inner
@@ -3010,7 +3011,8 @@ impl BroadcastEphemeris {
 
     /// The broadcast ionosphere coefficients in effect at `tJ2000S`: each
     /// header set replaced by the frame of its system and model transmitted
-    /// latest at or before the epoch.
+    /// latest at or before the epoch. A Klobuchar set of eight zeros counts as not
+    /// transmitted, so an earlier frame or the header gives the set.
     #[wasm_bindgen(js_name = ionoCorrectionsAt)]
     pub fn iono_corrections_at(&self, t_j2000_s: f64) -> Result<IonoCorrectionsJs, JsValue> {
         if !t_j2000_s.is_finite() {
