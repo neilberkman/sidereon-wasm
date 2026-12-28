@@ -273,10 +273,6 @@ pub fn fde(eph: &dyn EphemerisSource, request: JsValue) -> Result<FdeSolution, J
     let req: FdeRequest = crate::decode::from_value(request.clone())
         .map_err(|e| type_error(&format!("invalid FDE request: {e}")))?;
 
-    if req.observations.is_empty() {
-        return Err(type_error("observations must contain at least one entry"));
-    }
-
     let observations = req
         .observations
         .iter()

@@ -162,6 +162,15 @@ test("a shared maxPdop ceiling surfaces a per-epoch error, not a throw", async (
   }
 });
 
+test("an epoch without observations fails alone", async () => {
+  const sp3 = await loadFixtureSp3();
+  const [first, second] = requests(sp3, [40, 48]);
+  const batch = sp3.solveSppBatch([first, { ...second, observations: [] }]);
+  assert.equal(batch.isOk(0), true);
+  assert.equal(batch.isOk(1), false);
+  assert.equal(batch.error(1).kind, "TOO_FEW_SATELLITES");
+});
+
 test("each batch epoch is solved with the options it states", async () => {
   const sp3 = await loadFixtureSp3();
   const [first, second] = requests(sp3, [40, 48]);

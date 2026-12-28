@@ -222,8 +222,11 @@ test("solveSpp reproduces the engine reference solution", async () => {
   assert.equal(sol.xM, got[0]);
   assert.equal(sol.zM, got[2]);
 
-  // An empty observation list is rejected as a TypeError, never a trap.
-  assert.throws(() => sp3.solveSpp({ ...request, observations: [] }), TypeError);
+  // An empty observation list is an epoch with too few satellites, never a trap.
+  assert.throws(
+    () => sp3.solveSpp({ ...request, observations: [] }),
+    (e) => e.name === "PositioningError" && e.detail.kind === "TOO_FEW_SATELLITES",
+  );
 });
 
 test("loadIonex parses a TEC grid and returns a positive slant delay", async () => {
