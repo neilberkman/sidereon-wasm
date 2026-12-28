@@ -3736,7 +3736,7 @@ export interface Sp3PreciseEphemerisSample {
   clockEvent: boolean;
 }
 
-/** The accuracy of one sample. Its time is `instant` or, without one, `epoch`. */
+/** The accuracy of one sample. Its time is `instant` or, without one, `epoch`. Stated together they have to agree. */
 export type Sp3PreciseEphemerisAccuracySampleInput = Omit<
   Sp3PreciseEphemerisAccuracySample,
   "epoch" | "instant"
@@ -3746,7 +3746,7 @@ export type Sp3PreciseEphemerisAccuracySampleInput = Omit<
     | { epoch?: number | null; instant: Sp3SampleInstant }
   );
 
-/** A sample to interpolate. Its time is `instant` or, without one, `epoch`. */
+/** A sample to interpolate. Its time is `instant` or, without one, `epoch`. Stated together they have to agree. */
 export type Sp3PreciseEphemerisSampleInput = {
   sat: string;
   positionEcefM: [number, number, number];

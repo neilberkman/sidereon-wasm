@@ -16,6 +16,7 @@ use serde::{Deserialize, Serialize};
 use wasm_bindgen::prelude::*;
 
 use sidereon_core::bias::ClockReferenceObservables;
+use sidereon_core::positioning::EphemerisSource;
 use sidereon_core::ppp_corrections::{
     build_with_validity_and_tide_constants, CivilDateTime, CodeBiasOptions, OceanLoadingBlq,
     PoleTideOptions, PppCorrectionEpoch, PppCorrectionObservation, PppCorrectionsError,
@@ -201,16 +202,23 @@ struct EpochInput {
 }
 
 impl EpochInput {
-    fn to_core(&self) -> Result<PppCorrectionEpoch, JsValue> {
+    fn to_core(&self, index: usize, sp3: &Sp3) -> Result<PppCorrectionEpoch, JsValue> {
+        let epoch = CivilDateTime {
+            year: self.year,
+            month: self.month,
+            day: self.day,
+            hour: self.hour,
+            minute: self.minute,
+            second: self.second,
+        };
+        crate::spp::check_ppp_civil(
+            epoch,
+            &format!("epochs[{index}]"),
+            self.t_rx_j2000_s,
+            sp3.inner.query_time_scale(),
+        )?;
         Ok(PppCorrectionEpoch {
-            epoch: CivilDateTime {
-                year: self.year,
-                month: self.month,
-                day: self.day,
-                hour: self.hour,
-                minute: self.minute,
-                second: self.second,
-            },
+            epoch,
             t_rx_j2000_s: self.t_rx_j2000_s,
             observations: self
                 .observations
@@ -863,7 +871,8 @@ pub fn ppp_corrections(
     let receiver = vec3_finite("receiverEcefM", receiver_ecef_m)?;
     let core_epochs: Vec<PppCorrectionEpoch> = epochs
         .iter()
-        .map(EpochInput::to_core)
+        .enumerate()
+        .map(|(index, epoch)| epoch.to_core(index, sp3))
         .collect::<Result<_, _>>()?;
     let mode = crate::error::ut1_validity(parsed.ut1_validity)?;
     let tide_constants = station_tide_constants_from_input(parsed.station_tide_constants)?;
@@ -894,7 +903,8 @@ pub fn ppp_corrections_with_code_bias(
     let receiver = vec3_finite("receiverEcefM", receiver_ecef_m)?;
     let core_epochs: Vec<PppCorrectionEpoch> = epochs
         .iter()
-        .map(EpochInput::to_core)
+        .enumerate()
+        .map(|(index, epoch)| epoch.to_core(index, sp3))
         .collect::<Result<_, _>>()?;
     let mode = crate::error::ut1_validity(parsed.ut1_validity)?;
     parsed.core.code_bias = Some(code_bias);

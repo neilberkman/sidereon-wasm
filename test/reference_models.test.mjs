@@ -1978,11 +1978,11 @@ test("MSM receive times follow civil limits and seeds must be finite", () => {
   using nav = s.parseRinexNav(fixture("nav/ESBC00DNK_R_20201770000_01D_MN.rnx"));
   const message = s.decodeRtcmMessage(Uint8Array.from(goldens.rtklib.msmBody));
   const midnight = { year: 2020, month: 6, day: 25, hour: 0, minute: 0, second: 0 };
-  const assemble = (fields, options) =>
+  const assemble = (fields, options, tRxJ2000S = 646315200) =>
     s.sppInputsFromRtcmMsm(
       nav,
       [message],
-      () => ({ epoch: { ...midnight, ...fields }, tRxJ2000S: 646315200 }),
+      () => ({ epoch: { ...midnight, ...fields }, tRxJ2000S }),
       options,
     );
   for (const fields of [
@@ -1995,8 +1995,12 @@ test("MSM receive times follow civil limits and seeds must be finite", () => {
     assert.throws(() => assemble(fields), RangeError);
   for (const value of [NaN, Infinity, -Infinity])
     assert.throws(() => assemble({}, { initialGuess: [0, 0, value, 0] }), RangeError);
-  assert.equal(assemble({ hour: 23, minute: 59, second: 59.5 })[0].tRxSecondOfDayS, 86399.5);
-  const last = assemble({ hour: 23, minute: 59, second: 59.99999999999999 })[0];
+  const end = (second) =>
+    assemble({ hour: 23, minute: 59, second }, undefined, 646315200 + 86340 + second)[0];
+  assert.equal(end(59.5).tRxSecondOfDayS, 86399.5);
+  const last = end(59.99999999999999);
+  // Another instant than tRxJ2000S is refused.
+  assert.throws(() => assemble({ hour: 1 }), RangeError);
   assert.equal(last.tRxSecondOfDayS, 86399.99999999999);
 });
 

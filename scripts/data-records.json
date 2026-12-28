@@ -153,6 +153,7 @@
   "simulateScenarioSet": ["0"],
   "smoothCode": ["0 []"],
   "smoothIonoFreeCode": ["0 []"],
+  "solveKinematicPpp": ["1 [].civil", "1 [].observations.[]"],
   "solveMovingBaseline": ["0 epochs.[]"],
   "solvePppAutoInitFixed": ["1 [].civil", "1 [].observations.[]"],
   "solvePppAutoInitFixedWithStrategy": ["1 [].civil", "1 [].observations.[]"],

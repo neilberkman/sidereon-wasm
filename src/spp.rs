@@ -11,7 +11,9 @@ use wasm_bindgen::prelude::*;
 use wasm_bindgen::JsCast;
 
 use sidereon_core::astro::math::least_squares::Status as SolveStatus;
-use sidereon_core::astro::time::ExactEpoch;
+use sidereon_core::astro::time::{
+    timescale_offset_at_s, ExactEpoch, RtklibEpoch as CoreRtklibEpoch, TimeScale as CoreTimeScale,
+};
 use sidereon_core::atmosphere::NequickGArithmetic;
 use sidereon_core::ephemeris::{BroadcastEphemeris as CoreBroadcastStore, Sp3 as CoreSp3};
 use sidereon_core::positioning::{
@@ -30,6 +32,7 @@ use sidereon_core::positioning::{
     DEFAULT_ROBUST_MAX_OUTER, DEFAULT_ROBUST_OUTER_TOL_M, DEFAULT_ROBUST_SCALE_FLOOR_M,
     DEFAULT_WITH_GEODETIC,
 };
+use sidereon_core::ppp_corrections::CivilDateTime;
 use sidereon_core::quality::SolutionValidationOptions;
 use sidereon_core::rinex::observations::{
     ObsEpochTime as CoreObsEpochTime, SignalPolicy as CoreSignalPolicy,
@@ -47,7 +50,7 @@ use crate::error::{
 use crate::frames::{ExactEpochValue, RtklibEpoch, TimeScale};
 use crate::geometry_quality::GeometryQuality;
 use crate::ionosphere::NequickGArithmeticInput;
-use crate::marshal::mat3_flat;
+use crate::marshal::{mat3_flat, same_second};
 use crate::observables::VelocitySolution;
 use crate::positioning_error::{
     detail_to_js, facade_error, positioning_error, rinex_spp_detail, solve_policy_detail,
@@ -785,8 +788,9 @@ pub(crate) fn degrade_reason_label(
 fn build_solve_inputs(
     req: &SppRequest,
     sbas_iono: Option<SbasIonoGrid>,
+    receive_scale: Option<CoreTimeScale>,
 ) -> Result<(SolveInputs, bool), JsValue> {
-    let (inputs, with_geodetic) = build_epoch_inputs(req, sbas_iono)?;
+    let (inputs, with_geodetic) = build_epoch_inputs(req, sbas_iono, receive_scale)?;
     if inputs.corrections.ionosphere && !evaluates_nequick(&inputs) {
         reject_unused_arithmetic(req.arithmetic())?;
     }
@@ -798,7 +802,11 @@ fn build_solve_inputs(
 fn build_epoch_inputs(
     req: &SppRequest,
     sbas_iono: Option<SbasIonoGrid>,
+    receive_scale: Option<CoreTimeScale>,
 ) -> Result<(SolveInputs, bool), JsValue> {
+    if let Some(epoch) = &req.epoch {
+        epoch.check_receive_time(req.t_rx_j2000_s, receive_scale)?;
+    }
     let observations = req
         .observations
         .iter()
@@ -1153,9 +1161,10 @@ pub(crate) struct EpochSettings {
 /// The inputs and the settings of one epoch of a static solve.
 pub(crate) fn build_static_epoch(
     request: JsValue,
+    receive_scale: Option<CoreTimeScale>,
 ) -> Result<(SolveInputs, EpochSettings), JsValue> {
     let (req, sbas_iono) = spp_request(request)?;
-    let (inputs, _) = build_epoch_inputs(&req, sbas_iono)?;
+    let (inputs, _) = build_epoch_inputs(&req, sbas_iono, receive_scale)?;
     let settings = EpochSettings {
         with_geodetic: req.with_geodetic,
         robust: inputs.robust,
@@ -1215,9 +1224,12 @@ pub(crate) struct SolveCall {
     pub(crate) ionosphere: Option<bool>,
 }
 
-pub(crate) fn solve_call(request: JsValue) -> Result<SolveCall, JsValue> {
+pub(crate) fn solve_call(
+    request: JsValue,
+    receive_scale: Option<CoreTimeScale>,
+) -> Result<SolveCall, JsValue> {
     let (req, sbas_iono) = spp_request(request)?;
-    let (inputs, with_geodetic) = build_solve_inputs(&req, sbas_iono)?;
+    let (inputs, with_geodetic) = build_solve_inputs(&req, sbas_iono, receive_scale)?;
     let policy = build_policy(&req)?;
     Ok(SolveCall {
         inputs,
@@ -1235,7 +1247,8 @@ pub(crate) fn solve_broadcast(
     use sidereon_core::positioning::{solve_with_exact_epoch_and_policy, solve_with_policy};
 
     let (req, sbas_iono) = spp_request(request)?;
-    let (inputs, with_geodetic) = build_solve_inputs(&req, sbas_iono)?;
+    let (inputs, with_geodetic) =
+        build_solve_inputs(&req, sbas_iono, eph.inner.query_time_scale())?;
     let epoch = req
         .epoch
         .as_ref()
@@ -1263,7 +1276,7 @@ pub(crate) fn solve_broadcast(
 /// [`SolvePolicy`] (coarse-search seeds, PDOP ceiling) and inputs (Huber/IRLS).
 pub fn solve(eph: &CoreSp3, request: JsValue) -> Result<SppSolution, JsValue> {
     let (req, sbas_iono) = spp_request(request)?;
-    let (inputs, with_geodetic) = build_solve_inputs(&req, sbas_iono)?;
+    let (inputs, with_geodetic) = build_solve_inputs(&req, sbas_iono, eph.query_time_scale())?;
     let policy = build_policy(&req)?;
 
     // Serial reference path: solve_spp, never the rayon batch variant.
@@ -1281,7 +1294,8 @@ pub fn solve_with_exact_epoch_js(
     receive_epoch: &ExactEpochValue,
 ) -> Result<SppSolution, JsValue> {
     let (req, sbas_iono) = spp_request(request)?;
-    let (inputs, with_geodetic) = build_solve_inputs(&req, sbas_iono)?;
+    let (inputs, with_geodetic) =
+        build_solve_inputs(&req, sbas_iono, eph.inner.query_time_scale())?;
     let policy = build_policy(&req)?;
     let exact_inputs = ExactSolveInputs {
         inputs,
@@ -1312,7 +1326,8 @@ pub fn solve_spp_with_ssr_exact_epoch_js(
     let allow_regional_provider =
         crate::ssr::optional_regional_provider(allow_regional_provider, "allowRegionalProvider")?;
     let (req, sbas_iono) = spp_request(request)?;
-    let (inputs, with_geodetic) = build_solve_inputs(&req, sbas_iono)?;
+    let (inputs, with_geodetic) =
+        build_solve_inputs(&req, sbas_iono, broadcast.inner.query_time_scale())?;
     let policy = build_policy(&req)?;
     let validity = crate::error::ut1_validity(validity)?;
     let fallback = SsrFallbackPolicy {
@@ -1404,7 +1419,7 @@ fn solve_doppler<E>(
 where
     E: EphemerisSource + sidereon_core::observables::ObservableEphemerisSource,
 {
-    let (inputs, with_geodetic) = build_solve_inputs(req, sbas_iono)?;
+    let (inputs, with_geodetic) = build_solve_inputs(req, sbas_iono, eph.query_time_scale())?;
     let inner = core_solve_with_doppler_velocity_with_policy(
         &req.source(eph),
         &inputs,
@@ -1519,7 +1534,7 @@ pub(crate) fn solve_with_placement_pseudoranges_for_eph(
 ) -> Result<SppSolution, JsValue> {
     reject_unknown_spp_request_keys(&request)?;
     let (req, sbas_iono) = spp_request(request)?;
-    let (inputs, with_geodetic) = build_solve_inputs(&req, sbas_iono)?;
+    let (inputs, with_geodetic) = build_solve_inputs(&req, sbas_iono, eph.query_time_scale())?;
     let (pseudoranges_m, beidou_if_bias_corrected) = parse_placement_options(placement)?;
     let mut opts = CoreSppPlacementOptions::new(&pseudoranges_m);
     opts.beidou_if_bias_corrected = beidou_if_bias_corrected;
@@ -1846,7 +1861,7 @@ fn rinex_solve_options(value: JsValue) -> Result<SppBatchOptions, JsValue> {
 
 #[derive(Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-struct RinexSppEpochTimeObject {
+pub(crate) struct RinexSppEpochTimeObject {
     year: i32,
     month: u8,
     day: u8,
@@ -1868,7 +1883,140 @@ impl RinexSppEpochTimeObject {
             self.second,
         )
     }
+
+    /// The label at another time of its day.
+    fn at(&self, hour: i32, minute: i32, second: f64) -> Option<ExactEpoch> {
+        ExactEpoch::from_civil(
+            self.year,
+            self.month.into(),
+            self.day.into(),
+            hour,
+            minute,
+            second,
+        )
+    }
+
+    /// Whether the clock fields are in range. A second of 60 is a leap second.
+    fn is_valid(&self) -> bool {
+        CoreRtklibEpoch::from_civil(
+            self.year,
+            self.month.into(),
+            self.day.into(),
+            self.hour.into(),
+            self.minute.into(),
+            if (60.0..61.0).contains(&self.second) {
+                59.0
+            } else {
+                self.second
+            },
+        )
+        .is_some()
+    }
+
+    /// Refuse a label that is another instant than `t_rx_j2000_s`, which counts in
+    /// `receive_scale`, the time scale of the ephemeris.
+    ///
+    /// The assembled rows keep the label of the observation file, which can be in
+    /// GPS time, UTC, BeiDou time or TAI. A label in one of them is accepted if it
+    /// is the same instant.
+    pub(crate) fn check_receive_time(
+        &self,
+        t_rx_j2000_s: f64,
+        receive_scale: Option<CoreTimeScale>,
+    ) -> Result<(), JsValue> {
+        if !t_rx_j2000_s.is_finite() {
+            // The solve refuses the receive time itself.
+            return Ok(());
+        }
+        if !self.is_valid() {
+            return Err(range_error("epoch is not a valid date and time"));
+        }
+        self.check_instant("epoch", t_rx_j2000_s, receive_scale)
+    }
+
+    /// Refuse a valid label, called `name` in the error, that is another instant than
+    /// `t_rx_j2000_s`, as [`Self::check_receive_time`].
+    fn check_instant(
+        &self,
+        name: &str,
+        t_rx_j2000_s: f64,
+        receive_scale: Option<CoreTimeScale>,
+    ) -> Result<(), JsValue> {
+        if self.states(t_rx_j2000_s, receive_scale) {
+            return Ok(());
+        }
+        Err(range_error(&format!(
+            "{name} {:04}-{:02}-{:02} {:02}:{:02}:{} is not the instant of tRxJ2000S {t_rx_j2000_s}",
+            self.year, self.month, self.day, self.hour, self.minute, self.second
+        )))
+    }
+
+    fn states(&self, t_rx_j2000_s: f64, receive_scale: Option<CoreTimeScale>) -> bool {
+        let (Some(label), Some(noon)) = (self.exact(), self.at(12, 0, 0.0)) else {
+            return false;
+        };
+        let label_s = label.j2000_seconds();
+        if same_second(label_s, t_rx_j2000_s) {
+            return true;
+        }
+        let Some(scale) = receive_scale else {
+            return false;
+        };
+        // TDB, TCG and TCB have no fixed offset. They differ from TT by less than
+        // these seconds until the year 2060.
+        let (scale, drift_s) = match scale {
+            CoreTimeScale::Tdb => (CoreTimeScale::Tt, 0.01),
+            CoreTimeScale::Tcg => (CoreTimeScale::Tt, 2.0),
+            CoreTimeScale::Tcb => (CoreTimeScale::Tt, 45.0),
+            scale => (scale, 0.0),
+        };
+        // The leap seconds are those of the day of a UTC label. For a UTC receive
+        // time they can be those before the label too, which is ahead of UTC.
+        let days = [Some(noon), label.checked_sub_seconds(60.0)];
+        days.into_iter().flatten().any(|day| {
+            let (midnight, part) = day.split_julian_date();
+            LABEL_SCALES.into_iter().any(|from| {
+                timescale_offset_at_s(from, scale, midnight + part).is_ok_and(|offset_s| {
+                    let receive_s = label_s + offset_s;
+                    same_second(receive_s, t_rx_j2000_s)
+                        || (receive_s - t_rx_j2000_s).abs() <= drift_s
+                })
+            })
+        })
+    }
 }
+
+/// Refuse the civil time of a PPP epoch, called `name` in the error, that is another
+/// instant than its receive time, as [`RinexSppEpochTimeObject::check_receive_time`].
+/// An invalid date and a receive time that is not finite are left to the engine.
+pub(crate) fn check_ppp_civil(
+    civil: CivilDateTime,
+    name: &str,
+    t_rx_j2000_s: f64,
+    receive_scale: Option<CoreTimeScale>,
+) -> Result<(), JsValue> {
+    let label = RinexSppEpochTimeObject {
+        year: civil.year,
+        month: civil.month,
+        day: civil.day,
+        hour: civil.hour,
+        minute: civil.minute,
+        second: civil.second,
+        _nequick_g_arithmetic: Default::default(),
+    };
+    if !t_rx_j2000_s.is_finite() || !label.is_valid() {
+        return Ok(());
+    }
+    label.check_instant(name, t_rx_j2000_s, receive_scale)
+}
+
+/// The time scales of the epoch labels in an observation file.
+const LABEL_SCALES: [CoreTimeScale; 4] = [
+    CoreTimeScale::Gpst,
+    CoreTimeScale::Utc,
+    CoreTimeScale::Bdt,
+    CoreTimeScale::Tai,
+];
 
 impl From<CoreObsEpochTime> for RinexSppEpochTimeObject {
     fn from(epoch: CoreObsEpochTime) -> Self {
@@ -2016,6 +2164,25 @@ impl RinexSppSource {
     }
 }
 
+impl RinexSppSource {
+    fn receive_scale(&self) -> Option<CoreTimeScale> {
+        match &self.inner {
+            RinexSppSourceInner::Broadcast(b) => {
+                RinexSppAssemblySource::rinex_spp_receive_time_scale(b.as_ref())
+            }
+            RinexSppSourceInner::Sp3(s) => {
+                RinexSppAssemblySource::rinex_spp_receive_time_scale(s.as_ref())
+            }
+            RinexSppSourceInner::Composed {
+                ephemeris,
+                broadcast,
+            } => Self::with_composed(ephemeris, broadcast.as_ref(), |src| {
+                RinexSppAssemblySource::rinex_spp_receive_time_scale(src)
+            }),
+        }
+    }
+}
+
 #[wasm_bindgen]
 impl RinexSppSource {
     /// Wrap any ephemeris source for RINEX SPP assembly, optionally paired with
@@ -2081,21 +2248,7 @@ impl RinexSppSource {
     /// Time scale of the receive epochs RINEX SPP assembly supplies to the solver.
     #[wasm_bindgen(getter, js_name = rinexSppReceiveTimeScale)]
     pub fn rinex_spp_receive_time_scale(&self) -> Option<TimeScale> {
-        match &self.inner {
-            RinexSppSourceInner::Broadcast(b) => {
-                RinexSppAssemblySource::rinex_spp_receive_time_scale(b.as_ref())
-            }
-            RinexSppSourceInner::Sp3(s) => {
-                RinexSppAssemblySource::rinex_spp_receive_time_scale(s.as_ref())
-            }
-            RinexSppSourceInner::Composed {
-                ephemeris,
-                broadcast,
-            } => Self::with_composed(ephemeris, broadcast.as_ref(), |src| {
-                RinexSppAssemblySource::rinex_spp_receive_time_scale(src)
-            }),
-        }
-        .map(Into::into)
+        self.receive_scale().map(Into::into)
     }
 
     /// Position in ECEF metres and optional clock offset in seconds at `tJ2000S`
@@ -2189,25 +2342,11 @@ fn map_msm_epoch(
     else {
         return Ok(None);
     };
-    let e = mapped.epoch;
     // The assembler validates the original UTC label, including leap seconds.
-    if !mapped.t_rx_j2000_s.is_finite()
-        || sidereon_core::astro::time::RtklibEpoch::from_civil(
-            e.year,
-            e.month.into(),
-            e.day.into(),
-            e.hour.into(),
-            e.minute.into(),
-            if (60.0..61.0).contains(&e.second) {
-                59.0
-            } else {
-                e.second
-            },
-        )
-        .is_none()
-    {
+    if !mapped.t_rx_j2000_s.is_finite() || !mapped.epoch.is_valid() {
         return Err(range_error("invalid MSM receive time"));
     }
+    let e = mapped.epoch;
     Ok(Some((
         mapped.t_rx_j2000_s,
         CoreObsEpochTime {
@@ -2224,7 +2363,8 @@ fn map_msm_epoch(
 /// Assemble decoded RTCM observations in stream order, grouped by reference
 /// station, system and raw epoch. The callback maps each group's system and raw
 /// epoch to its civil label and receive time, or skips the group with null.
-/// The civil label uses UTC, including valid positive leap seconds.
+/// The civil label uses UTC, including valid positive leap seconds. A label that is
+/// another instant than its `tRxJ2000S` throws a `RangeError`.
 /// The default signal preferences are those of RINEX 3.03. The rows do not
 /// carry `nequickGArithmetic`: set it again in the request of the solve that
 /// takes a row, which is exact otherwise.
@@ -2272,6 +2412,11 @@ pub fn spp_inputs_from_rtcm_msm(
         return Err(error);
     }
     let epochs = epochs.map_err(|e| positioning_error(&rinex_spp_detail(&e)))?;
+    let receive_scale = source.receive_scale();
+    for row in &epochs {
+        RinexSppEpochTimeObject::from(row.epoch)
+            .check_receive_time(row.inputs.t_rx_j2000_s, receive_scale)?;
+    }
     let out: Vec<_> = epochs
         .iter()
         .map(|e| RinexSppEpochInputsObject::new(e.epoch_index, e.epoch, &e.inputs))
@@ -2457,7 +2602,11 @@ pub fn solve_batch(
     let mut inputs = Vec::with_capacity(reqs.len());
     let mut sbas_iter = sbas_ionos.into_iter();
     for req in &reqs {
-        let (input, with_geodetic) = build_solve_inputs(req, sbas_iter.next().unwrap_or(None))?;
+        let (input, with_geodetic) = build_solve_inputs(
+            req,
+            sbas_iter.next().unwrap_or(None),
+            eph.query_time_scale(),
+        )?;
         inputs.push((
             input,
             opts.with_geodetic.unwrap_or(with_geodetic),
@@ -2930,13 +3079,14 @@ mod drift_tests {
             ))
             .expect("valid SPP request")
         };
-        let (defaults, _) = build_solve_inputs(&make_request(""), None)
+        let (defaults, _) = build_solve_inputs(&make_request(""), None, None)
             .expect("SPP default selector choices are valid");
         assert_eq!(defaults.qzss_clock, QzssClock::default());
         assert_eq!(defaults.troposphere_model, TroposphereModel::default());
 
         let (selected, _) = build_solve_inputs(
             &make_request(r#", "qzssClock":"separate","troposphereModel":"saastamoinenNiell","corrections":{"troposphere":true}"#),
+            None,
             None,
         )
         .expect("every public selector variant maps to its core value");

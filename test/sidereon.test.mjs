@@ -113,7 +113,7 @@ test("sample instant DTO preserves distinct exact epochs sharing one rounded sec
     },
     {
       sat: "G01",
-      epoch: 1_000_000_000,
+      epoch: 1_000_000_002,
       instant: instant("1000000002000000000"),
       positionEcefM: [20_000_001, 0, 0],
       clockS: 0,
@@ -129,7 +129,7 @@ test("sample instant DTO preserves distinct exact epochs sharing one rounded sec
     },
     {
       sat: "G02",
-      epoch: 1_000_000_000,
+      epoch: 1_000_000_002,
       instant: instant("1000000002000000001"),
       positionEcefM: [20_000_001, 1, 0],
       clockS: 0,
@@ -143,6 +143,9 @@ test("sample instant DTO preserves distinct exact epochs sharing one rounded sec
     Number(BigInt(samples[2].instant.representation.nanos)) / 1e9,
   );
   assert.doesNotThrow(() => preciseEphemerisSamplesFromSamples(samples));
+  // An epoch that is another second than the instant is refused.
+  const other = [samples[0], { ...samples[1], epoch: 1_000_000_000 }];
+  assert.throws(() => preciseEphemerisSamplesFromSamples(other), RangeError);
   const unknown = { kind: "unknown" };
   const accuracy = samples.map((sample) => ({
     sat: sample.sat,

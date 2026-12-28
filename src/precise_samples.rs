@@ -42,7 +42,7 @@ use sidereon_core::GnssSatelliteId;
 use crate::core_error::{core_error_js, observables_error_js, ObservablesErrorDetail};
 use crate::error::{engine_error, error_with_detail, range_error, to_plain_js, type_error};
 use crate::frames::{ExactEpochQueryValue, TimeScale as JsTimeScale};
-use crate::marshal::{instant_to_j2000_seconds, time_input_error};
+use crate::marshal::{instant_to_j2000_seconds, same_second, time_input_error};
 use crate::rinex_nav::BroadcastEphemeris;
 use crate::sp3::{
     precise_clock_relativity_at_query, precise_variance_at_queries,
@@ -272,6 +272,36 @@ struct AccuracySampleErrorJs {
     message: String,
 }
 
+/// The time of a sample: its `instant` or, without one, the GPS time of `epoch`.
+/// Stated together they have to be the same instant.
+pub(crate) fn sample_epoch(
+    epoch: Option<f64>,
+    instant: Option<InstantJs>,
+    what: &str,
+) -> Result<Instant, JsValue> {
+    let Some(instant) = instant else {
+        let seconds = epoch.ok_or_else(|| {
+            type_error(&format!(
+                "{what} requires either epoch seconds or an exact instant"
+            ))
+        })?;
+        return Ok(Instant::from_julian_date(
+            TimeScale::Gpst,
+            j2000_to_split(seconds)?,
+        ));
+    };
+    let instant = instant_from_js(instant)?;
+    if let Some(epoch) = epoch {
+        let stated = instant_to_j2000_seconds(&instant);
+        if !same_second(stated, epoch) {
+            return Err(range_error(&format!(
+                "{what} epoch {epoch} is not the second {stated} of its instant"
+            )));
+        }
+    }
+    Ok(instant)
+}
+
 pub(crate) fn decode_core_samples(samples: JsValue) -> Result<Vec<CoreSample>, JsValue> {
     let samples: Vec<SampleJs> = crate::decode::from_value(samples)
         .map_err(|e| type_error(&format!("invalid samples: {e}")))?;
@@ -279,15 +309,7 @@ pub(crate) fn decode_core_samples(samples: JsValue) -> Result<Vec<CoreSample>, J
     let mut core_samples = Vec::with_capacity(samples.len());
     for sample in samples {
         let sat = parse_sat(&sample.sat)?;
-        let epoch = match sample.instant {
-            Some(instant) => instant_from_js(instant)?,
-            None => Instant::from_julian_date(
-                TimeScale::Gpst,
-                j2000_to_split(sample.epoch.ok_or_else(|| {
-                    type_error("sample requires either epoch seconds or an exact instant")
-                })?)?,
-            ),
-        };
+        let epoch = sample_epoch(sample.epoch, sample.instant, "sample")?;
         core_samples.push(CoreSample {
             sat,
             epoch,
@@ -306,17 +328,7 @@ fn decode_accuracy_samples(samples: JsValue) -> Result<Vec<CoreAccuracySample>, 
         .into_iter()
         .map(|sample| {
             let sat = parse_sat(&sample.sat)?;
-            let epoch = match sample.instant {
-                Some(instant) => instant_from_js(instant)?,
-                None => Instant::from_julian_date(
-                    TimeScale::Gpst,
-                    j2000_to_split(sample.epoch.ok_or_else(|| {
-                        type_error(
-                            "accuracy sample requires either epoch seconds or an exact instant",
-                        )
-                    })?)?,
-                ),
-            };
+            let epoch = sample_epoch(sample.epoch, sample.instant, "accuracy sample")?;
             Ok(CoreAccuracySample::new(
                 sat,
                 epoch,

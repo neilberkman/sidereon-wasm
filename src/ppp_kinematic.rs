@@ -6,6 +6,7 @@ use serde::{Deserialize, Serialize};
 use wasm_bindgen::prelude::*;
 
 use sidereon_core::astro::time::DegradeReason;
+use sidereon_core::positioning::EphemerisSource;
 use sidereon_core::precise_positioning::{
     correct_kinematic_state as core_correct, predict_kinematic_state as core_predict,
     solve_kinematic_ppp as core_solve, KinematicConfig, KinematicEpochSolution,
@@ -15,7 +16,9 @@ use sidereon_core::precise_positioning::{
 };
 
 use crate::error::type_error;
-use crate::ppp::{epochs_from_js, unplaced_observations, TroposphereInput, WeightsInput};
+use crate::ppp::{
+    epoch_from_js, epochs_from_js, unplaced_observations, TroposphereInput, WeightsInput,
+};
 use crate::ppp_range::PppRangeCorrections;
 use crate::sp3::Sp3;
 
@@ -607,11 +610,11 @@ pub fn correct(
 ) -> Result<PppKinematicUpdateSummary, JsValue> {
     let epoch_index = crate::error::index_arg(epoch_index, "epochIndex")?;
 
-    let mut epochs = epochs_from_js(js_sys::Array::of1(&epoch).into())?;
+    let epoch = epoch_from_js(epoch, source.inner.query_time_scale())?;
     core_correct(
         &source.inner,
         epoch_index,
-        &epochs.remove(0),
+        &epoch,
         &mut state.inner,
         &mut state.covariance_m2,
         &config.inner,
@@ -629,7 +632,7 @@ pub fn solve(
 ) -> Result<Vec<PppKinematicEpochSolution>, JsValue> {
     core_solve(
         &source.inner,
-        &epochs_from_js(epochs)?,
+        &epochs_from_js(epochs, source.inner.query_time_scale())?,
         config.map_or_else(KinematicConfig::default, |v| v.inner),
     )
     .map(|v| {

@@ -23,7 +23,7 @@ use sidereon_core::quality::{
 use sidereon_core::GnssSatelliteId;
 
 use crate::error::{range_error, type_error};
-use crate::spp::{CorrectionsInput, KlobucharInput, SurfaceMetInput};
+use crate::spp::{CorrectionsInput, KlobucharInput, RinexSppEpochTimeObject, SurfaceMetInput};
 
 #[derive(Deserialize)]
 #[serde(rename(deserialize = "record"))]
@@ -39,10 +39,9 @@ struct ObservationInput {
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct FdeRequest {
-    // `epoch` and `epochIndex` come with the rows of `sppInputsFromRinexObs`;
-    // the RAIM options of the request are read in `raim::options_from_js`.
-    #[serde(default, rename = "epoch")]
-    _epoch: crate::decode::ReadElsewhere,
+    epoch: Option<RinexSppEpochTimeObject>,
+    // `epochIndex` comes with the rows of `sppInputsFromRinexObs`; the RAIM
+    // options of the request are read in `raim::options_from_js`.
     #[serde(default, rename = "epochIndex")]
     _epoch_index: crate::decode::ReadElsewhere,
     #[serde(default, rename = "sbasIono")]
@@ -265,13 +264,13 @@ pub fn fde(eph: &dyn EphemerisSource, request: JsValue) -> Result<FdeSolution, J
             "maxIterations is unsupported; use maxExclusions",
         ));
     }
-    // The solve takes its time from `tRxJ2000S` and does not read `epoch`.
-    if let Ok(epoch) = js_sys::Reflect::get(&request, &JsValue::from_str("epoch")) {
-        crate::ionosphere::refuse_misplaced_nequick_g_arithmetic(&epoch)?;
-    }
     let sbas_iono = crate::spp::parse_sbas_iono_from_request(&request)?;
     let req: FdeRequest = crate::decode::from_value(request.clone())
         .map_err(|e| type_error(&format!("invalid FDE request: {e}")))?;
+    // The solve takes its time from `tRxJ2000S`.
+    if let Some(epoch) = &req.epoch {
+        epoch.check_receive_time(req.t_rx_j2000_s, eph.query_time_scale())?;
+    }
 
     let observations = req
         .observations
