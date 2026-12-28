@@ -53,7 +53,7 @@ export interface RtcmCellLli {
 
 /// Read an RTCM policy: `"strict"` (the default) refuses a departure from RTCM
 /// 3 by name; `"lenient"` reads or writes it and reports it.
-fn rtcm_policy(label: Option<String>) -> Result<RtcmPolicy, JsValue> {
+pub(crate) fn rtcm_policy(label: Option<String>) -> Result<RtcmPolicy, JsValue> {
     match label.as_deref() {
         None | Some("strict") => Ok(RtcmPolicy::Strict),
         Some("lenient") => Ok(RtcmPolicy::Lenient),
@@ -3864,7 +3864,7 @@ fn rtcm_encode_error(err: sidereon_core::Error) -> JsValue {
     error_with_detail("RtcmEncodeError", &message, &detail)
 }
 
-fn rtcm_conversion_error(error: sidereon_core::Error) -> JsValue {
+pub(crate) fn rtcm_conversion_error(error: sidereon_core::Error) -> JsValue {
     rtcm_conversion_error_with_detail(error, rtcm_conversion_error_payload)
 }
 
@@ -3993,7 +3993,7 @@ pub fn rtcm_glonass_ephemeris_to_broadcast_record(
     Ok(GlonassRecordJs::from_core(record))
 }
 
-fn ecef_triplet(value: JsValue, field: &str) -> Result<[f64; 3], JsValue> {
+pub(crate) fn ecef_triplet(value: JsValue, field: &str) -> Result<[f64; 3], JsValue> {
     let coordinates: Vec<f64> = crate::decode::from_value(value).map_err(|error| {
         type_error(&format!(
             "{field} must be an array of three numbers: {error}"
@@ -4005,6 +4005,23 @@ fn ecef_triplet(value: JsValue, field: &str) -> Result<[f64; 3], JsValue> {
             coordinates.len()
         ))
     })
+}
+
+pub(crate) fn vtec_message_from_js(message: JsValue) -> Result<SsrVtecMessage, JsValue> {
+    match message_from_value(message)? {
+        Message::SsrVtec(value) => Ok(value),
+        _ => Err(type_error("message must be an ssrVtec message")),
+    }
+}
+
+pub(crate) fn vtec_message_to_js(message: &SsrVtecMessage) -> Result<JsValue, JsValue> {
+    message_to_js(&Message::SsrVtec(message.clone()))
+}
+
+pub(crate) fn message_to_js(message: &Message) -> Result<JsValue, JsValue> {
+    MessageObject::from(message)
+        .serialize(&serializer())
+        .map_err(|e| type_error(&e.to_string()))
 }
 
 /// Evaluate a decoded RTCM SSR VTEC model at an explicit receiver/satellite
@@ -4020,13 +4037,18 @@ pub fn evaluate_rtcm_ssr_vtec(
 ) -> Result<JsValue, JsValue> {
     let receiver = ecef_triplet(receiver_ecef_m, "receiverEcefM")?;
     let satellite = ecef_triplet(satellite_transmit_ecef_m, "satelliteTransmitEcefM")?;
-    let message = match message_from_value(message)? {
-        Message::SsrVtec(value) => value,
-        _ => return Err(type_error("message must be an ssrVtec message")),
-    };
+    let message = vtec_message_from_js(message)?;
     let result = message
         .evaluate(receiver, satellite, gps_seconds_of_day, frequency_hz)
         .map_err(rtcm_conversion_error)?;
+    vtec_evaluation_value(&result)
+        .serialize(&serializer())
+        .map_err(|error| engine_error(format!("failed to serialize SSR VTEC evaluation: {error}")))
+}
+
+pub(crate) fn vtec_evaluation_value(
+    result: &sidereon_core::rtcm::SsrVtecEvaluation,
+) -> serde_json::Value {
     let layers: Vec<serde_json::Value> = result
         .layers
         .iter()
@@ -4047,8 +4069,6 @@ pub fn evaluate_rtcm_ssr_vtec(
         "pseudorangeDelayM": result.pseudorange_delay_m,
         "phaseRangeAdvanceM": result.phase_range_advance_m
     })
-    .serialize(&serializer())
-    .map_err(|error| engine_error(format!("failed to serialize SSR VTEC evaluation: {error}")))
 }
 
 fn record_kind_value(record: sidereon_core::rtcm::RtcmRecordKind) -> serde_json::Value {

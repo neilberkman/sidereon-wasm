@@ -516,6 +516,15 @@ return an `SbasLog` that also reports the lines read as no record
 (`skippedLines`), the record lines refused (`refusedLines`) and, under
 `policy: "lenient"`, the departures read (`departures`).
 
+## Bias products
+
+`loadBiasSinex(bytes)` and `loadCodeDcb(bytes)` return a `BiasSet`. `header`,
+`sourceLines` and `skippedLines` show the file, `codeOsbSeconds`,
+`codeDsbSeconds` and `phaseOsbCycles` look up a bias of a satellite, and
+`receiverCodeOsbSeconds("GPS", "ALGO", "C1C", tJ2000S)` one of a receiver. A
+CODE DCB product is written as Bias-SINEX after
+`set.setSinexHeader({ fileAgency, creationEpoch, dataAgency })`.
+
 ## Strict and lenient readers
 
 Readers that meet a departure from their format refuse it by default and name

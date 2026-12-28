@@ -39,6 +39,13 @@ export interface BiasRecord {
   unit: "ns" | "cyc";
   isPhase: boolean;
   line: number | undefined;
+  /**
+   * The time that `value` refers to where the bias has a slope: the middle of `start` and
+   * `end`, or the one of them that is set. `undefined` where the validity has no limits.
+   */
+  slopeReference:
+    | { at: "midpoint" | "start" | "end"; start: BiasEpoch | undefined; end: BiasEpoch | undefined }
+    | undefined;
 }
 "#;
 
@@ -112,7 +119,7 @@ struct BiasLookupJs {
     observable: Option<String>,
 }
 
-fn lookup_to_js(lookup: BiasLookup) -> Result<JsValue, JsValue> {
+pub(crate) fn lookup_to_js(lookup: BiasLookup) -> Result<JsValue, JsValue> {
     let mut out = BiasLookupJs {
         status: lower_camel_variant(&lookup),
         value: None,
@@ -212,7 +219,7 @@ fn parse_time_scale(value: Option<&str>) -> Result<TimeScale, JsValue> {
     }
 }
 
-fn epoch_from_j2000(epoch_j2000_s: f64, scale: TimeScale) -> Result<Instant, JsValue> {
+pub(crate) fn epoch_from_j2000(epoch_j2000_s: f64, scale: TimeScale) -> Result<Instant, JsValue> {
     instant_from_j2000_seconds(scale, epoch_j2000_s).map_err(|error| {
         let error = crate::marshal::time_input_error(error);
         let message = error.to_string();
@@ -222,7 +229,7 @@ fn epoch_from_j2000(epoch_j2000_s: f64, scale: TimeScale) -> Result<Instant, JsV
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
-struct CodeDcbOptionsInput {
+pub(crate) struct CodeDcbOptionsInput {
     obs1: String,
     obs2: String,
     year: i32,
@@ -234,7 +241,7 @@ struct CodeDcbOptionsInput {
 }
 
 impl CodeDcbOptionsInput {
-    fn to_core(&self) -> Result<CodeDcbOptions, JsValue> {
+    pub(crate) fn to_core(&self) -> Result<CodeDcbOptions, JsValue> {
         let options = CodeDcbOptions::new(
             (self.obs1.clone(), self.obs2.clone()),
             self.year,
@@ -270,6 +277,7 @@ struct BiasRecordJs {
     unit: &'static str,
     is_phase: bool,
     line: Option<usize>,
+    slope_reference: Option<crate::bias_header::SlopeReferenceJs>,
 }
 
 /// `"GPS"`, `"G01"`, `"GPS:STATION"` or `"G01:STATION"`.
@@ -306,6 +314,7 @@ fn record_to_js(record: &BiasRecord) -> BiasRecordJs {
         },
         is_phase: record.is_phase(),
         line: record.line,
+        slope_reference: crate::bias_header::slope_reference(record),
     }
 }
 
@@ -441,7 +450,7 @@ pub(crate) fn bias_error_payload(error: &CoreBiasError) -> serde_json::Value {
     }
 }
 
-fn bias_error(error: CoreBiasError) -> JsValue {
+pub(crate) fn bias_error(error: CoreBiasError) -> JsValue {
     let detail = bias_error_payload(&error);
     error_with_detail("BiasError", &error.to_string(), &detail)
 }
@@ -455,7 +464,7 @@ thread_local! {
 #[wasm_bindgen]
 pub struct BiasSet {
     id: u64,
-    inner: Arc<CoreBiasSet>,
+    pub(crate) inner: Arc<CoreBiasSet>,
 }
 
 impl BiasSet {
@@ -476,12 +485,20 @@ impl BiasSet {
         Self::from_arc(Arc::new(inner))
     }
 
+    /// Hold another set under the same handle.
+    pub(crate) fn replace(&mut self, inner: Arc<CoreBiasSet>) {
+        BIAS_SET_REGISTRY.with(|reg| {
+            reg.borrow_mut().insert(self.id, Arc::downgrade(&inner));
+        });
+        self.inner = inner;
+    }
+
     pub(crate) fn core(&self) -> CoreBiasSet {
         (*self.inner).clone()
     }
 
     /// The scale a query epoch counts in: the stated one, else the product's.
-    fn query_scale(&self, stated: Option<String>) -> Result<TimeScale, JsValue> {
+    pub(crate) fn query_scale(&self, stated: Option<String>) -> Result<TimeScale, JsValue> {
         match stated {
             Some(label) => parse_time_scale(Some(&label)),
             None => self.inner.time_scale().ok_or_else(|| {

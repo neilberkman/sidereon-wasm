@@ -8,8 +8,10 @@
 use serde::{Deserialize, Serialize};
 use wasm_bindgen::prelude::*;
 
+use sidereon_core::sbas::{give_variance_m2_for_givei, udre_variance_m2_for_udrei};
 use sidereon_core::sbas_pl::{
-    sbas_protection_levels as core_sbas_protection_levels, AirborneModel as CoreAirborneModel,
+    sbas_protection_levels as core_sbas_protection_levels, sigma_air_multipath_m,
+    sigma_flt_m_for_udrei, sigma_tropo_m, AirborneModel as CoreAirborneModel,
     DegradationParams as CoreDegradationParams, SbasErrorModel as CoreSbasErrorModel,
     SbasKMultipliers as CoreSbasKMultipliers, SbasPlError as CoreSbasPlError,
     SbasProtection as CoreSbasProtection, SbasSisError as CoreSbasSisError,
@@ -17,7 +19,7 @@ use sidereon_core::sbas_pl::{
 use sidereon_core::GnssSatelliteId;
 
 use crate::araim::parse_geometry;
-use crate::error::{engine_error, range_error, type_error};
+use crate::error::{engine_error, range_error, type_error, u8_arg};
 use crate::sbas::SbasCorrectionStore;
 
 #[wasm_bindgen(typescript_custom_section)]
@@ -653,4 +655,58 @@ pub fn sbas_protection_levels(
     let protection =
         core_sbas_protection_levels(&geometry, &model.inner, k.to_core()).map_err(sbas_pl_error)?;
     Ok(SbasProtection::from(protection))
+}
+
+/// Read a four-bit UDREI or GIVEI.
+fn indicator(value: f64, name: &str) -> Result<u8, JsValue> {
+    let value = u8_arg(value, name)?;
+    if value > 15 {
+        return Err(range_error(&format!("{name} must be in 0..=15")));
+    }
+    Ok(value)
+}
+
+/// The variance of the fast and long-term corrections that belongs to a UDREI, square
+/// metres, before degradation. `undefined` for 14, not monitored, and 15, do not use.
+#[wasm_bindgen(js_name = sbasUdreVarianceM2)]
+pub fn sbas_udre_variance_m2(udrei: f64) -> Result<Option<f64>, JsValue> {
+    Ok(udre_variance_m2_for_udrei(indicator(udrei, "udrei")?))
+}
+
+/// The variance of a vertical delay of the ionospheric grid that belongs to a GIVEI, square
+/// metres. `undefined` for 15, not monitored.
+#[wasm_bindgen(js_name = sbasGiveVarianceM2)]
+pub fn sbas_give_variance_m2(givei: f64) -> Result<Option<f64>, JsValue> {
+    Ok(give_variance_m2_for_givei(indicator(givei, "givei")?))
+}
+
+/// The standard deviation of the fast and long-term corrections for a UDREI, metres.
+/// `degradation` is `DegradationParams.defaultParams()` when left out. `undefined` for a
+/// UDREI without a variance.
+#[wasm_bindgen(js_name = sbasSigmaFltM)]
+pub fn sbas_sigma_flt_m(
+    udrei: f64,
+    #[wasm_bindgen(unchecked_optional_param_type = "DegradationParams | null")] degradation: Option<
+        DegradationParams,
+    >,
+) -> Result<Option<f64>, JsValue> {
+    let udrei = indicator(udrei, "udrei")?;
+    let degradation = degradation.map_or_else(CoreDegradationParams::default, |value| value.inner);
+    Ok(sigma_flt_m_for_udrei(udrei, &degradation))
+}
+
+fn at_elevation(sigma_m: Option<f64>) -> Result<f64, JsValue> {
+    sigma_m.ok_or_else(|| range_error("elevationRad must be a finite number"))
+}
+
+/// The standard deviation of the troposphere correction at an elevation, metres.
+#[wasm_bindgen(js_name = sbasSigmaTropoM)]
+pub fn sbas_sigma_tropo_m(elevation_rad: f64) -> Result<f64, JsValue> {
+    at_elevation(sigma_tropo_m(elevation_rad))
+}
+
+/// The standard deviation of the multipath at the airborne antenna at an elevation, metres.
+#[wasm_bindgen(js_name = sbasSigmaAirMultipathM)]
+pub fn sbas_sigma_air_multipath_m(elevation_rad: f64) -> Result<f64, JsValue> {
+    at_elevation(sigma_air_multipath_m(elevation_rad))
 }

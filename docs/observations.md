@@ -67,6 +67,15 @@ header declares none), `rinex2Types`, `rinex2System`, `programRunByDate`,
 `unretainedHeaderLabels`. `RinexObs.skippedRecords` counts records the reader
 skipped or kept as contradictory.
 
+### Changing station records
+
+`RinexObs.editHeader({ markerName, receiver, antennaHeightM, ... })` changes
+station records of the file header in the product. Only what is stated changes,
+and `markerNumber: null` removes that record. The result lists each stated
+record with its old and new value and a warning for an unusual one. A value
+that the record has no room for is a `RangeError` and changes nothing. The
+header records of events stay as they are.
+
 ### Phase-shift records
 
 `ObsPhaseShift.code` is `undefined` for a record naming only its
@@ -180,6 +189,17 @@ typed detail and an encoder refusal is an `Error` with the encoder's message.
 product whose event header records do not read. A product read from text
 always reads, so only a product built or changed in memory reaches it. The
 notes keep this module's existing `undefined` for an absent `epochIndex`.
+
+`detectClockJumps(obs, thresholdS)` gives the clock jumps alone.
+`multipathCombinationM` and `multipathArcRmsM` take the values of the caller.
+
+### Compact RINEX records
+
+`parseCrinexStream(bytes)` gives a Compact RINEX file as a plain object: its
+`version`, `header` and `epochs`, each with the `values` of its satellites as
+integers in thousandths. `encodeCrinexStream` writes it, whole and without
+differences between epochs, and refuses records that would read back with
+other values.
 
 ## 9. TypeScript
 

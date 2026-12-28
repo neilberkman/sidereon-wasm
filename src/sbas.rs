@@ -1741,6 +1741,24 @@ impl SbasCorrectedEphemeris {
         EphemerisSource::query_time_scale(self.inner.as_ref()).map(Into::into)
     }
 
+    /// Group delay, seconds, that a single-frequency model subtracts from the clock of this
+    /// source: that of the broadcast record which the state at `tJ2000S` starts from.
+    /// `undefined` for the SBAS satellite itself and where the source gives no state.
+    #[wasm_bindgen(js_name = singleFrequencyGroupDelayS)]
+    pub fn single_frequency_group_delay_s(
+        &self,
+        satellite: &str,
+        t_j2000_s: f64,
+    ) -> Result<Option<f64>, JsValue> {
+        let satellite = parse_sat(satellite)?;
+        crate::error::require_finite(t_j2000_s, "tJ2000S")?;
+        Ok(EphemerisSource::single_frequency_group_delay_s(
+            self.inner.as_ref(),
+            satellite,
+            t_j2000_s,
+        ))
+    }
+
     /// Position in ECEF metres and optional clock offset in seconds at `tJ2000S`
     /// selected at `selectionJ2000S`, returning `null` when unavailable.
     #[wasm_bindgen(
