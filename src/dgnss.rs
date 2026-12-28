@@ -3,9 +3,8 @@
 //!
 //! All modeling is `sidereon_core::dgnss` (`pseudorange_corrections`,
 //! `apply_corrections`, `solve_position`); this module only marshals the JS
-//! request objects and packages the report. The corrections and solve paths need
-//! the precise/broadcast source, so they hang off the [`Sp3`](crate::Sp3) handle;
-//! [`dgnssApply`] is sourceless.
+//! request objects and packages the report. The corrections and the solve take any
+//! ephemeris source; [`dgnssApply`] is sourceless.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -16,13 +15,14 @@ use sidereon_core::dgnss::{
     apply_corrections, pseudorange_corrections, solve_position_with_policy, CodeObservation,
     DgnssError,
 };
-use sidereon_core::ephemeris::Sp3 as CoreSp3;
+use sidereon_core::observables::ObservableEphemerisSource;
 use sidereon_core::positioning::{
     Corrections, KlobucharCoeffs, ReceiverSolution, SolveInputs, SolvePolicy, SurfaceMet,
     DEFAULT_WITH_GEODETIC,
 };
 use sidereon_core::GnssSatelliteId;
 
+use crate::ephemeris_source::{sized, AnySource, EphemerisSource as JsEphemerisSource};
 use crate::error::{engine_error, reject_unknown_keys, type_error};
 use crate::spp;
 
@@ -43,7 +43,7 @@ export interface DgnssCorrection {
 
 #[wasm_bindgen(typescript_custom_section)]
 const TS_DGNSS: &str = r#"
-/** Request for `Sp3.dgnssSolve`. */
+/** Request for `dgnssSolve`. */
 export interface DgnssSolveRequest {
     basePositionM: Vec3;
     baseObservations: SppObservation[];
@@ -211,7 +211,10 @@ fn corrections_to_js(map: BTreeMap<String, f64>) -> Result<JsValue, JsValue> {
 /// Compute per-satellite pseudorange corrections from a surveyed base station.
 ///
 /// Returns a `{ satelliteId, correctionM }[]` array sorted by satellite token.
-pub fn corrections(eph: &CoreSp3, request: JsValue) -> Result<JsValue, JsValue> {
+pub(crate) fn corrections(
+    eph: &dyn ObservableEphemerisSource,
+    request: JsValue,
+) -> Result<JsValue, JsValue> {
     let req: CorrectionsRequest = crate::decode::from_value(request)
         .map_err(|e| type_error(&format!("invalid DGNSS corrections request: {e}")))?;
     let base = obs_vec(&req.base_observations);
@@ -362,6 +365,13 @@ impl DgnssSolution {
         self.solution.residuals_m.clone()
     }
 
+    /// The corrected position as an [`SppSolution`](crate::SppSolution), with its dilution of
+    /// precision, covariance, rejected satellites and UT1 mark. The caller frees it.
+    #[wasm_bindgen(getter)]
+    pub fn solution(&self) -> spp::SppSolution {
+        spp::SppSolution::from_inner(self.solution.clone())
+    }
+
     /// Rover-minus-base ECEF vector `[dx, dy, dz]`, metres.
     #[wasm_bindgen(getter, js_name = baselineVectorM)]
     pub fn baseline_vector_m(&self) -> Vec<f64> {
@@ -382,7 +392,7 @@ impl DgnssSolution {
 }
 
 /// Compute corrections, apply them to the rover, and solve corrected SPP.
-pub fn solve(eph: &CoreSp3, request: JsValue) -> Result<DgnssSolution, JsValue> {
+pub(crate) fn solve(eph: &dyn AnySource, request: JsValue) -> Result<DgnssSolution, JsValue> {
     reject_unknown_keys(&request, "DgnssSolveRequest", DGNSS_SOLVE_REQUEST_KEYS)?;
     for obs_field in ["baseObservations", "roverObservations"] {
         let arr_val = js_sys::Reflect::get(&request, &JsValue::from_str(obs_field))?;
@@ -440,7 +450,7 @@ pub fn solve(eph: &CoreSp3, request: JsValue) -> Result<DgnssSolution, JsValue> 
     let base = obs_vec(&req.base_observations);
     let rover = obs_vec(&req.rover_observations);
     let result = solve_position_with_policy(
-        eph,
+        &sized(eph),
         req.base_position_m,
         &base,
         &rover,
@@ -460,4 +470,28 @@ pub fn solve(eph: &CoreSp3, request: JsValue) -> Result<DgnssSolution, JsValue> 
         baseline_m: result.baseline_m,
         dropped_sats: result.dropped_sats,
     })
+}
+
+/// Pseudorange corrections of a base station at a surveyed position, over any ephemeris
+/// source. Returns `{ satelliteId, correctionM }[]` sorted by satellite token.
+///
+/// A satellite without a state or a clock in the source gets no correction.
+#[wasm_bindgen(js_name = dgnssCorrections, unchecked_return_type = "DgnssCorrection[]")]
+pub fn dgnss_corrections(
+    source: &JsEphemerisSource,
+    #[wasm_bindgen(unchecked_param_type = "DgnssCorrectionsRequest")] request: JsValue,
+) -> Result<JsValue, JsValue> {
+    source.with_observable(|eph| corrections(eph, request))
+}
+
+/// Correct the observations of a rover with those of a base station and solve its
+/// position, over any ephemeris source.
+///
+/// The call is synchronous and blocks its thread; see `SppRequest`.
+#[wasm_bindgen(js_name = dgnssSolve)]
+pub fn dgnss_solve(
+    source: &JsEphemerisSource,
+    #[wasm_bindgen(unchecked_param_type = "DgnssSolveRequest")] request: JsValue,
+) -> Result<DgnssSolution, JsValue> {
+    source.with(|eph| solve(eph, request))
 }

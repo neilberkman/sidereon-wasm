@@ -1711,6 +1711,7 @@ impl BroadcastEphemeris {
 #[wasm_bindgen]
 pub struct SbasCorrectedEphemeris {
     pub(crate) inner: Arc<SbasCorrectedEphemerisOwned>,
+    broadcast: Arc<sidereon_core::ephemeris::BroadcastEphemeris>,
 }
 
 #[wasm_bindgen]
@@ -1724,13 +1725,13 @@ impl SbasCorrectedEphemeris {
         mode: Option<String>,
     ) -> Result<SbasCorrectedEphemeris, JsValue> {
         let geo = parse_sat(geo)?;
-        let broadcast: Arc<dyn sidereon_core::sbas::IssueAwareBroadcast + Send + Sync> =
+        let issues: Arc<dyn sidereon_core::sbas::IssueAwareBroadcast + Send + Sync> =
             broadcast.inner.clone();
-        let owned =
-            SbasCorrectedEphemerisOwned::new(broadcast, Arc::new(store.snapshot_core()), geo)
-                .with_mode(parse_mode(mode)?);
+        let owned = SbasCorrectedEphemerisOwned::new(issues, Arc::new(store.snapshot_core()), geo)
+            .with_mode(parse_mode(mode)?);
         Ok(Self {
             inner: Arc::new(owned),
+            broadcast: Arc::clone(&broadcast.inner),
         })
     }
 
@@ -1805,7 +1806,10 @@ impl SbasCorrectedEphemeris {
     /// View this SBAS-corrected source as a polymorphic [`EphemerisSource`] handle.
     #[wasm_bindgen(js_name = asEphemerisSource)]
     pub fn as_ephemeris_source(&self) -> crate::ephemeris_source::EphemerisSource {
-        crate::ephemeris_source::EphemerisSource::from_sbas(Arc::clone(&self.inner))
+        crate::ephemeris_source::EphemerisSource::from_sbas(
+            Arc::clone(&self.inner),
+            Arc::clone(&self.broadcast),
+        )
     }
 }
 

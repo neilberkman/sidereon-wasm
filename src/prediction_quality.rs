@@ -904,14 +904,12 @@ pub fn assess_prediction(
 ) -> Result<PredictionQualityReport, JsValue> {
     let sats = parse_satellites(satellites)?;
     let options = parse_options(options, grid)?;
-    let report = core_pq::assess_prediction(
-        predicted.as_ephemeris(),
-        truth.as_ephemeris(),
-        &sats,
-        &span.inner,
-        &options,
-    )
-    .map_err(pq_error)?;
+    let report = predicted.with(|predicted| {
+        truth.with(|truth| {
+            core_pq::assess_prediction(predicted, truth, &sats, &span.inner, &options)
+                .map_err(pq_error)
+        })
+    })?;
     Ok(PredictionQualityReport { inner: report })
 }
 
@@ -929,14 +927,12 @@ pub fn prediction_continuity(
 ) -> Result<PredictionContinuityReport, JsValue> {
     let sats = parse_satellites(satellites)?;
     let options = parse_options(options, grid)?;
-    let report = core_pq::prediction_continuity(
-        earlier.as_ephemeris(),
-        later.as_ephemeris(),
-        &sats,
-        &span.inner,
-        &options,
-    )
-    .map_err(pq_error)?;
+    let report = earlier.with(|earlier| {
+        later.with(|later| {
+            core_pq::prediction_continuity(earlier, later, &sats, &span.inner, &options)
+                .map_err(pq_error)
+        })
+    })?;
     Ok(PredictionContinuityReport { inner: report })
 }
 

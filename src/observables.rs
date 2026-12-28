@@ -5,7 +5,7 @@
 
 use std::str::FromStr;
 
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use wasm_bindgen::prelude::*;
 
 use sidereon_core::carrier_phase::CarrierPhaseError;
@@ -28,6 +28,9 @@ use sidereon_core::observables::{
     MediaPredictedObservables as CoreMediaPredicted, ObservableEphemerisSource,
     ObservableMediaOptions as CoreObservableMediaOptions, PredictOptions as CorePredictOptions,
     PredictRequest, PredictedObservables as CorePredicted,
+};
+use sidereon_core::positioning::{
+    solve_doppler_velocity as core_solve_doppler_velocity, DopplerVelocityInputs,
 };
 use sidereon_core::quality::{
     self, PseudorangeVarianceModel as CoreVarModel, PseudorangeVarianceOptions as CoreVarOptions,
@@ -837,6 +840,77 @@ pub fn chi2_isf_cephes(p: f64, dof: f64) -> Result<f64, JsValue> {
     chi2_call(p, dof, quality::chi2_isf_cephes)
 }
 
+#[wasm_bindgen(typescript_custom_section)]
+const TS_RESIDUAL_DIAGNOSTICS: &str = r#"
+/** Statistics of the residuals of a fit. */
+export interface ResidualDiagnostics {
+    nResiduals: number;
+    nParameters: number;
+    /** nResiduals - nParameters, which can be negative. */
+    degreesOfFreedom: number;
+    weightedSumSquares: number;
+    /** Root mean square of the residuals without weights, metres. */
+    rmsM: number;
+    /** Each residual times the root of its weight. */
+    normalizedResiduals: number[];
+    /** Index of the largest normalized residual, null without residuals. */
+    worstIndex: number | null;
+    /** weightedSumSquares / degreesOfFreedom, null without degrees of freedom. */
+    reducedChiSquare: number | null;
+    /** The threshold of `pFa`, null without `pFa` or without degrees of freedom. */
+    chiSquareThreshold: number | null;
+    /** Whether weightedSumSquares is not above the threshold, null without one. */
+    chiSquareConsistent: boolean | null;
+}
+"#;
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct ResidualDiagnosticsJs {
+    n_residuals: usize,
+    n_parameters: usize,
+    degrees_of_freedom: isize,
+    weighted_sum_squares: f64,
+    rms_m: f64,
+    normalized_residuals: Vec<f64>,
+    worst_index: Option<usize>,
+    reduced_chi_square: Option<f64>,
+    chi_square_threshold: Option<f64>,
+    chi_square_consistent: Option<bool>,
+}
+
+/// Statistics of the residuals of a fit with `nParameters` estimated parameters: their
+/// weighted sum of squares, the degrees of freedom and the normalized residuals.
+///
+/// `weights` are inverse variances, one for each residual, and one each when left out.
+/// `pFa` asks for the test of the weighted sum of squares against the chi-square threshold
+/// with this probability of a false alarm. Throws an `Error` for residuals that are not
+/// finite, weights that are not positive or not as many, and a `pFa` outside 0 to 1.
+#[wasm_bindgen(js_name = residualDiagnostics, unchecked_return_type = "ResidualDiagnostics")]
+pub fn residual_diagnostics(
+    residuals_m: &[f64],
+    n_parameters: f64,
+    weights: Option<Vec<f64>>,
+    p_fa: Option<f64>,
+) -> Result<JsValue, JsValue> {
+    let n_parameters = crate::error::index_arg(n_parameters, "nParameters")?;
+    let found = quality::residual_diagnostics(residuals_m, weights.as_deref(), n_parameters, p_fa)
+        .map_err(crate::positioning_error::quality_error)?;
+    let diagnostics = ResidualDiagnosticsJs {
+        n_residuals: found.n_residuals,
+        n_parameters: found.n_parameters,
+        degrees_of_freedom: found.degrees_of_freedom,
+        weighted_sum_squares: found.weighted_sum_squares,
+        rms_m: found.rms_m,
+        normalized_residuals: found.normalized_residuals,
+        worst_index: found.worst_index,
+        reduced_chi_square: found.reduced_chi_square,
+        chi_square_threshold: found.chi_square_threshold,
+        chi_square_consistent: found.chi_square_consistent,
+    };
+    to_plain_js(&diagnostics, "the residual diagnostics")
+}
+
 /// Satellite-keyed measurement sigmas (metres) or inverse-variance weights.
 #[wasm_bindgen]
 pub struct SatelliteVector {
@@ -1419,28 +1493,37 @@ fn receiver_ecef(receiver_ecef_m: &[f64]) -> Result<[f64; 3], JsValue> {
     Ok([receiver_ecef_m[0], receiver_ecef_m[1], receiver_ecef_m[2]])
 }
 
-/// Solve receiver velocity over an SP3 precise product. See
-/// [`solveVelocityBroadcast`] for the broadcast-ephemeris counterpart.
+fn velocity_over(
+    source: &dyn ObservableEphemerisSource,
+    observations: JsValue,
+    receiver_ecef_m: &[f64],
+    t_rx_j2000_s: f64,
+    options: JsValue,
+) -> Result<VelocitySolution, JsValue> {
+    let observations = decode_velocity_observations(observations)?;
+    let receiver = receiver_ecef(receiver_ecef_m)?;
+    let options = velocity_options(options)?;
+    velocity::solve(source, &observations, receiver, t_rx_j2000_s, options)
+        .map(VelocitySolution::from_inner)
+        .map_err(|e| crate::core_error::velocity_error_js(&e))
+}
+
+/// Solve receiver ECEF velocity and clock drift from the range rates or Doppler shifts of
+/// one epoch at a known position, over any ephemeris source.
 #[wasm_bindgen(js_name = solveVelocity)]
 pub fn solve_velocity(
-    sp3: &Sp3,
+    source: &EphemerisSource,
     #[wasm_bindgen(unchecked_param_type = "readonly VelocityObservation[]")] observations: JsValue,
     receiver_ecef_m: &[f64],
     t_rx_j2000_s: f64,
     #[wasm_bindgen(unchecked_optional_param_type = "VelocitySolveOptions | null")] options: JsValue,
 ) -> Result<VelocitySolution, JsValue> {
-    let observations = decode_velocity_observations(observations)?;
-    let receiver = receiver_ecef(receiver_ecef_m)?;
-    let options = velocity_options(options)?;
-    let inner = velocity::solve(&sp3.inner, &observations, receiver, t_rx_j2000_s, options)
-        .map_err(|e| crate::core_error::velocity_error_js(&e))?;
-    Ok(VelocitySolution::from_inner(inner))
+    source.with_observable(|source| {
+        velocity_over(source, observations, receiver_ecef_m, t_rx_j2000_s, options)
+    })
 }
 
-/// Solve receiver ECEF velocity and clock drift from one epoch of observations
-/// over a broadcast ephemeris store. Identical to [`solveVelocity`] except the
-/// satellite states come from broadcast records. Delegates to
-/// `sidereon_core::velocity::solve`.
+/// [`solveVelocity`] over a broadcast ephemeris store.
 #[wasm_bindgen(js_name = solveVelocityBroadcast)]
 pub fn solve_velocity_broadcast(
     broadcast: &BroadcastEphemeris,
@@ -1449,18 +1532,57 @@ pub fn solve_velocity_broadcast(
     t_rx_j2000_s: f64,
     #[wasm_bindgen(unchecked_optional_param_type = "VelocitySolveOptions | null")] options: JsValue,
 ) -> Result<VelocitySolution, JsValue> {
-    let observations = decode_velocity_observations(observations)?;
-    let receiver = receiver_ecef(receiver_ecef_m)?;
-    let options = velocity_options(options)?;
-    let inner = velocity::solve(
+    velocity_over(
         broadcast.inner.as_ref(),
-        &observations,
-        receiver,
+        observations,
+        receiver_ecef_m,
         t_rx_j2000_s,
         options,
     )
-    .map_err(|e| crate::core_error::velocity_error_js(&e))?;
-    Ok(VelocitySolution::from_inner(inner))
+}
+
+#[derive(Deserialize, Default)]
+#[serde(rename_all = "camelCase", default)]
+struct DopplerVelocitySolveOptionsInput {
+    light_time: Option<bool>,
+    sagnac: Option<bool>,
+}
+
+/// Solve receiver ECEF velocity and clock drift from Doppler rows at a known position, over
+/// any ephemeris source.
+///
+/// Each row has the carrier of its own shift. The satellites are placed by the geometric
+/// light time from `receiverEcefM`; `solveSppWithDopplerVelocityWithOptions` places them by
+/// the pseudoranges of the epoch.
+#[wasm_bindgen(js_name = solveDopplerVelocity)]
+pub fn solve_doppler_velocity(
+    source: &EphemerisSource,
+    #[wasm_bindgen(unchecked_param_type = "SppDopplerObservation[]")] observations: JsValue,
+    receiver_ecef_m: &[f64],
+    t_rx_j2000_s: f64,
+    #[wasm_bindgen(
+        unchecked_optional_param_type = "{ lightTime?: boolean | null; sagnac?: boolean | null } | null"
+    )]
+    options: JsValue,
+) -> Result<VelocitySolution, JsValue> {
+    let options: DopplerVelocitySolveOptionsInput = if options.is_undefined() || options.is_null() {
+        Default::default()
+    } else {
+        crate::decode::from_value(options)
+            .map_err(|e| type_error(&format!("invalid Doppler velocity options: {e}")))?
+    };
+    let inputs = DopplerVelocityInputs {
+        observations: crate::spp::build_doppler_observations(observations, true)?,
+        receiver_ecef_m: receiver_ecef(receiver_ecef_m)?,
+        t_rx_j2000_s,
+        light_time: options.light_time.unwrap_or(true),
+        sagnac: options.sagnac.unwrap_or(true),
+    };
+    source.with_observable(|source| {
+        core_solve_doppler_velocity(source, &inputs)
+            .map(VelocitySolution::from_inner)
+            .map_err(|e| crate::core_error::velocity_error_js(&e))
+    })
 }
 
 // ---- observable prediction ---------------------------------------------------
@@ -2200,7 +2322,8 @@ pub fn predict_batch(
     let requests =
         build_predict_requests_allow_empty(satellites, receivers_ecef_m, epochs_j2000_s)?;
     let options = predict_options_strict(options, "PredictOptions")?;
-    let core_results = core_predict_batch(source.as_observable(), &requests, options);
+    let core_results =
+        source.with_observable(|source| Ok(core_predict_batch(source, &requests, options)))?;
     let mut results = Vec::with_capacity(core_results.len());
     for result in core_results {
         results.push(match result {
@@ -2223,14 +2346,16 @@ pub fn predict_with_media(
     options: JsValue,
     #[wasm_bindgen(unchecked_optional_param_type = "Ionex | null")] ionex: Option<Ionex>,
 ) -> Result<MediaPredictedObservables, JsValue> {
-    predict_with_media_from_source(
-        source.as_observable(),
-        satellite,
-        receiver_ecef_m,
-        t_rx_j2000_s,
-        options,
-        ionex.as_ref(),
-    )
+    source.with_observable(|source| {
+        predict_with_media_from_source(
+            source,
+            satellite,
+            receiver_ecef_m,
+            t_rx_j2000_s,
+            options,
+            ionex.as_ref(),
+        )
+    })
 }
 
 /// Predict observables with optional troposphere and ionosphere delays from an
@@ -2289,14 +2414,16 @@ pub fn predict_batch_with_media(
     options: JsValue,
     #[wasm_bindgen(unchecked_optional_param_type = "Ionex | null")] ionex: Option<Ionex>,
 ) -> Result<PredictMediaBatch, JsValue> {
-    predict_batch_with_media_from_source(
-        source.as_observable(),
-        satellites,
-        receivers_ecef_m,
-        epochs_j2000_s,
-        options,
-        ionex.as_ref(),
-    )
+    source.with_observable(|source| {
+        predict_batch_with_media_from_source(
+            source,
+            satellites,
+            receivers_ecef_m,
+            epochs_j2000_s,
+            options,
+            ionex.as_ref(),
+        )
+    })
 }
 
 /// Predict media-corrected observables for many requests from an SP3 precise

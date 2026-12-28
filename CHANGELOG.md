@@ -13,6 +13,16 @@
 - `validateSp3MergeOptions` checks the options of `mergeSp3` without products.
 - `SignalPolicy.rtcmDefault()`: the codes that `sppInputsFromRtcmMsm` takes without a policy.
 - `referenceRangeKm` of `satelliteVisualMagnitude` can be left out: 1000 km, the range of a standard magnitude.
+- `solveSpp`, `solveSppBatch`, `solveSppWithFde`, `dgnssCorrections` and `dgnssSolve` as functions over any ephemeris source: `Sp3`, `Sp3Selection`, `BroadcastEphemeris`, samples and interpolants, SSR-corrected and SBAS-corrected ephemerides, an `EphemerisSource`, and the two sources below. The methods of `Sp3` and `BroadcastEphemeris` stay.
+- `EphemerisFunctionSource`: a function of the caller as an ephemeris source. It gets the satellite and the time and returns position, clock and, where known, velocity, group delay, relativistic clock term and variance. An exception it throws ends the call and is thrown as it is.
+- `IonosphereSetSource`: an ephemeris source with ionosphere coefficients of the caller for GPS, BeiDou, Galileo, QZSS and NavIC, which a solve takes where its request states none.
+- `solveStatic`, `solveVelocity`, `solveWithExactEpoch`, `solveStaticReferenceStationRinex`, `sppInputsFromRinexObs`, `sppInputsFromRtcmMsm`, `solveSppFromRinexObs`, `solvePppFloat` and `solvePppFixed`, with their variants with corrections, take every ephemeris source. The first two and the PPP functions took an `Sp3`.
+- `solveSpp` takes a `strategy` or a `solver`, and `solveRtkFloat`, `solveRtkFixed`, `solvePppFloat` and `solvePppFixed` a strategy as their last argument: `"reference"`, the default, or `"canonical"`, for position solves also `"ownedDeterministic"`. `describeEstimationStrategy` gives the operation order and the residual tests of a strategy, `ambiguityIdPolicy` how the integers of a solve are formed and accepted.
+- `solveDopplerVelocity`: the velocity from Doppler rows, each with its own carrier, at a known position.
+- `solveWithFallback` takes the inputs of the broadcast solve as its last argument, `broadcastRequest`.
+- `solution` of a `DgnssSolution`: the corrected position with dilution of precision, covariance, rejected satellites and UT1 mark.
+- `ut1Degraded` of a `StaticSolution`.
+- `residualDiagnostics`: the weighted sum of squares, the normalized residuals and the chi-square test of the residuals of a fit.
 
 ### Changed
 
@@ -38,6 +48,8 @@
 - The threshold of the integer ratio test is 0, which turns the test off, or at least 1. Values between them throw: the ratio is never under 1, so they accepted every result. State 0 for that. The RTK solves refused 0.
 - `repairRinexObs` reads `sortRecords`: with `false` the epochs keep the order of the file, and an epoch that is there twice becomes one, where it is first. It sorted them in both cases. Files with event or cycle slip records are put in order and joined too, between two such records.
 - `repairRinexNav` refuses the options that are for observation files: `fileStamp`, `setInterval`, `setTimeOfLastObs`, `setObsCounts` and `dropEmptyRecords`. It ignored them.
+- `solveSpp` of an `Sp3`, `solveSppBatch` and every other solve of one epoch take the fraction of the second from `epoch` where the label is the instant of `tRxJ2000S` in its own scale, as `solveBroadcast` did. They solved at `tRxJ2000S`, which holds the time to 0.1 microseconds, so that positions change by less than a millimetre. Leave `epoch` out to solve at `tRxJ2000S`.
+- `hasBroadcastContext` of a `RinexSppSource` is `true` for a navigation product as its ephemeris. It was `false`.
 - `dgnssApply` and the differential solve match corrections by satellite: a rover row `G5` takes the correction of `G05`. It was dropped.
 - `galileoNequickDelay` converts its civil time from the stated `TimeScale` to Galileo System Time. The numbers went into the model as they were, in every scale. Pass `TimeScale.Gst` with the same numbers for the delay as before; for a time in UTC the delay changes by at most about 0.06 %.
 

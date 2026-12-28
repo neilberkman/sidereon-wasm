@@ -2010,7 +2010,7 @@ impl Sp3 {
         epochs: JsValue,
         options: JsValue,
     ) -> Result<crate::static_positioning::StaticSolution, JsValue> {
-        crate::static_positioning::solve_static_sp3(&self.inner, epochs, options)
+        crate::static_positioning::solve_over(&self.inner, epochs, options)
     }
 
     /// Compute DGNSS pseudorange corrections from a surveyed base station.

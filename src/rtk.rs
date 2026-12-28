@@ -12,6 +12,9 @@ use std::collections::BTreeMap;
 use serde::Deserialize;
 use wasm_bindgen::prelude::*;
 
+use sidereon_core::estimation::{
+    EstimateError, EstimateInput, EstimateOutput, StrategyId, Technique,
+};
 use sidereon_core::rtk_filter::{
     defaults::{
         AMBIGUITY_TOL_M, MAX_ITERATIONS, PARTIAL_MIN_AMBIGUITIES, POSITION_TOL_M, RATIO_THRESHOLD,
@@ -22,6 +25,7 @@ use sidereon_core::rtk_filter::{
 };
 
 use crate::error::{engine_error, stated, type_error};
+use crate::estimation_strategy::estimate;
 use crate::geometry_quality::GeometryQuality;
 
 #[wasm_bindgen(typescript_custom_section)]
@@ -343,40 +347,56 @@ struct FixedConfigInput {
 #[wasm_bindgen(js_name = solveRtkFloat)]
 pub fn solve_rtk_float(
     #[wasm_bindgen(unchecked_param_type = "RtkFloatConfig")] config: JsValue,
+    #[wasm_bindgen(unchecked_optional_param_type = "EstimationStrategy | null")] strategy: Option<
+        String,
+    >,
 ) -> Result<RtkFloatSolution, JsValue> {
     let cfg: FloatConfigInput = crate::decode::from_value(config)
         .map_err(|e| type_error(&format!("invalid RTK float config: {e}")))?;
+    let strategy = crate::estimation_strategy::stated(Technique::Rtk, strategy)?
+        .unwrap_or(StrategyId::rtk_reference());
 
     let epochs: Vec<Epoch> = cfg.epochs.iter().map(EpochInput::to_core).collect();
     let model = cfg.model.to_core()?;
 
-    let inner = sidereon::solve_rtk_float(
-        &epochs,
-        cfg.base,
-        &cfg.ambiguity_ids,
-        cfg.initial_baseline_m,
-        &model,
-        cfg.options.to_core(),
-        None,
-    )
-    .map_err(|error| match error {
-        sidereon::Error::RtkFloat(cause) => crate::positioning_error::rtk_float_error(&cause),
-        other => engine_error(other),
-    })?;
-
-    Ok(RtkFloatSolution { inner })
+    match estimate(
+        EstimateInput::RtkFloat {
+            epochs: &epochs,
+            base: cfg.base,
+            ambiguity_ids: &cfg.ambiguity_ids,
+            initial_baseline_m: cfg.initial_baseline_m,
+            model: &model,
+            opts: cfg.options.to_core(),
+            receiver_antenna_corrections: None,
+        },
+        strategy,
+    ) {
+        Ok(EstimateOutput::RtkFloat(solution)) => Ok(RtkFloatSolution { inner: *solution }),
+        Err(EstimateError::RtkFloat(cause)) => {
+            Err(crate::positioning_error::rtk_float_error(&cause))
+        }
+        Ok(_) => Err(engine_error("the strategy gave another solution")),
+        Err(error) => Err(engine_error(format!("{error:?}"))),
+    }
 }
 
 /// Solve a static fixed RTK baseline with residual validation / FDE.
 ///
 /// `config` is a plain object; see the `RtkFixedConfig` TypeScript type. Throws
 /// a `TypeError` for malformed input and an `Error` if the solve fails.
+///
+/// `strategy` solves in another operation order, see [`describeEstimationStrategy`].
 #[wasm_bindgen(js_name = solveRtkFixed)]
 pub fn solve_rtk_fixed(
     #[wasm_bindgen(unchecked_param_type = "RtkFixedConfig")] config: JsValue,
+    #[wasm_bindgen(unchecked_optional_param_type = "EstimationStrategy | null")] strategy: Option<
+        String,
+    >,
 ) -> Result<RtkFixedSolution, JsValue> {
     let cfg: FixedConfigInput = crate::decode::from_value(config)
         .map_err(|e| type_error(&format!("invalid RTK fixed config: {e}")))?;
+    let strategy = crate::estimation_strategy::stated(Technique::Rtk, strategy)?
+        .unwrap_or(StrategyId::rtk_reference());
 
     let epochs: Vec<Epoch> = cfg.epochs.iter().map(EpochInput::to_core).collect();
     let model = cfg.model.to_core()?;
@@ -397,21 +417,25 @@ pub fn solve_rtk_fixed(
         residual: cfg.residual_options.to_core(),
     };
 
-    let inner = sidereon::solve_rtk_fixed(
-        &epochs,
-        cfg.base,
-        ambiguities,
-        cfg.initial_baseline_m,
-        &model,
-        opts,
-        None,
-    )
-    .map_err(|error| match error {
-        sidereon::Error::RtkFixed(cause) => crate::positioning_error::rtk_fixed_error(&cause),
-        other => engine_error(other),
-    })?;
-
-    Ok(RtkFixedSolution { inner })
+    match estimate(
+        EstimateInput::RtkFixed {
+            epochs: &epochs,
+            base: cfg.base,
+            initial_ambiguities: ambiguities,
+            initial_baseline_m: cfg.initial_baseline_m,
+            model: &model,
+            opts,
+            receiver_antenna_corrections: None,
+        },
+        strategy,
+    ) {
+        Ok(EstimateOutput::RtkFixed(solution)) => Ok(RtkFixedSolution { inner: *solution }),
+        Err(EstimateError::RtkFixed(cause)) => {
+            Err(crate::positioning_error::rtk_fixed_error(&cause))
+        }
+        Ok(_) => Err(engine_error("the strategy gave another solution")),
+        Err(error) => Err(engine_error(format!("{error:?}"))),
+    }
 }
 
 /// Map the core integer-status enum to a stable JS string.

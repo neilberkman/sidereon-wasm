@@ -18,10 +18,11 @@ use sidereon_core::astro::time::ExactEpoch as CoreExactEpoch;
 use sidereon_core::carrier_phase::CycleSlipOptions;
 use sidereon_core::frame::Wgs84Geodetic;
 use sidereon_core::positioning::{
-    solve_static_reference_station_rinex, RinexSppOptions, StaticReferenceCarrierRinexOptions,
-    StaticReferenceCarrierSolution, StaticReferenceCodeSolution, StaticReferenceEpochDiagnostic,
-    StaticReferenceFixStatus, StaticReferenceModeError, StaticReferenceModeReport,
-    StaticReferenceModeStatus, StaticReferenceStationCovariance, StaticReferenceStationMode,
+    solve_static_reference_station_rinex, RinexSppAssemblySource, RinexSppOptions,
+    StaticReferenceCarrierRinexOptions, StaticReferenceCarrierSolution,
+    StaticReferenceCodeSolution, StaticReferenceEpochDiagnostic, StaticReferenceFixStatus,
+    StaticReferenceModeError, StaticReferenceModeReport, StaticReferenceModeStatus,
+    StaticReferenceStationCovariance, StaticReferenceStationMode,
     StaticReferenceStationRinexOptions, StaticReferenceStationSolution,
 };
 use sidereon_core::rtk::{
@@ -48,11 +49,13 @@ use sidereon_core::rtk_filter::{
 };
 use sidereon_core::GnssSystem;
 
+use crate::ephemeris_source::{AnySource, AssemblyCall};
 use crate::error::{engine_error, stated, type_error};
 use crate::geometry_quality::GeometryQualityJs;
 use crate::rinex_obs::RinexObs;
 use crate::rtk::{FixedOptionsInput, FloatOptionsInput, MeasModelInput, ResidualOptionsInput};
 use crate::sp3::Sp3;
+use crate::spp::RinexSppSource;
 
 #[wasm_bindgen(typescript_custom_section)]
 const STATIC_REFERENCE_TYPES: &str = r#"
@@ -2736,10 +2739,32 @@ pub fn solve_static_rinex_rtk_baseline_js(
     serialize_to_js(&StaticArcSolutionObject::from(&solution))
 }
 
-/// Solve one static reference-station coordinate from paired RINEX OBS plus SP3.
+struct ReferenceStationSolve<'a> {
+    reference_obs: &'a RinexObs,
+    rover_obs: &'a RinexObs,
+    reference_position_m: [f64; 3],
+    options: &'a StaticReferenceStationRinexOptions,
+}
+
+impl AssemblyCall for ReferenceStationSolve<'_> {
+    type Output = Result<StaticReferenceStationSolution, JsValue>;
+    fn run<S: AnySource + RinexSppAssemblySource>(self, source: &S) -> Self::Output {
+        solve_static_reference_station_rinex(
+            source,
+            &self.reference_obs.inner,
+            &self.rover_obs.inner,
+            self.reference_position_m,
+            self.options,
+        )
+        .map_err(engine_error)
+    }
+}
+
+/// Solve one static station coordinate from paired RINEX observation files, over any
+/// ephemeris source, or a [`RinexSppSource`] with a navigation product beside it.
 #[wasm_bindgen(js_name = solveStaticReferenceStationRinex, unchecked_return_type = "StaticReferenceStationSolution")]
 pub fn solve_static_reference_station_rinex_js(
-    ephemeris: &Sp3,
+    source: &RinexSppSource,
     reference_obs: &RinexObs,
     rover_obs: &RinexObs,
     #[wasm_bindgen(unchecked_param_type = "StaticReferenceStationRinexConfig")] config: JsValue,
@@ -2786,14 +2811,15 @@ pub fn solve_static_reference_station_rinex_js(
     let options =
         StaticReferenceStationRinexOptions::new(code_options, carrier_options, cfg.with_geodetic())
             .with_code_policy(code_policy);
-    let solution = solve_static_reference_station_rinex(
-        &ephemeris.inner,
-        &reference_obs.inner,
-        &rover_obs.inner,
-        cfg.reference_position_m,
-        &options,
-    )
-    .map_err(engine_error)?;
+    let solution = source.assemble(
+        Default::default(),
+        ReferenceStationSolve {
+            reference_obs,
+            rover_obs,
+            reference_position_m: cfg.reference_position_m,
+            options: &options,
+        },
+    )?;
 
     serialize_to_js(&StaticReferenceStationSolutionObject::from(&solution))
 }

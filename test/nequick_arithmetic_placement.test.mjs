@@ -165,6 +165,10 @@ const CALLS = {
     (...a) => nav.solveSppWithPlacementPseudoranges(...a),
     [request, placement],
   ],
+  solveSpp: [s.solveSpp, [sp3, request, {}]],
+  solveSppBatch: [s.solveSppBatch, [sp3, [request], {}]],
+  solveSppWithFde: [s.solveSppWithFde, [sp3, request]],
+  dgnssSolve: [s.dgnssSolve, [sp3, {}]],
   solveStatic: [s.solveStatic, [sp3, [request], {}]],
   solveRtklib: [
     s.solveRtklib,
@@ -191,7 +195,7 @@ const CALLS = {
     [nav, new s.SsrCorrectionStore(), request, receiveEpoch, true, null],
   ],
   solveWithExactEpoch: [s.solveWithExactEpoch, [sp3, request, receiveEpoch]],
-  solveWithFallback: [s.solveWithFallback, [[], nav, request, {}]],
+  solveWithFallback: [s.solveWithFallback, [[], nav, request, {}, request]],
   sppInputsFromRinexObs: [s.sppInputsFromRinexObs, [nav, obs, {}]],
   sppInputsFromRtcmMsm: [
     s.sppInputsFromRtcmMsm,

@@ -13,6 +13,9 @@ use wasm_bindgen::prelude::*;
 
 use sidereon_core::astro::time::TimeScale;
 use sidereon_core::atmosphere::troposphere::Met;
+use sidereon_core::estimation::{
+    EstimateError, EstimateInput, EstimateOutput, StrategyId, Technique,
+};
 use sidereon_core::observables::ObservableEphemerisSource;
 use sidereon_core::positioning::EphemerisSource;
 use sidereon_core::positioning::SurfaceMet;
@@ -34,13 +37,13 @@ use sidereon_core::ssr::{
 };
 use sidereon_core::GnssSatelliteId;
 
-use crate::ephemeris_source::{EphemerisSource as JsEphemerisSource, EphemerisSourceInner};
+use crate::ephemeris_source::{sized, EphemerisSource as JsEphemerisSource};
 use crate::error::{engine_error, range_error, stated, type_error};
+use crate::estimation_strategy::estimate;
 use crate::label::{lower_camel_variant, Label};
 use crate::marshal::mat3_flat;
 use crate::ppp_range::PppRangeCorrections;
 use crate::rinex_nav::BroadcastEphemeris;
-use crate::sp3::Sp3;
 use crate::ssr::SsrCorrectionSizeJs;
 use crate::ssr::SsrCorrectionStore;
 
@@ -763,43 +766,6 @@ pub fn default_ppp_auto_init_strategy() -> String {
 // --- solve entry points -----------------------------------------------------
 
 /// Solve a static multi-epoch float PPP arc from raw epochs, auto-initializing
-macro_rules! with_dual_ephemeris_source {
-    ($source:expr, |$s:ident| $body:expr) => {
-        match &$source.inner {
-            EphemerisSourceInner::Sp3($s) => {
-                let $s = $s.as_ref();
-                $body
-            }
-            EphemerisSourceInner::Broadcast($s) => {
-                let $s = $s.as_ref();
-                $body
-            }
-            EphemerisSourceInner::PreciseInterpolant($s) => {
-                let $s = $s.as_ref();
-                $body
-            }
-            EphemerisSourceInner::PreciseSamples {
-                interpolant: $s, ..
-            } => {
-                let $s = $s.as_ref();
-                $body
-            }
-            EphemerisSourceInner::PreciseArtifact($s) => {
-                let $s = $s.as_ref();
-                $body
-            }
-            EphemerisSourceInner::Ssr($s) => {
-                let $s = $s.as_ref();
-                $body
-            }
-            EphemerisSourceInner::Sbas($s) => {
-                let $s = $s.as_ref();
-                $body
-            }
-        }
-    };
-}
-
 /// The satellites of each epoch whose state `source` extrapolates in a PPP solve
 /// of `epochs`: the receive and the transmission epoch both lie outside the
 /// records of the satellite in the precise product, by up to 900 s. Their orbit
@@ -811,11 +777,13 @@ pub fn ppp_extrapolated_sats(
 ) -> Result<JsValue, JsValue> {
     let epochs: Vec<EpochInput> = crate::decode::from_value(epochs)
         .map_err(|e| type_error(&format!("invalid PPP epochs: {e}")))?;
-    let receive_scale = with_dual_ephemeris_source!(source, |s| s.query_time_scale());
+    let receive_scale = source.time_scale();
     let epochs = epochs_to_core(&epochs, receive_scale)?;
-    let sats = with_dual_ephemeris_source!(source, |s| {
-        sidereon_core::precise_positioning::extrapolated_sats(s, &epochs)
-    });
+    let sats = source.with(|s| {
+        Ok(sidereon_core::precise_positioning::extrapolated_sats(
+            s, &epochs,
+        ))
+    })?;
     let tokens: Vec<Vec<String>> = sats
         .iter()
         .map(|epoch| crate::spp::sat_tokens(epoch))
@@ -845,17 +813,16 @@ pub fn solve_ppp_auto_init_float_js(
     let cfg: FloatConfigInput = crate::decode::from_value(config)
         .map_err(|e| type_error(&format!("invalid PPP float config: {e}")))?;
 
-    let receive_scale = with_dual_ephemeris_source!(source, |s| s.query_time_scale());
+    let receive_scale = source.time_scale();
     let epochs = epochs_to_core(&epochs, receive_scale)?;
     let opts = auto_init_options(options)?;
     let corrections = range_corrections
         .map(|c| c.inner)
         .unwrap_or_else(RangeCorrections::disabled);
     let float_cfg = cfg.to_core_with_corrections(corrections)?;
-    let inner = with_dual_ephemeris_source!(source, |s| {
-        solve_ppp_auto_init_float(s, &epochs, opts, float_cfg)
-    })
-    .map_err(engine_error)?;
+    let inner = source.with(|s| {
+        solve_ppp_auto_init_float(&sized(s), &epochs, opts, float_cfg).map_err(engine_error)
+    })?;
 
     Ok(PppFloatSolution { inner })
 }
@@ -878,7 +845,7 @@ pub fn solve_ppp_auto_init_float_with_strategy_js(
         .map_err(|e| type_error(&format!("invalid PPP epochs: {e}")))?;
     let cfg: FloatConfigInput = crate::decode::from_value(config)
         .map_err(|e| type_error(&format!("invalid PPP float config: {e}")))?;
-    let receive_scale = with_dual_ephemeris_source!(source, |s| s.query_time_scale());
+    let receive_scale = source.time_scale();
     let epochs = epochs_to_core(&epochs, receive_scale)?;
     let opts = auto_init_options(options)?;
     let corrections = range_corrections
@@ -886,10 +853,10 @@ pub fn solve_ppp_auto_init_float_with_strategy_js(
         .unwrap_or_else(RangeCorrections::disabled);
     let float_cfg = cfg.to_core_with_corrections(corrections)?;
     let strategy = auto_init_strategy(&strategy)?;
-    let inner = with_dual_ephemeris_source!(source, |s| {
-        solve_ppp_auto_init_float_with_strategy(s, &epochs, opts, float_cfg, strategy)
-    })
-    .map_err(engine_error)?;
+    let inner = source.with(|s| {
+        solve_ppp_auto_init_float_with_strategy(&sized(s), &epochs, opts, float_cfg, strategy)
+            .map_err(engine_error)
+    })?;
     Ok(PppFloatSolution { inner })
 }
 
@@ -915,7 +882,7 @@ pub fn solve_ppp_auto_init_fixed_js(
     let fixed_cfg: FixedConfigInput = crate::decode::from_value(fixed_config)
         .map_err(|e| type_error(&format!("invalid PPP fixed config: {e}")))?;
 
-    let receive_scale = with_dual_ephemeris_source!(source, |s| s.query_time_scale());
+    let receive_scale = source.time_scale();
     let epochs = epochs_to_core(&epochs, receive_scale)?;
     let opts = auto_init_options(options)?;
     let float_core = float_cfg.to_core_with_corrections(
@@ -928,10 +895,10 @@ pub fn solve_ppp_auto_init_fixed_js(
             .map(|c| c.inner)
             .unwrap_or_else(RangeCorrections::disabled),
     )?;
-    let inner = with_dual_ephemeris_source!(source, |s| {
-        solve_ppp_auto_init_fixed(s, &epochs, opts, float_core, fixed_core)
-    })
-    .map_err(fixed_solve_error)?;
+    let inner = source.with(|s| {
+        solve_ppp_auto_init_fixed(&sized(s), &epochs, opts, float_core, fixed_core)
+            .map_err(fixed_solve_error)
+    })?;
 
     Ok(PppFixedSolution { inner })
 }
@@ -958,7 +925,7 @@ pub fn solve_ppp_auto_init_fixed_with_strategy_js(
         .map_err(|e| type_error(&format!("invalid PPP float config: {e}")))?;
     let fixed_cfg: FixedConfigInput = crate::decode::from_value(fixed_config)
         .map_err(|e| type_error(&format!("invalid PPP fixed config: {e}")))?;
-    let receive_scale = with_dual_ephemeris_source!(source, |s| s.query_time_scale());
+    let receive_scale = source.time_scale();
     let epochs = epochs_to_core(&epochs, receive_scale)?;
     let opts = auto_init_options(options)?;
     let float_core = float_cfg.to_core_with_corrections(
@@ -972,10 +939,17 @@ pub fn solve_ppp_auto_init_fixed_with_strategy_js(
             .unwrap_or_else(RangeCorrections::disabled),
     )?;
     let strategy = auto_init_strategy(&strategy)?;
-    let inner = with_dual_ephemeris_source!(source, |s| {
-        solve_ppp_auto_init_fixed_with_strategy(s, &epochs, opts, float_core, fixed_core, strategy)
-    })
-    .map_err(fixed_solve_error)?;
+    let inner = source.with(|s| {
+        solve_ppp_auto_init_fixed_with_strategy(
+            &sized(s),
+            &epochs,
+            opts,
+            float_core,
+            fixed_core,
+            strategy,
+        )
+        .map_err(fixed_solve_error)
+    })?;
     Ok(PppFixedSolution { inner })
 }
 
@@ -984,54 +958,80 @@ pub fn solve_ppp_auto_init_fixed_with_strategy_js(
 /// `epochs`, `initialState`, and `config` are plain objects; see the
 /// `PppEpoch`, `PppFloatState`, and `PppFloatConfig` TypeScript types. Throws a
 /// `TypeError` for malformed input and an `Error` if the solve fails.
+///
+/// `strategy` solves in another operation order, see [`describeEstimationStrategy`].
 #[wasm_bindgen(js_name = solvePppFloat)]
 pub fn solve_ppp_float(
-    sp3: &Sp3,
-    epochs: JsValue,
-    initial_state: JsValue,
-    config: JsValue,
+    source: &JsEphemerisSource,
+    #[wasm_bindgen(unchecked_param_type = "readonly PppEpoch[]")] epochs: JsValue,
+    #[wasm_bindgen(unchecked_param_type = "PppFloatState")] initial_state: JsValue,
+    #[wasm_bindgen(unchecked_param_type = "PppFloatConfig")] config: JsValue,
+    #[wasm_bindgen(unchecked_optional_param_type = "EstimationStrategy | null")] strategy: Option<
+        String,
+    >,
 ) -> Result<PppFloatSolution, JsValue> {
-    let epochs: Vec<EpochInput> = crate::decode::from_value(epochs)
-        .map_err(|e| type_error(&format!("invalid PPP epochs: {e}")))?;
-    let state: StateInput = crate::decode::from_value(initial_state)
-        .map_err(|e| type_error(&format!("invalid PPP initial state: {e}")))?;
-    let cfg: FloatConfigInput = crate::decode::from_value(config)
-        .map_err(|e| type_error(&format!("invalid PPP float config: {e}")))?;
-
-    let epochs = epochs_to_core(&epochs, sp3.inner.query_time_scale())?;
-    let inner = sidereon::solve_ppp_float(
-        &sp3.inner as &dyn ObservableEphemerisSource,
-        &epochs,
-        state.to_core(),
-        cfg.to_core()?,
-    )
-    .map_err(engine_error)?;
-
-    Ok(PppFloatSolution { inner })
+    float_solve(source, epochs, initial_state, config, None, strategy)
 }
 
 /// Solve float PPP with an owned range-correction selection.
 #[wasm_bindgen(js_name = solvePppFloatWithCorrections)]
 pub fn solve_ppp_float_with_corrections(
-    sp3: &Sp3,
+    source: &JsEphemerisSource,
     #[wasm_bindgen(unchecked_param_type = "readonly PppEpoch[]")] epochs: JsValue,
     #[wasm_bindgen(unchecked_param_type = "PppFloatState")] initial_state: JsValue,
     #[wasm_bindgen(unchecked_param_type = "PppFloatConfig")] config: JsValue,
     corrections: &PppRangeCorrections,
+    #[wasm_bindgen(unchecked_optional_param_type = "EstimationStrategy | null")] strategy: Option<
+        String,
+    >,
 ) -> Result<PppFloatSolution, JsValue> {
-    let epochs = epochs_from_js(epochs, sp3.inner.query_time_scale())?;
+    float_solve(
+        source,
+        epochs,
+        initial_state,
+        config,
+        Some(corrections),
+        strategy,
+    )
+}
+
+fn float_solve(
+    source: &JsEphemerisSource,
+    epochs: JsValue,
+    initial_state: JsValue,
+    config: JsValue,
+    corrections: Option<&PppRangeCorrections>,
+    strategy: Option<String>,
+) -> Result<PppFloatSolution, JsValue> {
+    let strategy = crate::estimation_strategy::stated(Technique::Ppp, strategy)?
+        .unwrap_or(StrategyId::ppp_reference());
+    let epochs = epochs_from_js(epochs, source.time_scale())?;
     let state: StateInput = crate::decode::from_value(initial_state)
         .map_err(|error| type_error(&format!("invalid PPP initial state: {error}")))?;
     let config: FloatConfigInput = crate::decode::from_value(config)
         .map_err(|error| type_error(&format!("invalid PPP float config: {error}")))?;
-    let inner = sidereon::solve_ppp_float(
-        &sp3.inner as &dyn ObservableEphemerisSource,
-        &epochs,
-        state.to_core(),
-        config.to_core_with_corrections(corrections.inner.clone())?,
-    )
-    .map_err(engine_error)?;
-    Ok(PppFloatSolution { inner })
+    let config = match corrections {
+        Some(corrections) => config.to_core_with_corrections(corrections.inner.clone())?,
+        None => config.to_core()?,
+    };
+    source.with_observable(|source| {
+        match estimate(
+            EstimateInput::PppFloat {
+                source,
+                epochs: &epochs,
+                initial_state: state.to_core(),
+                config,
+            },
+            strategy,
+        ) {
+            Ok(EstimateOutput::PppFloat(solution)) => Ok(PppFloatSolution { inner: *solution }),
+            Err(EstimateError::PppFloat(error)) => {
+                Err(engine_error(sidereon::Error::PppFloat(error)))
+            }
+            Ok(_) => Err(engine_error("the strategy gave another solution")),
+            Err(error) => Err(engine_error(format!("{error:?}"))),
+        }
+    })
 }
 
 /// Solve one float PPP epoch with one receiver clock and one ambiguity per row.
@@ -1040,7 +1040,7 @@ pub fn solve_ppp_float_with_corrections(
 /// must contain exactly one clock.
 #[wasm_bindgen(js_name = solvePppFloatEpoch)]
 pub fn solve_ppp_float_epoch(
-    sp3: &Sp3,
+    source: &JsEphemerisSource,
     #[wasm_bindgen(unchecked_param_type = "PppEpoch")] epoch: JsValue,
     #[wasm_bindgen(unchecked_param_type = "PppFloatState")] initial_state: JsValue,
     #[wasm_bindgen(unchecked_param_type = "PppFloatConfig")] config: JsValue,
@@ -1051,14 +1051,18 @@ pub fn solve_ppp_float_epoch(
         .map_err(|e| type_error(&format!("invalid PPP initial state: {e}")))?;
     let cfg: FloatConfigInput = crate::decode::from_value(config)
         .map_err(|e| type_error(&format!("invalid PPP float config: {e}")))?;
-    let inner = sidereon_core::precise_positioning::solve_float_epoch(
-        &sp3.inner,
-        epoch.to_core("epoch", sp3.inner.query_time_scale())?,
-        state.to_core(),
-        cfg.to_core()?,
-    )
-    .map_err(engine_error)?;
-    Ok(PppFloatSolution { inner })
+    let epoch = epoch.to_core("epoch", source.time_scale())?;
+    let config = cfg.to_core()?;
+    source.with_observable(|source| {
+        sidereon_core::precise_positioning::solve_float_epoch(
+            source,
+            epoch,
+            state.to_core(),
+            config,
+        )
+        .map(|inner| PppFloatSolution { inner })
+        .map_err(engine_error)
+    })
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -1123,50 +1127,78 @@ pub fn solve_ppp_float_with_ssr(
 /// `epochs` and `config` are plain objects (`PppEpoch`, `PppFixedConfig`);
 /// `floatSolution` is the result of [`solvePppFloat`] over the same arc. Throws
 /// a `TypeError` for malformed input and an `Error` if the solve fails.
+///
+/// `strategy` solves in another operation order, see [`describeEstimationStrategy`].
 #[wasm_bindgen(js_name = solvePppFixed)]
 pub fn solve_ppp_fixed(
-    sp3: &Sp3,
-    epochs: JsValue,
+    source: &JsEphemerisSource,
+    #[wasm_bindgen(unchecked_param_type = "readonly PppEpoch[]")] epochs: JsValue,
     float_solution: &PppFloatSolution,
-    config: JsValue,
+    #[wasm_bindgen(unchecked_param_type = "PppFixedConfig")] config: JsValue,
+    #[wasm_bindgen(unchecked_optional_param_type = "EstimationStrategy | null")] strategy: Option<
+        String,
+    >,
 ) -> Result<PppFixedSolution, JsValue> {
-    let epochs: Vec<EpochInput> = crate::decode::from_value(epochs)
-        .map_err(|e| type_error(&format!("invalid PPP epochs: {e}")))?;
-    let cfg: FixedConfigInput = crate::decode::from_value(config)
-        .map_err(|e| type_error(&format!("invalid PPP fixed config: {e}")))?;
-
-    let epochs = epochs_to_core(&epochs, sp3.inner.query_time_scale())?;
-    let inner = sidereon::solve_ppp_fixed(
-        &sp3.inner as &dyn ObservableEphemerisSource,
-        &epochs,
-        float_solution.inner.clone(),
-        cfg.to_core()?,
-    )
-    .map_err(fixed_solve_error)?;
-
-    Ok(PppFixedSolution { inner })
+    fixed_solve(source, epochs, float_solution, config, None, strategy)
 }
 
 /// Re-solve fixed PPP with an owned range-correction selection.
 #[wasm_bindgen(js_name = solvePppFixedWithCorrections)]
 pub fn solve_ppp_fixed_with_corrections(
-    sp3: &Sp3,
+    source: &JsEphemerisSource,
     #[wasm_bindgen(unchecked_param_type = "readonly PppEpoch[]")] epochs: JsValue,
     float_solution: &PppFloatSolution,
     #[wasm_bindgen(unchecked_param_type = "PppFixedConfig")] config: JsValue,
     corrections: &PppRangeCorrections,
+    #[wasm_bindgen(unchecked_optional_param_type = "EstimationStrategy | null")] strategy: Option<
+        String,
+    >,
 ) -> Result<PppFixedSolution, JsValue> {
-    let epochs = epochs_from_js(epochs, sp3.inner.query_time_scale())?;
+    fixed_solve(
+        source,
+        epochs,
+        float_solution,
+        config,
+        Some(corrections),
+        strategy,
+    )
+}
+
+fn fixed_solve(
+    source: &JsEphemerisSource,
+    epochs: JsValue,
+    float_solution: &PppFloatSolution,
+    config: JsValue,
+    corrections: Option<&PppRangeCorrections>,
+    strategy: Option<String>,
+) -> Result<PppFixedSolution, JsValue> {
+    let strategy = crate::estimation_strategy::stated(Technique::Ppp, strategy)?
+        .unwrap_or(StrategyId::ppp_reference());
+    let epochs = epochs_from_js(epochs, source.time_scale())?;
     let config: FixedConfigInput = crate::decode::from_value(config)
         .map_err(|error| type_error(&format!("invalid PPP fixed config: {error}")))?;
-    let inner = sidereon::solve_ppp_fixed(
-        &sp3.inner as &dyn ObservableEphemerisSource,
-        &epochs,
-        float_solution.inner.clone(),
-        config.to_core_with_corrections(corrections.inner.clone())?,
-    )
-    .map_err(fixed_solve_error)?;
-    Ok(PppFixedSolution { inner })
+    let config = match corrections {
+        Some(corrections) => config.to_core_with_corrections(corrections.inner.clone())?,
+        None => config.to_core()?,
+    };
+    source.with_observable(|source| {
+        match estimate(
+            EstimateInput::PppFixed {
+                source,
+                epochs: &epochs,
+                float_solution: float_solution.inner.clone(),
+                config,
+            },
+            strategy,
+        ) {
+            Ok(EstimateOutput::PppFixed(solution)) => Ok(PppFixedSolution { inner: *solution }),
+            Err(EstimateError::PppFixed(error)) => {
+                Err(fixed_solve_error(sidereon::Error::PppFixed(error)))
+            }
+            Ok(_) => Err(engine_error("the strategy gave another solution")),
+            Err(error) => Err(engine_error(format!("{error:?}"))),
+        }
+    })
 }
 
 #[allow(clippy::too_many_arguments)]

@@ -197,6 +197,7 @@ export const calls = {
   "solveVelocityBroadcast 4": () => s.solveVelocityBroadcast(nav(), [], vec(0, 0, 0), 0, x),
   "solveWithFallback 2": () => s.solveWithFallback([sp3()], nav(), { ...spp, ...x }),
   "solveWithFallback 3": () => s.solveWithFallback([sp3()], nav(), spp, x),
+  "solveWithFallback 4": () => s.solveWithFallback([sp3()], nav(), spp, null, { ...spp, ...x }),
   "tropoMappingFactorsAtRtklibEpoch 4": () =>
     s.tropoMappingFactorsAtRtklibEpoch(45, 0, 0, s.RtklibEpoch.fromCivil?.(2020, 1, 1, 0, 0, 0), {
       kind: "niell",

@@ -24,7 +24,6 @@ use crate::error::{agrees, engine_error, range_error, type_error};
 use crate::geometry_quality::GeometryQuality;
 use crate::marshal::mat3_flat;
 use crate::positioning_error::{positioning_error, static_detail};
-use crate::sp3::Sp3;
 use crate::spp;
 
 #[wasm_bindgen(typescript_custom_section)]
@@ -259,10 +258,11 @@ fn static_options(
     Ok((options, arithmetic))
 }
 
-fn solve_over<E>(eph: &E, epochs: JsValue, options: JsValue) -> Result<StaticSolution, JsValue>
-where
-    E: EphemerisSource,
-{
+pub(crate) fn solve_over(
+    eph: &dyn EphemerisSource,
+    epochs: JsValue,
+    options: JsValue,
+) -> Result<StaticSolution, JsValue> {
     let epoch_values = decode_epoch_array(epochs)?;
     let mut inputs = Vec::with_capacity(epoch_values.len());
     let mut settings = Vec::with_capacity(epoch_values.len());
@@ -628,6 +628,17 @@ impl StaticSolution {
         })
     }
 
+    /// The UT1 departure that the ephemeris source accepted under a permissive UT1 policy:
+    /// `"beforeCoverage"` or `"afterCoverage"`, or `undefined` when every state was
+    /// produced inside UT1 coverage or read no UT1.
+    #[wasm_bindgen(getter, js_name = ut1Degraded, unchecked_return_type = "Ut1DegradeReason | undefined")]
+    pub fn ut1_degraded(&self) -> Option<String> {
+        self.inner
+            .metadata
+            .ut1_degraded
+            .map(|reason| spp::degrade_reason_label(reason).to_owned())
+    }
+
     /// Leave-one-epoch-out diagnostics.
     #[wasm_bindgen(getter, js_name = perEpochInfluence, unchecked_return_type = "StaticEpochInfluence[]")]
     pub fn per_epoch_influence(&self) -> Result<JsValue, JsValue> {
@@ -692,22 +703,15 @@ impl StaticSolution {
     }
 }
 
-/// Solve one static receiver position from multiple SPP-shaped epochs over SP3.
+/// Solve one static receiver position from multiple SPP-shaped epochs over any
+/// ephemeris source.
 ///
 /// The call is synchronous and blocks its thread; see `StaticSolveOptions`.
 #[wasm_bindgen(js_name = solveStatic)]
 pub fn solve_static(
-    sp3: &Sp3,
-    epochs: JsValue,
-    options: JsValue,
+    source: &crate::ephemeris_source::EphemerisSource,
+    #[wasm_bindgen(unchecked_param_type = "readonly SppRequest[]")] epochs: JsValue,
+    #[wasm_bindgen(unchecked_optional_param_type = "StaticSolveOptions | null")] options: JsValue,
 ) -> Result<StaticSolution, JsValue> {
-    solve_over(&sp3.inner, epochs, options)
-}
-
-pub(crate) fn solve_static_sp3(
-    sp3: &sidereon_core::ephemeris::Sp3,
-    epochs: JsValue,
-    options: JsValue,
-) -> Result<StaticSolution, JsValue> {
-    solve_over(sp3, epochs, options)
+    source.with(|eph| solve_over(eph, epochs, options))
 }
