@@ -502,7 +502,8 @@ pub fn gnss_turn_seasons(
 
 /// Find eclipse and yaw-turn seasons for every satellite of a constellation
 /// serially over `[startS, endS]`. A failure on one satellite is reported in
-/// its result entry without stopping the others.
+/// its result entry without stopping the others. An end before the start throws
+/// a `SeasonError` for the whole call, also without satellites.
 #[wasm_bindgen(
     js_name = constellationSeasonsSerial,
     unchecked_return_type = "SatelliteSeasonsResult[]"
@@ -523,6 +524,12 @@ pub fn constellation_seasons_serial(
         )));
     }
     let options = parse_options(options)?;
+    if end_s < start_s {
+        return Err(season_error(CoreSeasonError::InvalidInput {
+            field: "end_s",
+            reason: "before start_s",
+        }));
+    }
     let mut results = Vec::with_capacity(trajectories.len());
     for (idx, traj) in trajectories.iter().enumerate() {
         let law_slot = law_indices[idx];

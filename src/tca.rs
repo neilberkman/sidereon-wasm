@@ -32,8 +32,7 @@ use sidereon_core::astro::tca::{
 
 use crate::astro_error::event_finder_cause;
 use crate::error::{
-    engine_error, index_arg, range_error, reject_unknown_keys, to_plain_js, type_error,
-    typed_error, u32_arg,
+    index_arg, range_error, reject_unknown_keys, to_plain_js, type_error, typed_error, u32_arg,
 };
 use crate::marshal::carry_split_jd;
 use crate::sgp4_error::{sgp4_cause, tle_error};
@@ -132,13 +131,17 @@ export type ConjunctionErrorCause =
   | { kind: "nonFinite"; field: string }
   | { kind: "notPositive"; field: string }
   | { kind: "undefinedFrame" };
+/**
+ * The detail of a TcaError. secondaryIndex is the entry of the secondary that failed
+ * in a call of screenTcaCandidates or screenTcaConjunctions.
+ */
 export type TcaErrorDetail =
   | { kind: "invalidInput"; field: string; reason: string }
-  | { kind: "init"; object: "primary" | "secondary"; cause: Sgp4ErrorCause }
-  | { kind: "propagate"; object: "primary" | "secondary"; cause: Sgp4ErrorCause }
-  | { kind: "covariancePropagation"; object: "primary" | "secondary"; reason: string }
+  | { kind: "init"; object: "primary" | "secondary"; cause: Sgp4ErrorCause; secondaryIndex?: number }
+  | { kind: "propagate"; object: "primary" | "secondary"; cause: Sgp4ErrorCause; secondaryIndex?: number }
+  | { kind: "covariancePropagation"; object: "primary" | "secondary"; reason: string; secondaryIndex?: number }
   | { kind: "eventFinder"; message: string; cause: EventFinderCause }
-  | { kind: "conjunction"; message: string; cause: ConjunctionErrorCause };
+  | { kind: "conjunction"; message: string; cause: ConjunctionErrorCause; secondaryIndex?: number };
 "#;
 
 fn tca_object_label(object: TcaObject) -> &'static str {
@@ -203,6 +206,61 @@ fn tca_error(error: TcaError) -> JsValue {
     let message = error.to_string();
     let detail = tca_error_detail(&error);
     typed_error("TcaError", &message, detail)
+}
+
+/// Whether one secondary of a screening is the cause of an error, not an option or
+/// the primary.
+fn is_secondary_error(error: &TcaError) -> bool {
+    matches!(
+        error,
+        TcaError::Init {
+            object: TcaObject::Secondary,
+            ..
+        } | TcaError::Propagate {
+            object: TcaObject::Secondary,
+            ..
+        } | TcaError::CovariancePropagation {
+            object: TcaObject::Secondary,
+            ..
+        } | TcaError::Conjunction(ConjunctionError::UndefinedFrame)
+    )
+}
+
+/// Screen the secondaries. The error of one of them names its index in the list.
+///
+/// The core screens a list and does not say which entry failed, so the failing
+/// list is halved down to the first one that fails.
+fn screen_secondaries<H>(
+    secondaries: &[TcaTle<'_>],
+    screen: impl Fn(&[TcaTle<'_>]) -> Result<Vec<H>, TcaError>,
+) -> Result<Vec<H>, JsValue> {
+    let mut error = match screen(secondaries) {
+        Ok(hits) => return Ok(hits),
+        Err(error) => error,
+    };
+    if secondaries.is_empty() || !is_secondary_error(&error) {
+        return Err(tca_error(error));
+    }
+    let mut failing = secondaries;
+    let mut index = 0;
+    while failing.len() > 1 {
+        let (first, second) = failing.split_at(failing.len() / 2);
+        match screen(first) {
+            Err(cause) => (failing, error) = (first, cause),
+            Ok(_) => {
+                index += first.len();
+                failing = second;
+            }
+        }
+    }
+    let error = screen(failing).err().unwrap_or(error);
+    let mut detail = tca_error_detail(&error);
+    detail["secondaryIndex"] = index.into();
+    Err(typed_error(
+        "TcaError",
+        &format!("secondary {index}: {error}"),
+        detail,
+    ))
 }
 
 // --- options ----------------------------------------------------------------
@@ -438,7 +496,7 @@ pub fn find_tca_candidates(
         JulianDate::from_unix_microseconds(window_end_unix_micros),
         opts,
     )
-    .map_err(engine_error)?;
+    .map_err(tca_error)?;
     let objects: Vec<CandidateObject> = candidates.iter().map(CandidateObject::from).collect();
     to_js(&objects)
 }
@@ -483,7 +541,7 @@ pub fn find_tca_conjunctions(
         tca_options,
         pc_options,
     )
-    .map_err(engine_error)?;
+    .map_err(tca_error)?;
     let objects: Vec<ConjunctionObject> =
         conjunctions.iter().map(ConjunctionObject::from).collect();
     to_js(&objects)
@@ -494,7 +552,9 @@ pub fn find_tca_conjunctions(
 /// `primaryLine1` / `primaryLine2` is the primary TLE; `secondaries` is an array
 /// of `{ line1, line2 }`; `missDistanceThresholdKm` is the miss-distance cutoff.
 /// Returns one `TcaScreeningHit` (`{ secondaryIndex, candidate }`) per local TCA
-/// at or below the threshold, in catalog then time order. Delegates to
+/// at or below the threshold, in catalog then time order. Throws a `TcaError` for
+/// the first secondary that fails, with its `secondaryIndex` in `detail`;
+/// `screenTcaCatalog` keeps the other satellites. Delegates to
 /// `sidereon_core::astro::tca::screen_tca_candidates_from_tle_catalog_serial`.
 #[wasm_bindgen(
     js_name = screenTcaCandidates,
@@ -524,14 +584,15 @@ pub fn screen_tca_candidates(
         JulianDate::from_unix_microseconds(window_start_unix_micros),
         JulianDate::from_unix_microseconds(window_end_unix_micros),
     );
-    let hits = screen_tca_candidates_from_tle_catalog_serial(
-        TcaTle::new(primary_line1, primary_line2),
-        &secondary_tles,
-        window,
-        miss_distance_threshold_km,
-        opts,
-    )
-    .map_err(engine_error)?;
+    let hits = screen_secondaries(&secondary_tles, |secondaries| {
+        screen_tca_candidates_from_tle_catalog_serial(
+            TcaTle::new(primary_line1, primary_line2),
+            secondaries,
+            window,
+            miss_distance_threshold_km,
+            opts,
+        )
+    })?;
     let objects: Vec<ScreeningHitObject> = hits.iter().map(ScreeningHitObject::from).collect();
     to_js(&objects)
 }
@@ -543,7 +604,8 @@ pub fn screen_tca_candidates(
 /// `pcOptions` (`primaryCovarianceKm2`, `secondaryCovarianceKm2`) must be in
 /// **GCRS** (km^2), not TEME; rotate TEME position covariances with
 /// [`temeToGcrsPositionCovariance`] before passing them here. Returns an array
-/// of `TcaScreeningConjunctionHit` (`{ secondaryIndex, conjunction }`).
+/// of `TcaScreeningConjunctionHit` (`{ secondaryIndex, conjunction }`). Throws as
+/// `screenTcaCandidates`.
 /// Delegates to `sidereon_core::astro::tca::screen_tca_conjunctions_from_tle_catalog_serial`.
 #[wasm_bindgen(
     js_name = screenTcaConjunctions,
@@ -576,15 +638,16 @@ pub fn screen_tca_conjunctions(
         JulianDate::from_unix_microseconds(window_start_unix_micros),
         JulianDate::from_unix_microseconds(window_end_unix_micros),
     );
-    let hits = screen_tca_conjunctions_from_tle_catalog_serial(
-        TcaTle::new(primary_line1, primary_line2),
-        &secondary_tles,
-        window,
-        miss_distance_threshold_km,
-        tca_options,
-        pc_options,
-    )
-    .map_err(engine_error)?;
+    let hits = screen_secondaries(&secondary_tles, |secondaries| {
+        screen_tca_conjunctions_from_tle_catalog_serial(
+            TcaTle::new(primary_line1, primary_line2),
+            secondaries,
+            window,
+            miss_distance_threshold_km,
+            tca_options,
+            pc_options,
+        )
+    })?;
     let objects: Vec<ScreeningConjunctionObject> =
         hits.iter().map(ScreeningConjunctionObject::from).collect();
     to_js(&objects)

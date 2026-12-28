@@ -170,6 +170,10 @@ export interface Sp3MergeIdentityOptions {
      * larger baseM in its orbitResidualTolerance.
      */
     precedenceScope?: "cell" | "satellite_arc" | null;
+    /**
+     * mergeSp3 refuses this unless combine is "precedence". Mean and median leave out
+     * outliers by positionToleranceM and clockToleranceS.
+     */
     outlierReject?: { positionToleranceM: number; clockToleranceS: number } | null;
     targetEpochIntervalS?: number | null;
     systems?: string[] | null;
@@ -462,6 +466,10 @@ export interface SppRequest {
     initialGuess?: Vec4 | null;
     corrections?: SppCorrections | null;
     klobuchar?: { alpha: Vec4; beta: Vec4 } | null;
+    /**
+     * Coefficients for BeiDou satellites. Without them a solve over a broadcast product
+     * takes those of the product, and klobuchar if the product has none.
+     */
     beidouKlobuchar?: { alpha: Vec4; beta: Vec4 } | null;
     /** Galileo broadcast [ai0, ai1, ai2]. Null or absent selects GPS Klobuchar. */
     galileoNequick?: Vec3 | null;
@@ -2486,7 +2494,8 @@ export type LookAngleErrorCause =
     | { kind: "frameTransform"; message: string; cause: FrameTransformCause };
 export interface LookAngleErrorDetail { family: "lookAngle"; cause: LookAngleErrorCause; }
 export type PassErrorCause =
-    | { kind: "invalidInput"; field: string; reason: string }
+    /** sgp4Code is the error code with which SGP4 refused the elements, such as 6 for a decay. */
+    | { kind: "invalidInput"; field: string; reason: string; sgp4Code?: number }
     | { kind: "ut1OutsideCoverage"; reason: "beforeCoverage" | "afterCoverage" };
 export interface PassErrorDetail { family: "pass"; cause: PassErrorCause; }
 export type TrfBackendErrorCause =
@@ -2636,7 +2645,17 @@ export interface Sgp4BatchErrorDetail {
     family: "sgp4Batch";
     cause: Sgp4BatchErrorCause;
 }
-export type Sgp4OperationErrorDetail = Sgp4ErrorDetail | TleErrorDetail | DecayLatchedErrorDetail | LookAngleErrorDetail | PassErrorDetail | TleFitErrorDetail | Sgp4BatchErrorDetail;
+/** Constellation.passes and exactPasses name the satellite whose search fails. */
+export interface PassBatchErrorDetail {
+    family: "passBatch";
+    cause: {
+        kind: "satellitePassSearch";
+        satelliteIndex: number;
+        message: string;
+        cause: PassErrorCause;
+    };
+}
+export type Sgp4OperationErrorDetail = Sgp4ErrorDetail | TleErrorDetail | DecayLatchedErrorDetail | LookAngleErrorDetail | PassErrorDetail | TleFitErrorDetail | Sgp4BatchErrorDetail | PassBatchErrorDetail;
 export type Sgp4OperationError = Error & { detail: Sgp4OperationErrorDetail };
 
 export interface DllJitterOptions {

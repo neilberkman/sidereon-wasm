@@ -3233,7 +3233,7 @@ type _Sgp4InputErrorKinds = Assert<
 type _Sgp4ErrorFamilies = Assert<
   Equal<
     NodeBindings.Sgp4OperationErrorDetail["family"],
-    "sgp4" | "tle" | "decayLatched" | "lookAngle" | "pass" | "tleFit" | "sgp4Batch"
+    "sgp4" | "tle" | "decayLatched" | "lookAngle" | "pass" | "tleFit" | "sgp4Batch" | "passBatch"
   >
 >;
 type _Sgp4FamilyPayloads = Assert<
@@ -3277,7 +3277,14 @@ type _Sgp4FamilyPayloads = Assert<
       Extract<NodeBindings.Sgp4OperationErrorDetail, { family: "sgp4Batch" }>,
       NodeBindings.Sgp4BatchErrorDetail
     >
-  >;
+  > &
+  Assert<
+    Equal<
+      Extract<NodeBindings.Sgp4OperationErrorDetail, { family: "passBatch" }>,
+      NodeBindings.PassBatchErrorDetail
+    >
+  > &
+  Assert<Equal<NodeBindings.PassBatchErrorDetail["cause"]["cause"], NodeBindings.PassErrorCause>>;
 type _Sgp4FamilyCauses = Assert<
   Equal<NodeBindings.Sgp4ErrorDetail["cause"], NodeBindings.Sgp4ErrorCause>
 > &
@@ -6765,3 +6772,5 @@ const sbasGridPoint = { latDeg: 0, lonDeg: 0, verticalDelayM: 1 };
 export const sbasGridPointTimed: NodeBindings.SbasIgpInput = { ...sbasGridPoint, t0J2000S: 0 };
 // @ts-expect-error a point of an SBAS ionosphere grid without a time
 export const sbasGridPointUntimed: NodeBindings.SbasIgpInput = sbasGridPoint;
+export const failingSecondary = (detail: NodeBindings.TcaErrorDetail): number | undefined =>
+  "secondaryIndex" in detail ? detail.secondaryIndex : undefined;

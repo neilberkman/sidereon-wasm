@@ -133,3 +133,46 @@ test("findTcaCandidates rejects a malformed TLE via the engine", () => {
     findTcaCandidates("garbage", "garbage", SECONDARY_L1, SECONDARY_L2, START, END, undefined),
   );
 });
+
+test("a screening names the secondary that fails", () => {
+  const good = { line1: SECONDARY_L1, line2: SECONDARY_L2 };
+  // The whole orbit lies inside the Earth.
+  const decayed = {
+    line1: PRIMARY_L1,
+    line2: fixTle(`${PRIMARY_L2.slice(0, 52)}17.90000000${PRIMARY_L2.slice(63)}`),
+  };
+  const noTle = { line1: "no line", line2: "no line" };
+  const window = [START, END, 1e9];
+  const screenings = [
+    (rows, primary = [PRIMARY_L1, PRIMARY_L2]) =>
+      screenTcaCandidates(...primary, rows, ...window, undefined),
+    (rows, primary = [PRIMARY_L1, PRIMARY_L2]) =>
+      screenTcaConjunctions(...primary, rows, ...window, { hardBodyRadiusKm: 0.02 }, undefined),
+  ];
+  for (const screen of screenings) {
+    for (const [failing, kind] of [
+      [decayed, "propagate"],
+      [noTle, "init"],
+    ]) {
+      for (let index = 0; index < 4; index += 1) {
+        const rows = [good, good, good, good];
+        rows[index] = failing;
+        assert.throws(
+          () => screen(rows),
+          ({ name, message, detail }) => {
+            assert.equal(name, "TcaError");
+            assert.match(message, new RegExp(`^secondary ${index}: `));
+            assert.equal(detail.secondaryIndex, index);
+            assert.deepEqual([detail.kind, detail.object], [kind, "secondary"]);
+            if (kind === "propagate") assert.deepEqual(detail.cause, { kind: "sgp4", code: 6 });
+            return true;
+          },
+        );
+      }
+    }
+    assert.throws(
+      () => screen([good], ["no line", "no line"]),
+      ({ detail }) => detail.object === "primary" && !("secondaryIndex" in detail),
+    );
+  }
+});

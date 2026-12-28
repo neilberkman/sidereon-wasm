@@ -158,9 +158,15 @@ pub(crate) fn look_angle_error(error: LookAngleError) -> JsValue {
 
 fn pass_cause(error: &PassError) -> serde_json::Value {
     match error {
-        PassError::InvalidInput { field, reason } => serde_json::json!({
-            "kind":"invalidInput", "field":field, "reason":reason,
-        }),
+        PassError::InvalidInput { field, reason } => {
+            let mut cause = serde_json::json!({
+                "kind":"invalidInput", "field":field, "reason":reason,
+            });
+            if let Some(code) = error.sgp4_code() {
+                cause["sgp4Code"] = code.into();
+            }
+            cause
+        }
         PassError::Ut1OutsideCoverage(reason) => serde_json::json!({
             "kind":"ut1OutsideCoverage",
             "reason":match reason {
@@ -173,6 +179,19 @@ fn pass_cause(error: &PassError) -> serde_json::Value {
 
 pub(crate) fn pass_error(error: PassError) -> JsValue {
     detail("pass", &error.to_string(), pass_cause(&error))
+}
+
+pub(crate) fn indexed_pass_error(index: usize, error: PassError) -> JsValue {
+    detail(
+        "passBatch",
+        &format!("satellite {index}: {error}"),
+        serde_json::json!({
+            "kind":"satellitePassSearch",
+            "satelliteIndex":index,
+            "message":error.to_string(),
+            "cause":pass_cause(&error),
+        }),
+    )
 }
 
 fn trf_cause(error: &TrfError) -> serde_json::Value {
