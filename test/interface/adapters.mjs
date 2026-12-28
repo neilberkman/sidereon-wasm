@@ -758,6 +758,7 @@ const FIELDS = {
   "civil datetime": "time",
   codes: "signals",
   "outlierReject.clockToleranceS": "clock_tolerance_s",
+  tow_s: "time_of_week_s",
 };
 
 /** Engine texts without a detail, and what they refuse. */

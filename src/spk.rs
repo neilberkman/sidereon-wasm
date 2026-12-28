@@ -10,8 +10,8 @@
 use wasm_bindgen::prelude::*;
 
 use sidereon_core::astro::spk::{
-    inertial_frame_name, inertial_frame_rotation, Spk as CoreSpk, SpkKernels as CoreSpkKernels,
-    SpkSegmentDescriptor,
+    self as core_spk, inertial_frame_name, inertial_frame_rotation, parse_daf_spk, DafByteOrder,
+    Spk as CoreSpk, SpkError, SpkKernels as CoreSpkKernels, SpkSegmentDescriptor, SpkStateVector,
 };
 
 use crate::astro_error::spk_error;
@@ -20,73 +20,51 @@ use crate::error::range_error;
 /// A descriptor for one SPK segment as recorded in the DAF summary, in summary
 /// order. Read via [`Spk.segments`].
 #[wasm_bindgen]
-pub struct SpkSegment {
-    name: String,
-    start_et: f64,
-    stop_et: f64,
-    target: i32,
-    center: i32,
-    frame: i32,
-    data_type: i32,
-}
-
-impl From<&SpkSegmentDescriptor> for SpkSegment {
-    fn from(d: &SpkSegmentDescriptor) -> Self {
-        Self {
-            name: d.name.clone(),
-            start_et: d.start_et,
-            stop_et: d.stop_et,
-            target: d.target,
-            center: d.center,
-            frame: d.frame,
-            data_type: d.data_type,
-        }
-    }
-}
+pub struct SpkSegment(SpkSegmentDescriptor);
 
 #[wasm_bindgen]
 impl SpkSegment {
     /// Segment comment/name from the DAF summary record.
     #[wasm_bindgen(getter)]
     pub fn name(&self) -> String {
-        self.name.clone()
+        self.0.name.clone()
     }
 
     /// Coverage start, ET/TDB seconds past J2000.
     #[wasm_bindgen(getter, js_name = startEt)]
     pub fn start_et(&self) -> f64 {
-        self.start_et
+        self.0.start_et
     }
 
     /// Coverage stop, ET/TDB seconds past J2000.
     #[wasm_bindgen(getter, js_name = stopEt)]
     pub fn stop_et(&self) -> f64 {
-        self.stop_et
+        self.0.stop_et
     }
 
     /// NAIF target body id.
     #[wasm_bindgen(getter)]
     pub fn target(&self) -> i32 {
-        self.target
+        self.0.target
     }
 
     /// NAIF center body id.
     #[wasm_bindgen(getter)]
     pub fn center(&self) -> i32 {
-        self.center
+        self.0.center
     }
 
     /// NAIF reference-frame id.
     #[wasm_bindgen(getter)]
     pub fn frame(&self) -> i32 {
-        self.frame
+        self.0.frame
     }
 
     /// SPK segment data type (1, 2, 3, 5, 8, 9, 12, 13, 14, 15, 17, 18, 19, or 21
     /// for the supported evaluators).
     #[wasm_bindgen(getter, js_name = dataType)]
     pub fn data_type(&self) -> i32 {
-        self.data_type
+        self.0.data_type
     }
 }
 
@@ -199,7 +177,12 @@ impl Spk {
     /// Segment descriptors in DAF summary order.
     #[wasm_bindgen(getter)]
     pub fn segments(&self) -> Vec<SpkSegment> {
-        self.inner.segments().iter().map(SpkSegment::from).collect()
+        self.inner
+            .segments()
+            .iter()
+            .cloned()
+            .map(SpkSegment)
+            .collect()
     }
 
     /// Number of segments in the kernel.
@@ -357,6 +340,59 @@ impl SpkKernels {
             .map(SpkState::from)
             .map_err(spk_error)
     }
+}
+
+type SegmentEvaluator =
+    fn(&[u8], DafByteOrder, &SpkSegmentDescriptor, f64) -> Result<SpkStateVector, SpkError>;
+
+fn segment_evaluator(data_type: i32) -> Option<SegmentEvaluator> {
+    Some(match data_type {
+        1 => core_spk::evaluate_type1_state,
+        2 => core_spk::evaluate_type2_state,
+        3 => core_spk::evaluate_type3_state,
+        5 => core_spk::evaluate_type5_state,
+        8 => core_spk::evaluate_type8_state,
+        9 => core_spk::evaluate_type9_state,
+        12 => core_spk::evaluate_type12_state,
+        13 => core_spk::evaluate_type13_state,
+        14 => core_spk::evaluate_type14_state,
+        15 => core_spk::evaluate_type15_state,
+        17 => core_spk::evaluate_type17_state,
+        18 => core_spk::evaluate_type18_state,
+        19 => core_spk::evaluate_type19_state,
+        21 => core_spk::evaluate_type21_state,
+        _ => return None,
+    })
+}
+
+/// The state of one segment by itself at `et` (TDB seconds past J2000), of its target
+/// relative to its center and in its frame, without a search for a segment or a chain.
+///
+/// `bytes` is the kernel that holds the segment and `segment` one of `Spk.segments`. An
+/// epoch outside the segment and a data type that has no evaluator throw.
+#[wasm_bindgen(js_name = spkSegmentState)]
+pub fn spk_segment_state(bytes: &[u8], segment: &SpkSegment, et: f64) -> Result<SpkState, JsValue> {
+    if !et.is_finite() {
+        return Err(range_error("et must be a finite number"));
+    }
+    let descriptor = &segment.0;
+    let byte_order = parse_daf_spk(bytes)
+        .map_err(spk_error)?
+        .file_record
+        .byte_order;
+    let evaluate = segment_evaluator(descriptor.data_type).ok_or_else(|| {
+        spk_error(SpkError::UnsupportedStateSegmentType {
+            data_type: descriptor.data_type,
+        })
+    })?;
+    let state = evaluate(bytes, byte_order, descriptor, et).map_err(spk_error)?;
+    Ok(SpkState {
+        target: descriptor.target,
+        center: descriptor.center,
+        position: state.position_km.to_vec(),
+        velocity: state.velocity_km_s.to_vec(),
+        frame: descriptor.frame,
+    })
 }
 
 /// Name of NAIF built-in inertial frame `frame` (1-21), as CSPICE `IRFNAM`

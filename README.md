@@ -1155,7 +1155,9 @@ The package provides these APIs:
   seconds/days `GpsCoordSeconds` / `GpsCoordDays`, two-part MJD
   `ModifiedJulianDateSplit`, and CCSDS 301.0-B-4 CDS/CUC codecs
   `CcsdsCdsTime` / `CcsdsCucTime` / `decodeCcsdsCds` / `encodeCcsdsCds` /
-  `decodeCcsdsCuc` / `encodeCcsdsCuc`), Earth orientation
+  `decodeCcsdsCuc` / `encodeCcsdsCuc`; a `ClockInstant` converts to and from
+  calendar time, day of the year, GNSS week, seconds since J2000 and unix time),
+  Earth orientation
   parameters and leap-second file parsers (`parseFinals2000a`,
   `parseFinalsIau1980`, `parseEop20C04`, `parseEop14C04`,
   `parseLeapSecondsList`, `parseIersLeapSecondDat`, `parseTaiUtcDat`,
@@ -1168,7 +1170,9 @@ The package provides these APIs:
   preserve the order of the two Julian date parts. UTC uses a quasi-Julian date.
 - **Geometry and events:** reference frames (TEME, GCRS, ITRS, geodetic, ECEF,
   geocentric NEU basis, `ItrfPositionM`, `ItrfVelocityMS`, `temeToGcrsMatrix`,
-  and `temeToGcrsPositionCovariance`), frame-tagged planetary and lunar
+  `gcrsToTeme`, `itrsToTopocentric`, and `temeToGcrsPositionCovariance`; the
+  conversions between the GCRS and the ITRS take the polar motion of the
+  caller), frame-tagged planetary and lunar
   body-fixed frames (`BodyFixedFrame`, `BodyFixedPositionKm`,
   `BodyFixedStateKm`, `BodyOrientation`, IAU WGCCRE 2015 `iauOrientation` /
   `iauOrientationAngles`, NAIF binary PCK Types 2/3/20 `BinaryPck` /
@@ -1192,12 +1196,13 @@ The package provides these APIs:
   Eckstein-Hechler propagation (`EcksteinHechlerTerms`).
 - **Observational astronomy:** apparent places (astrometric and apparent
   RA/Dec plus topocentric azimuth/elevation with optional refraction) for the
-  Sun, Moon, and any SPK body; Moon rise/set and meridian-transit finding;
+  Sun, Moon, and any SPK body, also from the centre of the Earth
+  (`apparentGeocentric`); Sun and Moon rise/set and meridian-transit finding;
   sub-solar and sub-observer points, day-night terminator, parallactic angle,
   satellite visual magnitude.
 - **Almanac:** seasons, moon phases, lunar and solar eclipses (including
   split-Julian-date TT/TDB forms `seasonsJd`, `seasonsSpkJd`, `moonPhasesJd`,
-  `moonPhasesSpkJd`, `moonPhaseDegJd`, `moonPhaseDegSpkJd`,
+  `moonPhasesSpkJd`, `moonPhaseDeg`, `moonPhaseDegJd`, `moonPhaseDegSpkJd`,
   `lunarSolarEclipsesJd`, and `lunarSolarEclipsesSpkJd`), planetary
   conjunctions and oppositions, Sun/Moon/planet meridian transits.
 - **Neutral atmosphere:** NRLMSISE-00 neutral-atmosphere density and

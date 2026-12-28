@@ -77,6 +77,19 @@
 - `findTcaConjunctionsWithPropagatedCovariance`, `tcaCollisionProbabilityWithPropagatedCovariance` and `screenTcaConjunctionsWithPropagatedCovariance`: collision probabilities with covariances that are propagated to the closest approach. `screenStateVectorCatalog` and `screenCatalogPairs`: pairs of state vectors at one epoch that come close.
 - `fitReducedOrbitSource`, `fitPiecewiseReducedOrbitSource`, `sampleReducedOrbitSource`, and `driftSource` of a `ReducedOrbit` and a `PiecewiseOrbit`: reduced orbits over an `Sp3`, a `Tle` or an `Sgp4Satellite`. `maxSteps` limits the samples.
 - `fitReducedOrbitWithValidity`, `fitPiecewiseReducedOrbitWithValidity`, `fitReducedOrbitSourceWithValidity`, `fitPiecewiseReducedOrbitSourceWithValidity`, and `positionWithValidity`, `positionVelocityWithValidity`, `driftWithValidity` and `driftSourceWithValidity` of both orbits: the policy for epochs outside the UT1 table. `timeScale` of both orbits, and `segments` of a `PiecewiseOrbit`.
+- `ClockInstant` converts to and from calendar time, day of the year, GNSS week and seconds of the week, Julian date, seconds since J2000 and unix time: `fromCalendar`, `fromDayOfYear`, `fromGnssWeekTow`, `fromJ2000Seconds`, `fromWholeJ2000Seconds`, `fromUnixSeconds`, `fromUnixMicroseconds` and `fromUnixNanoseconds` with the `to` form of each, and `toJulianDate`. The unix forms count in the time scale of the instant; those with `Utc` in the name, such as `toUtcUnixSeconds`, count in UTC from an instant in any scale.
+- `tcgJd`, `tcgFraction`, `tcgJdSplit`, `tcbJd`, `tcbFraction` and `tcbJdSplit` of `TimeScales` and `Instant`, and `ttToTcgJd`, `tcgToTtJd`, `tdbToTcbJd` and `tcbToTdbJd`: the coordinate times TCG and TCB.
+- `TimeScales.fromCalendarWithTables` takes a calendar time in any time scale, and `TimeScales.fromUtcUnixNanoseconds` whole nanoseconds in UTC. `ttInstant`, `tdbInstant`, `tcgInstant` and `tcbInstant` give the instant in one scale, and `timeScales` of an `Instant` its time scales.
+- `withUt1Validity` of `TimeScales`: time scales outside the UT1 table that the functions accept. `checkUt1Coverage` of `TimeTables`, and `check` and `coversJdTt` of a `Ut1Coverage`, check a time against the table before a computation.
+- `labelStatesTime`: whether an epoch label and a count of seconds since J2000 are the same instant.
+- `polarMotion` as the last argument of `gcrsToItrs`, `itrsToGcrs`, their `WithTables` and `WithValidity` forms, `sunMoonEcef`, and the conversions of `TimeScales` to and from the ITRS. It is one pole, or a list with one for each epoch, and zero where it is left out.
+- `gcrsToTeme` and `gcrsToTemeWithTables`, also a method of `TimeScales`: the inverse of `temeToGcrs`.
+- `gcrsToTrueOfDateMatrix`, `meanOfDateToItrsMatrix` and `gcrsToTopocentric` of `TimeScales`, and `itrsToTopocentric`.
+- `apparentGeocentric`, `topocentricApparent`, `geocentricEcliptic` and `moonPhaseDeg`: the apparent place of a body from the centre of the Earth and from a station, its ecliptic longitude and latitude, and the phase angle of the Moon. All but `geocentricEcliptic` have a form with `Spk` in the name for a kernel.
+- `sunElevationDeg`, `findSunElevationCrossings` and `findSunElevationCrossingsWithValidity`: the elevation of the Sun, and the times at which it passes an elevation, by default those of sunrise and sunset.
+- `sunMoonEciAt` and `sunMoonEcefAt` for one epoch, `sunMoonEcefWithValidity`, and `observeBarycentricStateWithValidity`.
+- `statusWithModel`: the eclipse status with a chosen figure of the Earth and without the Moon.
+- `spkSegmentState`: the state of one segment of a kernel by itself.
 
 ### Changed
 
@@ -127,6 +140,7 @@
 - A source or a truth in another time scale than a `ReducedOrbit` or a `PiecewiseOrbit` throws a `RangeError`. Its labels were read in the time scale of the orbit, which shifted the drift by the difference. Fit the orbit in the time scale of the source.
 - The errors of `relativeState` and `cwPropagate` name the state and the value that they refuse, such as `chief: zero position vector`. They held a debug text such as `ZeroPosition`.
 - A call copies the handles that it gets in an array, and the caller frees them: the `Sp3` products of `mergeSp3`, `selectSp3` and `solveWithFallback`, the `Ionex` products of `selectIonex`, the records of `encodeRinexNav`, the stations of `coverageLookAngles`, the samples of the orbit fits and of the Earth orientation providers, the epochs of `propagateVariational`, the models of a `CompositeForceModel`, the parts of an `Oem` and an `Opm`, the parts of the receiver antenna options, and the instants and samples of the orbit scoring. A call used them up, so a second one with the same handle threw. Code that did not free them has to do so now.
+- `observe`, `observeSpkBody`, `observeBarycentricState`, `sunMoonGcrsAt` and their forms with `WithValidity` take the epoch as unix microseconds, an `Instant` or `TimeScales`. The first three took only microseconds, and `sunMoonGcrsAt` only an `Instant`. The argument is named `epoch` in errors; it was `epochUnixUs`.
 
 ## [4.15.0] - 2026-12-28
 

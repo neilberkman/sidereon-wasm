@@ -15,12 +15,16 @@ use sidereon_core::astro::bodies::{
     find_moon_elevation_crossings_with_validity as core_find_moon_elevation_crossings_with_validity,
     find_moon_transits as core_find_moon_transits,
     find_moon_transits_with_validity as core_find_moon_transits_with_validity,
+    find_sun_elevation_crossings as core_find_sun_elevation_crossings,
+    find_sun_elevation_crossings_with_validity as core_find_sun_elevation_crossings_with_validity,
     moon_az_el as core_moon_az_el, moon_az_el_with_validity as core_moon_az_el_with_validity,
     moon_illumination as core_moon_illumination,
     moon_illumination_with_validity as core_moon_illumination_with_validity,
     sun_az_el as core_sun_az_el, sun_az_el_with_validity as core_sun_az_el_with_validity, BodyAzEl,
     MoonElevationCrossing as CoreMoonElevationCrossing, MoonElevationCrossingKind,
     MoonElevationOptions, MoonIllumination, MoonTransit as CoreMoonTransit, MoonTransitKind,
+    SunElevationCrossing as CoreSunElevationCrossing, SunElevationCrossingKind,
+    SunElevationOptions,
 };
 use sidereon_core::astro::frames::transforms::GeodeticStationKm;
 
@@ -31,6 +35,13 @@ use crate::marshal::utc_instant;
 #[wasm_bindgen(typescript_custom_section)]
 const MOON_ELEVATION_TYPES: &str = r#"
 export interface MoonElevationOptions {
+  elevationThresholdDeg?: number | null;
+  stepSeconds?: number | null;
+  timeToleranceSeconds?: number | null;
+}
+
+/** As `MoonElevationOptions`, with the same defaults. */
+export interface SunElevationOptions {
   elevationThresholdDeg?: number | null;
   stepSeconds?: number | null;
   timeToleranceSeconds?: number | null;
@@ -385,6 +396,167 @@ pub fn find_moon_elevation_crossings_with_validity(
     let values = js_sys::Array::new();
     for crossing in validated.value {
         values.push(&JsValue::from(crossing_js(crossing)));
+    }
+    validated_object(&values.into(), validated.degraded)
+}
+
+/// Topocentric geometric Sun (disk-center) elevation from a ground site, degrees. See
+/// [`sunAzEl`] for the argument shapes, and `sunAzElWithValidity` for an instant outside the
+/// UT1 table.
+#[wasm_bindgen(js_name = sunElevationDeg)]
+pub fn sun_elevation_deg(
+    latitude_deg: f64,
+    longitude_deg: f64,
+    altitude_km: f64,
+    epoch_unix_us: js_sys::BigInt,
+) -> Result<f64, JsValue> {
+    let epoch_unix_us = crate::error::i64_arg(epoch_unix_us, "epochUnixUs")?;
+
+    let station = station(latitude_deg, longitude_deg, altitude_km)?;
+    let time = utc_instant("epochUnixUs", epoch_unix_us)?;
+    Ok(core_sun_az_el(&station, time)
+        .map_err(body_observation_error)?
+        .elevation_deg)
+}
+
+/// Options for the Sun elevation crossings finder. Every field defaults to the
+/// core `SunElevationOptions::default()`: a `-0.833` deg upper-limb threshold,
+/// a 300 s scan step, and a 1 s refinement tolerance.
+#[derive(Deserialize, Default)]
+#[serde(rename_all = "camelCase", default)]
+struct SunElevationOptionsInput {
+    elevation_threshold_deg: Option<f64>,
+    step_seconds: Option<f64>,
+    time_tolerance_seconds: Option<f64>,
+}
+
+impl SunElevationOptionsInput {
+    fn to_core(&self) -> SunElevationOptions {
+        let d = SunElevationOptions::default();
+        let mut options = SunElevationOptions::default();
+        options.elevation_threshold_deg = self
+            .elevation_threshold_deg
+            .unwrap_or(d.elevation_threshold_deg);
+        options.step_seconds = self.step_seconds.unwrap_or(d.step_seconds);
+        options.time_tolerance_seconds = self
+            .time_tolerance_seconds
+            .unwrap_or(d.time_tolerance_seconds);
+        options
+    }
+}
+
+/// One refined Sun elevation threshold crossing (sunrise / sunset).
+#[wasm_bindgen]
+pub struct SunElevationCrossing {
+    time_unix_us: i64,
+    kind: &'static str,
+    elevation_deg: f64,
+}
+
+#[wasm_bindgen]
+impl SunElevationCrossing {
+    /// Refined crossing instant, unix microseconds.
+    #[wasm_bindgen(getter, js_name = timeUnixUs)]
+    pub fn time_unix_us(&self) -> i64 {
+        self.time_unix_us
+    }
+
+    /// Crossing direction: `"rising"` (sunrise) or `"setting"` (sunset).
+    #[wasm_bindgen(getter)]
+    pub fn kind(&self) -> String {
+        self.kind.to_string()
+    }
+
+    /// Topocentric Sun elevation at the refined instant, degrees.
+    #[wasm_bindgen(getter, js_name = elevationDeg)]
+    pub fn elevation_deg(&self) -> f64 {
+        self.elevation_deg
+    }
+}
+
+/// Find Sun elevation threshold crossings (sunrise / sunset) over a UTC
+/// window.
+///
+/// The station is geodetic (`latitudeDeg`, `longitudeDeg`, `altitudeKm`);
+/// `startUnixUs` / `endUnixUs` bound the window in unix microseconds. `options`
+/// is `{ elevationThresholdDeg?, stepSeconds?, timeToleranceSeconds? }`.
+/// Delegates to `sidereon_core::astro::bodies::find_sun_elevation_crossings`.
+#[wasm_bindgen(js_name = findSunElevationCrossings)]
+pub fn find_sun_elevation_crossings(
+    latitude_deg: f64,
+    longitude_deg: f64,
+    altitude_km: f64,
+    start_unix_us: js_sys::BigInt,
+    end_unix_us: js_sys::BigInt,
+    #[wasm_bindgen(unchecked_optional_param_type = "SunElevationOptions | null")] options: JsValue,
+) -> Result<Vec<SunElevationCrossing>, JsValue> {
+    let start_unix_us = crate::error::i64_arg(start_unix_us, "startUnixUs")?;
+    let end_unix_us = crate::error::i64_arg(end_unix_us, "endUnixUs")?;
+
+    let station = station(latitude_deg, longitude_deg, altitude_km)?;
+    let opts = sun_elevation_options(options)?;
+    let start = utc_instant("startUnixUs", start_unix_us)?;
+    let end = utc_instant("endUnixUs", end_unix_us)?;
+    let crossings = core_find_sun_elevation_crossings(&station, start, end, opts.to_core())
+        .map_err(event_finder_error)?;
+    Ok(crossings.into_iter().map(sun_crossing_js).collect())
+}
+
+fn sun_crossing_js(c: CoreSunElevationCrossing) -> SunElevationCrossing {
+    SunElevationCrossing {
+        time_unix_us: c.time.unix_microseconds(),
+        kind: match c.kind {
+            SunElevationCrossingKind::Rising => "rising",
+            SunElevationCrossingKind::Setting => "setting",
+        },
+        elevation_deg: c.elevation_deg,
+    }
+}
+
+fn sun_elevation_options(options: JsValue) -> Result<SunElevationOptionsInput, JsValue> {
+    if options.is_undefined() || options.is_null() {
+        Ok(SunElevationOptionsInput::default())
+    } else {
+        crate::decode::from_value(options)
+            .map_err(|e| type_error(&format!("invalid sun elevation options: {e}")))
+    }
+}
+
+/// [`findSunElevationCrossings`] under a UT1 validity policy. The search
+/// checks every instant it evaluates, so under `"strict"` (the default) a
+/// window reaching past the UT1 table is refused rather than cut short.
+/// Returns `{ value, ut1Degraded }` with `value` the crossings.
+#[wasm_bindgen(
+    js_name = findSunElevationCrossingsWithValidity,
+    unchecked_return_type = "Ut1Validated<SunElevationCrossing[]>"
+)]
+#[allow(clippy::too_many_arguments)]
+pub fn find_sun_elevation_crossings_with_validity(
+    latitude_deg: f64,
+    longitude_deg: f64,
+    altitude_km: f64,
+    start_unix_us: js_sys::BigInt,
+    end_unix_us: js_sys::BigInt,
+    #[wasm_bindgen(unchecked_param_type = "SunElevationOptions | null | undefined")]
+    options: JsValue,
+    ut1: Option<String>,
+) -> Result<JsValue, JsValue> {
+    let start_unix_us = crate::error::i64_arg(start_unix_us, "startUnixUs")?;
+    let end_unix_us = crate::error::i64_arg(end_unix_us, "endUnixUs")?;
+
+    let station = station(latitude_deg, longitude_deg, altitude_km)?;
+    let opts = sun_elevation_options(options)?;
+    let validated = core_find_sun_elevation_crossings_with_validity(
+        &station,
+        utc_instant("startUnixUs", start_unix_us)?,
+        utc_instant("endUnixUs", end_unix_us)?,
+        opts.to_core(),
+        ut1_validity(ut1)?,
+    )
+    .map_err(event_finder_error)?;
+    let values = js_sys::Array::new();
+    for crossing in validated.value {
+        values.push(&JsValue::from(sun_crossing_js(crossing)));
     }
     validated_object(&values.into(), validated.degraded)
 }

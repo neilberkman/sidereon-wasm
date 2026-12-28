@@ -1,10 +1,3 @@
 # Shared cases, or single results of them, that this package does not reproduce.
 case	what	reason
-time.from_week_bdt	*	no conversion between a calendar time and week and time of week
-time.from_week_gpst	*	no conversion between a calendar time and week and time of week
-time.from_week_tow_not_finite	*	no conversion between a calendar time and week and time of week
-time.week_of_bdt	*	no conversion between a calendar time and week and time of week
-time.week_of_gpst	*	no conversion between a calendar time and week and time of week
-time.week_of_gst	*	no conversion between a calendar time and week and time of week
-time.week_of_utc	*	no conversion between a calendar time and week and time of week
 nmea.write_gga_latitude_out_of_range	error.field	the error names the coordinate, not which of the two

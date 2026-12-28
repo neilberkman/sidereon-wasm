@@ -1082,6 +1082,18 @@ impl TimeTables {
         )
     }
 
+    /// Check a TT Julian date against the UT1 table under a UT1 validity policy. `null`
+    /// inside it. Outside it, `"permissive"` gives on which side, and `"strict"` (the
+    /// default) throws a `CoverageError`.
+    #[wasm_bindgen(js_name = checkUt1Coverage, unchecked_return_type = "Ut1DegradeReason | null")]
+    pub fn check_ut1_coverage(
+        &self,
+        jd_tt: f64,
+        #[wasm_bindgen(unchecked_optional_param_type = "Ut1Validity | null")] ut1: Option<String>,
+    ) -> Result<JsValue, JsValue> {
+        crate::frames::Ut1Coverage(self.as_core().ut1_coverage()).check(jd_tt, ut1)
+    }
+
     /// Leap-second entries held by this table.
     #[wasm_bindgen(getter, js_name = leapSeconds, unchecked_return_type = "LeapSecondEntry[]")]
     pub fn leap_seconds(&self) -> Result<JsValue, JsValue> {

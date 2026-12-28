@@ -68,7 +68,7 @@ test("civil epoch validation covers body, observation, event, almanac, and frame
       ),
     );
     civilRangeError(() => sunAzEl(51.4779, -0.0015, 0.046, epoch), "epochUnixUs");
-    civilRangeError(() => observe(STATION, epoch, "sun"), "epochUnixUs");
+    civilRangeError(() => observe(STATION, epoch, "sun"), "epoch");
   }
 
   for (const [start, end, expectedArg] of [
@@ -95,8 +95,8 @@ test("an invalid SPK observation does not prevent a later valid call", () => {
   const fixtureDir = fileURLToPath(new URL("./fixtures", import.meta.url));
   const spk = new Spk(new Uint8Array(readFileSync(`${fixtureDir}/bodies/observe_de.bsp`)));
 
-  civilRangeError(() => observeSpkBody(STATION, ABOVE_CIVIL_UTC, spk, 4), "epochUnixUs");
-  civilRangeError(() => observeSpkBody(STATION, MAX_I64_UTC, spk, 4), "epochUnixUs");
+  civilRangeError(() => observeSpkBody(STATION, ABOVE_CIVIL_UTC, spk, 4), "epoch");
+  civilRangeError(() => observeSpkBody(STATION, MAX_I64_UTC, spk, 4), "epoch");
   const observation = observeSpkBody(STATION, VALID_EPOCH, spk, 4);
   assert.equal(Number.isFinite(observation.horizontal.rangeKm), true);
   spk.free();

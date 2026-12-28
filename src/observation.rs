@@ -9,12 +9,10 @@ use serde::{Deserialize, Serialize};
 use wasm_bindgen::prelude::*;
 
 use sidereon_core::astro::bodies::{
-    observe as core_observe, observe_spk_body as core_observe_spk_body,
-    observe_spk_body_with_validity as core_observe_spk_body_with_validity,
-    observe_with_validity as core_observe_with_validity, Observation as CoreObservation,
-    ObserveOptions as CoreObserveOptions, Refraction as CoreRefraction, Target,
+    observe_with_time_scales, Observation as CoreObservation, ObserveOptions as CoreObserveOptions,
+    Refraction as CoreRefraction, Target,
 };
-use sidereon_core::astro::frames::transforms::{GeodeticStationKm, PolarMotion};
+use sidereon_core::astro::frames::transforms::{with_ut1_validity, GeodeticStationKm};
 use sidereon_core::astro::observation::{
     parallactic_angle_deg as core_parallactic_angle_deg,
     satellite_visual_magnitude as core_satellite_visual_magnitude,
@@ -22,9 +20,11 @@ use sidereon_core::astro::observation::{
     terminator_latitude_deg as core_terminator_latitude_deg, SurfacePoint,
     STANDARD_MAGNITUDE_RANGE_KM,
 };
+use sidereon_core::astro::time::Validated;
 
 use crate::error::{engine_error, stated, type_error, ut1_validity, validated_object};
-use crate::marshal::{utc_instant, vec3_finite};
+use crate::frames::{epoch_arg, PolarMotionInput};
+use crate::marshal::vec3_finite;
 use crate::spk::Spk;
 
 #[derive(Serialize)]
@@ -63,13 +63,6 @@ impl StationInput {
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
-struct PolarMotionInput {
-    xp_arcsec: f64,
-    yp_arcsec: f64,
-}
-
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
 struct RefractionInput {
     pressure_mbar: f64,
     temperature_c: f64,
@@ -91,9 +84,8 @@ impl ObserveOptionsInput {
             .with_polar_motion(
                 self.polar_motion
                     .as_ref()
-                    .map(|p| PolarMotion::from_arcseconds(p.xp_arcsec, p.yp_arcsec))
-                    .transpose()
-                    .map_err(engine_error)?,
+                    .map(PolarMotionInput::to_core)
+                    .transpose()?,
             )
             .with_refraction(self.refraction.as_ref().map(|r| CoreRefraction {
                 pressure_mbar: r.pressure_mbar,
@@ -311,124 +303,164 @@ fn sun_or_moon(target: &str) -> Result<Target<'static>, JsValue> {
     }
 }
 
+/// An observation under a UT1 rule.
+fn observed(
+    station: JsValue,
+    epoch: &JsValue,
+    target: Target<'_>,
+    options: CoreObserveOptions,
+    ut1: Option<String>,
+) -> Result<Validated<CoreObservation>, JsValue> {
+    let station = parse_station(station)?;
+    let scales = epoch_arg(epoch, "epoch")?;
+    with_ut1_validity(&scales, ut1_validity(ut1)?, |scales| {
+        observe_with_time_scales(&station, scales, target, options)
+    })
+    .map_err(crate::astro_error::observe_error)
+}
+
+fn strict(observation: Validated<CoreObservation>) -> Result<JsValue, JsValue> {
+    observation_to_js(observation.value)
+}
+
+fn validated(observation: Validated<CoreObservation>) -> Result<JsValue, JsValue> {
+    validated_object(&observation_to_js(observation.value)?, observation.degraded)
+}
+
+fn spk_target(spk: &Spk, naif_id: f64) -> Result<Target<'_>, JsValue> {
+    Ok(Target::Spk {
+        kernel: spk.core(),
+        naif_id: crate::error::i32_arg(naif_id, "naifId")?,
+    })
+}
+
+fn barycentric_target<'a>(
+    spk: &'a Spk,
+    position_km: &[f64],
+    velocity_km_s: &[f64],
+) -> Result<Target<'a>, JsValue> {
+    Ok(Target::BarycentricState {
+        kernel: spk.core(),
+        position_km: vec3_finite("positionKm", position_km)?,
+        velocity_km_s: vec3_finite("velocityKmS", velocity_km_s)?,
+    })
+}
+
+/// Observe `"sun"` or `"moon"` from a geodetic station.
+#[wasm_bindgen(js_name = observe, unchecked_return_type = "ObserveResult")]
+pub fn observe(
+    #[wasm_bindgen(unchecked_param_type = "ObserveStation")] station: JsValue,
+    #[wasm_bindgen(unchecked_param_type = "EpochInput")] epoch: &JsValue,
+    target: &str,
+    #[wasm_bindgen(unchecked_optional_param_type = "ObserveOptions | null")] options: JsValue,
+) -> Result<JsValue, JsValue> {
+    let options = parse_analytic_options(options)?;
+    strict(observed(
+        station,
+        epoch,
+        sun_or_moon(target)?,
+        options,
+        None,
+    )?)
+}
+
 /// [`observe`] under a UT1 validity policy: `"strict"` (the default) refuses
 /// an epoch outside the UT1 table, `"permissive"` accepts it. Returns
 /// `{ value, ut1Degraded }` with `value` the `observe` result.
 #[wasm_bindgen(js_name = observeWithValidity, unchecked_return_type = "Ut1Validated<ObserveResult>")]
 pub fn observe_with_validity(
     #[wasm_bindgen(unchecked_param_type = "ObserveStation")] station: JsValue,
-    epoch_unix_us: js_sys::BigInt,
+    #[wasm_bindgen(unchecked_param_type = "EpochInput")] epoch: &JsValue,
     target: &str,
     #[wasm_bindgen(unchecked_param_type = "ObserveOptions | undefined | null")] options: JsValue,
     ut1: Option<String>,
 ) -> Result<JsValue, JsValue> {
-    let epoch_unix_us = crate::error::i64_arg(epoch_unix_us, "epochUnixUs")?;
-
-    let station = parse_station(station)?;
-    let validated = core_observe_with_validity(
-        &station,
-        utc_instant("epochUnixUs", epoch_unix_us)?,
+    let options = parse_analytic_options(options)?;
+    validated(observed(
+        station,
+        epoch,
         sun_or_moon(target)?,
-        parse_analytic_options(options)?,
-        ut1_validity(ut1)?,
-    )
-    .map_err(crate::astro_error::observe_error)?;
-    validated_object(&observation_to_js(validated.value)?, validated.degraded)
+        options,
+        ut1,
+    )?)
+}
+
+/// Observe an SPK target body by NAIF id. The options default to the full chain.
+#[wasm_bindgen(js_name = observeSpkBody, unchecked_return_type = "ObserveResult")]
+pub fn observe_spk_body(
+    #[wasm_bindgen(unchecked_param_type = "ObserveStation")] station: JsValue,
+    #[wasm_bindgen(unchecked_param_type = "EpochInput")] epoch: &JsValue,
+    spk: &Spk,
+    naif_id: f64,
+    #[wasm_bindgen(unchecked_optional_param_type = "ObserveOptions | null")] options: JsValue,
+) -> Result<JsValue, JsValue> {
+    let options = parse_options(options)?;
+    strict(observed(
+        station,
+        epoch,
+        spk_target(spk, naif_id)?,
+        options,
+        None,
+    )?)
 }
 
 /// [`observeSpkBody`] under a UT1 validity policy, as [`observeWithValidity`].
 #[wasm_bindgen(js_name = observeSpkBodyWithValidity, unchecked_return_type = "Ut1Validated<ObserveResult>")]
 pub fn observe_spk_body_with_validity(
     #[wasm_bindgen(unchecked_param_type = "ObserveStation")] station: JsValue,
-    epoch_unix_us: js_sys::BigInt,
+    #[wasm_bindgen(unchecked_param_type = "EpochInput")] epoch: &JsValue,
     spk: &Spk,
     naif_id: f64,
     ut1: Option<String>,
+    #[wasm_bindgen(unchecked_optional_param_type = "ObserveOptions | null")] options: JsValue,
 ) -> Result<JsValue, JsValue> {
-    let epoch_unix_us = crate::error::i64_arg(epoch_unix_us, "epochUnixUs")?;
-    let naif_id = crate::error::i32_arg(naif_id, "naifId")?;
-
-    let station = parse_station(station)?;
-    let validated = core_observe_spk_body_with_validity(
-        &station,
-        utc_instant("epochUnixUs", epoch_unix_us)?,
-        spk.core(),
-        naif_id,
-        ut1_validity(ut1)?,
-    )
-    .map_err(crate::astro_error::observe_error)?;
-    validated_object(&observation_to_js(validated.value)?, validated.degraded)
-}
-
-/// Observe `"sun"` or `"moon"` from a geodetic station at a UTC unix microsecond epoch.
-#[wasm_bindgen(js_name = observe, unchecked_return_type = "ObserveResult")]
-pub fn observe(
-    #[wasm_bindgen(unchecked_param_type = "ObserveStation")] station: JsValue,
-    epoch_unix_us: js_sys::BigInt,
-    target: &str,
-    #[wasm_bindgen(unchecked_optional_param_type = "ObserveOptions")] options: JsValue,
-) -> Result<JsValue, JsValue> {
-    let epoch_unix_us = crate::error::i64_arg(epoch_unix_us, "epochUnixUs")?;
-
-    let station = parse_station(station)?;
-    let target = sun_or_moon(target)?;
-    let observation = core_observe(
-        &station,
-        utc_instant("epochUnixUs", epoch_unix_us)?,
-        target,
-        parse_analytic_options(options)?,
-    )
-    .map_err(crate::astro_error::observe_error)?;
-    observation_to_js(observation)
-}
-
-/// Observe an SPK target body by NAIF id using default full-chain options.
-#[wasm_bindgen(js_name = observeSpkBody, unchecked_return_type = "ObserveResult")]
-pub fn observe_spk_body(
-    #[wasm_bindgen(unchecked_param_type = "ObserveStation")] station: JsValue,
-    epoch_unix_us: js_sys::BigInt,
-    spk: &Spk,
-    naif_id: f64,
-) -> Result<JsValue, JsValue> {
-    let epoch_unix_us = crate::error::i64_arg(epoch_unix_us, "epochUnixUs")?;
-    let naif_id = crate::error::i32_arg(naif_id, "naifId")?;
-
-    let station = parse_station(station)?;
-    let observation = core_observe_spk_body(
-        &station,
-        utc_instant("epochUnixUs", epoch_unix_us)?,
-        spk.core(),
-        naif_id,
-    )
-    .map_err(crate::astro_error::observe_error)?;
-    observation_to_js(observation)
+    let options = parse_options(options)?;
+    validated(observed(
+        station,
+        epoch,
+        spk_target(spk, naif_id)?,
+        options,
+        ut1,
+    )?)
 }
 
 /// Observe a caller-supplied SSB-centered target state using an SPK for Earth and Sun.
 #[wasm_bindgen(js_name = observeBarycentricState, unchecked_return_type = "ObserveResult")]
 pub fn observe_barycentric_state(
     #[wasm_bindgen(unchecked_param_type = "ObserveStation")] station: JsValue,
-    epoch_unix_us: js_sys::BigInt,
+    #[wasm_bindgen(unchecked_param_type = "EpochInput")] epoch: &JsValue,
     spk: &Spk,
     position_km: &[f64],
     velocity_km_s: &[f64],
     #[wasm_bindgen(unchecked_optional_param_type = "ObserveOptions | null")] options: JsValue,
 ) -> Result<JsValue, JsValue> {
-    let epoch_unix_us = crate::error::i64_arg(epoch_unix_us, "epochUnixUs")?;
-
-    let station = parse_station(station)?;
-    let position_km = vec3_finite("positionKm", position_km)?;
-    let velocity_km_s = vec3_finite("velocityKmS", velocity_km_s)?;
-    let observation = core_observe(
-        &station,
-        utc_instant("epochUnixUs", epoch_unix_us)?,
-        Target::BarycentricState {
-            kernel: spk.core(),
-            position_km,
-            velocity_km_s,
-        },
+    let target = barycentric_target(spk, position_km, velocity_km_s)?;
+    strict(observed(
+        station,
+        epoch,
+        target,
         parse_options(options)?,
-    )
-    .map_err(crate::astro_error::observe_error)?;
-    observation_to_js(observation)
+        None,
+    )?)
+}
+
+/// [`observeBarycentricState`] under a UT1 validity policy, as [`observeWithValidity`].
+#[wasm_bindgen(js_name = observeBarycentricStateWithValidity, unchecked_return_type = "Ut1Validated<ObserveResult>")]
+pub fn observe_barycentric_state_with_validity(
+    #[wasm_bindgen(unchecked_param_type = "ObserveStation")] station: JsValue,
+    #[wasm_bindgen(unchecked_param_type = "EpochInput")] epoch: &JsValue,
+    spk: &Spk,
+    position_km: &[f64],
+    velocity_km_s: &[f64],
+    ut1: Option<String>,
+    #[wasm_bindgen(unchecked_optional_param_type = "ObserveOptions | null")] options: JsValue,
+) -> Result<JsValue, JsValue> {
+    let target = barycentric_target(spk, position_km, velocity_km_s)?;
+    validated(observed(
+        station,
+        epoch,
+        target,
+        parse_options(options)?,
+        ut1,
+    )?)
 }

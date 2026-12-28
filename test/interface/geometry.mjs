@@ -250,7 +250,23 @@ function dopplerShift(input) {
   return { range_rate_km_s: shift.rangeRateKmS, doppler_hz: shift.dopplerHz };
 }
 
+function toGnssWeek(input) {
+  only(input, "time");
+  const { week, towS } = instant(input.time).toGnssWeekTow();
+  return { week, time_of_week_s: towS };
+}
+
+function fromGnssWeek(input) {
+  only(input, "scale", "week", "time_of_week_s");
+  const week = new s.GnssWeekTow(SCALES[input.scale], input.week, input.time_of_week_s);
+  const { year, month, day, hour, minute, second } =
+    s.ClockInstant.fromGnssWeekTow(week).toCalendar();
+  return { civil: [year, month, day, hour, minute], second };
+}
+
 export const geometry = {
+  "time.to_gnss_week": toGnssWeek,
+  "time.from_gnss_week": fromGnssWeek,
   "time.scale_offset": scaleOffset,
   "time.scales": timeScales,
   "time.j2000_seconds": j2000Seconds,

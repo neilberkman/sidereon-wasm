@@ -440,6 +440,23 @@ pub fn shadow_fraction_with_model_and_moon(
     .map_err(eclipse_error)
 }
 
+/// Eclipse status with the selected Earth figure, without the Moon.
+/// Each position is an inertial three-vector in kilometres.
+#[wasm_bindgen(js_name = statusWithModel, unchecked_return_type = "\"sunlit\" | \"penumbra\" | \"umbra\"")]
+pub fn status_with_model(
+    satellite_position_km: &[f64],
+    sun_position_km: &[f64],
+    #[wasm_bindgen(unchecked_param_type = "EarthShadowModel")] model: f64,
+) -> Result<String, JsValue> {
+    sidereon_core::astro::events::eclipse::status_with_model(
+        crate::marshal::vec3("satellitePositionKm", satellite_position_km)?,
+        crate::marshal::vec3("sunPositionKm", sun_position_km)?,
+        earth_shadow_model(model)?,
+    )
+    .map(|status| status_label(status).to_owned())
+    .map_err(eclipse_error)
+}
+
 /// Eclipse status from spherical Earth and Moon occultation.
 /// Each position is an inertial three-vector in kilometres.
 #[wasm_bindgen(js_name = statusWithMoon, unchecked_return_type = "\"sunlit\" | \"penumbra\" | \"umbra\"")]
