@@ -881,8 +881,8 @@ impl ObsHeaderSegment {
 
 /// Optional observation-code allow-list for raw and carrier-phase rows. Build
 /// with `new ObservationFilter()` then chain `.withSystem(system, codes)`. A
-/// filter without a system selects nothing. A call without a filter, or with
-/// `ObservationFilter.all()`, returns every observation.
+/// filter without a system is refused by the functions that take it. A call without
+/// a filter, or with `ObservationFilter.all()`, returns every observation.
 #[wasm_bindgen]
 #[derive(Clone)]
 pub struct ObservationFilter {
@@ -891,23 +891,27 @@ pub struct ObservationFilter {
 }
 
 impl ObservationFilter {
-    /// The rows of `read` under `filter`: none for a filter without a system,
-    /// which the engine would read as one that is not stated.
+    /// The rows of `read` under `filter`. A filter without a system, which the
+    /// engine would read as one that is not stated, is refused.
     fn rows<T>(
         filter: Option<Self>,
         read: impl FnOnce(&CoreObservationFilter) -> sidereon_core::Result<Vec<T>>,
     ) -> Result<Vec<T>, JsValue> {
-        match filter.and_then(|filter| filter.inner) {
-            Some(filter) if filter.codes.is_empty() => Ok(Vec::new()),
-            filter => read(&filter.unwrap_or_default()).map_err(engine_error),
-        }
+        let filter = filter.and_then(|filter| filter.inner);
+        crate::error::refuse_empty(
+            "filter",
+            filter
+                .as_ref()
+                .is_some_and(|filter| filter.codes.is_empty()),
+            "every observation, or name a system with withSystem",
+        )?;
+        read(&filter.unwrap_or_default()).map_err(engine_error)
     }
 }
 
 #[wasm_bindgen]
 impl ObservationFilter {
-    /// A filter without a system, which selects nothing until `withSystem`
-    /// adds one.
+    /// A filter without a system, which is refused until `withSystem` adds one.
     #[wasm_bindgen(constructor)]
     pub fn new() -> ObservationFilter {
         ObservationFilter {
@@ -950,8 +954,9 @@ pub struct SignalPolicy {
 
 #[wasm_bindgen]
 impl SignalPolicy {
-    /// An empty policy with no constellation preferences. It selects nothing;
-    /// a call without a policy takes that of `defaultFor`.
+    /// An empty policy with no constellation preferences, which `pseudoranges`
+    /// refuses until `withSystem` adds one. A call without a policy takes that of
+    /// `defaultFor`.
     #[wasm_bindgen(constructor)]
     pub fn new() -> SignalPolicy {
         SignalPolicy {
@@ -1732,7 +1737,14 @@ impl RinexObs {
     ) -> Result<PseudorangeSeries, JsValue> {
         let (_, epoch) = self.check_epoch(epoch_index)?;
         let policy = match policy {
-            Some(policy) => policy.inner,
+            Some(policy) => {
+                crate::error::refuse_empty(
+                    "policy",
+                    policy.inner.codes.is_empty(),
+                    "that of SignalPolicy.defaultFor, or name a system with withSystem",
+                )?;
+                policy.inner
+            }
             None => {
                 CoreSignalPolicy::default_for(self.inner.header().version).map_err(engine_error)?
             }

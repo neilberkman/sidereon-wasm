@@ -1,5 +1,5 @@
 // Defaults that come from the engine, options that a solve does not read, states
-// outside the records of a product, and empty selections.
+// outside the records of a product, and empty selections, which are refused.
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -214,7 +214,7 @@ test("a solve names the satellites it extrapolates", () => {
   assert.ok(fixed.extrapolatedSats[1].length >= 4);
 });
 
-test("an empty selection selects nothing", () => {
+test("a stated and empty selection is refused", () => {
   using obs = loadObs();
   // A call takes its filter over.
   const none = () => new s.ObservationFilter();
@@ -223,11 +223,18 @@ test("an empty selection selects nothing", () => {
   const code = () => none().withSystem(s.GnssSystem.Gps, ["C1C"]);
   const count = (filter) => obs.observationValues(0, filter?.()).satellites.length;
   const phases = (filter) => obs.carrierPhaseRows(0, filter?.()).satellites.length;
-  assert.equal(count(none), 0);
-  assert.equal(phases(none), 0);
+  const empty = (name) => ({ name: "TypeError", message: new RegExp(`${name} must not be empty`) });
+  assert.throws(() => count(none), empty("filter"));
+  assert.throws(() => phases(none), empty("filter"));
   assert.equal(count(all), count(undefined));
   assert.equal(phases(all), phases(undefined));
   assert.ok(count(code) > 0 && count(gps) > count(code) && count(all) > count(gps));
+
+  const ranges = (policy) => obs.pseudoranges(0, policy).satellites.length;
+  assert.throws(() => ranges(new s.SignalPolicy()), empty("policy"));
+  assert.ok(ranges(undefined) > 0);
+  // A system may still have an empty list, which leaves it out.
+  assert.equal(ranges(new s.SignalPolicy().withSystem(s.GnssSystem.Gps, [])), 0);
 
   using sp3 = loadCod();
   const start = sp3.epochsJ2000Seconds()[0];
@@ -236,8 +243,48 @@ test("an empty selection selects nothing", () => {
     s.gnssDopSeriesWindow(sp3, station, start, start + 600, 300, options).length;
   assert.ok(samples({}) > 0);
   assert.equal(samples({ satellites: null, systems: undefined }), samples({}));
-  assert.equal(samples({ satellites: [] }), 0);
-  assert.equal(samples({ systems: [] }), 0);
+  assert.throws(() => samples({ satellites: [] }), empty("satellites"));
+  const window = [sp3, station, start, start + 600, 300];
+  const bySystem = {
+    gnssDopSeriesWindow: (options) => s.gnssDopSeriesWindow(...window, options),
+    gnssVisibilitySeries: (options) => s.gnssVisibilitySeries(...window, options),
+    gnssPasses: (options) => s.gnssPasses(...window, options),
+    gnssVisible: (options) => s.gnssVisible(sp3, station, start, options),
+  };
+  for (const [name, call] of Object.entries(bySystem)) {
+    assert.ok(call({}).length > 0, name);
+    assert.equal(call({ systems: null }).length, call({}).length, name);
+    assert.throws(() => call({ systems: [] }), empty("systems"), name);
+  }
+
+  using nav = loadNav();
+  const assembled = {
+    sppInputsFromRinexObs: (options) => s.sppInputsFromRinexObs(nav, obs, options).length,
+    solveSppFromRinexObs: (options) => s.solveSppFromRinexObs(nav, obs, options).count,
+  };
+  for (const [name, call] of Object.entries(assembled)) {
+    assert.ok(call({ satellites: null, signalPolicy: null }) > 0, name);
+    assert.throws(() => call({ satellites: [] }), empty("satellites"), name);
+    assert.throws(() => call({ signalPolicy: {} }), empty("signalPolicy"), name);
+  }
+
+  const products = [sp3];
+  const events = {
+    sp3OrbitEvents: (satellites) => s.sp3OrbitEvents(products, { satellites }),
+    sp3ClockEvents: (satellites) => s.sp3ClockEvents(products, { satellites }),
+    broadcastEvents: (satellites) => s.broadcastEvents(nav, { satellites }),
+  };
+  for (const [name, search] of Object.entries(events)) {
+    search(["G01"]);
+    assert.throws(() => search([]), empty("satellites"), name);
+    assert.throws(
+      () => search({ kind: "satellites", satellites: [] }),
+      empty("satellites.satellites"),
+      name,
+    );
+  }
+
+  assert.throws(() => new s.RtklibRelpos({ systems: [] }), empty("systems"));
 });
 
 test("the times of fetches and of the exact cache come from the engine", () => {

@@ -424,6 +424,11 @@ fn parse_satellite_array(value: JsValue, field: &str) -> Result<Vec<GnssSatellit
         )));
     }
     let array = Array::from(&value);
+    if array.length() == 0 {
+        return Err(type_error(&format!(
+            "{field} must not be empty; state \"all\" or leave the selection out for all satellites"
+        )));
+    }
     let mut out = Vec::with_capacity(array.length() as usize);
     for i in 0..array.length() {
         let item = array.get(i);
@@ -1382,6 +1387,7 @@ export type FitTargetInput =
     | "orbitAndClock"
     | "orbit_and_clock";
 
+/** The satellites of an event search. An empty list is refused. */
 export type SatelliteSelectionInput =
     | "all"
     | string[]

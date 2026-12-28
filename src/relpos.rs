@@ -95,6 +95,7 @@ macro_rules! relpos_options {
                 let mut options = core::RelposOptions::default();
                 $(if let Some(value) = self.$name { options = options.$setter(value); })*
                 if let Some(systems) = self.systems {
+                    crate::error::refuse_empty("systems", systems.is_empty(), "the default systems")?;
                     options = options.with_systems(systems.iter().map(|s| parse_gnss_system(s)).collect::<Result<_, _>>()?);
                 }
                 if let Some(mode) = self.mode {
@@ -488,6 +489,7 @@ type RelposTriple = [number, number, number];
 type RelposOffsets = [RelposTriple, RelposTriple, RelposTriple];
 export interface RelposOptions {
     mode?: RelposMode | null;
+    /** Without it the systems of the default options are used. An empty list is refused. */
     systems?: string[] | null;
     dynamics?: boolean | null;
     frequencies?: number | null;

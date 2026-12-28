@@ -21,6 +21,12 @@
 - Rise and set, transits, Moon phases, seasons, eclipses, eclipse seasons, visibility and DOP series, ephemeris samples and `compareWindowToSp3` throw for an end before the start. Those that did not returned an empty result. Equal ends are one instant everywhere; `eclipseSeasons` refused them and now returns the season under way, and the eclipse searches, which could return an eclipse with its maximum at that instant, find none. `constellationSeasonsSerial` gave the error in the entry of each satellite, and an empty list without satellites. It now throws a `SeasonError` for the whole call.
 - A position solve over a broadcast product that corrects the ionosphere without `beidouKlobuchar` takes the BeiDou coefficients of the product for BeiDou satellites. It took those of GPS in `klobuchar`, and still does if the product has none. State `beidouKlobuchar` with the values of `klobuchar` for the old result.
 - A Klobuchar set of eight zeros in a navigation file, in the header or a RINEX 4 frame, counts as not transmitted, for GPS, BeiDou, QZSS and NavIC. The latest earlier frame with coefficients gives the set, then the header, and otherwise there is none. `ionoCorrections`, `ionoCorrectionsAt`, `parseRinexIonoCorrections` and the `iono` of `repairRinexNav` returned the zeros, and `sppInputsFromRinexObs` and `sppInputsFromRtcmMsm` passed them on, with which a solve takes coefficients of 2004. BeiDou now takes the GPS coefficients there. State `beidouKlobuchar` with eight zeros for the old result. The zeros of a Galileo set stay as they are.
+- A list or map that is stated and empty throws a `TypeError` where leaving it out means all or the default, so that a selection that comes out empty does not look like a search without a result. Leave it out, or state `null` or `undefined`.
+  - `systems` of the visibility, pass and DOP functions, and `satellites` of the DOP functions: the result was empty or counted no satellite.
+  - `satellites` and `signalPolicy` of `RinexSppOptions`: no epoch was assembled or solved.
+  - An `ObservationFilter` and a `SignalPolicy` without a system: `observationValues`, `carrierPhaseRows` and `pseudoranges` returned no row. The list of codes of one system may still be empty.
+  - `satellites` of `sp3OrbitEvents`, `sp3ClockEvents` and `broadcastEvents`, as an array or in `{ kind: "satellites" }`: the report was empty.
+  - `systems` of the options of `RtklibRelpos`: no satellite was used.
 
 ## [4.14.0] - 2026-12-27
 

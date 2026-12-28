@@ -1712,6 +1712,11 @@ pub(crate) fn parse_gnss_system(label: &str) -> Result<GnssSystem, JsValue> {
 impl RinexSppOptionsInput {
     fn signal_policy(&self, version: f64) -> Result<CoreSignalPolicy, JsValue> {
         if let Some(policy) = &self.signal_policy {
+            crate::error::refuse_empty(
+                "signalPolicy",
+                policy.is_empty(),
+                "the codes of SignalPolicy.defaultFor",
+            )?;
             let mut codes = BTreeMap::new();
             for (system, preferred_codes) in policy {
                 codes.insert(parse_gnss_system(system)?, preferred_codes.clone());
@@ -1750,6 +1755,7 @@ impl RinexSppOptionsInput {
             options = options.with_initial_guess(initial_guess);
         }
         if let Some(satellites) = &self.satellites {
+            crate::error::refuse_empty("satellites", satellites.is_empty(), "all satellites")?;
             let satellites = satellites
                 .iter()
                 .map(|satellite| {
