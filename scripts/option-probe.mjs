@@ -42,7 +42,7 @@ const placeName = (path) =>
 
 // A handle or a stream position that the first call used up.
 const USED_UP =
-  /null pointer|array contains a value of the wrong type|strictly (?:ordered|increasing)/;
+  /null pointer|must be a live \w+ handle|array contains a value of the wrong type|strictly (?:ordered|increasing)/;
 
 const seen = new Set();
 let nested = false;
