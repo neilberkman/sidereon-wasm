@@ -4,7 +4,6 @@ use serde::{Deserialize, Serialize};
 use wasm_bindgen::prelude::*;
 
 use sidereon_core::geometry::{LineOfSight, Wgs84Geodetic};
-use sidereon_core::positioning::EphemerisSource;
 use sidereon_core::precise_positioning::raim::{
     fault_free_accuracy_bounds as core_accuracy_bounds, fde_float_epoch as core_fde,
     global_test as core_global_test, global_test_with_geometry as core_global_with_geometry,
@@ -16,9 +15,9 @@ use sidereon_core::precise_positioning::{
     RaimGeometryRow, RaimIdentification, RaimResult, RaimStatus, SatelliteTestStatistic,
 };
 
+use crate::ephemeris_source::EphemerisSource;
 use crate::error::{engine_error, type_error};
 use crate::ppp::{EpochInput, FloatConfigInput, PppFloatSolution, StateInput};
-use crate::sp3::Sp3;
 
 #[derive(Deserialize)]
 #[serde(rename(deserialize = "record"))]
@@ -484,7 +483,7 @@ pub fn fault_free_accuracy_bounds(
 }
 
 fn fde(
-    sp3: &Sp3,
+    source: &EphemerisSource,
     epoch: JsValue,
     initial_state: JsValue,
     solve_config: JsValue,
@@ -493,38 +492,45 @@ fn fde(
     let epoch: EpochInput = from_js(epoch, "PPP epoch")?;
     let state: StateInput = from_js(initial_state, "PPP initial state")?;
     let config: FloatConfigInput = from_js(solve_config, "PPP float config")?;
-    core_fde(
-        &sp3.inner,
-        epoch.to_core("epoch", sp3.inner.query_time_scale())?,
-        state.to_core(),
-        config.to_core()?,
-        PppRaimConfig::core(raim_config),
-    )
-    .map(|inner| PppRaimFdeResult { inner })
-    .map_err(|error| match error {
-        RaimFdeError::Raim(inner) => raim_error(inner),
-        RaimFdeError::Solve(inner) => engine_error(inner),
+    let epoch = epoch.to_core("epoch", source.time_scale())?;
+    let config = config.to_core()?;
+    source.with_observable(|source| {
+        core_fde(
+            source,
+            epoch,
+            state.to_core(),
+            config,
+            PppRaimConfig::core(raim_config),
+        )
+        .map(|inner| PppRaimFdeResult { inner })
+        .map_err(|error| match error {
+            RaimFdeError::Raim(inner) => raim_error(inner),
+            RaimFdeError::Solve(inner) => engine_error(inner),
+        })
     })
 }
+/// Solve one epoch, test its residuals and exclude faulty satellites until the test
+/// passes, over any ephemeris source.
 #[wasm_bindgen(js_name = pppFdeFloatEpoch)]
 pub fn fde_float_epoch(
-    sp3: &Sp3,
+    source: &EphemerisSource,
     #[wasm_bindgen(unchecked_param_type = "PppEpoch")] epoch: JsValue,
     #[wasm_bindgen(unchecked_param_type = "PppFloatState")] initial_state: JsValue,
     #[wasm_bindgen(unchecked_param_type = "PppFloatConfig")] solve_config: JsValue,
     raim_config: Option<PppRaimConfig>,
 ) -> Result<PppRaimFdeResult, JsValue> {
-    fde(sp3, epoch, initial_state, solve_config, raim_config)
+    fde(source, epoch, initial_state, solve_config, raim_config)
 }
+/// As [`pppFdeFloatEpoch`].
 #[wasm_bindgen(js_name = solvePppFloatEpochWithRaim)]
 pub fn solve_float_epoch_with_raim(
-    sp3: &Sp3,
+    source: &EphemerisSource,
     #[wasm_bindgen(unchecked_param_type = "PppEpoch")] epoch: JsValue,
     #[wasm_bindgen(unchecked_param_type = "PppFloatState")] initial_state: JsValue,
     #[wasm_bindgen(unchecked_param_type = "PppFloatConfig")] solve_config: JsValue,
     raim_config: Option<PppRaimConfig>,
 ) -> Result<PppRaimFdeResult, JsValue> {
-    fde(sp3, epoch, initial_state, solve_config, raim_config)
+    fde(source, epoch, initial_state, solve_config, raim_config)
 }
 
 #[wasm_bindgen(typescript_custom_section)]

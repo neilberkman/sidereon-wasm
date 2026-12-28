@@ -1,5 +1,5 @@
 //! GNSS dilution-of-precision binding: scalar DOP from line-of-sight or
-//! azimuth/elevation geometry, plus an SP3-sampled DOP series over an epoch grid.
+//! azimuth/elevation geometry, and DOP, visibility and passes over any ephemeris source.
 //!
 //! All DOP math is `sidereon_core::geometry`; this module reshapes flat
 //! `Float64Array` geometry, validates it the way the Python layer does, and
@@ -24,9 +24,9 @@ use sidereon_core::geometry::{
 };
 use sidereon_core::{GnssSatelliteId, GnssSystem};
 
+use crate::ephemeris_source::{parse_satellite, EphemerisSource};
 use crate::error::{engine_error, range_error, stated, steps_fit, type_error};
 use crate::marshal::{rows3, same_len, vec3_finite};
-use crate::sp3::Sp3;
 
 #[wasm_bindgen(typescript_custom_section)]
 const DOP_OPTION_TYPES: &str = r#"
@@ -44,16 +44,16 @@ export type GnssSystemLabel =
 export interface GnssVisibilityOptions {
   /** Defaults to 5. */
   elevationMaskDeg?: number | null;
-  /** Without it every constellation of the product counts. An empty list is refused. */
+  /** Without it every constellation of the source counts. An empty list is refused. */
   systems?: readonly GnssSystemLabel[] | null;
+  /**
+   * Satellite tokens. Without it every satellite of the source counts. An empty
+   * list is refused. An `EphemerisFunctionSource` lists no satellites and requires it.
+   */
+  satellites?: readonly string[] | null;
 }
 
 export interface GnssDopOptions extends GnssVisibilityOptions {
-  /**
-   * Satellite tokens. Without it every satellite of the product counts. An empty
-   * list is refused.
-   */
-  satellites?: readonly string[] | null;
   /** Defaults to `"unit"`. */
   weighting?: "unit" | "elevation" | null;
   /** Defaults to `false`. */
@@ -73,7 +73,7 @@ fn step_seconds_u64(value: f64) -> Result<u64, JsValue> {
     Ok(value as u64)
 }
 
-fn dop_err(err: DopError) -> JsValue {
+pub(crate) fn dop_err(err: DopError) -> JsValue {
     match err {
         DopError::InvalidInput { field, reason } => {
             range_error(&format!("invalid DOP input {field}: {reason}"))
@@ -302,7 +302,10 @@ fn read_positive_weights(weights: &[f64]) -> Result<Vec<f64>, JsValue> {
     Ok(weights.to_vec())
 }
 
-fn weights_or_unit(weights: Option<Vec<f64>>, expected: usize) -> Result<Vec<f64>, JsValue> {
+pub(crate) fn weights_or_unit(
+    weights: Option<Vec<f64>>,
+    expected: usize,
+) -> Result<Vec<f64>, JsValue> {
     match weights {
         Some(w) => {
             let values = read_positive_weights(&w)?;
@@ -345,7 +348,7 @@ pub fn gnss_dop(
     dop_from_rows(&rows, &weights, receiver)
 }
 
-fn parse_convention(value: &str) -> Result<EnuConvention, JsValue> {
+pub(crate) fn parse_convention(value: &str) -> Result<EnuConvention, JsValue> {
     match value {
         "geodeticNormal" => Ok(EnuConvention::GeodeticNormal),
         "geocentricRadial" => Ok(EnuConvention::GeocentricRadial),
@@ -606,7 +609,7 @@ fn parse_systems(systems: Option<&[String]>) -> Result<Option<BTreeSet<GnssSyste
     crate::error::refuse_empty(
         "systems",
         systems.is_empty(),
-        "every constellation of the product",
+        "every constellation of the source",
     )?;
     systems
         .iter()
@@ -631,7 +634,7 @@ fn dop_options_from(
     crate::error::refuse_empty(
         "satellites",
         opts.satellites.as_ref().is_some_and(Vec::is_empty),
-        "every satellite of the product",
+        "every satellite of the source",
     )?;
     let explicit_satellites = match &opts.satellites {
         Some(values) => Some(
@@ -673,17 +676,29 @@ fn dop_options_from(
     Ok((explicit_satellites, dop_options))
 }
 
-/// Sample SP3-derived GNSS DOP over a J2000 epoch grid.
+/// The satellites a call chooses from: none are looked up where the call states its own.
+fn all_satellites(
+    source: &EphemerisSource,
+    stated: &Option<Vec<GnssSatelliteId>>,
+) -> Result<Vec<GnssSatelliteId>, JsValue> {
+    match stated {
+        Some(_) => Ok(Vec::new()),
+        None => source.satellites_or(None),
+    }
+}
+
+/// GNSS DOP over a grid of epochs, from any ephemeris source.
 ///
 /// `stationEcefM` is an ECEF metre vector (length 3); `j2000Seconds` is a
-/// `Float64Array` grid in the SP3 product time scale. Samples with too few
+/// `Float64Array` grid in the time scale of the source. Samples with too few
 /// satellites or singular geometry are omitted. `options` is
 /// `{ satellites?, elevationMaskDeg?=5, systems?, weighting?="unit", lightTime?=false }`.
-/// Without `satellites` and `systems` every satellite of the product counts; an
-/// empty list of either is refused.
+/// Without `satellites` and `systems` every satellite of the source counts; an
+/// empty list of either is refused. An `EphemerisFunctionSource` lists no satellites,
+/// so that `satellites` is required for it.
 #[wasm_bindgen(js_name = gnssDopSeries)]
 pub fn gnss_dop_series(
-    sp3: &Sp3,
+    source: &EphemerisSource,
     station_ecef_m: &[f64],
     j2000_seconds: &[f64],
     #[wasm_bindgen(unchecked_optional_param_type = "GnssDopOptions | null")] options: JsValue,
@@ -712,34 +727,37 @@ pub fn gnss_dop_series(
         satellite_count: Vec::new(),
         satellites: Vec::new(),
     };
-    let all_satellites = sp3.inner.satellites();
-    for (index, &epoch) in j2000_seconds.iter().enumerate() {
-        let Ok(geometry) = dop_at_epoch(
-            &sp3.inner,
-            all_satellites,
-            explicit_satellites.as_deref(),
-            station,
-            epoch,
-            &dop_options,
-        ) else {
-            continue;
-        };
-        out.step_index.push(index as i32);
-        out.j2000_seconds.push(epoch);
-        out.gdop.push(geometry.dop.gdop);
-        out.pdop.push(geometry.dop.pdop);
-        out.hdop.push(geometry.dop.hdop);
-        out.vdop.push(geometry.dop.vdop);
-        out.tdop.push(geometry.dop.tdop);
-        out.satellite_count.push(geometry.satellites.len() as i32);
-        out.satellites.push(
-            geometry
-                .satellites
-                .iter()
-                .map(ToString::to_string)
-                .collect(),
-        );
-    }
+    let all_satellites = all_satellites(source, &explicit_satellites)?;
+    source.with_observable(|source| {
+        for (index, &epoch) in j2000_seconds.iter().enumerate() {
+            let Ok(geometry) = dop_at_epoch(
+                source,
+                &all_satellites,
+                explicit_satellites.as_deref(),
+                station,
+                epoch,
+                &dop_options,
+            ) else {
+                continue;
+            };
+            out.step_index.push(index as i32);
+            out.j2000_seconds.push(epoch);
+            out.gdop.push(geometry.dop.gdop);
+            out.pdop.push(geometry.dop.pdop);
+            out.hdop.push(geometry.dop.hdop);
+            out.vdop.push(geometry.dop.vdop);
+            out.tdop.push(geometry.dop.tdop);
+            out.satellite_count.push(geometry.satellites.len() as i32);
+            out.satellites.push(
+                geometry
+                    .satellites
+                    .iter()
+                    .map(ToString::to_string)
+                    .collect(),
+            );
+        }
+        Ok(())
+    })?;
     Ok(out)
 }
 
@@ -807,15 +825,15 @@ impl DopGeometry {
     }
 }
 
-/// Compute exact GNSS DOP at a single epoch from an SP3 precise product.
+/// Exact GNSS DOP at a single epoch, from any ephemeris source.
 ///
 /// `stationEcefM` is an ECEF metre vector (length 3); `j2000Seconds` the receive
-/// time as continuous seconds since J2000 in the SP3 product time scale.
+/// time as continuous seconds since J2000 in the time scale of the source.
 /// `options` is `{ satellites?, elevationMaskDeg?=5, systems?, weighting?="unit",
-/// lightTime?=false }`. Delegates to `sidereon_core::geometry::dop_at_epoch`.
+/// lightTime?=false }`; `satellites` is required for an `EphemerisFunctionSource`.
 #[wasm_bindgen(js_name = gnssDopAtEpoch)]
 pub fn gnss_dop_at_epoch(
-    sp3: &Sp3,
+    source: &EphemerisSource,
     station_ecef_m: &[f64],
     j2000_seconds: f64,
     #[wasm_bindgen(unchecked_optional_param_type = "GnssDopOptions | null")] options: JsValue,
@@ -826,15 +844,18 @@ pub fn gnss_dop_at_epoch(
     }
     let opts = parse_dop_series_options(options)?;
     let (explicit_satellites, dop_options) = dop_options_from(&opts)?;
-    let geometry = dop_at_epoch(
-        &sp3.inner,
-        sp3.inner.satellites(),
-        explicit_satellites.as_deref(),
-        station,
-        j2000_seconds,
-        &dop_options,
-    )
-    .map_err(dop_err)?;
+    let all_satellites = all_satellites(source, &explicit_satellites)?;
+    let geometry = source.with_observable(|source| {
+        dop_at_epoch(
+            source,
+            &all_satellites,
+            explicit_satellites.as_deref(),
+            station,
+            j2000_seconds,
+            &dop_options,
+        )
+        .map_err(dop_err)
+    })?;
     Ok(geometry.into())
 }
 
@@ -897,11 +918,10 @@ impl DopSeriesSample {
 
 /// Sample exact GNSS DOP over an inclusive uniform window `[startJ2000S,
 /// endJ2000S]` at `stepSeconds` spacing, skipping singular or underdetermined
-/// samples. `options` is the same shape as [`gnssDopAtEpoch`]. Delegates to
-/// `sidereon_core::geometry::dop_series`.
+/// samples. `source` and `options` are those of [`gnssDopAtEpoch`].
 #[wasm_bindgen(js_name = gnssDopSeriesWindow)]
 pub fn gnss_dop_series_window(
-    sp3: &Sp3,
+    source: &EphemerisSource,
     station_ecef_m: &[f64],
     start_j2000_s: f64,
     end_j2000_s: f64,
@@ -920,16 +940,19 @@ pub fn gnss_dop_series_window(
         step_seconds as f64,
         "the window over stepSeconds",
     )?;
-    let points = core_dop_series(
-        &sp3.inner,
-        sp3.inner.satellites(),
-        explicit_satellites.as_deref(),
-        station,
-        (start_j2000_s, end_j2000_s),
-        step_seconds,
-        &dop_options,
-    )
-    .map_err(dop_err)?;
+    let all_satellites = all_satellites(source, &explicit_satellites)?;
+    let points = source.with_observable(|source| {
+        core_dop_series(
+            source,
+            &all_satellites,
+            explicit_satellites.as_deref(),
+            station,
+            (start_j2000_s, end_j2000_s),
+            step_seconds,
+            &dop_options,
+        )
+        .map_err(dop_err)
+    })?;
     Ok(points
         .into_iter()
         .map(|point| DopSeriesSample {
@@ -949,22 +972,17 @@ pub fn gnss_dop_series_window(
         .collect())
 }
 
-// ---- SP3-backed visibility geometry -----------------------------------------
-//
-// Thin wrappers over `sidereon_core::geometry::{visible, visibility_series,
-// passes}`. The visibility test, sampling, and pass construction all live in the
-// crate; this layer only reshapes the SP3 handle, receiver, window, and filters
-// and re-encodes the typed rows. Mirrors the Elixir `Sidereon.Geometry`
-// SP3-backed surface.
+// ---- visibility geometry ----------------------------------------------------
 
-/// Visibility filters: optional elevation mask (degrees) and constellation
-/// allow-list. Both fields are optional; omitting `systems` admits every
-/// constellation in the SP3 product, and an empty list is refused.
+/// Visibility filters: elevation mask in degrees, constellations and satellites. All are
+/// optional; without `systems` and `satellites` every satellite of the source counts, and
+/// an empty list is refused.
 #[derive(Deserialize, Default)]
 #[serde(rename_all = "camelCase", default)]
 struct VisibilityOptionsInput {
     elevation_mask_deg: Option<f64>,
     systems: Option<Vec<String>>,
+    satellites: Option<Vec<String>>,
 }
 
 impl VisibilityOptionsInput {
@@ -977,6 +995,20 @@ impl VisibilityOptionsInput {
             return Err(range_error("elevationMaskDeg must be finite"));
         }
         let systems = parse_systems(self.systems.as_deref())?;
+        if let (Some(satellites), Some(systems)) = (&self.satellites, &systems) {
+            let named = satellites
+                .iter()
+                .map(|token| parse_satellite(token).map(|id| systems.contains(&id.system)))
+                .collect::<Result<Vec<_>, _>>()?;
+            crate::error::reject_unused(
+                "an explicit satellites list, which has satellites of other systems",
+                &[stated(
+                    "systems",
+                    Some(named.into_iter().all(|named| named)),
+                    &[true],
+                )],
+            )?;
+        }
         let mut options = VisibilityOptions::default();
         options.elevation_mask_deg = elevation_mask_deg;
         options.systems = systems;
@@ -984,14 +1016,18 @@ impl VisibilityOptionsInput {
     }
 }
 
-fn visibility_options(options: JsValue) -> Result<VisibilityOptions, JsValue> {
+/// The stated satellites and the options of the engine.
+fn visibility_options(
+    options: JsValue,
+) -> Result<(Option<Vec<String>>, VisibilityOptions), JsValue> {
     let input: VisibilityOptionsInput = if options.is_undefined() || options.is_null() {
         VisibilityOptionsInput::default()
     } else {
         crate::decode::from_value(options)
             .map_err(|e| type_error(&format!("invalid visibility options: {e}")))?
     };
-    input.to_core()
+    let options = input.to_core()?;
+    Ok((input.satellites, options))
 }
 
 /// One satellite above the elevation mask at a single epoch, from `gnssVisible`.
@@ -1033,13 +1069,13 @@ impl From<&CoreVisibleSatellite> for GnssVisibleSatellite {
     }
 }
 
-/// Satellites visible above the elevation mask from an SP3 product at one
-/// receive epoch. `stationEcefM` is a length-3 `Float64Array` (ECEF metres),
-/// `j2000Seconds` the receive time as continuous seconds since J2000.
-/// Delegates to `sidereon_core::geometry::visible`.
+/// Satellites of any ephemeris source above the elevation mask at one receive
+/// epoch. `stationEcefM` is a length-3 `Float64Array` (ECEF metres),
+/// `j2000Seconds` the receive time as continuous seconds since J2000 in the time
+/// scale of the source.
 #[wasm_bindgen(js_name = gnssVisible)]
 pub fn gnss_visible(
-    sp3: &Sp3,
+    source: &EphemerisSource,
     station_ecef_m: &[f64],
     j2000_seconds: f64,
     #[wasm_bindgen(unchecked_optional_param_type = "GnssVisibilityOptions | null")]
@@ -1049,15 +1085,11 @@ pub fn gnss_visible(
     if !j2000_seconds.is_finite() {
         return Err(range_error("j2000Seconds must be finite"));
     }
-    let opts = visibility_options(options)?;
-    let rows = core_visible(
-        &sp3.inner,
-        sp3.inner.satellites(),
-        station,
-        j2000_seconds,
-        &opts,
-    )
-    .map_err(dop_err)?;
+    let (satellites, opts) = visibility_options(options)?;
+    let satellites = source.satellites_or(satellites)?;
+    let rows = source.with_observable(|source| {
+        core_visible(source, &satellites, station, j2000_seconds, &opts).map_err(dop_err)
+    })?;
     Ok(rows.iter().map(GnssVisibleSatellite::from).collect())
 }
 
@@ -1094,10 +1126,10 @@ impl From<&CoreVisibilitySeriesPoint> for GnssVisibilityCount {
 }
 
 /// Visible-satellite counts over `[startJ2000S, endJ2000S]` sampled every
-/// `stepSeconds`. Delegates to `sidereon_core::geometry::visibility_series`.
+/// `stepSeconds`, from any ephemeris source.
 #[wasm_bindgen(js_name = gnssVisibilitySeries)]
 pub fn gnss_visibility_series(
-    sp3: &Sp3,
+    source: &EphemerisSource,
     station_ecef_m: &[f64],
     start_j2000_s: f64,
     end_j2000_s: f64,
@@ -1110,21 +1142,24 @@ pub fn gnss_visibility_series(
         return Err(range_error("window epochs must be finite"));
     }
     let step_seconds = step_seconds_u64(step_seconds)?;
-    let opts = visibility_options(options)?;
+    let (satellites, opts) = visibility_options(options)?;
     steps_fit::<[f64; 16]>(
         end_j2000_s - start_j2000_s,
         step_seconds as f64,
         "the window over stepSeconds",
     )?;
-    let points = core_visibility_series(
-        &sp3.inner,
-        sp3.inner.satellites(),
-        station,
-        (start_j2000_s, end_j2000_s),
-        step_seconds,
-        &opts,
-    )
-    .map_err(dop_err)?;
+    let satellites = source.satellites_or(satellites)?;
+    let points = source.with_observable(|source| {
+        core_visibility_series(
+            source,
+            &satellites,
+            station,
+            (start_j2000_s, end_j2000_s),
+            step_seconds,
+            &opts,
+        )
+        .map_err(dop_err)
+    })?;
     Ok(points.iter().map(GnssVisibilityCount::from).collect())
 }
 
@@ -1184,10 +1219,10 @@ impl From<&CoreVisibilityPass> for GnssPass {
 }
 
 /// Sampled visibility passes over `[startJ2000S, endJ2000S]` at `stepSeconds`
-/// spacing. Delegates to `sidereon_core::geometry::passes`.
+/// spacing, from any ephemeris source.
 #[wasm_bindgen(js_name = gnssPasses)]
 pub fn gnss_passes(
-    sp3: &Sp3,
+    source: &EphemerisSource,
     station_ecef_m: &[f64],
     start_j2000_s: f64,
     end_j2000_s: f64,
@@ -1200,16 +1235,19 @@ pub fn gnss_passes(
         return Err(range_error("window epochs must be finite"));
     }
     let step_seconds = step_seconds_u64(step_seconds)?;
-    let opts = visibility_options(options)?;
-    let found = core_passes(
-        &sp3.inner,
-        sp3.inner.satellites(),
-        station,
-        (start_j2000_s, end_j2000_s),
-        step_seconds,
-        &opts,
-    )
-    .map_err(dop_err)?;
+    let (satellites, opts) = visibility_options(options)?;
+    let satellites = source.satellites_or(satellites)?;
+    let found = source.with_observable(|source| {
+        core_passes(
+            source,
+            &satellites,
+            station,
+            (start_j2000_s, end_j2000_s),
+            step_seconds,
+            &opts,
+        )
+        .map_err(dop_err)
+    })?;
     Ok(found.iter().map(GnssPass::from).collect())
 }
 

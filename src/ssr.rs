@@ -16,7 +16,7 @@ use sidereon_core::ssr::{
     SsrCorrectionSizePolicy as CoreCorrectionSizePolicy,
     SsrCorrectionStore as CoreSsrCorrectionStore, SsrFallbackPolicy, SsrNavigationMessage,
     SsrOversizedCorrection, SsrRawSignal, SsrReferencePoint, SsrSatelliteAttitude, SsrSignalKey,
-    SsrSource as CoreSsrSource, SsrStateUnavailable,
+    SsrSolution, SsrSource as CoreSsrSource, SsrStateUnavailable,
 };
 use sidereon_core::staleness::StalenessPolicy;
 use sidereon_core::GnssSatelliteId;
@@ -281,10 +281,20 @@ struct SsrOrbitJs {
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
-struct SsrSolutionJs {
+pub(crate) struct SsrSolutionJs {
     source: &'static str,
     provider_id: u16,
     solution_id: u8,
+}
+
+impl From<SsrSolution> for SsrSolutionJs {
+    fn from(solution: SsrSolution) -> Self {
+        Self {
+            source: source_label(solution.source),
+            provider_id: solution.provider_id,
+            solution_id: solution.solution_id,
+        }
+    }
 }
 
 #[derive(Serialize)]
@@ -894,11 +904,7 @@ impl SsrCorrectionStore {
             c1_m_s: clock.c1_m_s,
             c2_m_s2: clock.c2_m_s2,
             high_rate: clock.high_rate.map(|hr| SsrHighRateClockJs {
-                solution: SsrSolutionJs {
-                    source: source_label(hr.solution.source),
-                    provider_id: hr.solution.provider_id,
-                    solution_id: hr.solution.solution_id,
-                },
+                solution: hr.solution.into(),
                 iod_ssr: hr.iod_ssr,
                 c0_m: hr.c0_m,
                 ref_epoch_j2000_s: hr.ref_epoch_j2000_s,
@@ -1566,12 +1572,9 @@ impl SsrCorrectedEphemeris {
             .inner
             .applied_orbit_clock_solution(parse_sat(satellite)?, epoch_j2000_s)
         {
-            Some(solution) => serde_wasm_bindgen::to_value(&SsrSolutionJs {
-                source: source_label(solution.source),
-                provider_id: solution.provider_id,
-                solution_id: solution.solution_id,
-            })
-            .map_err(engine_error),
+            Some(solution) => {
+                serde_wasm_bindgen::to_value(&SsrSolutionJs::from(solution)).map_err(engine_error)
+            }
             None => Ok(JsValue::NULL),
         }
     }
@@ -1588,11 +1591,7 @@ impl SsrCorrectedEphemeris {
             .applied_orbit_clock_status(parse_sat(satellite)?, epoch_j2000_s)
         {
             Ok(solution) => SsrAppliedOrbitClockStatusJs::Available {
-                solution: SsrSolutionJs {
-                    source: source_label(solution.source),
-                    provider_id: solution.provider_id,
-                    solution_id: solution.solution_id,
-                },
+                solution: solution.into(),
             },
             Err(unavailable) => SsrAppliedOrbitClockStatusJs::Unavailable {
                 reason: ssr_state_unavailable_js(unavailable),
@@ -1906,7 +1905,7 @@ impl SsrCorrectedEphemeris {
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
-struct SsrRawSignalJs {
+pub(crate) struct SsrRawSignalJs {
     source: &'static str,
     system: &'static str,
     index: u8,
@@ -1924,7 +1923,7 @@ impl From<SsrRawSignal> for SsrRawSignalJs {
 
 #[derive(Serialize)]
 #[serde(tag = "kind", rename_all = "camelCase")]
-enum SsrSignalKeyJs {
+pub(crate) enum SsrSignalKeyJs {
     Physical { signal: String },
     Unknown { signal: SsrRawSignalJs },
 }
@@ -1933,7 +1932,7 @@ impl From<SsrSignalKey> for SsrSignalKeyJs {
     fn from(key: SsrSignalKey) -> Self {
         match key {
             SsrSignalKey::Physical(signal) => Self::Physical {
-                signal: format!("{signal:?}"),
+                signal: signal.to_string(),
             },
             SsrSignalKey::Unknown(raw) => Self::Unknown { signal: raw.into() },
         }
@@ -1942,7 +1941,7 @@ impl From<SsrSignalKey> for SsrSignalKeyJs {
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
-struct PhaseContinuityTokenJs {
+pub(crate) struct PhaseContinuityTokenJs {
     satellite: String,
     signal: SsrSignalKeyJs,
     source: &'static str,
@@ -2022,11 +2021,7 @@ impl From<&HasCodeBiasIngestionRecord> for HasCodeBiasIngestionRecordJs {
             signal: r.signal.into(),
             key: r.key.into(),
             source: source_label(r.source),
-            solution: SsrSolutionJs {
-                source: source_label(r.solution.source),
-                provider_id: r.solution.provider_id,
-                solution_id: r.solution.solution_id,
-            },
+            solution: r.solution.into(),
             ref_epoch_j2000_s: r.ref_epoch_j2000_s,
             native_bias_m: r.native_bias_m,
             reason: ingestion_action_reason_label(r.reason),
@@ -2058,11 +2053,7 @@ impl From<&HasPhaseBiasIngestionRecord> for HasPhaseBiasIngestionRecordJs {
             signal: r.signal.into(),
             key: r.key.into(),
             source: source_label(r.source),
-            solution: SsrSolutionJs {
-                source: source_label(r.solution.source),
-                provider_id: r.solution.provider_id,
-                solution_id: r.solution.solution_id,
-            },
+            solution: r.solution.into(),
             ref_epoch_j2000_s: r.ref_epoch_j2000_s,
             native_cycles: r.native_cycles,
             pdi: r.pdi,
@@ -2099,6 +2090,7 @@ export interface SsrRawSignal {
   index: number;
 }
 
+/** A physical signal has its system and its RINEX 3 band and attribute, such as `"GPS 1C"`. */
 export type SsrSignalKey =
   | { kind: "physical"; signal: string }
   | { kind: "unknown"; signal: SsrRawSignal };

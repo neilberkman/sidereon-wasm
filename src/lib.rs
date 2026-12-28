@@ -42,6 +42,7 @@ mod decode;
 mod dgnss;
 mod domain_error;
 mod dop;
+mod dop_geometry;
 mod doppler;
 mod earth_orientation;
 mod eclipse_season;
@@ -110,6 +111,7 @@ mod ppp_cycle_slip;
 mod ppp_kinematic;
 mod ppp_raim;
 mod ppp_range;
+mod ppp_ssr;
 mod ppp_tec;
 mod ppp_velocity;
 mod precise_samples;
@@ -254,13 +256,21 @@ pub use dop::{
     DopGeometry, DopSeries, DopSeriesSample, ErrorEllipse2, GnssPass, GnssVisibilityCount,
     GnssVisibleSatellite, Wgs84Geodetic,
 };
-pub use doppler::{doppler_range_rate, doppler_shift_js, DopplerShift};
+pub use dop_geometry::{
+    ecef_to_enu_rotation, error_ellipse_from_geometry, geometry_cofactor,
+    geometry_cofactor_from_design_rows, line_of_sight_from_az_el_deg,
+    position_covariance_from_geometry, rotate_covariance_ecef_to_enu_m2,
+    sagnac_range_first_order_m, sagnac_rotate_ecef_m,
+};
+pub use doppler::{doppler_range_rate, doppler_shift_at, doppler_shift_js, DopplerShift};
 pub use eclipse_season::{
     constellation_seasons_serial, eclipse_seasons, gnss_turn_limits, gnss_turn_seasons,
     season_geometry, yaw_rate_beta_limit_rad,
 };
 pub use elements::{coe2rv, rv2coe};
-pub use emission_media::{emission_media_status_label, EmissionMediaBatch, EmissionMediaStatus};
+pub use emission_media::{
+    emission_media_batch, emission_media_status_label, EmissionMediaBatch, EmissionMediaStatus,
+};
 pub use ephemeris_source::{EphemerisFunctionSource, EphemerisSource, IonosphereSetSource};
 pub use equinoctial::{
     coe2eq, coe2mee, eq2coe, eq2rv, mee2coe, mee2rv, rv2eq, rv2mee, RetrogradeFactor,
@@ -422,24 +432,25 @@ pub use ntrip::{
 };
 pub use observables::{
     acquire, autocorrelation, ca_chip, ca_code, carrier_frequency_hz, chi2_inv, chi2_inv_accurate,
-    chi2_inv_cephes, chi2_isf, chi2_isf_accurate, chi2_isf_cephes, coherent_loss, coherent_loss_db,
-    correlate, correlate_against, correlation_at, cross_correlation, default_pair,
-    default_spp_frequency_hz_js, detect_cycle_slips, doppler_to_range_rate, gamma, geometry_free,
-    glonass_g1_frequency_hz_js, ionosphere_free, ionosphere_free_phase_cycles,
-    ionosphere_free_phase_m, ionosphere_free_pseudoranges, melbourne_wubbena, narrow_lane_code,
-    noise_amplification, observables_broadcast, observables_sp3, phase_meters, predict_batch,
-    predict_batch_broadcast, predict_batch_sp3, predict_batch_with_media,
-    predict_batch_with_media_broadcast, predict_batch_with_media_sp3, predict_with_media,
-    predict_with_media_broadcast, predict_with_media_sp3, pseudorange_variance,
+    chi2_inv_cephes, chi2_isf, chi2_isf_accurate, chi2_isf_cephes, code_minus_carrier,
+    coherent_loss, coherent_loss_db, correlate, correlate_against, correlation_at,
+    cross_correlation, default_pair, default_spp_frequency_hz_js, detect_cycle_slips,
+    doppler_to_range_rate, gamma, geometry_free, glonass_g1_frequency_hz_js, ionosphere_free,
+    ionosphere_free_phase_cycles, ionosphere_free_phase_m, ionosphere_free_pseudoranges,
+    melbourne_wubbena, narrow_lane_code, noise_amplification, observable_media_corrections,
+    observables_broadcast, observables_sp3, phase_meters, predict_batch, predict_batch_broadcast,
+    predict_batch_sp3, predict_batch_with_media, predict_batch_with_media_broadcast,
+    predict_batch_with_media_sp3, predict_with_media, predict_with_media_broadcast,
+    predict_with_media_sp3, pseudorange_transmit_state, pseudorange_variance,
     range_rate_to_doppler, replica, residual_diagnostics, rinex_band_frequency_hz_js,
     rinex_band_wavelength_m_js, rinex_observation_frequency_hz_js,
     rinex_observation_wavelength_m_js, sigmas, slip_reason_label, smooth_code,
     smooth_iono_free_code, snr_post_db, solve_doppler_velocity, solve_velocity,
-    solve_velocity_broadcast, wavelength_m_js, weight_vector, wide_lane_cycles,
-    wide_lane_wavelength, AcquisitionGrid, AcquisitionResult, CarrierPair, CorrelationResult,
-    IonoFreePseudorangeResult, IonoFreeSmoothResult, MediaPredictedObservables, PredictBatch,
-    PredictMediaBatch, PredictedObservables, PseudorangeDropReason, RaimWeights, SatelliteVector,
-    SlipReason, SlipResult, SmoothCodeResult, VelocitySolution,
+    solve_velocity_broadcast, transmit_time_satellite_state, wavelength_m_js, weight_vector,
+    wide_lane_cycles, wide_lane_wavelength, AcquisitionGrid, AcquisitionResult, CarrierPair,
+    CorrelationResult, IonoFreePseudorangeResult, IonoFreeSmoothResult, MediaPredictedObservables,
+    PredictBatch, PredictMediaBatch, PredictedObservables, PseudorangeDropReason, RaimWeights,
+    SatelliteVector, SlipReason, SlipResult, SmoothCodeResult, VelocitySolution,
 };
 pub use observation::{
     observe, observe_barycentric_state, observe_spk_body, observe_spk_body_with_validity,
@@ -515,6 +526,7 @@ pub use ppp_range::{
     PppRangeCorrections, PppReceiverAntennaFrequency, PppReceiverAntennaOptions,
     PppSatelliteClockCorrections,
 };
+pub use ppp_ssr::{PppPhaseContinuity, PppSsrBiasApplication};
 pub use ppp_tec::{
     code_geometry_free_m as ppp_code_geometry_free_m,
     electrons_per_tecu_m2 as ppp_electrons_per_tecu_m2, estimate as ppp_estimate_tec,
@@ -531,11 +543,13 @@ pub use ppp_velocity::{
     predict_range_rate_m_s, solve_velocity_least_squares, stationary_receiver_velocity_state,
 };
 pub use precise_samples::{
-    observable_state_missing_position_ecef_m, precise_ephemeris_samples_from_cubic_clock_samples,
+    observable_state_missing_position_ecef_m, observable_states_at_j2000_s,
+    observable_states_at_shared_j2000_s, precise_ephemeris_samples_from_cubic_clock_samples,
     precise_ephemeris_samples_from_cubic_clock_samples_with_accuracy,
     precise_ephemeris_samples_from_samples, precise_ephemeris_samples_from_samples_with_accuracy,
-    sample_broadcast_ephemeris, sample_sp3_ephemeris, sp3_precise_ephemeris_accuracy_samples,
-    sp3_precise_ephemeris_samples, PreciseEphemerisInterpolant, PreciseEphemerisSampleSource,
+    predict_ranges, predict_ranges_with_media, sample_broadcast_ephemeris, sample_ephemeris,
+    sample_sp3_ephemeris, sp3_precise_ephemeris_accuracy_samples, sp3_precise_ephemeris_samples,
+    PreciseEphemerisInterpolant, PreciseEphemerisSampleSource,
 };
 pub use prediction_quality::{
     assess_prediction, compared_source_to_string, default_grid_latitude_bands,

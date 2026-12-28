@@ -18,6 +18,7 @@ use crate::ppp_range::{
     PppCorrectionLookup, PppRangeCorrections, PppReceiverAntennaOptions,
     PppSatelliteClockCorrections,
 };
+use crate::ppp_ssr::PppPhaseContinuity;
 use crate::ppp_tec::PppTecConfig;
 use crate::rinex_obs::{ObservationFilter, SignalPolicy};
 use crate::sbas_pl::{AirborneModel, DegradationParams};
@@ -48,6 +49,7 @@ copied_by_calls!(
     PppRangeCorrections,
     PppReceiverAntennaOptions,
     PppSatelliteClockCorrections,
+    PppPhaseContinuity,
     PppTecConfig,
     OpmCovariance,
     OpmKeplerian,

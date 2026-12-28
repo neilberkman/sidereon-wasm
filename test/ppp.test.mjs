@@ -2,7 +2,14 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 
 import {
+  correctKinematicState,
   EphemerisFunctionSource,
+  PppKinematicConfig,
+  PppKinematicPositionProcessNoise,
+  PppKinematicProcessNoise,
+  PppKinematicState,
+  solveKinematicPpp,
+  solvePppFloatEpochWithRaim,
   loadSp3,
   solvePppFloat,
   solvePppFixed,
@@ -379,6 +386,68 @@ test("a PPP solve takes every source and a strategy", () => {
   });
   assert.throws(
     () => float(source),
+    (thrown) => thrown === failure,
+  );
+});
+
+test("the kinematic filter and the integrity solve take every source", () => {
+  const fx = fixtureJson("ppp_esbc.json");
+  using sp3 = loadSp3Fixture(fx);
+  using handle = sp3.asEphemerisSource();
+  const epochs = mapEpochs(fx).slice(0, 3);
+  const position = Float64Array.from(fx.expected.position_m);
+  const clockM = 144182;
+  const ambiguities = fx.initial_state.ambiguities_m;
+  // Position, clock, zenith delay and ambiguities. The position is known to 0.1 m.
+  const variances = [0.01, 0.01, 0.01, 1e4, 0.01, ...Object.keys(ambiguities).map(() => 100)];
+  const covariance = variances.map((variance, i) =>
+    variances.map((_, j) => (i === j ? variance : 0)),
+  );
+  const start = () => new PppKinematicState(position, clockM, 0, ambiguities, covariance);
+  const noise = () =>
+    new PppKinematicProcessNoise(PppKinematicPositionProcessNoise.randomWalk(1e-4));
+  const config = () =>
+    new PppKinematicConfig(start(), undefined, noise(), undefined, {
+      weights: mapWeights(fx.config.weights),
+      tropo: { ...mapTropo(fx.config.tropo), vmf1: [] },
+    });
+  const direct = solveKinematicPpp(sp3, epochs, config());
+  const general = solveKinematicPpp(handle, epochs, config());
+  assert.equal(general.length, epochs.length);
+  general.forEach((solution, i) => {
+    assert.deepEqual(solution.positionM, direct[i].positionM);
+    assert.ok(Math.hypot(...solution.positionM.map((x, axis) => x - position[axis])) < 1);
+    assert.deepEqual(solution.ssrBiasExclusions, []);
+  });
+
+  using state = start();
+  using settings = config();
+  const failure = new Error("no states");
+  let calls = 0;
+  using late = new EphemerisFunctionSource((satellite, t) => {
+    calls += 1;
+    if (calls > 20) throw failure;
+    const found = handle.positionOptionalClockSelectedAtJ2000S(satellite, t, t).value;
+    return { positionEcefM: found.positionEcefM, clockS: found.clockS };
+  });
+  assert.throws(
+    () => correctKinematicState(late, 0, epochs[0], state, settings),
+    (thrown) => thrown === failure,
+  );
+  assert.deepEqual(state.positionM, position);
+  using summary = correctKinematicState(handle, 0, epochs[0], state, settings);
+  assert.deepEqual(summary.ssrBiasExclusions, []);
+  assert.notDeepEqual(state.positionM, position);
+
+  const clocksM = fx.initial_state.clocks_m.slice(0, 1);
+  const first = { ...mapState(fx), positionM: fx.expected.position_m, clocksM };
+  const integrity = (source) =>
+    solvePppFloatEpochWithRaim(source, epochs[0], first, mapFloatConfig(fx));
+  using expected = integrity(sp3);
+  using tested = integrity(handle);
+  assert.equal(tested.status, expected.status);
+  assert.throws(
+    () => integrity(late),
     (thrown) => thrown === failure,
   );
 });

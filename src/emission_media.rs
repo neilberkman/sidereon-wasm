@@ -9,16 +9,16 @@ use wasm_bindgen::prelude::*;
 
 use sidereon_core::atmosphere::ionosphere::{GalileoNequickCoeffs, IonoModel, KlobucharParams};
 use sidereon_core::atmosphere::troposphere::MappingModel;
-use sidereon_core::ephemeris::Sp3 as CoreSp3;
 use sidereon_core::observables::{
     emission_media_batch_at_j2000_s as core_emission_media_batch,
     EmissionMediaBatch as CoreEmissionMediaBatch,
     EmissionMediaBatchOptions as CoreEmissionMediaBatchOptions,
-    EmissionMediaStatus as CoreEmissionMediaStatus, ObservableIonosphereCorrection,
-    ObservableMediaOptions, ObservableTroposphereCorrection,
+    EmissionMediaStatus as CoreEmissionMediaStatus, ObservableEphemerisSource,
+    ObservableIonosphereCorrection, ObservableMediaOptions, ObservableTroposphereCorrection,
 };
 use sidereon_core::GnssSatelliteId;
 
+use crate::ephemeris_source::EphemerisSource;
 use crate::error::{engine_error, range_error, reject_unknown_keys, require_finite, type_error};
 use crate::ionex::{parse_slant_policy, Ionex};
 use crate::marshal::vec3_finite;
@@ -26,20 +26,20 @@ use crate::tropo::{met_from_js, parse_mapping_model};
 
 #[wasm_bindgen(typescript_custom_section)]
 const TS_EMISSION_MEDIA: &str = r#"
-/** Troposphere settings for `Sp3.emissionMediaBatch` and `Sp3.emissionMediaBatchIonex`. */
+/** Troposphere settings for `emissionMediaBatch`. */
 export interface EmissionMediaTroposphereOptions {
     /** Left out, the values at sea level: 1013.25 hPa, 288.15 K, relative humidity 0.5. */
     met?: SurfaceMetInput | null;
     mapping?: MappingModelInput | null;
 }
 
-/** Ionosphere model settings for `Sp3.emissionMediaBatch` and `Sp3.emissionMediaBatchIonex`. */
+/** Ionosphere model settings for `emissionMediaBatch`. */
 export type EmissionMediaIonosphereOptions =
     | { kind: "ionex"; policy?: IonexSlantPolicyLike | null }
     | { kind: "klobuchar"; alpha: Vec4; beta: Vec4 }
     | { kind: "galileoNequickG" | "galileo_nequick_g"; ai0: number; ai1: number; ai2: number };
 
-/** Options for `Sp3.emissionMediaBatch` and `Sp3.emissionMediaBatchIonex`. */
+/** Options for `emissionMediaBatch`. */
 export interface EmissionMediaOptions {
     carrierHz?: number | null;
     ionosphere?: boolean | EmissionMediaIonosphereOptions | null;
@@ -177,7 +177,7 @@ pub(crate) fn parse_ionosphere_option<'a>(
     value: JsValue,
     ionex: Option<&'a sidereon_core::atmosphere::Ionex>,
 ) -> Result<Option<ObservableIonosphereCorrection<'a>>, JsValue> {
-    parse_ionosphere_option_with_hint(value, ionex, "emissionMediaBatchIonex")
+    parse_ionosphere_option_with_hint(value, ionex, "an Ionex handle")
 }
 
 pub(crate) fn parse_ionosphere_option_with_hint<'a>(
@@ -466,8 +466,9 @@ impl EmissionMediaBatch {
     }
 }
 
-pub(crate) fn emission_media_batch_sp3(
-    sp3: &CoreSp3,
+pub(crate) fn emission_media_batch_over(
+    source: &dyn ObservableEphemerisSource,
+    ionex: Option<&Ionex>,
     satellites: Vec<String>,
     emission_epochs_j2000_s: &[f64],
     receiver_ecef_m: &[f64],
@@ -476,9 +477,9 @@ pub(crate) fn emission_media_batch_sp3(
     let satellites = parse_satellites(satellites)?;
     check_lengths(&satellites, emission_epochs_j2000_s)?;
     let receiver = vec3_finite("receiverEcefM", receiver_ecef_m)?;
-    let core_opts = parse_options(options, None)?;
+    let core_opts = parse_options(options, ionex.map(|ionex| &ionex.inner))?;
     let inner = core_emission_media_batch(
-        sp3,
+        source,
         &satellites,
         emission_epochs_j2000_s,
         receiver,
@@ -488,25 +489,29 @@ pub(crate) fn emission_media_batch_sp3(
     Ok(EmissionMediaBatch::from_inner(inner))
 }
 
-pub(crate) fn emission_media_batch_sp3_ionex(
-    sp3: &CoreSp3,
-    ionex: &Ionex,
+/// The states and the media delays of satellites at stated times of emission, from any
+/// ephemeris source.
+///
+/// `satellites` and `emissionEpochsJ2000S`, in the time scale of the source, have the same
+/// length. `receiverEcefM` is `[x, y, z]` in metres. `ionex` gives the ionosphere delays
+/// unless `options.ionosphere` states otherwise.
+#[wasm_bindgen(js_name = emissionMediaBatch)]
+pub fn emission_media_batch(
+    source: &EphemerisSource,
     satellites: Vec<String>,
     emission_epochs_j2000_s: &[f64],
     receiver_ecef_m: &[f64],
-    options: JsValue,
+    #[wasm_bindgen(unchecked_optional_param_type = "EmissionMediaOptions | null")] options: JsValue,
+    #[wasm_bindgen(unchecked_optional_param_type = "Ionex | null")] ionex: Option<Ionex>,
 ) -> Result<EmissionMediaBatch, JsValue> {
-    let satellites = parse_satellites(satellites)?;
-    check_lengths(&satellites, emission_epochs_j2000_s)?;
-    let receiver = vec3_finite("receiverEcefM", receiver_ecef_m)?;
-    let core_opts = parse_options(options, Some(&ionex.inner))?;
-    let inner = core_emission_media_batch(
-        sp3,
-        &satellites,
-        emission_epochs_j2000_s,
-        receiver,
-        core_opts,
-    )
-    .map_err(engine_error)?;
-    Ok(EmissionMediaBatch::from_inner(inner))
+    source.with_observable(|source| {
+        emission_media_batch_over(
+            source,
+            ionex.as_ref(),
+            satellites,
+            emission_epochs_j2000_s,
+            receiver_ecef_m,
+            options,
+        )
+    })
 }

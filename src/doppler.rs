@@ -8,10 +8,13 @@
 
 use wasm_bindgen::prelude::*;
 
-use sidereon_core::astro::doppler::{doppler_shift, range_rate_and_ratio};
+use sidereon_core::astro::doppler::{
+    doppler_shift, range_rate_and_ratio, DopplerShift as CoreDopplerShift,
+};
 use sidereon_core::astro::time::scales::TimeScales;
 
 use crate::error::engine_error;
+use crate::frames::TimeScales as TimeScalesValue;
 use crate::marshal::vec3_finite;
 
 /// Range-rate and Doppler result for a carrier frequency.
@@ -20,6 +23,16 @@ pub struct DopplerShift {
     range_rate_km_s: f64,
     doppler_hz: f64,
     doppler_ratio: f64,
+}
+
+impl From<CoreDopplerShift> for DopplerShift {
+    fn from(shift: CoreDopplerShift) -> Self {
+        Self {
+            range_rate_km_s: shift.range_rate_km_s,
+            doppler_hz: shift.doppler_hz,
+            doppler_ratio: shift.doppler_ratio,
+        }
+    }
 }
 
 #[wasm_bindgen]
@@ -131,7 +144,7 @@ pub fn doppler_shift_js(
     let position = vec3_finite("gcrsPositionKm", gcrs_position_km)?;
     let velocity = vec3_finite("gcrsVelocityKmS", gcrs_velocity_km_s)?;
     let ts = time_scales(year, month, day, hour, minute, second)?;
-    let shift = doppler_shift(
+    doppler_shift(
         position,
         velocity,
         station_lat_deg,
@@ -140,10 +153,36 @@ pub fn doppler_shift_js(
         &ts,
         frequency_hz,
     )
-    .map_err(engine_error)?;
-    Ok(DopplerShift {
-        range_rate_km_s: shift.range_rate_km_s,
-        doppler_hz: shift.doppler_hz,
-        doppler_ratio: shift.doppler_ratio,
-    })
+    .map(Into::into)
+    .map_err(engine_error)
+}
+
+/// Range rate, Doppler ratio, and carrier Doppler shift from a GCRS state at stated time
+/// scales.
+///
+/// The geometry is that of [`dopplerShift`]. `timeScales` holds the epoch, with the UT1 of
+/// the caller's Earth orientation where it was made with one, such as by
+/// `EopTable.timeScalesWithTables`. The caller keeps and frees it.
+#[wasm_bindgen(js_name = dopplerShiftAt)]
+#[allow(clippy::too_many_arguments)]
+pub fn doppler_shift_at(
+    gcrs_position_km: &[f64],
+    gcrs_velocity_km_s: &[f64],
+    station_lat_deg: f64,
+    station_lon_deg: f64,
+    station_alt_km: f64,
+    time_scales: &TimeScalesValue,
+    frequency_hz: f64,
+) -> Result<DopplerShift, JsValue> {
+    doppler_shift(
+        vec3_finite("gcrsPositionKm", gcrs_position_km)?,
+        vec3_finite("gcrsVelocityKmS", gcrs_velocity_km_s)?,
+        station_lat_deg,
+        station_lon_deg,
+        station_alt_km,
+        time_scales.core(),
+        frequency_hz,
+    )
+    .map(Into::into)
+    .map_err(engine_error)
 }

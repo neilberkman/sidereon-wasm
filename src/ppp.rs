@@ -1488,6 +1488,13 @@ impl PppFloatSolution {
         })
     }
 
+    /// Observations the solve left out because a code or phase bias that the corrections
+    /// require is missing or does not hold, with the reason.
+    #[wasm_bindgen(getter, js_name = ssrBiasExclusions, unchecked_return_type = "PppSsrBiasExclusion[]")]
+    pub fn ssr_bias_exclusions(&self) -> Result<JsValue, JsValue> {
+        crate::ppp_ssr::exclusions_js(&self.inner.ssr_bias_exclusions)
+    }
+
     /// Observations the solve left out before placement. Reasons are
     /// `"codeNotPositive"` or `"ssrCorrectionExceedsLimit"`; the latter
     /// includes its typed `ssrCorrectionSize` payload.
@@ -1710,6 +1717,13 @@ impl PppFixedSolution {
     #[wasm_bindgen(getter, js_name = solvedEpochIndices)]
     pub fn solved_epoch_indices(&self) -> Vec<usize> {
         self.inner.solved_epoch_indices.clone()
+    }
+
+    /// Observations the solve left out because a code or phase bias that the corrections
+    /// require is missing or does not hold, with the reason.
+    #[wasm_bindgen(getter, js_name = ssrBiasExclusions, unchecked_return_type = "PppSsrBiasExclusion[]")]
+    pub fn ssr_bias_exclusions(&self) -> Result<JsValue, JsValue> {
+        crate::ppp_ssr::exclusions_js(&self.inner.ssr_bias_exclusions)
     }
 
     /// Observations the solve left out before placement, with the same typed

@@ -403,7 +403,7 @@ export interface NominalCoverage {
 /**
  * Weather at the receiver. Where a solve leaves it out, no weather is stated and
  * "saastamoinenNiell" takes the standard atmosphere at the height of the receiver.
- * Sp3.emissionMediaBatch and Sp3.emissionMediaBatchIonex take the values at sea
+ * emissionMediaBatch and the predictions with media take the values at sea
  * level instead: 1013.25 hPa, 288.15 K, relative humidity 0.5. Stated values take
  * effect as they are; three zeros are refused.
  */
@@ -4250,52 +4250,28 @@ function __normalizePredictionQualityOptions(options, explicitGrid) {
     }`,
     `${path}: lookAngleBatchAtInstantsWithValidity non-consuming adapter`,
   );
-  for (const [signature, fnName, polymorphic] of [
-    [
-      "function predictWithMedia(source, satellite, receiver_ecef_m, t_rx_j2000_s, options, ionex) {",
-      "predictWithMedia",
-      true,
-    ],
-    [
-      "function predictWithMediaSp3(sp3, satellite, receiver_ecef_m, t_rx_j2000_s, options, ionex) {",
-      "predictWithMediaSp3",
-      false,
-    ],
-    [
-      "function predictWithMediaBroadcast(broadcast, satellite, receiver_ecef_m, t_rx_j2000_s, options, ionex) {",
-      "predictWithMediaBroadcast",
-      false,
-    ],
-    [
-      "function predictBatchWithMedia(source, satellites, receivers_ecef_m, epochs_j2000_s, options, ionex) {",
-      "predictBatchWithMedia",
-      true,
-    ],
-    [
-      "function predictBatchWithMediaSp3(sp3, satellites, receivers_ecef_m, epochs_j2000_s, options, ionex) {",
-      "predictBatchWithMediaSp3",
-      false,
-    ],
-    [
-      "function predictBatchWithMediaBroadcast(broadcast, satellites, receivers_ecef_m, epochs_j2000_s, options, ionex) {",
-      "predictBatchWithMediaBroadcast",
-      false,
-    ],
+  for (const [fnName, first, middleArgs] of [
+    ["predictWithMedia", "source", "satellite, receiver_ecef_m, t_rx_j2000_s"],
+    ["predictWithMediaSp3", "sp3", "satellite, receiver_ecef_m, t_rx_j2000_s"],
+    ["predictWithMediaBroadcast", "broadcast", "satellite, receiver_ecef_m, t_rx_j2000_s"],
+    ["predictBatchWithMedia", "source", "satellites, receivers_ecef_m, epochs_j2000_s"],
+    ["predictBatchWithMediaSp3", "sp3", "satellites, receivers_ecef_m, epochs_j2000_s"],
+    ["predictBatchWithMediaBroadcast", "broadcast", "satellites, receivers_ecef_m, epochs_j2000_s"],
+    ["predictRangesWithMedia", "source", "requests"],
+    ["emissionMediaBatch", "source", "satellites, emission_epochs_j2000_s, receiver_ecef_m"],
+    ["observableMediaCorrections", "receiver", "elevation_rad, azimuth_rad, t_rx_j2000_s"],
   ]) {
-    const isBatch = fnName.includes("Batch");
-    const firstArg = polymorphic ? "source" : fnName.endsWith("Sp3") ? "sp3" : "broadcast";
-    const middleArgs = isBatch
-      ? "satellites, receivers_ecef_m, epochs_j2000_s"
-      : "satellite, receiver_ecef_m, t_rx_j2000_s";
+    const signature = `function ${fnName}(${first}, ${middleArgs}, options, ionex) {`;
+    const polymorphic = first === "source";
     const sourcePrep = polymorphic
-      ? `const ownedSource = ${firstArg} instanceof EphemerisSource ? null : __toOwnedEphemerisSource(${firstArg});`
+      ? "const ownedSource = source instanceof EphemerisSource ? null : __toOwnedEphemerisSource(source);"
       : "const ownedSource = null;";
-    const passedFirst = polymorphic ? `ownedSource ?? ${firstArg}` : firstArg;
+    const passedFirst = polymorphic ? "ownedSource ?? source" : first;
     patched = replaceExactly(
       patched,
       signature,
       `${signature}
-    if (arguments[6] !== __sidereonInternalCall) {
+    if (arguments[${middleArgs.split(", ").length + 3}] !== __sidereonInternalCall) {
         ${sourcePrep}
         let extracted;
         try {
@@ -4587,6 +4563,7 @@ RinexNavFile.fromModernEphemerides = function(records) {
     "PppKinematicPositionProcessNoise",
     "PppKinematicProcessNoise",
     "PppKinematicState",
+    "PppPhaseContinuity",
     "PppRaimConfig",
     "PppRangeCorrections",
     "PppReceiverAntennaOptions",

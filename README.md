@@ -756,7 +756,7 @@ receive label, has to be the instant of `tRxJ2000S`, in the time system of the
 file or of the source; a solve refuses another instant with a `RangeError`. A
 label that states `tRxJ2000S` itself preserves its fractional seconds.
 
-Every solve over an ephemeris takes any source: `Sp3`, `BroadcastEphemeris`,
+Every solve, prediction and visibility function over an ephemeris takes any source: `Sp3`, `BroadcastEphemeris`,
 samples, interpolants, SSR-corrected and SBAS-corrected ephemerides, or a
 function of yours:
 
@@ -775,7 +775,9 @@ source.free();
 `null` stands for a satellite without a state. An exception of the function ends
 the solve and is thrown as it is. `new IonosphereSetSource(source, { gps, galileo })`
 adds ionosphere coefficients to a source. Free both like every handle; the source
-inside stays yours.
+inside stays yours. A function does not list its satellites: state `satellites`
+where the others can be asked for all of theirs, as in
+`gnssVisible(source, stationM, tJ2000S, { satellites: ["G05", "G07"] })`.
 
 `solveSpp(source, request, { strategy })` solves in another operation order;
 `describeEstimationStrategy("spp", strategy)` says which.
@@ -1276,6 +1278,13 @@ or explicit `BiasSet` and `CodeBiasOptions` arguments, and `codeBiasEnabled` on
 `solvePppFixedWithCorrections` apply those tables together with optional
 receiver-antenna calibration, external satellite clocks, and satellite-clock
 relativity.
+
+`lookup.withSsrBiases(ssrEphemeris, epochs)` adds the code and phase biases of an
+SSR store. Each observation has to state its `signals`. `report` of the result says
+what was applied to each one, `lookup()` is the table for `PppRangeCorrections`, and
+`continuity()` holds the arcs of the phase biases for the next epochs. Free all
+three. A solve leaves out an observation without its bias and lists it in
+`ssrBiasExclusions`.
 
 Dual-frequency ionosphere workflows use `PppTecConfig` with
 `pppEstimateTec`, `pppLevelSlantTecArc`, the code/phase slant-TEC helpers,
