@@ -27,6 +27,7 @@ mod bodies;
 mod body_frames;
 mod broadcast_comparison;
 mod broadcast_fit;
+mod broadcast_parameters;
 mod cdm;
 mod celestrak;
 mod clock_stability;
@@ -91,6 +92,7 @@ mod linear_least_squares;
 mod lnav;
 mod marshal;
 mod moving_baseline;
+mod nav_file;
 mod ndm_error;
 mod nmea;
 mod normality;
@@ -146,6 +148,7 @@ mod signal_analysis;
 mod sky;
 mod source_localization;
 mod sp3;
+mod sp3_checks;
 mod sp3_merge;
 mod space_weather;
 mod spk;
@@ -215,11 +218,17 @@ pub use broadcast_fit::{
     gps_cnav_omega_dot_ref_semicircles_s, quantize_broadcast_record, BroadcastFit,
     BroadcastFitMessage, BroadcastFitSolution,
 };
+pub use broadcast_parameters::{
+    broadcast_clock_bias_s, broadcast_constants, broadcast_eccentric_anomaly,
+    evaluate_broadcast_clock, evaluate_broadcast_orbit, is_beidou_geo,
+    relativistic_clock_correction_s,
+};
 pub use cdm::{parse_cdm_kvn, parse_cdm_xml, Cdm, CdmObject};
 pub use clock_stability::{
     allan_deviation, allan_deviation_power_law_slope, allan_variance_power_law_tau_exponent,
     compute_allan_deviations, fit_power_law_noise, hadamard_deviation, modified_adev,
-    modified_allan_deviation_power_law_slope, overlapping_adev, time_deviation, PowerLawNoiseType,
+    modified_allan_deviation_power_law_slope, overlapping_adev, receiver_clock_phase_deviations,
+    time_deviation, PowerLawNoiseType,
 };
 pub use conjunction::{
     collision_probability, covariance_is_positive_semidefinite, covariance_is_symmetric,
@@ -556,7 +565,8 @@ pub use precise_samples::{
     precise_ephemeris_samples_from_cubic_clock_samples_with_accuracy,
     precise_ephemeris_samples_from_samples, precise_ephemeris_samples_from_samples_with_accuracy,
     predict_ranges, predict_ranges_with_media, sample_broadcast_ephemeris, sample_ephemeris,
-    sample_sp3_ephemeris, sp3_precise_ephemeris_accuracy_samples, sp3_precise_ephemeris_samples,
+    sample_sp3_ephemeris, sp3_precise_ephemeris_accuracy_samples,
+    sp3_precise_ephemeris_positioning_accuracy_samples, sp3_precise_ephemeris_samples,
     PreciseEphemerisInterpolant, PreciseEphemerisSampleSource,
 };
 pub use prediction_quality::{
@@ -688,6 +698,7 @@ pub use sp3::{
     PreciseInterpolantArtifact, PreciseInterpolantArtifactError, Sp3, Sp3ClockReferenceOffset,
     Sp3Interpolation, Sp3State,
 };
+pub use sp3_checks::{check_sample_continuity, compare_position_series, sp3_ecef_state_to_eci};
 pub use sp3_merge::{
     merge_sp3, sp3_merge_input_identity, Sp3FrameReconciliationReport, Sp3MergeFlag,
     Sp3MergeInputIdentity, Sp3MergeReport, Sp3MergeResult,
@@ -712,8 +723,9 @@ pub use ssr::{
     SsrCorrectionSizePolicy, SsrCorrectionStore, SsrSource,
 };
 pub use staleness::{
-    select_ionex_js, select_ionex_over_range_js, select_sp3_js, select_sp3_over_range_js,
-    solve_with_fallback_js, IonexSelection, SourcedSolution, Sp3Selection,
+    select_ionex_at_instant, select_ionex_js, select_ionex_over_instant_range,
+    select_ionex_over_range_js, select_sp3_js, select_sp3_over_range_js, solve_with_fallback_js,
+    IonexSelection, SourcedSolution, Sp3Selection,
 };
 pub use static_positioning::{
     solve_static, static_influence_status_label, StaticInfluenceStatus, StaticSolution,

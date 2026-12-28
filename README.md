@@ -481,6 +481,17 @@ single-frequency group-delay correction.
 
 `parseRinexNavFile(bytes)` returns a `RinexNavFile` that keeps every entry of
 the file, supported or not, and writes it back with `toRinexString()`.
+`header` and `entries` show all of it. `setHeader({ comments: [...] })` changes
+values of the header, `retainEntries(keep)` drops blocks, and `pushRecord` and its
+relatives add them. `new RinexNavFile({ version: { major: 4, minor: 2 } })` starts
+an empty file. An entry with a field that the version of the file cannot hold is
+refused when it is added, and the message names the field:
+`file.pushGlonassRecord(record.without(["status_flags"]))` adds it without that field.
+
+`store.retain((record) => ...)` keeps the records of a `BroadcastEphemeris` that a
+function accepts, `selectRecordAt` and `selectByIssueAt` give the record that is
+used at a time or has an issue of data, and `evaluateBroadcastOrbit` with
+`evaluateBroadcastClock` take parameters that are not in a record.
 
 `encodeRinexNav(records)` accepts any caller-supplied JavaScript array of
 `BroadcastRecordJs` objects and delegates the deterministic RINEX NAV encoding

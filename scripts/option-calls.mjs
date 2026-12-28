@@ -15,6 +15,7 @@ const vec = (...values) => Float64Array.of(...values);
 const sp3 = () => s.loadSp3(fixture("sp3/g02_ecef_two_epoch.sp3"));
 const nav = () => s.loadRinexNav(fixture("nav/ESBC00DNK_R_20201770000_01D_MN.rnx"));
 const ionex = () => s.loadIonex(fixture("synthetic_2map_7x7.20i"));
+const instant = () => s.ClockInstant.fromSplitJulianDate(s.TimeScale.Utc, 2459025, 0);
 const spk = () => new s.Spk(fixture("bodies/observe_de.bsp"));
 const bias = () => s.loadBiasSinex(fixture("bias/CODE.BIA"));
 const finals = () => s.parseFinals2000a(fixture("eop/finals2000A_all_excerpt.txt"));
@@ -144,6 +145,9 @@ export const calls = {
       { preset: "mems", ...x },
       1,
     ),
+  "selectIonexAtInstant 2": () => s.selectIonexAtInstant([ionex()], instant(), x),
+  "selectIonexOverInstantRange 3": () =>
+    s.selectIonexOverInstantRange([ionex()], instant(), instant(), x),
   "decodeCcsdsCuc 1": () => s.decodeCcsdsCuc(new Uint8Array(8), x),
   "detectSteps 0": () => s.detectSteps({ samples: [], ...x }),
   "detectSteps 1": () => s.detectSteps({ samples: [] }, x),

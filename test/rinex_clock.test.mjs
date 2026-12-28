@@ -12,6 +12,7 @@ import {
   parseRinexClockLossy,
   loadRinexClockLossy,
   ClockEpoch,
+  ClockInstant,
   RinexClock,
   TimeScale,
 } from "../pkg-node/sidereon.js";
@@ -92,6 +93,15 @@ test("rinex clock series and interpolation parse bit-exact", () => {
   assert.equal(clock.clockS("G05", new ClockEpoch(2026, 5, 13, 1, 0, 0.0)), undefined);
 
   assert.throws(() => clock.clockSAtGpsSeconds("G05", NaN), RangeError);
+
+  // The file is in GPS time.
+  const instant = (scale, seconds) =>
+    ClockInstant.fromCivil(scale, new ClockEpoch(2026, 5, 13, 0, 0, seconds));
+  const expected = clock.clockS("G05", epoch);
+  assert.equal(clock.clockSAtInstant("G05", instant(TimeScale.Gpst, 30)), expected);
+  assert.equal(clock.clockSAtInstant("G05", instant(TimeScale.Qzsst, 30)), expected);
+  assert.equal(clock.clockSAtInstant("G05", instant(TimeScale.Utc, 12)), undefined);
+  assert.equal(clock.clockSAtInstant("G99", instant(TimeScale.Gpst, 30)), undefined);
 });
 
 test("the receiver record is kept, reported as skipped and read", () => {

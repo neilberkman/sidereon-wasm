@@ -377,6 +377,9 @@ export interface WindowContinuityVerdict {
     decision: "accept" | "refuse";
     accepted: boolean;
     influencingDefects: ContinuityDefect[];
+    /** The influencing defects of a merge with their sources. Empty for a product. */
+    influencingViolations: MergeContinuityViolation[];
+    /** Those of them where the sources change. */
     influencingSplices: MergeContinuityViolation[];
     /** Samples that were not judged and that the window rests on. The window is refused then too. */
     influencingUntested: UntestedContinuitySample[];

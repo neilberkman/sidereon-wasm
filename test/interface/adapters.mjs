@@ -401,7 +401,9 @@ function readBroadcast(input, _options, file) {
     gps_klobuchar: coefficients(gps),
     beidou_klobuchar: coefficients(beidou),
     galileo_nequick: galileoNequick ?? null,
-    glonass_channels: undefined,
+    glonass_channels: Object.entries(store.glonassFrequencyChannels)
+      .map(([slot, channel]) => ({ slot: Number(slot), channel }))
+      .sort((a, b) => a.slot - b.slot),
   };
 }
 

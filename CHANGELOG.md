@@ -43,6 +43,18 @@
 - `linearizeErrorState`, `errorStateTransitionMatrix`, `errorStateProcessNoise` and `predictErrorStateCovariance`: the error-state model of the inertial filter as matrices.
 - `correctFusionStateEkf` and `correctFusionStateUkf`: one correction of a state with the innovation, design matrix and covariance of the caller. `applyErrorState` and `josephCovarianceUpdate` are their parts.
 - `fusionCovarianceIsPositiveSemidefinite` and `reprojectFusionCovariance`: the check of a covariance of any size, and its repair where rounding made it invalid.
+- A `RinexNavFile` gives its content: `header`, `entries` with the kind and the lines of every block, `records`, `glonassRecords`, `sbasRecords`, `ionosphereFrames` and `navicNequickFrames`. A block that was not decoded says why.
+- A `RinexNavFile` can be built and edited: `new RinexNavFile({ version })`, `setHeader`, `retainEntries`, and `pushRecord`, `pushGlonassRecord`, `pushSbasRecord`, `pushSystemTimeOffset`, `pushEarthOrientation`, `pushIonosphereFrame` and `pushNavicNequickFrame`. An entry that the version of the file cannot hold is refused when it is added, and the message names the field. `without([...])` of a `BroadcastRecordJs`, a `GlonassRecordJs` and an `SbasRecordJs` gives a copy without the fields that are named so.
+- `header`, `glonassFrequencyChannels`, `selectRecordAt`, `selectByIssueAt` and `stateByIodeAt` of a `BroadcastEphemeris`, and `retain`, which keeps the records that a function accepts.
+- `evaluateBroadcastOrbit` and `evaluateBroadcastClock` for broadcast parameters that are not part of a record, with `broadcastConstants`, `broadcastClockBiasS`, `relativisticClockCorrectionS`, `broadcastEccentricAnomaly` and `isBeidouGeo`. `orbit` of a `BroadcastEvaluation` has the values on the way to the position.
+- `clockSAtInstant` of a `RinexClock`: the clock at an instant in the time scale of the file,
+  which `clockSAtGpsSeconds` reaches for GPS and QZSS time only.
+- `satelliteCoverage`, `clockRecord` and `clockRecordsAt` of an `Sp3`: where each satellite has positions and clocks, and the records with a clock but without a position.
+- `comparePositionSeries`: any ephemeris source less a series of reference states. `checkSampleContinuity`: the check of `checkContinuity` for samples that are not in a product.
+- `influencingViolations` in the continuity verdict of a merge: every finding that a window rests on, with its sources.
+- `sp3PreciseEphemerisPositioningAccuracySamples`: the variances with which a solve weights a product. `sp3EcefStateToEci`: the inertial state of an Earth-fixed state sample.
+- `receiverClockPhaseDeviations`: the receiver clock offsets of an observation file as phases for the Allan deviations.
+- `selectIonexAtInstant` and `selectIonexOverInstantRange`. `selectIonex` and `selectIonexOverRange` take a fraction of a second, which they refused.
 
 ### Changed
 
@@ -69,6 +81,7 @@
 - The threshold of the integer ratio test is 0, which turns the test off, or at least 1. Values between them throw: the ratio is never under 1, so they accepted every result. State 0 for that. The RTK solves refused 0.
 - `repairRinexObs` reads `sortRecords`: with `false` the epochs keep the order of the file, and an epoch that is there twice becomes one, where it is first. It sorted them in both cases. Files with event or cycle slip records are put in order and joined too, between two such records.
 - `repairRinexNav` refuses the options that are for observation files: `fileStamp`, `setInterval`, `setTimeOfLastObs`, `setObsCounts` and `dropEmptyRecords`. It ignored them.
+- The message frame time of a GLONASS record is written in the unit of the version: seconds of the UTC day in RINEX 2 and of the UTC week in 3 and 4. It was written as it was, so the 300600 s of a Wednesday went into a RINEX 2 file, which has 41400 s there. The same holds for SBAS records between RINEX 2.10, with seconds of the GPS day, and later versions, and a `BroadcastEphemeris` reads the time of a 2.10 file so.
 - `solveSpp` of an `Sp3`, `solveSppBatch` and every other solve of one epoch take the fraction of the second from `epoch` where the label is the instant of `tRxJ2000S` in its own scale, as `solveBroadcast` did. They solved at `tRxJ2000S`, which holds the time to 0.1 microseconds, so that positions change by less than a millimetre. Leave `epoch` out to solve at `tRxJ2000S`.
 - `hasBroadcastContext` of a `RinexSppSource` is `true` for a navigation product as its ephemeris. It was `false`.
 - `dgnssApply` and the differential solve match corrections by satellite: a rover row `G5` takes the correction of `G05`. It was dropped.
@@ -79,6 +92,9 @@
 - `buildRinexRtkArc`, `buildDualFrequencyRinexRtkArc`, `solveStaticRinexRtkBaseline` and `solveWideLaneFixedRinexRtkBaseline` take every ephemeris source. They took an `Sp3`.
 - A tight update of a `GnssInsFilter` that throws leaves the filter and the history as they were. They could be partly updated.
 - A call copies the options and the lookups that it gets as handles: `PppRaimConfig`, `PppCycleSlipConfig`, `PppTecConfig`, `PppCorrectionLookup`, `PppRangeCorrections`, `PppReceiverAntennaOptions`, `PppSatelliteClockCorrections`, `PppKinematicConfig` and its parts, `ExactEpoch`, `CartesianState`, `ObservationFilter`, `SignalPolicy`, `AirborneModel`, `DegradationParams`, and the parts of an `Opm`. The caller can use them again and frees them. A call used them up, so a second one with the same handle threw.
+- A navigation file is not written if its version has no place for a value that a record states, and the error names the field. `encodeRinexNav`, `toRinexString` and `pushModernEphemeris` left such a value out or wrote it into another field: the status flags, the L1-L2 delay, the accuracy index and the health flags of GLONASS before version 3.05, a group delay of another system, a fit interval that the message does not have. State the version that holds it, or write `record.without(["status_flags"])`.
+- `systemTimeOffsets` and `earthOrientations` of a `RinexNavFile` have the `system` of the frame, and `satellite` is `null` where the frame names only a system. It was a satellite with the number 0, such as `"J00"`.
+- `ModernBroadcastRecord.toRinex` throws for a `toc` or a `toe` that contradicts the epoch of the clock. It wrote one of the two.
 
 ## [4.15.0] - 2026-12-28
 

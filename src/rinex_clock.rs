@@ -1336,6 +1336,21 @@ impl RinexClock {
             .map_err(query_error)
     }
 
+    /// The clock bias of a satellite at an instant in the time scale of the file.
+    /// `undefined` where the file has none, and for an instant in another time scale; GPS
+    /// and QZSS time count as one. Throws a `RinexClockQueryError` for an instant that
+    /// cannot be placed.
+    #[wasm_bindgen(js_name = clockSAtInstant)]
+    pub fn clock_s_at_instant(
+        &self,
+        satellite_id: &str,
+        instant: &ClockInstant,
+    ) -> Result<Option<f64>, JsValue> {
+        self.inner
+            .clock_s_at_instant(satellite_id, instant.0)
+            .map_err(query_error)
+    }
+
     /// Write the product as RINEX clock text under the strict policy.
     ///
     /// An unedited product read from text is restated byte for byte, line
