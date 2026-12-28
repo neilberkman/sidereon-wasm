@@ -1273,9 +1273,9 @@ export interface GcrsPositionSample {
 
 /** Optional tolerances and evaluation budget for `fitGcrsTrustRegion`. */
 export interface TrustRegionFitOptions {
-    gtol?: number;
-    ftol?: number;
-    xtol?: number;
-    maxNfev?: number;
+    gtol?: number | null;
+    ftol?: number | null;
+    xtol?: number | null;
+    maxNfev?: number | null;
 }
 "#;

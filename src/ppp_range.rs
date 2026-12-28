@@ -610,7 +610,8 @@ pub fn build_ppp_lookup(
     sp3: &Sp3,
     #[wasm_bindgen(unchecked_param_type = "PppEpoch[]")] epochs: JsValue,
     receiver_ecef_m: &[f64],
-    #[wasm_bindgen(unchecked_optional_param_type = "PppCorrectionOptions | null")] options: JsValue,
+    #[wasm_bindgen(unchecked_optional_param_type = "PppLookupBuildOptions | null")]
+    options: JsValue,
 ) -> Result<PppCorrectionLookup, JsValue> {
     let receiver: [f64; 3] = receiver_ecef_m
         .try_into()
@@ -629,7 +630,8 @@ pub fn build_ppp_lookup_with_validity(
     sp3: &Sp3,
     #[wasm_bindgen(unchecked_param_type = "PppEpoch[]")] epochs: JsValue,
     receiver_ecef_m: &[f64],
-    #[wasm_bindgen(unchecked_optional_param_type = "PppCorrectionOptions | null")] options: JsValue,
+    #[wasm_bindgen(unchecked_optional_param_type = "PppLookupBuildOptions | null")]
+    options: JsValue,
     #[wasm_bindgen(unchecked_optional_param_type = "Ut1Validity | null")] validity: Option<String>,
 ) -> Result<PppCorrectionLookup, JsValue> {
     let receiver: [f64; 3] = receiver_ecef_m
@@ -656,7 +658,7 @@ pub fn build_ppp_lookup_with_code_bias(
     sp3: &Sp3,
     #[wasm_bindgen(unchecked_param_type = "PppEpoch[]")] epochs: JsValue,
     receiver_ecef_m: &[f64],
-    #[wasm_bindgen(unchecked_param_type = "PppCorrectionOptions | null | undefined")]
+    #[wasm_bindgen(unchecked_param_type = "PppLookupBuildOptions | null | undefined")]
     options: JsValue,
     bias_set: &BiasSet,
     #[wasm_bindgen(unchecked_param_type = "CodeBiasOptions")] code_bias: JsValue,
@@ -683,7 +685,7 @@ pub fn build_ppp_lookup_with_validity_and_code_bias(
     sp3: &Sp3,
     #[wasm_bindgen(unchecked_param_type = "PppEpoch[]")] epochs: JsValue,
     receiver_ecef_m: &[f64],
-    #[wasm_bindgen(unchecked_param_type = "PppCorrectionOptions | null | undefined")]
+    #[wasm_bindgen(unchecked_param_type = "PppLookupBuildOptions | null | undefined")]
     options: JsValue,
     bias_set: &BiasSet,
     #[wasm_bindgen(unchecked_param_type = "CodeBiasOptions")] code_bias: JsValue,

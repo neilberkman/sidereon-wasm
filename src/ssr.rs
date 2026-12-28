@@ -49,7 +49,7 @@ const TS_SSR_SIZE_DEFINITIONS: &str = r#"
 export interface SsrCorrectedState {
   positionEcefM: [number, number, number];
   clockS: number;
-  ut1Degraded: string | null;
+  ut1Degraded: Ut1DegradeReason | undefined;
 }
 
 export interface SsrCorrectionSize {
@@ -188,17 +188,17 @@ export type SsrReferencePointTag = 0 | 1;
 /** Configuration for an owned corrected ephemeris source. */
 export interface SsrCorrectedEphemerisOptions {
   /** Missing or stale corrections: "decline" (default) or "broadcast". */
-  fallback?: "decline" | "broadcast";
+  fallback?: "decline" | "broadcast" | null;
   /** Maximum correction age in seconds; finite and non-negative. */
-  maxStalenessS?: number;
+  maxStalenessS?: number | null;
   /** UT1 policy: "strict" (default) or "permissive". */
-  ut1Validity?: "strict" | "permissive";
+  ut1Validity?: "strict" | "permissive" | null;
   /** Correction size policy: "strict" (default) or "lenient". */
-  correctionSizePolicy?: "strict" | "lenient";
+  correctionSizePolicy?: "strict" | "lenient" | null;
   /** Satellite attitude for CoM-to-APC conversion. */
-  satelliteAttitude?: "unavailable" | "nominalSunFixed";
+  satelliteAttitude?: "unavailable" | "nominalSunFixed" | null;
   /** Providers allowed for regional CRS corrections; each integer is 0..65535. */
-  allowRegionalProviders?: number[];
+  allowRegionalProviders?: number[] | null;
 }
 
 export interface SsrRtcmIngestReport {
@@ -215,7 +215,7 @@ export interface SsrRtcmIngestReport {
 struct CorrectedStateJs {
     position_ecef_m: [f64; 3],
     clock_s: f64,
-    /// The UT1 departure accepted under the permissive UT1 policy, or `null`.
+    /// The UT1 departure accepted under the permissive UT1 policy, or `undefined`.
     ut1_degraded: Option<&'static str>,
 }
 
@@ -817,7 +817,7 @@ impl SsrCorrectionStore {
     #[wasm_bindgen(js_name = ingestHasMt1)]
     pub fn ingest_has_mt1(
         &mut self,
-        #[wasm_bindgen(unchecked_param_type = "HasMt1Message")] message: JsValue,
+        #[wasm_bindgen(unchecked_param_type = "HasMt1MessageInput")] message: JsValue,
         reception_gst: &crate::frames::GnssWeekTow,
     ) -> Result<(), JsValue> {
         let message = crate::has::message_from_js(message)?;
@@ -831,7 +831,7 @@ impl SsrCorrectionStore {
     #[wasm_bindgen(js_name = ingestHasMt1WithReport, unchecked_return_type = "HasIngestionReport")]
     pub fn ingest_has_mt1_with_report(
         &mut self,
-        #[wasm_bindgen(unchecked_param_type = "HasMt1Message")] message: JsValue,
+        #[wasm_bindgen(unchecked_param_type = "HasMt1MessageInput")] message: JsValue,
         reception_gst: &crate::frames::GnssWeekTow,
     ) -> Result<JsValue, JsValue> {
         let message = crate::has::message_from_js(message)?;

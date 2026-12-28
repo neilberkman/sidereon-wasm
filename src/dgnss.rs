@@ -51,20 +51,20 @@ export interface DgnssSolveRequest {
     tRxJ2000S: number;
     tRxSecondOfDayS: number;
     dayOfYear: number;
-    initialGuess?: Vec4;
-    withGeodetic?: boolean;
-    pseudorangeCode?: PseudorangeCode;
+    initialGuess?: Vec4 | null;
+    withGeodetic?: boolean | null;
+    pseudorangeCode?: PseudorangeCode | null;
     robust?: RobustOptions | null;
-    qzssClock?: QzssClock;
-    glonassChannels?: [number, number][];
-    maxPdop?: number;
-    maxGdop?: number;
+    qzssClock?: QzssClock | null;
+    glonassChannels?: [number, number][] | null;
+    maxPdop?: number | null;
+    maxGdop?: number | null;
     /** This limit and the next two are checked with the engine's values when left out. */
-    minPlausibleRadiusM?: number;
-    maxPlausibleRadiusM?: number;
-    maxConvergedResidualRmsM?: number;
-    validation?: SolutionValidationOptionsInput;
-    coarseSearchSeeds?: number;
+    minPlausibleRadiusM?: number | null;
+    maxPlausibleRadiusM?: number | null;
+    maxConvergedResidualRmsM?: number | null;
+    validation?: SolutionValidationOptionsInput | null;
+    coarseSearchSeeds?: number | null;
 }
 "#;
 

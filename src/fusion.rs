@@ -1575,15 +1575,15 @@ export interface VelocityMatchedTrajectory {
 }
 
 export interface UnscentedTransformOptions {
-  alpha?: number;
-  beta?: number;
-  kappa?: number;
+  alpha?: number | null;
+  beta?: number | null;
+  kappa?: number | null;
 }
 
 export interface UkfUpdateOptions {
-  jointInnovationGateProbability?: number;
-  transform?: UnscentedTransformOptions;
-  innovationGate?: { thresholdSigma: number; minRows: number };
+  jointInnovationGateProbability?: number | null;
+  transform?: UnscentedTransformOptions | null;
+  innovationGate?: { thresholdSigma: number; minRows: number } | null;
 }
 
 "#;

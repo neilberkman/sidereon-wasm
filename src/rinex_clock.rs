@@ -1850,7 +1850,7 @@ export type RinexClockWriteDeparture =
 export type RinexClockLeniency = "strict" | "allow";
 
 export interface RinexClockWritePolicyInput {
-  nearestMicrosecondEpochs?: RinexClockLeniency;
+  nearestMicrosecondEpochs?: RinexClockLeniency | null;
 }
 
 export type RinexClockWritePolicyLike = "strict" | "lenient" | RinexClockWritePolicyInput;

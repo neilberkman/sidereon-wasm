@@ -96,9 +96,9 @@ export type OrbitFitEstimatorInput =
   | "trust_region";
 export type OrbitFitSpaceWeatherInput = SpaceWeatherSourceInput;
 export interface OrbitFitOptions {
-  estimator?: OrbitFitEstimatorInput;
+  estimator?: OrbitFitEstimatorInput | null;
   /** Without it the fit uses the Earth Phase A force model. */
-  forceModel?: NumericalForceModel;
+  forceModel?: NumericalForceModel | null;
   /**
    * Gravitational parameter in km^3/s^2 for `"two_body"`, `"two_body_j2"` and
    * the two-body gravity of a composite. The Earth Phase A and Earth Phase B
@@ -107,21 +107,31 @@ export interface OrbitFitOptions {
    * other components keep their own values. A different value in the
    * `forceModel` object is refused.
    */
-  muKm3S2?: number;
+  muKm3S2?: number | null;
   /** `"dp54"` (Dormand–Prince 5(4)) or `"rk4"`. Without it the method is Dormand–Prince 8(5,3), also for `"dp54"` beside `integratorOptions` that state the automatic `integrationSelector`. */
-  integrator?: string;
+  integrator?: string | null;
   /** Numerical integration overrides. `denseOutput` is refused: a fit returns no dense output. */
-  integratorOptions?: IntegratorOptions;
-  solverOptions?: { gtol?: number; ftol?: number; xtol?: number; maxNfev?: number };
-  linearSolve?: OrbitFitLinearSolve;
+  integratorOptions?: IntegratorOptions | null;
+  solverOptions?: { gtol?: number | null; ftol?: number | null; xtol?: number | null; maxNfev?: number | null } | null;
+  linearSolve?: OrbitFitLinearSolve | null;
   /** Finite positive cutoffs; unknown names are refused. */
   geometryThresholds?: GeometryQualityThresholdsInput | null;
-  minLedgerSamples?: number;
-  drag?: NumericalDragOptions;
+  minLedgerSamples?: number | null;
+  drag?: NumericalDragOptions | null;
   /** Optional per-epoch space-weather table (with optional policy) or fixed values for drag. */
   spaceWeather?: OrbitFitSpaceWeatherInput | null;
   /** Optional propagation context (e.g. custom EOP/body-fixed provider or DE ephemeris). */
   propagationContext?: PropagationContext | null;
+}
+
+/** The options that orbitFitOptionsTrustRegion returns. */
+export interface OrbitFitTrustRegionOptions {
+  estimator: OrbitFitEstimator;
+  forceModel: "earthPhaseA";
+  integratorOptions: { integrationSelector: IntegrationSelector };
+  solverOptions: { gtol: number; ftol: number; xtol: number; maxNfev: number };
+  linearSolve: OrbitFitLinearSolve;
+  minLedgerSamples: number;
 }
 export type OrbitFitCovariance =
   | { kind: "estimated"; matrix: number[][] }
@@ -437,7 +447,7 @@ pub(crate) fn orbit_options_for_gap_fit(input: JsValue) -> Result<OrbitFitOption
 
 /// Build `OrbitFitOptions` matching core `OrbitFitOptions::trust_region(linearSolve)`.
 /// The integration method is the automatic selection, Dormand-Prince 8(5,3).
-#[wasm_bindgen(js_name = orbitFitOptionsTrustRegion, unchecked_return_type = "OrbitFitOptions")]
+#[wasm_bindgen(js_name = orbitFitOptionsTrustRegion, unchecked_return_type = "OrbitFitTrustRegionOptions")]
 pub fn orbit_fit_options_trust_region(
     #[wasm_bindgen(unchecked_optional_param_type = "OrbitFitLinearSolve | null")]
     linear_solve_label: Option<String>,
@@ -712,7 +722,7 @@ pub fn fit_all_sp3_ecef_precise_orbits(
 /// since J2000.
 #[wasm_bindgen(js_name = fitPreciseEphemerisSampleOrbit, unchecked_return_type = "OrbitFitReport")]
 pub fn fit_precise_ephemeris_sample_orbit(
-    #[wasm_bindgen(unchecked_param_type = "Sp3PreciseEphemerisSample[]")] samples: JsValue,
+    #[wasm_bindgen(unchecked_param_type = "Sp3PreciseEphemerisSampleInput[]")] samples: JsValue,
     satellite: &str,
     #[wasm_bindgen(unchecked_param_type = "OrbitFitOptions | undefined | null")] options: JsValue,
 ) -> Result<JsValue, JsValue> {
@@ -798,7 +808,8 @@ impl OrientedPreciseEphemerisStateSample {
     /// Pair an SP3 ECEF state sample with its evaluated [`EarthOrientation`].
     #[wasm_bindgen(constructor)]
     pub fn new(
-        #[wasm_bindgen(unchecked_param_type = "Sp3PreciseEphemerisStateSample")] sample: JsValue,
+        #[wasm_bindgen(unchecked_param_type = "Sp3PreciseEphemerisStateSampleInput")]
+        sample: JsValue,
         orientation: &EarthOrientation,
     ) -> Result<OrientedPreciseEphemerisStateSample, JsValue> {
         let parsed: StateSampleInputJs = crate::decode::from_value(sample)
@@ -1040,7 +1051,7 @@ pub fn fit_all_sp3_ecef_precise_orbits_with_validity(
     unchecked_return_type = "Ut1Validated<OrbitFitReport>"
 )]
 pub fn fit_precise_ephemeris_sample_orbit_with_validity(
-    #[wasm_bindgen(unchecked_param_type = "Sp3PreciseEphemerisSample[]")] samples: JsValue,
+    #[wasm_bindgen(unchecked_param_type = "Sp3PreciseEphemerisSampleInput[]")] samples: JsValue,
     satellite: &str,
     #[wasm_bindgen(unchecked_param_type = "OrbitFitOptions | undefined | null")] options: JsValue,
     #[wasm_bindgen(unchecked_param_type = "Ut1Validity")] mode: String,
@@ -1061,7 +1072,7 @@ pub fn fit_precise_ephemeris_sample_orbit_with_validity(
     unchecked_return_type = "OrbitFitReport"
 )]
 pub fn fit_precise_ephemeris_sample_orbit_with_initial_state(
-    #[wasm_bindgen(unchecked_param_type = "Sp3PreciseEphemerisSample[]")] samples: JsValue,
+    #[wasm_bindgen(unchecked_param_type = "Sp3PreciseEphemerisSampleInput[]")] samples: JsValue,
     satellite: &str,
     initial_state: &CartesianState,
     #[wasm_bindgen(unchecked_param_type = "OrbitFitOptions | undefined | null")] options: JsValue,
@@ -1086,7 +1097,7 @@ pub fn fit_precise_ephemeris_sample_orbit_with_initial_state(
     unchecked_return_type = "Ut1Validated<OrbitFitReport>"
 )]
 pub fn fit_precise_ephemeris_sample_orbit_with_initial_state_with_validity(
-    #[wasm_bindgen(unchecked_param_type = "Sp3PreciseEphemerisSample[]")] samples: JsValue,
+    #[wasm_bindgen(unchecked_param_type = "Sp3PreciseEphemerisSampleInput[]")] samples: JsValue,
     satellite: &str,
     initial_state: &CartesianState,
     #[wasm_bindgen(unchecked_param_type = "OrbitFitOptions | undefined | null")] options: JsValue,
@@ -1113,7 +1124,7 @@ pub fn fit_precise_ephemeris_sample_orbit_with_initial_state_with_validity(
     unchecked_return_type = "OrbitFitReport"
 )]
 pub fn fit_precise_ephemeris_sample_orbits(
-    #[wasm_bindgen(unchecked_param_type = "Sp3PreciseEphemerisSample[]")] samples: JsValue,
+    #[wasm_bindgen(unchecked_param_type = "Sp3PreciseEphemerisSampleInput[]")] samples: JsValue,
     #[wasm_bindgen(unchecked_param_type = "string[]")] satellites: JsValue,
     #[wasm_bindgen(unchecked_param_type = "OrbitFitOptions | undefined | null")] options: JsValue,
 ) -> Result<JsValue, JsValue> {
@@ -1131,7 +1142,7 @@ pub fn fit_precise_ephemeris_sample_orbits(
     unchecked_return_type = "Ut1Validated<OrbitFitReport>"
 )]
 pub fn fit_precise_ephemeris_sample_orbits_with_validity(
-    #[wasm_bindgen(unchecked_param_type = "Sp3PreciseEphemerisSample[]")] samples: JsValue,
+    #[wasm_bindgen(unchecked_param_type = "Sp3PreciseEphemerisSampleInput[]")] samples: JsValue,
     #[wasm_bindgen(unchecked_param_type = "string[]")] satellites: JsValue,
     #[wasm_bindgen(unchecked_param_type = "OrbitFitOptions | undefined | null")] options: JsValue,
     #[wasm_bindgen(unchecked_param_type = "Ut1Validity")] mode: String,

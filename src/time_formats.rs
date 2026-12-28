@@ -39,12 +39,12 @@ use crate::tropo::time_model_error;
 #[wasm_bindgen(typescript_custom_section)]
 const TS_TIME_FORMATS: &str = r#"
 export interface Iso8601ParseOptionsInput {
-  profile?: "default" | "rfc3339";
-  allow24Hour?: boolean;
-  requireUtcDesignator?: boolean;
-  allowSpaceSeparator?: boolean;
-  allowOrdinalDate?: boolean;
-  allowLowercase?: boolean;
+  profile?: "default" | "rfc3339" | null;
+  allow24Hour?: boolean | null;
+  requireUtcDesignator?: boolean | null;
+  allowSpaceSeparator?: boolean | null;
+  allowOrdinalDate?: boolean | null;
+  allowLowercase?: boolean | null;
 }
 
 export type Iso8601PrecisionInput =
@@ -54,10 +54,10 @@ export type Iso8601PrecisionInput =
   | { kind: "fixed"; digits: number };
 
 export interface Iso8601FormatOptionsInput {
-  dateFormat?: Iso8601DateFormat | "calendar" | "ordinal";
-  separator?: Iso8601Separator | "T" | "t" | "space" | " ";
-  precision?: Iso8601PrecisionInput;
-  utcSuffix?: Iso8601UtcSuffix | "auto" | "none";
+  dateFormat?: Iso8601DateFormat | "calendar" | "ordinal" | null;
+  separator?: Iso8601Separator | "T" | "t" | "space" | " " | null;
+  precision?: Iso8601PrecisionInput | null;
+  utcSuffix?: Iso8601UtcSuffix | "auto" | "none" | null;
 }
 
 export type Iso8601ErrorDetail =
@@ -120,7 +120,7 @@ export interface CcsdsCucPFieldInput {
   agencyEpoch: boolean;
   coarseOctets: number;
   fineOctets: number;
-  agencyReservedBits?: number;
+  agencyReservedBits?: number | null;
 }
 
 export interface CcsdsCucPFieldDecodeResult {

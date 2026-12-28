@@ -746,7 +746,7 @@ pub fn decode_has_mt1_with_context(
 /// Encode a Galileo HAS MT1 message with an inline mask block into payload bytes.
 #[wasm_bindgen(js_name = encodeHasMt1)]
 pub fn encode_has_mt1(
-    #[wasm_bindgen(unchecked_param_type = "HasMt1Message")] message: JsValue,
+    #[wasm_bindgen(unchecked_param_type = "HasMt1MessageInput")] message: JsValue,
 ) -> Result<Vec<u8>, JsValue> {
     let message = message_from_js(message)?;
     message.encode().map_err(core_err)
@@ -756,7 +756,7 @@ pub fn encode_has_mt1(
 /// validated [`HasMt1Context`] when the message omits an inline mask block.
 #[wasm_bindgen(js_name = encodeHasMt1WithContext)]
 pub fn encode_has_mt1_with_context(
-    #[wasm_bindgen(unchecked_param_type = "HasMt1Message")] message: JsValue,
+    #[wasm_bindgen(unchecked_param_type = "HasMt1MessageInput")] message: JsValue,
     context: Option<HasMt1Context>,
 ) -> Result<Vec<u8>, JsValue> {
     let message = message_from_js(message)?;
@@ -824,6 +824,14 @@ export interface HasClockBlock {
     records: HasClockCorrection[];
 }
 
+export interface HasClockCorrectionInput extends Omit<HasClockCorrection, "doNotUse"> {
+    doNotUse?: boolean | null;
+}
+
+export interface HasClockBlockInput extends Omit<HasClockBlock, "records"> {
+    records: HasClockCorrectionInput[];
+}
+
 export interface HasCodeBias {
     sat: string;
     signalId: number;
@@ -862,5 +870,11 @@ export interface HasMt1Message {
     codeBias?: HasCodeBiasBlock | null;
     phaseBias?: HasPhaseBiasBlock | null;
     paddingBits?: boolean[];
+}
+
+export interface HasMt1MessageInput extends Omit<HasMt1Message, "clockFullSet" | "clockSubset" | "paddingBits"> {
+    clockFullSet?: HasClockBlockInput | null;
+    clockSubset?: HasClockBlockInput | null;
+    paddingBits?: boolean[] | null;
 }
 "#;

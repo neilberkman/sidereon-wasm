@@ -180,7 +180,7 @@ pub(crate) fn araim_error(error: AraimError) -> JsValue {
 }
 
 /// Construct the ADD v3.0 dual-frequency local-error model for one satellite.
-#[wasm_bindgen(js_name = araimSatelliteIsmModelAddV30, unchecked_return_type = "AraimSatelliteIsmModel")]
+#[wasm_bindgen(js_name = araimSatelliteIsmModelAddV30, unchecked_return_type = "Stated<AraimSatelliteIsmModel>")]
 pub fn satellite_ism_model_add_v3_0(
     system: &str,
     elevation_rad: f64,

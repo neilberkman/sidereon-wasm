@@ -284,9 +284,9 @@ export interface PppVelocityObservation {
   satelliteClockDriftMS: number;
 }
 /** Optional Huber/MAD reweighting controls. */
-export interface PppVelocityRobustConfig { huberK?: number; scaleFloorMS?: number; maxOuter?: number; outerTolMS?: number; }
+export interface PppVelocityRobustConfig { huberK?: number | null; scaleFloorMS?: number | null; maxOuter?: number | null; outerTolMS?: number | null; }
 /** Velocity least-squares controls; omitted members take core defaults. */
-export interface PppVelocityConfig { minimumObservations?: number; robust?: PppVelocityRobustConfig | null; }
+export interface PppVelocityConfig { minimumObservations?: number | null; robust?: PppVelocityRobustConfig | null; }
 /** Predicted line of sight and range rate. Plain data compares structurally. */
 export interface PppRangeRatePrediction { losUnit: number[]; rangeRateMS: number; }
 /** Receiver velocity solution. Plain data compares structurally. */

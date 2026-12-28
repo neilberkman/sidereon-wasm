@@ -41,8 +41,8 @@ use crate::sgp4_error::{sgp4_cause, tle_error};
 #[wasm_bindgen(typescript_custom_section)]
 const TS_TCA: &str = r#"
 export interface TcaFinderOptions {
-  coarseStepSeconds?: number;
-  timeToleranceSeconds?: number;
+  coarseStepSeconds?: number | null;
+  timeToleranceSeconds?: number | null;
 }
 export type TcaPcMethod = "foster_equal_area" | "foster_numerical" | "alfano_2005";
 /**
@@ -55,11 +55,11 @@ export type TcaPcMethod = "foster_equal_area" | "foster_numerical" | "alfano_200
  */
 export interface TcaPcOptions {
   hardBodyRadiusKm: number;
-  method?: TcaPcMethod;
+  method?: TcaPcMethod | null;
   /** Primary-object **GCRS** position covariance, flat row-major 3x3, km^2. */
-  primaryCovarianceKm2?: number[] | Float64Array;
+  primaryCovarianceKm2?: number[] | Float64Array | null;
   /** Secondary-object **GCRS** position covariance, flat row-major 3x3, km^2. */
-  secondaryCovarianceKm2?: number[] | Float64Array;
+  secondaryCovarianceKm2?: number[] | Float64Array | null;
 }
 export interface TcaTle { line1: string; line2: string; }
 export interface TcaCandidate {

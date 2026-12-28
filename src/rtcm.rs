@@ -5363,8 +5363,8 @@ export interface RtcmMsmSatelliteInput {
     id: number;
     roughRangeMs?: number | null | undefined;
     roughRangeMod1: number;
-    extendedInfo?: number | undefined;
-    roughPhaseRangeRateMS?: number | undefined;
+    extendedInfo?: number | undefined | null;
+    roughPhaseRangeRateMS?: number | undefined | null;
 }
 
 export interface RtcmMsmSignalInput {
@@ -5375,7 +5375,7 @@ export interface RtcmMsmSignalInput {
     lockTimeIndicator?: number | null | undefined;
     halfCycleAmbiguity?: boolean | null | undefined;
     cnr?: number | null | undefined;
-    finePhaseRangeRate?: number | undefined;
+    finePhaseRangeRate?: number | undefined | null;
 }
 
 export interface RtcmMsmMessageInput {
@@ -5384,10 +5384,10 @@ export interface RtcmMsmMessageInput {
     system: RtcmGnssSystem;
     kind: "msm1" | "msm2" | "msm3" | "msm4" | "msm5" | "msm6" | "msm7";
     header: RtcmMsmHeader;
-    signalMask?: number;
+    signalMask?: number | null;
     satellites: RtcmMsmSatelliteInput[];
     signals: RtcmMsmSignalInput[];
-    trailingBits?: boolean[];
+    trailingBits?: boolean[] | null;
 }
 
 export interface RtcmStationCoordinatesInput {
@@ -5405,8 +5405,8 @@ export interface RtcmStationCoordinatesInput {
     ecefY: bigint | number;
     quarterCycleIndicator: number;
     ecefZ: bigint | number;
-    antennaHeight?: number | undefined;
-    trailingBits?: boolean[];
+    antennaHeight?: number | undefined | null;
+    trailingBits?: boolean[] | null;
 }
 
 export interface RtcmAntennaDescriptorInput {
@@ -5415,11 +5415,11 @@ export interface RtcmAntennaDescriptorInput {
     referenceStationId: number;
     antennaDescriptor: string;
     antennaSetupId: number;
-    antennaSerialNumber?: string | undefined;
-    receiverType?: string | undefined;
-    receiverFirmwareVersion?: string | undefined;
-    receiverSerialNumber?: string | undefined;
-    trailingBits?: boolean[];
+    antennaSerialNumber?: string | undefined | null;
+    receiverType?: string | undefined | null;
+    receiverFirmwareVersion?: string | undefined | null;
+    receiverSerialNumber?: string | undefined | null;
+    trailingBits?: boolean[] | null;
 }
 
 export interface RtcmGpsEphemerisInput {
@@ -5454,7 +5454,7 @@ export interface RtcmGpsEphemerisInput {
     svHealth: number;
     l2PDataFlag: boolean;
     fitInterval: boolean;
-    trailingBits?: boolean[];
+    trailingBits?: boolean[] | null;
 }
 
 export interface RtcmGlonassEphemerisInput {
@@ -5495,8 +5495,8 @@ export interface RtcmGlonassEphemerisInput {
     mTauGps: number;
     mLNFifth: boolean;
     reserved: number;
-    negativeZero?: number;
-    trailingBits?: boolean[];
+    negativeZero?: number | null;
+    trailingBits?: boolean[] | null;
 }
 
 export interface RtcmBeidouEphemerisInput {
@@ -5529,7 +5529,7 @@ export interface RtcmBeidouEphemerisInput {
     tGd1: number;
     tGd2: number;
     svHealth: boolean;
-    trailingBits?: boolean[];
+    trailingBits?: boolean[] | null;
 }
 
 export interface RtcmNavicEphemerisInput {
@@ -5564,7 +5564,7 @@ export interface RtcmNavicEphemerisInput {
     i0: bigint | number;
     spareDf544: number;
     spareDf545: number;
-    trailingBits?: boolean[];
+    trailingBits?: boolean[] | null;
 }
 
 export interface RtcmQzssEphemerisInput {
@@ -5598,7 +5598,7 @@ export interface RtcmQzssEphemerisInput {
     tGd: number;
     iodc: number;
     fitInterval: boolean;
-    trailingBits?: boolean[];
+    trailingBits?: boolean[] | null;
 }
 
 export interface RtcmGalileoFnavEphemerisInput {
@@ -5631,7 +5631,7 @@ export interface RtcmGalileoFnavEphemerisInput {
     e5aSignalHealth: number;
     e5aDataValidity: boolean;
     reserved: number;
-    trailingBits?: boolean[];
+    trailingBits?: boolean[] | null;
 }
 
 export interface RtcmGalileoInavEphemerisInput {
@@ -5667,7 +5667,7 @@ export interface RtcmGalileoInavEphemerisInput {
     e1bSignalHealth: number;
     e1bDataValidity: boolean;
     reserved: number;
-    trailingBits?: boolean[];
+    trailingBits?: boolean[] | null;
 }
 
 export interface RtcmUnsupportedMessageInput {
@@ -5709,38 +5709,38 @@ export type RtcmMessageInput =
     | RtcmUnsupportedMessageInput;
 
 export type RtcmLegacyObservationsInput = Omit<RtcmLegacyObservations, "trailingBits"> & {
-    trailingBits?: boolean[];
+    trailingBits?: boolean[] | null;
 };
 export type RtcmSystemParametersInput = Omit<RtcmSystemParameters, "trailingBits"> & {
-    trailingBits?: boolean[];
+    trailingBits?: boolean[] | null;
 };
 export type RtcmTextMessageInput = Omit<RtcmTextMessage, "trailingBits"> & {
-    trailingBits?: boolean[];
+    trailingBits?: boolean[] | null;
 };
 export type RtcmGlonassCodePhaseBiasesInput = Omit<RtcmGlonassCodePhaseBiases, "trailingBits"> & {
-    trailingBits?: boolean[];
+    trailingBits?: boolean[] | null;
 };
 export type RtcmSsrVtecMessageInput = Omit<RtcmSsrVtecMessage, "trailingBits"> & {
-    trailingBits?: boolean[];
+    trailingBits?: boolean[] | null;
 };
-export type RtcmHelmertTransformationInput = Omit<RtcmHelmertTransformation, "trailingBits"> & { trailingBits?: boolean[] };
-export type RtcmResidualGridInput = Omit<RtcmResidualGrid, "trailingBits"> & { trailingBits?: boolean[] };
-export type RtcmProjectionInput = Omit<RtcmProjection, "trailingBits"> & { trailingBits?: boolean[] };
+export type RtcmHelmertTransformationInput = Omit<RtcmHelmertTransformation, "trailingBits"> & { trailingBits?: boolean[] | null };
+export type RtcmResidualGridInput = Omit<RtcmResidualGrid, "trailingBits"> & { trailingBits?: boolean[] | null };
+export type RtcmProjectionInput = Omit<RtcmProjection, "trailingBits"> & { trailingBits?: boolean[] | null };
 export type RtcmNetworkAuxiliaryStationInput = Omit<RtcmNetworkAuxiliaryStation, "type" | "trailingBits"> & {
     type: "networkAuxiliaryStation";
-    trailingBits?: boolean[];
+    trailingBits?: boolean[] | null;
 };
 export type RtcmNetworkCorrectionDifferencesInput = Omit<RtcmNetworkCorrectionDifferences, "trailingBits"> & {
-    trailingBits?: boolean[];
+    trailingBits?: boolean[] | null;
 };
 export type RtcmNetworkResidualsInput = Omit<RtcmNetworkResiduals, "trailingBits"> & {
-    trailingBits?: boolean[];
+    trailingBits?: boolean[] | null;
 };
 export type RtcmPhysicalReferenceStationInput = Omit<RtcmPhysicalReferenceStation, "trailingBits"> & {
-    trailingBits?: boolean[];
+    trailingBits?: boolean[] | null;
 };
 export type RtcmFkpGradientsInput = Omit<RtcmFkpGradients, "trailingBits"> & {
-    trailingBits?: boolean[];
+    trailingBits?: boolean[] | null;
 };
 
 /** An RTCM SSR message to encode: the raw transmitted fields decodeRtcm returns. */
@@ -5757,17 +5757,17 @@ export interface RtcmSsrMessageInput {
         iodSsr: number;
         providerId: number;
         solutionId: number;
-        satelliteReferenceDatum?: boolean | undefined;
-        dispersiveBiasConsistency?: boolean | undefined;
-        mwConsistency?: boolean | undefined;
+        satelliteReferenceDatum?: boolean | undefined | null;
+        dispersiveBiasConsistency?: boolean | undefined | null;
+        mwConsistency?: boolean | undefined | null;
         satelliteCount: number;
     };
-    orbit?: Array<Omit<RtcmSsrOrbit, "iodCrc"> & { iodCrc?: number | null }>;
-    clock?: RtcmSsrClock[];
-    codeBias?: RtcmSsrCodeBias[];
-    phaseBias?: RtcmSsrPhaseBias[];
-    ura?: [number, number][];
-    paddingBits?: boolean[];
+    orbit?: Array<Omit<RtcmSsrOrbit, "iodCrc"> & { iodCrc?: number | null }> | null;
+    clock?: RtcmSsrClock[] | null;
+    codeBias?: RtcmSsrCodeBias[] | null;
+    phaseBias?: RtcmSsrPhaseBias[] | null;
+    ura?: [number, number][] | null;
+    paddingBits?: boolean[] | null;
 }
 
 "#;

@@ -262,8 +262,8 @@ export interface GeodesicDirectResult extends Omit<GeodesicInverseResult, "azi1D
     lon2Deg: number;
 }
 export interface GeodesicPolygonOptions {
-    reverse?: boolean;
-    signed?: boolean;
+    reverse?: boolean | null;
+    signed?: boolean | null;
 }
 export interface GeodesicPolygonResult {
     vertices: number;

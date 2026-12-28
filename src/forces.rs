@@ -421,21 +421,21 @@ export interface NumericalDecayRequest {
     epochS: number;
     positionKm: Vec3;
     velocityKmS: Vec3;
-    forceModel?: "two_body" | "two_body_j2";
-    muKm3S2?: number;
+    forceModel?: "two_body" | "two_body_j2" | null;
+    muKm3S2?: number | null;
     /** `"dp54"` is Dormand–Prince 5(4). Without it the method is chosen automatically, Dormand–Prince 8(5,3). */
-    integrator?: "rk4" | "dp54";
-    integratorOptions?: IntegratorOptions;
-    reentryAltitudeKm?: number;
-    scanStepS?: number;
-    crossingToleranceS?: number;
-    maxDurationS?: number;
-    maxScanSamples?: number;
+    integrator?: "rk4" | "dp54" | null;
+    integratorOptions?: IntegratorOptions | null;
+    reentryAltitudeKm?: number | null;
+    scanStepS?: number | null;
+    crossingToleranceS?: number | null;
+    maxDurationS?: number | null;
+    maxScanSamples?: number | null;
 }
 
 /** Decay search controls with an optional space-weather lookup policy. */
 export interface NumericalSourcedDecayRequest extends NumericalDecayRequest {
-    policy?: SpaceWeatherPolicyInput;
+    policy?: SpaceWeatherPolicyInput | null;
 }
 
 /** Estimated state and altitude at atmospheric reentry. */

@@ -950,14 +950,14 @@ export type PredictionSisreWeightsInput =
     | { radial: number; transverseNormalSquared: number };
 
 export interface PredictionQualityOptions {
-    triad?: TriadVelocity | "inertial" | "earthFixed" | "earth_fixed";
-    velocityHalfStepS?: number;
+    triad?: TriadVelocity | "inertial" | "earthFixed" | "earth_fixed" | null;
+    velocityHalfStepS?: number | null;
     sisreWeights?: PredictionSisreWeightsInput | null;
-    clockDatum?: ClockDatum | "epochSystemMedian" | "epoch_system_median" | "unadjusted";
+    clockDatum?: ClockDatum | "epochSystemMedian" | "epoch_system_median" | "unadjusted" | null;
     grid?: ReceiverGrid | null;
-    elevationMaskDeg?: number;
-    chipRateHz?: number;
-    carrierHz?: number;
+    elevationMaskDeg?: number | null;
+    chipRateHz?: number | null;
+    carrierHz?: number | null;
 }
 
 export interface PredictionRtnComponents {

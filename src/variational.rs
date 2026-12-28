@@ -195,20 +195,20 @@ const VARIATIONAL_TYPES: &str = r#"
  */
 export interface IntegratorOptions {
     /** Absolute error tolerance. */
-    absTol?: number;
+    absTol?: number | null;
     /** Relative error tolerance of Dormand-Prince 5(4). */
-    relTol?: number;
+    relTol?: number | null;
     /** First step, in seconds, of Dormand-Prince 5(4) and RK4. */
-    initialStepS?: number;
+    initialStepS?: number | null;
     /** Shortest step, in seconds. */
-    minStepS?: number;
+    minStepS?: number | null;
     /** Longest step, in seconds. */
-    maxStepS?: number;
+    maxStepS?: number | null;
     /** Limit on the number of steps. */
-    maxSteps?: number;
+    maxSteps?: number | null;
     /** Integration method. When absent or null, the default of the function that takes the options. */
     method?: IntegrationMethod | null;
     /** Automatic selection. Omit method when supplying this option. */
-    integrationSelector?: IntegrationSelector;
+    integrationSelector?: IntegrationSelector | null;
 }
 "#;

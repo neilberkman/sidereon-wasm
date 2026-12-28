@@ -741,7 +741,7 @@ pub fn normal_gravity_mps2_js(latitude_rad: f64, height_m: f64) -> Result<f64, J
     core_inertial::normal_gravity_mps2(latitude_rad, height_m).map_err(inertial_error)
 }
 
-#[wasm_bindgen(js_name = gravityEcefMps2, unchecked_return_type = "[number, number, number]")]
+#[wasm_bindgen(js_name = gravityEcefMps2)]
 pub fn gravity_ecef_mps2_js(position_ecef_m: &[f64]) -> Result<Vec<f64>, JsValue> {
     if position_ecef_m.len() != 3 {
         return Err(type_error("positionEcefM must contain exactly 3 numbers"));
@@ -902,7 +902,7 @@ pub enum ImuGrade {
     Navigation,
 }
 
-#[wasm_bindgen(js_name = imuSpecPreset, unchecked_return_type = "InertialImuSpec")]
+#[wasm_bindgen(js_name = imuSpecPreset, unchecked_return_type = "InertialImuSpecResult")]
 pub fn imu_spec_preset_js(grade: ImuGrade) -> Result<JsValue, JsValue> {
     let grade = match grade {
         ImuGrade::Mems => core_inertial::ImuGrade::Mems,
@@ -913,7 +913,7 @@ pub fn imu_spec_preset_js(grade: ImuGrade) -> Result<JsValue, JsValue> {
     to_plain_js(&ImuSpecOutput::from(spec), "IMU preset")
 }
 
-#[wasm_bindgen(js_name = imuSpecFromDatasheet, unchecked_return_type = "InertialImuSpec")]
+#[wasm_bindgen(js_name = imuSpecFromDatasheet, unchecked_return_type = "InertialImuSpecResult")]
 pub fn imu_spec_from_datasheet_js(
     #[wasm_bindgen(unchecked_param_type = "InertialImuSpec")] spec: JsValue,
 ) -> Result<JsValue, JsValue> {
@@ -1095,8 +1095,8 @@ export interface InertialNavStateInput {
   positionEcefM: [number, number, number];
   velocityEcefMps: [number, number, number];
   attitudeBodyToEcef: InertialDcm;
-  accelBiasMps2?: [number, number, number];
-  gyroBiasRps?: [number, number, number];
+  accelBiasMps2?: [number, number, number] | null;
+  gyroBiasRps?: [number, number, number] | null;
 }
 export interface InertialNavState extends InertialNavStateInput {
   accelBiasMps2: [number, number, number];
@@ -1122,11 +1122,16 @@ export interface CorrectedImuIncrementInput {
 }
 export interface InertialImuSpec {
   accelVrwMpsSqrtS: number; gyroArwRadSqrtS: number; accelBiasInstabMps2: number; gyroBiasInstabRps: number;
-  accelBiasTauS: number; gyroBiasTauS: number; accelScaleInstabPpm?: number; gyroScaleInstabPpm?: number;
+  accelBiasTauS: number; gyroBiasTauS: number; accelScaleInstabPpm?: number | null; gyroScaleInstabPpm?: number | null;
+}
+/** A returned specification. A scale-factor instability that the specification does not state is left out. */
+export interface InertialImuSpecResult extends Omit<InertialImuSpec, "accelScaleInstabPpm" | "gyroScaleInstabPpm"> {
+    accelScaleInstabPpm?: number;
+    gyroScaleInstabPpm?: number;
 }
 export interface InertialCalibration { accelScaleMisalignment: number[][]; gyroScaleMisalignment: number[][] }
 export interface InertialErrorModel { bias: { accelMps2: [number, number, number]; gyroRps: [number, number, number] }; calibration: InertialCalibration }
-export interface InertialSimulatorOptions { output?: "rate" | "increment"; seed?: bigint; initialBias?: { accelMps2: [number, number, number]; gyroRps: [number, number, number] }; rateRandomWalk?: { accelMps2SqrtS: number; gyroRpsSqrtS: number }; calibration?: InertialCalibration }
+export interface InertialSimulatorOptions { output?: "rate" | "increment" | null; seed?: bigint | null; initialBias?: { accelMps2: [number, number, number]; gyroRps: [number, number, number] } | null; rateRandomWalk?: { accelMps2SqrtS: number; gyroRpsSqrtS: number } | null; calibration?: InertialCalibration | null }
 export interface InertialBias { accelMps2: [number, number, number]; gyroRps: [number, number, number] }
 export interface InertialRateRandomWalk { accelMps2SqrtS: number; gyroRpsSqrtS: number }
 export interface InertialSimulationResult {
@@ -1135,7 +1140,7 @@ export interface InertialSimulationResult {
   rateRandomWalkHistory: InertialBias[];
 }
 export interface InertialQuaternion { w: number; x: number; y: number; z: number }
-export type InertialMechanizationConfig = { coningCorrection?: "off" };
+export type InertialMechanizationConfig = { coningCorrection?: "off" | null };
 export interface InertialMechanizationInput { state: InertialNavStateInput; increment: CorrectedImuIncrementInput }
 export interface Wgs84GravityConstants { equatorMps2: number; poleMps2: number; somiglianaK: number }
 export type InertialErrorDetail =

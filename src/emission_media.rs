@@ -41,7 +41,7 @@ export type EmissionMediaIonosphereOptions =
 
 /** Options for `Sp3.emissionMediaBatch` and `Sp3.emissionMediaBatchIonex`. */
 export interface EmissionMediaOptions {
-    carrierHz?: number;
+    carrierHz?: number | null;
     ionosphere?: boolean | EmissionMediaIonosphereOptions | null;
     troposphere?: boolean | EmissionMediaTroposphereOptions | null;
     minElevationRad?: number | null;

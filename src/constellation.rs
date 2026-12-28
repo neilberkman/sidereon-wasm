@@ -85,6 +85,34 @@ export interface ConstellationDiff {
   usabilityChanged: ConstellationFieldChange<boolean>[];
 }
 
+export interface NavcenStatusInput extends Omit<NavcenStatus, "prn" | "usable" | "activeNanu"> {
+  /** Defaults to 0. */
+  prn?: number | null;
+  /** Defaults to false. */
+  usable?: boolean | null;
+  /** Defaults to false. */
+  activeNanu?: boolean | null;
+}
+
+export interface NavcenAssessmentInput extends Omit<NavcenAssessment, "status"> {
+  status: NavcenStatusInput;
+}
+
+/** A report without a list has no findings of that kind. */
+export type ConstellationValidationInput = { [K in keyof ConstellationValidation]?: ConstellationValidation[K] | null };
+
+/** A report without a list has no changes of that kind. */
+export interface ConstellationDiffInput {
+  added?: ConstellationRecordInput[] | null;
+  removed?: ConstellationRecordInput[] | null;
+  noradReassigned?: ConstellationFieldChange<number>[] | null;
+  sp3IdChanged?: ConstellationFieldChange<string>[] | null;
+  svnChanged?: ConstellationFieldChange<number | null | undefined>[] | null;
+  fdmaChannelChanged?: ConstellationFieldChange<number | null | undefined>[] | null;
+  activityChanged?: ConstellationFieldChange<boolean>[] | null;
+  usabilityChanged?: ConstellationFieldChange<boolean>[] | null;
+}
+
 export interface ConstellationSkippedOmm {
   objectName: string | undefined;
   noradId: number | undefined;
@@ -757,8 +785,8 @@ pub fn parse_navcen_at(
 /// by PRN, filling SVN/usability and NAVCEN provenance on compatible matches.
 #[wasm_bindgen(js_name = mergeNavcen, unchecked_return_type = "ConstellationRecord[]")]
 pub fn merge_navcen_js(
-    #[wasm_bindgen(unchecked_param_type = "readonly ConstellationRecord[]")] records: JsValue,
-    #[wasm_bindgen(unchecked_param_type = "readonly NavcenStatus[]")] statuses: JsValue,
+    #[wasm_bindgen(unchecked_param_type = "readonly ConstellationRecordInput[]")] records: JsValue,
+    #[wasm_bindgen(unchecked_param_type = "readonly NavcenStatusInput[]")] statuses: JsValue,
 ) -> Result<JsValue, JsValue> {
     let records = records_from_js(records, "records")?;
     let status_js: Vec<NavcenStatusJs> = crate::decode::from_value(statuses)
@@ -774,8 +802,8 @@ pub fn merge_navcen_js(
 /// Merge time-aware NAVCEN assessments into records by PRN.
 #[wasm_bindgen(js_name = mergeNavcenAt, unchecked_return_type = "ConstellationRecord[]")]
 pub fn merge_navcen_at_js(
-    #[wasm_bindgen(unchecked_param_type = "readonly ConstellationRecord[]")] records: JsValue,
-    #[wasm_bindgen(unchecked_param_type = "readonly NavcenAssessment[]")] assessments: JsValue,
+    #[wasm_bindgen(unchecked_param_type = "readonly ConstellationRecordInput[]")] records: JsValue,
+    #[wasm_bindgen(unchecked_param_type = "readonly NavcenAssessmentInput[]")] assessments: JsValue,
 ) -> Result<JsValue, JsValue> {
     let records = records_from_js(records, "records")?;
     let assessment_js: Vec<NavcenAssessmentJs> = crate::decode::from_value(assessments)
@@ -793,7 +821,7 @@ pub fn merge_navcen_at_js(
 /// `true`/`false`, `"title"` for `True`/`False`.
 #[wasm_bindgen(js_name = toCsv)]
 pub fn to_csv_js(
-    #[wasm_bindgen(unchecked_param_type = "readonly ConstellationRecord[]")] records: JsValue,
+    #[wasm_bindgen(unchecked_param_type = "readonly ConstellationRecordInput[]")] records: JsValue,
     booleans: Option<String>,
 ) -> Result<String, JsValue> {
     let records = records_from_js(records, "records")?;
@@ -815,7 +843,7 @@ pub fn to_csv_js(
 /// inactive/unusable PRNs.
 #[wasm_bindgen(js_name = validate, unchecked_return_type = "ConstellationValidation")]
 pub fn validate_js(
-    #[wasm_bindgen(unchecked_param_type = "readonly ConstellationRecord[]")] records: JsValue,
+    #[wasm_bindgen(unchecked_param_type = "readonly ConstellationRecordInput[]")] records: JsValue,
 ) -> Result<JsValue, JsValue> {
     let records = records_from_js(records, "records")?;
     let report = core_validate(&records);
@@ -829,7 +857,7 @@ pub fn validate_js(
 /// missing from `ids` and GPS ids in `ids` absent from the active+usable catalog.
 #[wasm_bindgen(js_name = validateAgainstSp3Ids, unchecked_return_type = "ConstellationValidation")]
 pub fn validate_against_sp3_ids_js(
-    #[wasm_bindgen(unchecked_param_type = "readonly ConstellationRecord[]")] records: JsValue,
+    #[wasm_bindgen(unchecked_param_type = "readonly ConstellationRecordInput[]")] records: JsValue,
     #[wasm_bindgen(unchecked_param_type = "readonly string[]")] ids: JsValue,
 ) -> Result<JsValue, JsValue> {
     let records = records_from_js(records, "records")?;
@@ -844,7 +872,7 @@ pub fn validate_against_sp3_ids_js(
 /// Returns `true` when a validation report has no findings.
 #[wasm_bindgen(js_name = isValid)]
 pub fn is_valid_js(
-    #[wasm_bindgen(unchecked_param_type = "ConstellationValidation")] validation: JsValue,
+    #[wasm_bindgen(unchecked_param_type = "ConstellationValidationInput")] validation: JsValue,
 ) -> Result<bool, JsValue> {
     let report: ValidationJs = crate::decode::from_value(validation)
         .map_err(|e| type_error(&format!("invalid validation: {e}")))?;
@@ -857,8 +885,8 @@ pub fn is_valid_js(
 /// removed, and per-field changes on held PRNs.
 #[wasm_bindgen(js_name = diff, unchecked_return_type = "ConstellationDiff")]
 pub fn diff_js(
-    #[wasm_bindgen(unchecked_param_type = "readonly ConstellationRecord[]")] previous: JsValue,
-    #[wasm_bindgen(unchecked_param_type = "readonly ConstellationRecord[]")] current: JsValue,
+    #[wasm_bindgen(unchecked_param_type = "readonly ConstellationRecordInput[]")] previous: JsValue,
+    #[wasm_bindgen(unchecked_param_type = "readonly ConstellationRecordInput[]")] current: JsValue,
 ) -> Result<JsValue, JsValue> {
     let previous = records_from_js(previous, "previous records")?;
     let current = records_from_js(current, "current records")?;
@@ -869,7 +897,7 @@ pub fn diff_js(
 /// Returns `true` when a diff has any findings.
 #[wasm_bindgen(js_name = changed)]
 pub fn changed_js(
-    #[wasm_bindgen(unchecked_param_type = "ConstellationDiff")] diff: JsValue,
+    #[wasm_bindgen(unchecked_param_type = "ConstellationDiffInput")] diff: JsValue,
 ) -> Result<bool, JsValue> {
     let report: DiffJs =
         crate::decode::from_value(diff).map_err(|e| type_error(&format!("invalid diff: {e}")))?;
@@ -996,7 +1024,7 @@ pub fn from_sat_metadata_at(
 /// `epoch`.
 #[wasm_bindgen(js_name = mergeSatMetadataAt, unchecked_return_type = "DatedRecord[]")]
 pub fn merge_sat_metadata_at(
-    #[wasm_bindgen(unchecked_param_type = "ConstellationRecord[]")] records: JsValue,
+    #[wasm_bindgen(unchecked_param_type = "ConstellationRecordInput[]")] records: JsValue,
     metadata: &SatelliteMetadata,
     epoch: &MetadataEpoch,
 ) -> Result<JsValue, JsValue> {
@@ -1010,7 +1038,7 @@ pub fn merge_sat_metadata_at(
 /// `diff`, `validate`, `validateAgainstSp3Ids`, and `toCsv`.
 #[wasm_bindgen(js_name = datedRecords, unchecked_return_type = "ConstellationRecord[]")]
 pub fn dated_records(
-    #[wasm_bindgen(unchecked_param_type = "DatedRecord[]")] records: JsValue,
+    #[wasm_bindgen(unchecked_param_type = "DatedRecordInput[]")] records: JsValue,
 ) -> Result<JsValue, JsValue> {
     let parsed: Vec<DatedRecordJs> = crate::decode::from_value(records)
         .map_err(|e| type_error(&format!("invalid dated records: {e}")))?;
@@ -1080,6 +1108,40 @@ export interface ConstellationRecord {
     source: ConstellationRecordSource;
 }
 
+export interface ConstellationCelestrakSourceInput extends Omit<ConstellationCelestrakSource, "group"> {
+    /** Defaults to the empty string. */
+    group?: string | null;
+}
+
+export interface ConstellationNavcenSourceInput extends Omit<ConstellationNavcenSource, "activeNanu"> {
+    /** Defaults to false. */
+    activeNanu?: boolean | null;
+}
+
+export interface ConstellationRecordSourceInput {
+    celestrak?: ConstellationCelestrakSourceInput | null;
+    navcen?: ConstellationNavcenSourceInput | null;
+    navcenConflict?: ConstellationNavcenSourceInput | null;
+}
+
+/** A record as an argument. Further properties are ignored, and so is a misspelled optional one. */
+export interface ConstellationRecordInput {
+    system: string;
+    /** Defaults to 0. */
+    prn?: number | null;
+    svn?: number | null;
+    /** Defaults to 0. */
+    noradId?: number | null;
+    /** Defaults to the empty string. */
+    sp3Id?: string | null;
+    fdmaChannel?: number | null;
+    /** Defaults to false. */
+    active?: boolean | null;
+    /** Defaults to false. */
+    usable?: boolean | null;
+    source?: ConstellationRecordSourceInput | null;
+}
+
 export interface SatMetadataSource {
     svn: string;
     noradId: number | null;
@@ -1092,6 +1154,20 @@ export interface DatedRecord {
     record: ConstellationRecord;
     metadata: SatMetadataSource | null;
     metadataConflict: SatMetadataSource | null;
+}
+
+export interface SatMetadataSourceInput {
+    svn: string;
+    noradId?: number | null;
+    cosparId?: string | null;
+    block?: string | null;
+    frequencyChannel?: number | null;
+}
+
+export interface DatedRecordInput {
+    record: ConstellationRecordInput;
+    metadata?: SatMetadataSourceInput | null;
+    metadataConflict?: SatMetadataSourceInput | null;
 }
 
 export interface DatedCatalog {

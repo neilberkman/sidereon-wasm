@@ -384,7 +384,7 @@ pub struct RtklibRelpos(core::RtklibRelpos);
 impl RtklibRelpos {
     /// The defaults of RTKLIB, except that receiver dynamics are off and GLONASS
     /// ambiguities stay float.
-    #[wasm_bindgen(js_name = defaultOptions, unchecked_return_type = "Required<RelposOptions>")]
+    #[wasm_bindgen(js_name = defaultOptions, unchecked_return_type = "Stated<RelposOptions>")]
     pub fn default_options() -> Result<JsValue, JsValue> {
         to_plain_js(&Options::defaults(), "RelposOptions")
     }
@@ -487,44 +487,44 @@ export type RelposReceiver = "rover" | "base";
 type RelposTriple = [number, number, number];
 type RelposOffsets = [RelposTriple, RelposTriple, RelposTriple];
 export interface RelposOptions {
-    mode?: RelposMode;
-    systems?: string[];
-    dynamics?: boolean;
-    frequencies?: number;
-    elevationMaskRad?: number;
-    ambiguityMode?: RelposAmbiguityMode;
-    glonassAmbiguityMode?: RelposGlonassAmbiguityMode;
-    beidouAmbiguities?: boolean;
-    ambiguityFilter?: boolean;
-    maxOutage?: number;
-    minLock?: number;
-    minFixSatellites?: number;
-    minHoldSatellites?: number;
-    minDropSatellites?: number;
-    minFix?: number;
-    codePhaseRatio?: RelposTriple;
-    phaseErrorM?: number;
-    phaseErrorElevationM?: number;
-    phaseErrorBaselineM?: number;
-    satelliteClockStability?: number;
-    initialBiasStdCycles?: number;
-    biasProcessNoise?: number;
-    ratioThreshold?: number;
-    maxPositionVarianceM2?: number;
-    minRatioThreshold?: number;
-    maxRatioThreshold?: number;
-    ambiguityElevationMaskRad?: number;
-    holdElevationMaskRad?: number;
-    slipThresholdM?: number;
-    holdVarianceCycles2?: number;
-    maxAgeS?: number;
-    maxInnovationM?: [number, number];
-    iterations?: number;
-    baseEcefM?: RelposTriple;
-    solidEarthTide?: boolean;
-    hydrostaticTroposphere?: boolean;
-    antennaOffsetEnuM?: [RelposOffsets, RelposOffsets];
-    antennaDeltaEnuM?: [RelposTriple, RelposTriple];
+    mode?: RelposMode | null;
+    systems?: string[] | null;
+    dynamics?: boolean | null;
+    frequencies?: number | null;
+    elevationMaskRad?: number | null;
+    ambiguityMode?: RelposAmbiguityMode | null;
+    glonassAmbiguityMode?: RelposGlonassAmbiguityMode | null;
+    beidouAmbiguities?: boolean | null;
+    ambiguityFilter?: boolean | null;
+    maxOutage?: number | null;
+    minLock?: number | null;
+    minFixSatellites?: number | null;
+    minHoldSatellites?: number | null;
+    minDropSatellites?: number | null;
+    minFix?: number | null;
+    codePhaseRatio?: RelposTriple | null;
+    phaseErrorM?: number | null;
+    phaseErrorElevationM?: number | null;
+    phaseErrorBaselineM?: number | null;
+    satelliteClockStability?: number | null;
+    initialBiasStdCycles?: number | null;
+    biasProcessNoise?: number | null;
+    ratioThreshold?: number | null;
+    maxPositionVarianceM2?: number | null;
+    minRatioThreshold?: number | null;
+    maxRatioThreshold?: number | null;
+    ambiguityElevationMaskRad?: number | null;
+    holdElevationMaskRad?: number | null;
+    slipThresholdM?: number | null;
+    holdVarianceCycles2?: number | null;
+    maxAgeS?: number | null;
+    maxInnovationM?: [number, number] | null;
+    iterations?: number | null;
+    baseEcefM?: RelposTriple | null;
+    solidEarthTide?: boolean | null;
+    hydrostaticTroposphere?: boolean | null;
+    antennaOffsetEnuM?: [RelposOffsets, RelposOffsets] | null;
+    antennaDeltaEnuM?: [RelposTriple, RelposTriple] | null;
 }
 export interface RelposObservation {
     system: string;
@@ -546,9 +546,9 @@ export interface RelposRoverFix {
     solved: boolean;
     time: [bigint, number];
     ecefM: RelposTriple;
-    status?: RelposStatus;
-    satellites?: number;
-    ratio?: number;
+    status?: RelposStatus | null;
+    satellites?: number | null;
+    ratio?: number | null;
     azimuthElevationRad: [number, number][];
 }
 export interface RelposEpoch {

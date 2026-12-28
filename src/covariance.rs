@@ -59,10 +59,10 @@ export interface CovariancePropagationRequest extends IntegratorOptions {
     velocityKmS: Vec3;
     covariance: number[] | Float64Array;
     timesS: number[] | Float64Array;
-    covarianceFrame?: "inertial" | "rtn";
-    outputFrame?: "inertial" | "rtn";
-    processNoise?: { qRadialKm2S3?: number; qTransverseKm2S3?: number; qNormalKm2S3?: number };
-    forceModel?: "two_body" | "two_body_j2";
+    covarianceFrame?: "inertial" | "rtn" | null;
+    outputFrame?: "inertial" | "rtn" | null;
+    processNoise?: { qRadialKm2S3?: number | null; qTransverseKm2S3?: number | null; qNormalKm2S3?: number | null } | null;
+    forceModel?: "two_body" | "two_body_j2" | null;
     /**
      * "dp54" is Dormand-Prince 5(4) and "rk4" the fixed-step Runge-Kutta method.
      * Without it the method is IntegrationSelector.Automatic, Dormand-Prince
@@ -71,9 +71,9 @@ export interface CovariancePropagationRequest extends IntegratorOptions {
      * relTol and initialStepS, which "dp54" reads. "rk4" refuses absTol, relTol,
      * minStepS and maxStepS.
      */
-    integrator?: "dp54" | "rk4";
-    muKm3S2?: number;
-    drag?: NumericalDragOptions;
+    integrator?: "dp54" | "rk4" | null;
+    muKm3S2?: number | null;
+    drag?: NumericalDragOptions | null;
 }
 "#;
 
