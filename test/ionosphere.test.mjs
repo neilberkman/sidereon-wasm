@@ -6,7 +6,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
-import { klobucharDelay, galileoNequickDelay } from "../pkg-node/sidereon.js";
+import { klobucharDelay, galileoNequickDelay, TimeScale } from "../pkg-node/sidereon.js";
 
 const L1_HZ = 1575.42e6;
 // Representative broadcast Klobuchar coefficient set.
@@ -48,6 +48,7 @@ test("galileoNequickDelay returns a positive finite delay (default coefficients)
     12,
     0,
     0.0,
+    TimeScale.Gst,
     L1_HZ,
   );
   assert.ok(Number.isFinite(delay));
@@ -69,6 +70,7 @@ test("galileoNequickDelay responds to the broadcast coefficients", () => {
     12,
     0,
     0.0,
+    TimeScale.Gst,
     L1_HZ,
   );
   const hot = galileoNequickDelay(
@@ -85,7 +87,33 @@ test("galileoNequickDelay responds to the broadcast coefficients", () => {
     12,
     0,
     0.0,
+    TimeScale.Gst,
     L1_HZ,
   );
   assert.ok(hot > base);
+});
+
+test("galileoNequickDelay takes the second of the day in the stated time scale", () => {
+  const delay = (minute, second, scale) =>
+    galileoNequickDelay(
+      200,
+      0,
+      0,
+      40.0,
+      -100.0,
+      0.0,
+      30.0,
+      2020,
+      6,
+      24,
+      12,
+      minute,
+      second,
+      scale,
+      L1_HZ,
+    );
+  assert.equal(delay(0, 0, TimeScale.Utc), delay(0, 0, TimeScale.Gst));
+  assert.notEqual(delay(0, 0, TimeScale.Utc), delay(0, 18, TimeScale.Gst));
+  assert.throws(() => delay(0, 0, undefined), /timeScale/);
+  assert.throws(() => delay(0, 0, 99), RangeError);
 });

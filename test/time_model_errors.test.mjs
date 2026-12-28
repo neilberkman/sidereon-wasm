@@ -98,7 +98,12 @@ test("sidereal duration retains its legacy prefix and typed time refusal", () =>
 
 test("ionosphere calendar fields out of range keep the Error class", () => {
   assert.throws(
-    () => galileoNequickDelay(0, 0, 0, 40, -3, 120, 30, 2020, 6, 24, 12, 0, 86401, 1.57542e9),
+    () =>
+      galileoNequickDelay(
+        ...[0, 0, 0, 40, -3, 120, 30],
+        ...[2020, 6, 24, 12, 0, 86401, TimeScale.Gst],
+        1.57542e9,
+      ),
     (error) => {
       assertTimeModelDetail(error, {
         name: "Error",

@@ -15,7 +15,6 @@ use serde::de::{Error as _, IgnoredAny};
 use serde::{Deserialize, Deserializer};
 use wasm_bindgen::prelude::*;
 
-use sidereon_core::astro::time::TimeScale;
 use sidereon_core::atmosphere::ionosphere::{
     ionosphere_delay, klobuchar_native, nequick_g_delay_m_with_arithmetic,
     nequick_g_stec_tecu_with_arithmetic, GalileoNequickCoeffs, IonoModel, KlobucharParams,
@@ -85,8 +84,10 @@ pub fn klobuchar_delay(
 /// `ai0`/`ai1`/`ai2` are the three Galileo broadcast NeQuick-G coefficients.
 /// `latDeg`/`lonDeg` are the receiver geodetic coordinates, `azimuthDeg` /
 /// `elevationDeg` the satellite topocentric angles (degrees). The receive epoch
-/// is the UTC civil time `year`/`month`/`day`/`hour`/`minute`/`second`, taken in
-/// Galileo System Time. `frequencyHz` is the reporting carrier. Delegates to
+/// is the civil time `year`/`month`/`day`/`hour`/`minute`/`second` in
+/// `timeScale`, which has no default. The model takes the date and the second of
+/// the day in that scale and does not convert them. `frequencyHz` is the
+/// reporting carrier. Delegates to
 /// `sidereon_core::atmosphere::ionosphere::ionosphere_delay` with
 /// `IonoModel::GalileoNequickG`, which dispatches to the Galileo arm. Throws an
 /// `Error` on an out-of-domain input.
@@ -106,8 +107,10 @@ pub fn galileo_nequick_delay(
     hour: f64,
     minute: f64,
     second: f64,
+    #[wasm_bindgen(unchecked_param_type = "TimeScale")] time_scale: f64,
     frequency_hz: f64,
 ) -> Result<f64, JsValue> {
+    let scale = crate::frames::parse_time_scale_arg(time_scale, "timeScale")?;
     let year = crate::error::i32_arg(year, "year")?;
     let month = crate::error::i32_arg(month, "month")?;
     let day = crate::error::i32_arg(day, "day")?;
@@ -116,12 +119,13 @@ pub fn galileo_nequick_delay(
 
     let receiver = Wgs84Geodetic::new(lat_deg * DEG_TO_RAD, lon_deg * DEG_TO_RAD, 0.0)
         .map_err(engine_error)?;
-    let epoch = instant_from_civil_fields(TimeScale::Gst, year, month, day, hour, minute, second)
-        .map_err(|error| {
-        let error = time_input_error(error);
-        let message = error.to_string();
-        crate::tropo::time_model_error_with(error, "Error", &message)
-    })?;
+    let epoch = instant_from_civil_fields(scale, year, month, day, hour, minute, second).map_err(
+        |error| {
+            let error = time_input_error(error);
+            let message = error.to_string();
+            crate::tropo::time_model_error_with(error, "Error", &message)
+        },
+    )?;
     let model = IonoModel::GalileoNequickG(GalileoNequickCoeffs { ai0, ai1, ai2 });
     ionosphere_delay(
         receiver,
