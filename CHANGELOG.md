@@ -52,6 +52,7 @@
 - `hasBroadcastContext` of a `RinexSppSource` is `true` for a navigation product as its ephemeris. It was `false`.
 - `dgnssApply` and the differential solve match corrections by satellite: a rover row `G5` takes the correction of `G05`. It was dropped.
 - `galileoNequickDelay` converts its civil time from the stated `TimeScale` to Galileo System Time. The numbers went into the model as they were, in every scale. Pass `TimeScale.Gst` with the same numbers for the delay as before; for a time in UTC the delay changes by at most about 0.06 %.
+- A call copies the options and the lookups that it gets as handles: `PppRaimConfig`, `PppCycleSlipConfig`, `PppTecConfig`, `PppCorrectionLookup`, `PppRangeCorrections`, `PppReceiverAntennaOptions`, `PppSatelliteClockCorrections`, `PppKinematicConfig` and its parts, `ExactEpoch`, `CartesianState`, `ObservationFilter`, `SignalPolicy`, `AirborneModel`, `DegradationParams`, and the parts of an `Opm`. The caller can use them again and frees them. A call used them up, so a second one with the same handle threw.
 
 ## [4.15.0] - 2026-12-28
 

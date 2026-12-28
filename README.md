@@ -1005,7 +1005,8 @@ end of every accepted step. State `IntegrationMethod.DormandPrince54` for a
 continuous solution.
 
 Classes that have core value equality expose `equals(other)`. Return values
-owned by a class use `free()` or `Symbol.dispose`. Typed failures carry
+owned by a class use `free()` or `Symbol.dispose`: the caller frees every handle
+it created or got. A call copies a handle that it takes as an option. Typed failures carry
 the engine message and structured `kind` and `detail` properties.
 
 ## Capabilities
