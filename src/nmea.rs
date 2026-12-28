@@ -518,6 +518,23 @@ mod diagnostic_mapping_tests {
     }
 }
 
+/// Why a line was not read, for the reports of other readers.
+#[derive(Serialize)]
+pub(crate) struct SkipJs {
+    reason: String,
+    #[serde(flatten)]
+    detail: SkipReasonJs,
+}
+
+impl From<&SkipReason> for SkipJs {
+    fn from(reason: &SkipReason) -> Self {
+        Self {
+            reason: format!("{reason:?}"),
+            detail: skip_reason_js(reason),
+        }
+    }
+}
+
 pub(crate) fn diagnostics_js(diagnostics: &Diagnostics) -> DiagnosticsJs {
     DiagnosticsJs {
         skip_count: diagnostics.skips.len(),

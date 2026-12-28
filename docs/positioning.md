@@ -70,7 +70,32 @@ corresponding epoch in GPS time or the ephemeris scale throws
 `PositioningError` with `detail.kind === "UNDEFINED_RECEIVE_TIME"`,
 `epochIndex`, `observationScale` and `targetScale`.
 
-## 4. SBAS
+## 4. SSR and SBAS
+
+A stream that arrives in parts is decoded with `RtcmStreamDecoder`:
+
+```js
+const decoder = new RtcmStreamDecoder();
+socket.onmessage = ({ data }) => {
+  for (const { message, error } of decoder.push(new Uint8Array(data))) {
+    if (error === null) handle(message);
+  }
+};
+```
+
+`finish()` reads the bytes that are left at the end; free the decoder then.
+
+`SsrCorrectionStore.queryCodeBias(satellite, signal, tJ2000S)` and
+`queryPhaseBias` give a bias with its `status`: only an `"available"` one
+applies. `signal` is a RINEX 3 code such as `"1C"`, or the number a stream
+sends with its source and system. `PppPhaseContinuity.queryPhaseBias` compares
+a phase bias with the arc of an ambiguity and says when the ambiguity has to
+start again. `evaluateVtec` gives the delay of the ionosphere model of the
+store, or says that there is no model for that time.
+
+`sbasUdreVarianceM2`, `sbasGiveVarianceM2`, `sbasSigmaFltM`, `sbasSigmaTropoM`
+and `sbasSigmaAirMultipathM` are the parts of the error model that
+`SbasErrorModel.fromStore` builds.
 
 `SbasCorrectionStore.unassignedMaskCorrections(geo)` returns, per 1-based PRN
 mask number, the corrections a GEO addressed to active mask bits that name no

@@ -54,6 +54,17 @@
 - `influencingViolations` in the continuity verdict of a merge: every finding that a window rests on, with its sources.
 - `sp3PreciseEphemerisPositioningAccuracySamples`: the variances with which a solve weights a product. `sp3EcefStateToEci`: the inertial state of an Earth-fixed state sample.
 - `receiverClockPhaseDeviations`: the receiver clock offsets of an observation file as phases for the Allan deviations.
+- `header`, `clockReference`, `sourceLines` and `skippedLines` of a `BiasSet`: what the file states about itself, the observables its satellite clocks refer to, and its lines, those that were not read with the reason. `slopeReference` of a `BiasRecord` is the time that a value with a slope refers to.
+- `receiverCodeOsbSeconds` and `receiverCodeDsbSeconds` of a `BiasSet`: the code biases of a receiver, for a whole system or for one satellite.
+- `setSinexHeader` and `setDcbMeta` of a `BiasSet`: what `toBiasSinex` and `toCodeDcb` need of a set that was read from the other format.
+- `ionosphereFreeCoefficients`: the factors of an ionosphere-free combination.
+- `parseCrinexStream` and `encodeCrinexStream`: a Compact RINEX file as records, with the values of every satellite.
+- `editHeader` of a `RinexObs` changes the station records of its header and says what they were.
+- `detectClockJumps`, `multipathCombinationM` and `multipathArcRmsM`: clock jumps with a stated threshold, and the multipath of series that are not in a file.
+- `RtcmStreamDecoder` decodes an RTCM 3 stream from the chunks in which it arrives.
+- `queryCodeBias`, `queryPhaseBias`, `codeBiasM` and `phaseBiasM` of an `SsrCorrectionStore`: the biases of a signal with their status and the reason for it. `queryPhaseBias` of a `PppPhaseContinuity` compares a phase bias with the arc in use. `ssrSignalKey` and `rinexSignalCode` name the signals.
+- `vtec`, `ingestVtec` and `evaluateVtec` of an `SsrCorrectionStore`: its ionosphere model, with a check of its age. `new SsrCorrectionStore(tag, { maxStalenessS, maxVtecStalenessS })` states the longest ages.
+- `sbasUdreVarianceM2`, `sbasGiveVarianceM2`, `sbasSigmaFltM`, `sbasSigmaTropoM` and `sbasSigmaAirMultipathM`: the parts of the SBAS error model. `singleFrequencyGroupDelayS` of an `SbasCorrectedEphemeris`: the group delay of the broadcast record behind a state.
 - `selectIonexAtInstant` and `selectIonexOverInstantRange`. `selectIonex` and `selectIonexOverRange` take a fraction of a second, which they refused.
 
 ### Changed

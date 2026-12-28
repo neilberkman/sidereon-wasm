@@ -623,7 +623,7 @@ pub(crate) fn exclusions_js(rows: &[SsrBiasExclusion]) -> Result<JsValue, JsValu
 #[wasm_bindgen]
 #[derive(Clone, Default)]
 pub struct PppPhaseContinuity {
-    tokens: BTreeMap<(String, SignalCode), PhaseContinuityToken>,
+    pub(crate) tokens: BTreeMap<(String, SignalCode), PhaseContinuityToken>,
 }
 
 #[derive(Serialize)]

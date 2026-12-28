@@ -48,6 +48,7 @@
   "Sp3#sppRobustFdeDriver": ["0 observations.[]"],
   "SsrCorrectionStore#ingestHasMt1": ["0"],
   "SsrCorrectionStore#ingestHasMt1WithReport": ["0"],
+  "SsrCorrectionStore#ingestVtec": ["0", "0 layers.[]"],
   "allanDeviation": ["0"],
   "alphaBetaApplyMeasurement": ["0"],
   "alphaBetaFilterStep": ["0"],

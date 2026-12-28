@@ -771,13 +771,20 @@ impl Default for SsrCorrectionStore {
 
 #[wasm_bindgen]
 impl SsrCorrectionStore {
-    /// Optional stable tag: omitted or 0 selects APC; 1 selects CoM.
+    /// Optional stable tag: omitted or 0 selects APC; 1 selects CoM. `options` states the
+    /// longest ages of the corrections and of the ionosphere model.
     #[allow(non_snake_case)]
     #[wasm_bindgen(constructor)]
-    pub fn new(referencePointTag: Option<f64>) -> Result<SsrCorrectionStore, JsValue> {
+    pub fn new(
+        referencePointTag: Option<f64>,
+        #[wasm_bindgen(unchecked_optional_param_type = "SsrCorrectionStoreOptions | null")]
+        options: JsValue,
+    ) -> Result<SsrCorrectionStore, JsValue> {
         let reference_point = reference_point_from_tag(referencePointTag)?;
+        let options = crate::ssr_bias::StoreOptions::from_js(options)?;
         Ok(SsrCorrectionStore {
-            inner: CoreSsrCorrectionStore::new().with_reference_point(reference_point),
+            inner: options
+                .apply(CoreSsrCorrectionStore::new().with_reference_point(reference_point))?,
             size_policy: SsrCorrectionSizePolicy::Strict,
             oversized: RefCell::new(Vec::new()),
         })
@@ -966,7 +973,7 @@ impl SsrRtcmIngest {
     }
 }
 
-fn gnss_week_tow(
+pub(crate) fn gnss_week_tow(
     week: u32,
     tow_s: f64,
     time_scale: Option<String>,
@@ -1048,6 +1055,10 @@ pub fn ssr_store_from_rtcm_strict(
 impl SsrCorrectionStore {
     pub(crate) fn core(&self) -> &CoreSsrCorrectionStore {
         &self.inner
+    }
+
+    pub(crate) fn core_mut(&mut self) -> &mut CoreSsrCorrectionStore {
+        &mut self.inner
     }
 
     pub(crate) fn record_oversized(&self, reports: Vec<SsrOversizedCorrection>) {

@@ -861,12 +861,12 @@ fn data_gap_js(gap: &ObservationDataGap) -> ObservationDataGapJs {
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
-struct ClockJumpJs {
+pub(crate) struct ClockJumpJs {
     epoch_index: usize,
     delta_s: f64,
 }
 
-fn clock_jump_js(jump: &ClockJump) -> ClockJumpJs {
+pub(crate) fn clock_jump_js(jump: &ClockJump) -> ClockJumpJs {
     ClockJumpJs {
         epoch_index: jump.epoch_index,
         delta_s: jump.delta_s,

@@ -10,6 +10,8 @@ const fixture = (name) => readFileSync(new URL(`../test/fixtures/${name}`, impor
 export const UNKNOWN = "unknownProperty";
 const x = { [UNKNOWN]: 1 };
 const frame = { kind: "wgs84", ...x };
+/** The number of a signal of an SSR stream. */
+const rawSignal = { source: "rtcmSsr", system: "GPS", index: 0, ...x };
 const vec = (...values) => Float64Array.of(...values);
 
 const sp3 = () => s.loadSp3(fixture("sp3/g02_ecef_two_epoch.sp3"));
@@ -121,6 +123,11 @@ export const calls = {
     const metadata = new s.OpmMetadata("A", "2026-9Z", "EARTH", "EME2000", "UTC");
     return new s.Opm(metadata, new s.OpmState(SPAN[0], ...POINT), null, null, null, [], x);
   },
+  "PppPhaseContinuity#queryPhaseBias 3": () =>
+    new s.PppPhaseContinuity().queryPhaseBias(new s.SsrCorrectionStore(), "a", "G01", rawSignal, 0),
+  "SsrCorrectionStore#phaseBiasM 1": () => new s.SsrCorrectionStore().phaseBiasM("G01", rawSignal),
+  "SsrCorrectionStore#queryPhaseBias 1": () =>
+    new s.SsrCorrectionStore().queryPhaseBias("G01", rawSignal, 0),
   "StrapdownMechanizer#setImuErrorModel 0": () =>
     new s.StrapdownMechanizer(navState).setImuErrorModel(x),
   "TrackFilter#stateInnovation 0": () => track().stateInnovation(x),
