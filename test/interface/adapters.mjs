@@ -195,21 +195,34 @@ function excludeRows(input, options, file) {
   };
 }
 
+function solveStatic(input, options, file) {
+  only(input, "navigation", "epochs");
+  const { navigation, epochs } = input;
+  const shared = solveOptions(options, ROW_OPTIONS);
+  const requests = epochs.map((epoch) => ({ ...rowRequest(epoch, {}, ROW_OPTIONS), ...shared }));
+  const solved = s.solveStatic(s.parseRinexNav(file(navigation)), requests);
+  return {
+    position_m: solved.positionM,
+    clocks_s: solved.perEpochClocks.map((clock) => clock.clockS),
+    used_satellites: solved.usedSats,
+  };
+}
+
 function solveDoppler(input, options, file) {
   only(input, "navigation", "time", "receiver_position_m", "observations");
-  const solved = s.solveVelocityBroadcast(
+  const solved = s.solveDopplerVelocity(
     s.parseRinexNav(file(input.navigation)),
     input.observations.map((row) =>
       rename(row, {
         satellite: "satelliteId",
-        doppler_hz: "value",
+        doppler_hz: "dopplerHz",
         carrier_hz: "carrierHz",
         satellite_clock_drift_s_s: "satClockDriftSS",
       }),
     ),
     vector(input.receiver_position_m),
     gpsTime(input.time),
-    { observable: "doppler", ...rename(options, { light_time: "lightTime", sagnac: "sagnac" }) },
+    rename(options, { light_time: "lightTime", sagnac: "sagnac" }),
   );
   return {
     velocity_m_s: solved.velocityMS,
@@ -678,6 +691,7 @@ export const adapters = {
   "spp.solve_assembled": solveAssembled,
   "spp.solve_rows": solveRows,
   "fde.solve_rows": excludeRows,
+  "static.solve": solveStatic,
   "velocity.solve_doppler": solveDoppler,
   "velocity.doppler_to_range_rate": rangeRate,
   "raim.check": checkIntegrity,
@@ -769,6 +783,7 @@ const KINDS = {
   unsupported: ["UT1_OUTSIDE_COVERAGE", "UT1_OUTSIDE_TABLE", "UNSUPPORTED"],
   propagation: ["SGP4", "NON_FINITE_OUTPUT", "RESONANCE_STEP_BUDGET"],
   no_solution: [
+    "TOO_FEW_MEASUREMENTS",
     ...["TOO_FEW_SATELLITES", "SINGULAR_GEOMETRY", "NO_COARSE_SOLUTION", "NO_CONVERGENCE"],
     ...["SOLUTION_REJECTED", "FAULT_UNRESOLVED", "RANK_DEFICIENT", "SINGULAR"],
   ],
@@ -783,6 +798,7 @@ const FIELD_OF_KIND = {
   EPOCH_REQUIRED: "utc_julian_date",
   INVALID_PRECISION: "fractional_digits",
   INVALID_WEIGHT: "weights",
+  EMPTY_EPOCHS: "epochs",
 };
 /** The errors of the readers of texts. The formatter of ISO 8601 shares the name of its reader. */
 const READERS = ["CdmError", "OemError", "OmmError", "OpmError", "Iso8601Error"];

@@ -205,7 +205,7 @@ fn fde_error_to_js(err: FdeError<ReceiverSolution, FdeSppError>) -> JsValue {
 /// accepted modes are `solution`, `unit`, and `bySatellite`. An explicitly
 /// empty legacy `weights` array keeps its unit-weight meaning. The default
 /// exclusion budget is one and the default candidate residual RMS cap is 100 m.
-pub fn fde(eph: &dyn EphemerisSource, request: JsValue) -> Result<FdeSolution, JsValue> {
+pub(crate) fn fde(eph: &dyn EphemerisSource, request: JsValue) -> Result<FdeSolution, JsValue> {
     if js_sys::Reflect::has(&request, &JsValue::from_str("maxIterations")).unwrap_or(false) {
         return Err(type_error(
             "maxIterations is unsupported; use maxExclusions",
@@ -315,4 +315,19 @@ pub fn fde(eph: &dyn EphemerisSource, request: JsValue) -> Result<FdeSolution, J
         iterations: result.iterations,
         raim,
     })
+}
+
+/// Solve a position over any ephemeris source and exclude faulty satellites.
+///
+/// `request` is the solve request plus the options of the test and the exclusion; see the
+/// `FdeRequest` type. With `robust` the solves reweight the satellites too. `Sp3.fde` and
+/// `BroadcastEphemeris.fde` are this call over the product.
+///
+/// The call is synchronous and blocks its thread; see `SppRequest`.
+#[wasm_bindgen(js_name = solveSppWithFde)]
+pub fn solve_spp_with_fde(
+    source: &crate::ephemeris_source::EphemerisSource,
+    #[wasm_bindgen(unchecked_param_type = "FdeRequest")] request: JsValue,
+) -> Result<FdeSolution, JsValue> {
+    source.with(|eph| fde(eph, request))
 }

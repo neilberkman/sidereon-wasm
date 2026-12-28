@@ -1450,6 +1450,7 @@ fn optional_staleness(options: &JsValue) -> Result<Option<StalenessPolicy>, JsVa
 #[wasm_bindgen]
 pub struct SsrCorrectedEphemeris {
     pub(crate) inner: SsrCorrectedEphemerisOwned,
+    broadcast: Arc<sidereon_core::ephemeris::BroadcastEphemeris>,
 }
 
 #[wasm_bindgen]
@@ -1523,7 +1524,10 @@ impl SsrCorrectedEphemeris {
         for provider in providers {
             inner = inner.allow_regional_provider(provider);
         }
-        Ok(Self { inner })
+        Ok(Self {
+            inner,
+            broadcast: Arc::clone(&broadcast.inner),
+        })
     }
 
     /// Return this source with a cloned ANTEX calibration for CoM-to-APC conversion.
@@ -1853,7 +1857,10 @@ impl SsrCorrectedEphemeris {
     /// View this SSR-corrected source as a polymorphic [`EphemerisSource`] handle.
     #[wasm_bindgen(js_name = asEphemerisSource)]
     pub fn as_ephemeris_source(&self) -> crate::ephemeris_source::EphemerisSource {
-        crate::ephemeris_source::EphemerisSource::from_ssr(self.inner.clone())
+        crate::ephemeris_source::EphemerisSource::from_ssr(
+            self.inner.clone(),
+            Arc::clone(&self.broadcast),
+        )
     }
 
     /// Satellite ECEF velocity in m/s at a split transmission epoch for the record selected at reception.

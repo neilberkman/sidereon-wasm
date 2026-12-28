@@ -197,5 +197,10 @@
   "validateAgainstSp3Ids": ["0 []"],
   "velocityMatchOutage": ["0 []", "1"],
   "velocityMidas": ["0 frame.reference", "0 samples.[]"],
-  "weightVector": ["0 []"]
+  "weightVector": ["0 []"],
+  "solveSpp": ["1 observations.[]"],
+  "solveSppBatch": ["1 [].observations.[]"],
+  "solveSppWithFde": ["1 observations.[]"],
+  "dgnssCorrections": ["1 baseObservations.[]"],
+  "solveWithFallback": ["2 observations.[]", "4 observations.[]"]
 }

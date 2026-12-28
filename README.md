@@ -756,6 +756,30 @@ receive label, has to be the instant of `tRxJ2000S`, in the time system of the
 file or of the source; a solve refuses another instant with a `RangeError`. A
 label that states `tRxJ2000S` itself preserves its fractional seconds.
 
+Every solve over an ephemeris takes any source: `Sp3`, `BroadcastEphemeris`,
+samples, interpolants, SSR-corrected and SBAS-corrected ephemerides, or a
+function of yours:
+
+```js
+const source = new EphemerisFunctionSource(
+  (satellite, tJ2000S, remainderS) => {
+    const state = myStates.at(satellite, tJ2000S + remainderS);
+    return state && { positionEcefM: state.position, clockS: state.clock };
+  },
+  { timeScale: TimeScale.Gpst },
+);
+const solution = solveSpp(source, request);
+source.free();
+```
+
+`null` stands for a satellite without a state. An exception of the function ends
+the solve and is thrown as it is. `new IonosphereSetSource(source, { gps, galileo })`
+adds ionosphere coefficients to a source. Free both like every handle; the source
+inside stays yours.
+
+`solveSpp(source, request, { strategy })` solves in another operation order;
+`describeEstimationStrategy("spp", strategy)` says which.
+
 NeQuick-G is exact by default: the exact value of the published equations for the
 given inputs, rounded once to the nearest double. One ray takes about 0.5 ms in
 Node.js on an Apple M4. `nequickGArithmetic: "fast"` uses double

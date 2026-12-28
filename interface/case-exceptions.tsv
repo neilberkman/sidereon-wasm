@@ -8,10 +8,6 @@ sgp4.minutes_epoch	*	SGP4 takes times in UTC, not minutes since the epoch of the
 sgp4.minutes_six_hours	*	SGP4 takes times in UTC, not minutes since the epoch of the elements
 sgp4.not_an_element_set	*	SGP4 takes times in UTC, not minutes since the epoch of the elements
 broadcast.read_header	glonass_channels	the store has the channel of each record, not the table by slot
-static.duplicate_satellite	*	the solve of several epochs takes a precise product, not broadcast ephemerides
-static.no_epochs	*	the solve of several epochs takes a precise product, not broadcast ephemerides
-static.two_epochs	*	the solve of several epochs takes a precise product, not broadcast ephemerides
-static.two_satellites	*	the solve of several epochs takes a precise product, not broadcast ephemerides
 time.from_week_bdt	*	no conversion between a calendar time and week and time of week
 time.from_week_gpst	*	no conversion between a calendar time and week and time of week
 time.from_week_tow_not_finite	*	no conversion between a calendar time and week and time of week

@@ -526,7 +526,7 @@ test("solveStaticReferenceStationRinex solves the real WTZR/WTZZ static coordina
   );
   const referencePositionM = baseArpM;
   const maxEpochs = 24;
-  const sol = solveStaticReferenceStationRinex(sp3, baseObs, roverObs, {
+  const config = {
     referencePositionM,
     enableCodeDgnss: false,
     enableCarrierRtk: true,
@@ -545,7 +545,10 @@ test("solveStaticReferenceStationRinex solves the real WTZR/WTZZ static coordina
         },
       },
     },
-  });
+  };
+  const sol = solveStaticReferenceStationRinex(sp3, baseObs, roverObs, config);
+  using source = sp3.asEphemerisSource();
+  assert.deepEqual(solveStaticReferenceStationRinex(source, baseObs, roverObs, config), sol);
 
   assert.equal(sol.mode, "carrierFixed");
   assert.equal(sol.fixStatus, "carrierFixed");

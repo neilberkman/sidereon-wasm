@@ -33,7 +33,8 @@ use sidereon_core::atmosphere::IonexEpochError;
 use sidereon_core::ephemeris::Sp3 as CoreSp3;
 use sidereon_core::positioning::{
     solve_with_fallback_with_options as core_solve_with_fallback_with_options, BroadcastReason,
-    FallbackOptions, FallbackPolicyError, FixSource, NequickGArithmeticSource,
+    FallbackOptions, FallbackPolicyError, FixSource, NequickGArithmeticSource, SolvePolicy,
+    DEFAULT_WITH_GEODETIC,
 };
 use sidereon_core::staleness::{
     select_ionex, select_ionex_over_range, select_sp3, select_sp3_over_range, DegradationKind,
@@ -42,7 +43,7 @@ use sidereon_core::staleness::{
 use sidereon_core::Error as CoreError;
 use sidereon_core::GnssSatelliteId;
 
-use crate::error::{engine_error, require_finite, type_error};
+use crate::error::{engine_error, reject_unused, require_finite, stated, type_error};
 use crate::ionex::{slant_delay_at_rtklib_epoch_deg, slant_delay_deg, Ionex};
 use crate::positioning_error::{
     fallback_detail, positioning_error, spp_detail, PositioningErrorDetail,
@@ -773,7 +774,7 @@ impl BroadcastEphemeris {
     /// The call is synchronous and blocks its thread; see `SppRequest`.
     #[wasm_bindgen(js_name = solveBroadcast)]
     pub fn solve_broadcast(&self, request: JsValue) -> Result<SppSolution, JsValue> {
-        spp::solve_broadcast(self, request)
+        spp::solve(self.inner.as_ref(), request)
     }
 
     /// Run fault detection and exclusion against this broadcast ephemeris.
@@ -799,6 +800,11 @@ impl BroadcastEphemeris {
 /// [`SourcedSolution`]; throws a typed fallback `Error` if the chosen path's
 /// solve fails.
 ///
+/// `broadcastRequest` states other models for the broadcast solve, such as ionosphere
+/// coefficients. It has to have the observations, the code and the receive time of
+/// `request`, and is read only when the broadcast solve runs. `withGeodetic` and the
+/// limits are those of `request`; other ones in `broadcastRequest` are refused.
+///
 /// The call is synchronous and blocks its thread; see `SppRequest`.
 #[wasm_bindgen(js_name = solveWithFallback)]
 pub fn solve_with_fallback_js(
@@ -806,9 +812,37 @@ pub fn solve_with_fallback_js(
     broadcast: &BroadcastEphemeris,
     #[wasm_bindgen(unchecked_param_type = "SppRequestArgument")] request: JsValue,
     #[wasm_bindgen(unchecked_optional_param_type = "StalenessPolicyInput | null")] policy: JsValue,
+    #[wasm_bindgen(unchecked_optional_param_type = "SppRequest | null")] broadcast_request: JsValue,
 ) -> Result<SourcedSolution, JsValue> {
     let staleness = parse_policy(policy)?;
     let call = spp::solve_call(request, broadcast.inner.as_ref())?;
+    let own = if broadcast_request.is_undefined() || broadcast_request.is_null() {
+        None
+    } else {
+        let default = SolvePolicy::default();
+        let own = spp::solve_call(broadcast_request, broadcast.inner.as_ref())?;
+        reject_unused(
+            "solveWithFallback, which takes it from request",
+            &[
+                stated(
+                    "broadcastRequest.withGeodetic",
+                    Some(own.with_geodetic),
+                    &[call.with_geodetic, DEFAULT_WITH_GEODETIC],
+                ),
+                stated(
+                    "a limit or the coarse search of broadcastRequest",
+                    Some(own.policy),
+                    &[call.policy, default],
+                ),
+                stated(
+                    "broadcastRequest.nequickGArithmetic",
+                    Some(own.arithmetic),
+                    &[call.arithmetic, Default::default()],
+                ),
+            ],
+        )?;
+        Some(own.inputs)
+    };
     let core: Vec<_> = precise.into_iter().map(|p| p.inner).collect();
     let sourced = core_solve_with_fallback_with_options(
         &core,
@@ -818,7 +852,8 @@ pub fn solve_with_fallback_js(
         FallbackOptions::default()
             .with_staleness(staleness)
             .with_geodetic(call.with_geodetic)
-            .with_policy(Some(call.policy)),
+            .with_policy(Some(call.policy))
+            .with_broadcast_inputs(own.as_ref()),
     )
     .map_err(|e| fallback_error(&e))?;
     Ok(SourcedSolution {

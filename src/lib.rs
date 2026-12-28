@@ -54,6 +54,7 @@ mod equinoctial;
 mod error;
 mod error_metrics;
 mod estimation;
+mod estimation_strategy;
 mod events;
 mod exact;
 mod exact_cache;
@@ -242,7 +243,9 @@ pub use data_distribution::{
     EarthOrientationProduct, GnssDistributionLocation, GnssExactProductSet, GnssProductIdentity,
     NominalIssue, Sp3ContentStartConvention,
 };
-pub use dgnss::{dgnss_apply, AppliedCorrections, CorrectionEntry, DgnssSolution};
+pub use dgnss::{
+    dgnss_apply, dgnss_corrections, dgnss_solve, AppliedCorrections, CorrectionEntry, DgnssSolution,
+};
 pub use dop::{
     azimuth_elevation_rtklib, dop_rtklib, dop_with_convention_js, error_ellipse_2, gnss_dop,
     gnss_dop_at_epoch, gnss_dop_series, gnss_dop_series_window, gnss_passes,
@@ -257,7 +260,7 @@ pub use eclipse_season::{
 };
 pub use elements::{coe2rv, rv2coe};
 pub use emission_media::{emission_media_status_label, EmissionMediaBatch, EmissionMediaStatus};
-pub use ephemeris_source::EphemerisSource;
+pub use ephemeris_source::{EphemerisFunctionSource, EphemerisSource, IonosphereSetSource};
 pub use equinoctial::{
     coe2eq, coe2mee, eq2coe, eq2rv, mee2coe, mee2rv, rv2eq, rv2mee, RetrogradeFactor,
 };
@@ -275,6 +278,7 @@ pub use estimation::{
     nis_gate, nis_gate_threshold, normalized_innovation, smooth_track_rts, SmoothedTrack,
     TrackFilter, TrackFilterConfig, TrackRtsHistory, TrackRtsHistoryBuilder,
 };
+pub use estimation_strategy::{ambiguity_id_policy, describe_estimation_strategy};
 pub use events::{
     angular_separation, angular_separation_coords, beta_angle, beta_angle_from_state,
     earth_angular_radius, eclipse_status, moon_angle, phase_angle, position_angle, shadow_fraction,
@@ -426,9 +430,10 @@ pub use observables::{
     predict_batch_broadcast, predict_batch_sp3, predict_batch_with_media,
     predict_batch_with_media_broadcast, predict_batch_with_media_sp3, predict_with_media,
     predict_with_media_broadcast, predict_with_media_sp3, pseudorange_variance,
-    range_rate_to_doppler, replica, rinex_band_frequency_hz_js, rinex_band_wavelength_m_js,
-    rinex_observation_frequency_hz_js, rinex_observation_wavelength_m_js, sigmas,
-    slip_reason_label, smooth_code, smooth_iono_free_code, snr_post_db, solve_velocity,
+    range_rate_to_doppler, replica, residual_diagnostics, rinex_band_frequency_hz_js,
+    rinex_band_wavelength_m_js, rinex_observation_frequency_hz_js,
+    rinex_observation_wavelength_m_js, sigmas, slip_reason_label, smooth_code,
+    smooth_iono_free_code, snr_post_db, solve_doppler_velocity, solve_velocity,
     solve_velocity_broadcast, wavelength_m_js, weight_vector, wide_lane_cycles,
     wide_lane_wavelength, AcquisitionGrid, AcquisitionResult, CarrierPair, CorrelationResult,
     IonoFreePseudorangeResult, IonoFreeSmoothResult, MediaPredictedObservables, PredictBatch,
@@ -540,7 +545,7 @@ pub use prediction_quality::{
 pub use propagation::{
     propagate_state, propagate_state_with_space_weather, Ephemeris, StatePropagator,
 };
-pub use qc::FdeSolution;
+pub use qc::{solve_spp_with_fde, FdeSolution};
 pub use raim::{raim, raim_fde_design_js, raim_for_solution};
 pub use reduced_orbit::{
     fit_gcrs_trust_region, fit_piecewise_reduced_orbit, fit_piecewise_reduced_orbit_sp3,
@@ -667,12 +672,12 @@ pub use spk::{
     spk_inertial_frame_name, spk_inertial_frame_rotation, Spk, SpkKernels, SpkSegment, SpkState,
 };
 pub use spp::{
-    doppler_earth_rotation_label, solve_rtklib, solve_spp_from_rinex_obs_js,
-    solve_spp_with_doppler_velocity_with_options, solve_spp_with_placement_pseudoranges,
-    solve_spp_with_ssr_exact_epoch_js, solve_with_exact_epoch_js, spp_inputs_from_rinex_obs_js,
-    spp_inputs_from_rtcm_msm, DopplerEarthRotation, RinexSppSolutionBatch, RinexSppSource,
-    RtklibFaultExclusion, RtklibSppOptions, RtklibSppSolution, SppBatchSolution,
-    SppDopplerSolution, SppSolution,
+    doppler_earth_rotation_label, solve_rtklib, solve_spp, solve_spp_batch,
+    solve_spp_from_rinex_obs_js, solve_spp_with_doppler_velocity_with_options,
+    solve_spp_with_placement_pseudoranges, solve_spp_with_ssr_exact_epoch_js,
+    solve_with_exact_epoch_js, spp_inputs_from_rinex_obs_js, spp_inputs_from_rtcm_msm,
+    DopplerEarthRotation, RinexSppSolutionBatch, RinexSppSource, RtklibFaultExclusion,
+    RtklibSppOptions, RtklibSppSolution, SppBatchSolution, SppDopplerSolution, SppSolution,
 };
 pub use ssr::{
     decode_ssr, ssr_corrected_state, ssr_corrected_state_exact, ssr_source_label,

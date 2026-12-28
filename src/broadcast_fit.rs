@@ -544,10 +544,11 @@ pub fn fit_broadcast_ephemeris(
     let satellite = GnssSatelliteId::from_str(satellite)
         .map_err(|e| type_error(&format!("invalid satellite token {satellite:?}: {e}")))?;
     let options = parse_options(options)?;
-    let inner =
-        core_bf::fit_broadcast_ephemeris(source.as_ephemeris(), satellite, toe.core(), &options)
-            .map_err(fit_error)?;
-    Ok(BroadcastFit { inner })
+    source.with(|source| {
+        core_bf::fit_broadcast_ephemeris(source, satellite, toe.core(), &options)
+            .map(|inner| BroadcastFit { inner })
+            .map_err(fit_error)
+    })
 }
 
 /// Assess differences between a GPS LNAV or CNAV [`BroadcastRecordJs`] and
@@ -563,9 +564,9 @@ pub fn broadcast_record_fit_accuracy(
     options: JsValue,
 ) -> Result<JsValue, JsValue> {
     let options = parse_options(options)?;
-    let accuracy =
-        core_bf::broadcast_record_fit_accuracy(source.as_ephemeris(), &record.inner, &options)
-            .map_err(fit_error)?;
+    let accuracy = source.with(|source| {
+        core_bf::broadcast_record_fit_accuracy(source, &record.inner, &options).map_err(fit_error)
+    })?;
     to_js(&BroadcastFitAccuracyJs::from(accuracy))
 }
 
@@ -580,18 +581,6 @@ pub fn quantize_broadcast_record(record: &BroadcastRecordJs) -> Result<Broadcast
 
 #[wasm_bindgen(typescript_custom_section)]
 const TS_BROADCAST_FIT: &str = r#"
-export type EphemerisSourceInput =
-    | EphemerisSource
-    | Sp3
-    | BroadcastEphemeris
-    | PreciseEphemerisInterpolant
-    | PreciseInterpolantArtifact
-    | PreciseEphemerisSampleSource
-    | SsrCorrectedEphemeris
-    | SbasCorrectedEphemeris
-    | Sp3Selection
-    | RinexSppSource;
-
 export type BroadcastFitMessageInput =
     | BroadcastFitMessage
     | "gpsLnav"

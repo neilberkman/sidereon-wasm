@@ -15,19 +15,22 @@ use sidereon_core::astro::time::{
     timescale_offset_at_s, ExactEpoch, RtklibEpoch as CoreRtklibEpoch, TimeScale as CoreTimeScale,
 };
 use sidereon_core::atmosphere::NequickGArithmetic;
-use sidereon_core::ephemeris::{BroadcastEphemeris as CoreBroadcastStore, Sp3 as CoreSp3};
+use sidereon_core::ephemeris::BroadcastEphemeris as CoreBroadcastStore;
+use sidereon_core::estimation::{EstimateError, EstimateInput, EstimateOutput, Technique};
 use sidereon_core::positioning::{
-    solve_spp_batch_serial,
     solve_spp_from_rinex_obs_exact_with_policy as core_solve_spp_from_rinex_obs_exact_with_policy,
     solve_with_doppler_velocity_with_policy as core_solve_with_doppler_velocity_with_policy,
+    solve_with_exact_epoch_and_policy,
     solve_with_placement_pseudoranges_and_policy as core_solve_with_placement_pseudoranges_and_policy,
+    solve_with_policy, solve_with_solver_and_policy,
     spp_inputs_from_rinex_obs as core_spp_inputs_from_rinex_obs, AppliedIonosphere, Corrections,
     DopplerEarthRotation as CoreDopplerEarthRotation, DopplerObservation,
     DopplerVelocityOptions as CoreDopplerVelocityOptions, EphemerisSource, ExactSolveInputs,
     GalileoNequickCoeffs, KlobucharCoeffs, NequickGArithmeticSource, Observation, PseudorangeCode,
-    QzssClock, ReceiverSolution, RejectionReason, RinexSppAssemblySource, RinexSppEpochSolution,
-    RinexSppOptions as CoreRinexSppOptions, RinexSppSource as CoreRinexSppSource, RobustConfig,
-    SolveInputs, SolvePolicy, SppDopplerSolution as CoreSppDopplerSolution,
+    QzssClock, ReceiverSolution, RejectionReason, RinexSppAssemblySource,
+    RinexSppEpochInputs as CoreRinexSppEpochInputs, RinexSppEpochSolution,
+    RinexSppOptions as CoreRinexSppOptions, RobustConfig, RtcmSppEpochInputs, SolveInputs,
+    SolvePolicy, SolvePolicyError, SppDopplerSolution as CoreSppDopplerSolution,
     SppPlacementOptions as CoreSppPlacementOptions, SurfaceMet, TroposphereModel, DEFAULT_HUBER_K,
     DEFAULT_ROBUST_MAX_OUTER, DEFAULT_ROBUST_OUTER_TOL_M, DEFAULT_ROBUST_SCALE_FLOOR_M,
     DEFAULT_WITH_GEODETIC,
@@ -42,23 +45,22 @@ use sidereon_core::ssr::{MissingCorrectionAction, SsrCorrectedEphemeris, SsrFall
 use sidereon_core::{GnssSatelliteId, GnssSystem};
 
 use crate::dop::Dop;
-use crate::ephemeris_source::EphemerisSource as JsEphemerisSource;
+use crate::ephemeris_source::{AnySource, AssemblyCall, EphemerisSource as JsEphemerisSource};
 use crate::error::{
     engine_error, enum_arg, fits_memory, index_arg, range_error, reject_unknown_keys,
     reject_unused, stated, type_error, typed_error, u8_arg,
 };
+use crate::estimation_strategy::estimate;
 use crate::frames::{ExactEpochValue, RtklibEpoch, TimeScale};
 use crate::geometry_quality::GeometryQuality;
 use crate::ionosphere::NequickGArithmeticInput;
 use crate::marshal::{mat3_flat, same_second};
 use crate::observables::VelocitySolution;
 use crate::positioning_error::{
-    detail_to_js, facade_error, positioning_error, rinex_spp_detail, solve_policy_detail,
-    PositioningErrorDetail,
+    detail_to_js, positioning_error, rinex_spp_detail, solve_policy_detail, PositioningErrorDetail,
 };
 use crate::rinex_nav::BroadcastEphemeris;
 use crate::rinex_obs::RinexObs;
-use crate::sp3::Sp3;
 use crate::ssr::SsrCorrectionStore;
 
 fn to_js<T: Serialize>(value: &T) -> Result<JsValue, JsValue> {
@@ -1110,6 +1112,7 @@ fn make_policy(
 }
 
 const SPP_REQUEST_KEYS: &[&str] = &[
+    "epochIndex",
     "observations",
     "tRxJ2000S",
     "tRxSecondOfDayS",
@@ -1293,24 +1296,33 @@ pub(crate) fn solve_call(
     })
 }
 
-pub(crate) fn solve_broadcast(
-    eph: &BroadcastEphemeris,
-    request: JsValue,
-) -> Result<SppSolution, JsValue> {
-    use sidereon_core::positioning::{solve_with_exact_epoch_and_policy, solve_with_policy};
+/// The solver of the trust region or the strategy of a solve.
+#[derive(Deserialize, Default)]
+#[serde(rename_all = "camelCase", default)]
+struct SppSolveOptions {
+    strategy: Option<String>,
+    solver: Option<String>,
+}
 
-    let (req, sbas_iono) = spp_request(request)?;
-    let (inputs, with_geodetic) = build_solve_inputs(&req, sbas_iono, eph.inner.as_ref())?;
-    let epoch = req
-        .epoch
+/// The receive epoch of the request, where it states `tRxJ2000S` itself.
+fn exact_epoch(req: &SppRequest, inputs: &SolveInputs) -> Option<ExactEpoch> {
+    req.epoch
         .as_ref()
         .and_then(RinexSppEpochTimeObject::exact)
-        .filter(|epoch| epoch.j2000_seconds() == inputs.t_rx_j2000_s);
-    let policy = build_policy(&req)?;
-    let source = req.source(eph.inner.as_ref());
-    match epoch {
+        .filter(|epoch| epoch.j2000_seconds() == inputs.t_rx_j2000_s)
+}
+
+/// Solve one epoch at its exact receive time where the request states one.
+fn solve_at(
+    source: &dyn EphemerisSource,
+    inputs: SolveInputs,
+    receive_epoch: Option<ExactEpoch>,
+    with_geodetic: bool,
+    policy: SolvePolicy,
+) -> Result<ReceiverSolution, SolvePolicyError> {
+    match receive_epoch {
         Some(receive_epoch) => solve_with_exact_epoch_and_policy(
-            &source,
+            source,
             &ExactSolveInputs {
                 inputs,
                 receive_epoch,
@@ -1318,49 +1330,129 @@ pub(crate) fn solve_broadcast(
             with_geodetic,
             policy,
         ),
-        None => solve_with_policy(&source, &inputs, with_geodetic, policy),
+        None => solve_with_policy(source, &inputs, with_geodetic, policy),
+    }
+}
+
+/// Marshal one SPP request and solve it over `eph`.
+pub(crate) fn solve(eph: &dyn EphemerisSource, request: JsValue) -> Result<SppSolution, JsValue> {
+    solve_with_options(eph, request, SppSolveOptions::default())
+}
+
+fn solve_with_options(
+    eph: &dyn EphemerisSource,
+    request: JsValue,
+    options: SppSolveOptions,
+) -> Result<SppSolution, JsValue> {
+    let (req, sbas_iono) = spp_request(request)?;
+    let (inputs, with_geodetic) = build_solve_inputs(&req, sbas_iono, eph)?;
+    let policy = build_policy(&req)?;
+    let source = req.source(eph);
+    let strategy = crate::estimation_strategy::stated(Technique::Spp, options.strategy)?;
+    let solver = crate::estimation_strategy::stated_solver(options.solver)?;
+    match (strategy, solver) {
+        (Some(_), Some(_)) => {
+            return Err(type_error(
+                "state strategy or solver, not both: a strategy has a solver of its own",
+            ))
+        }
+        (Some(strategy), None) => match estimate(
+            EstimateInput::Spp {
+                eph: &source,
+                inputs: &inputs,
+                with_geodetic,
+                policy,
+            },
+            strategy,
+        ) {
+            Ok(EstimateOutput::Spp(solution)) => Ok(*solution),
+            Err(EstimateError::Spp(error)) => Err(error),
+            Ok(_) => return Err(engine_error("the strategy gave another solution")),
+            Err(error) => return Err(engine_error(format!("{error:?}"))),
+        },
+        (None, Some(solver)) => {
+            solve_with_solver_and_policy(&source, &inputs, with_geodetic, solver, policy)
+        }
+        (None, None) => {
+            let receive_epoch = exact_epoch(&req, &inputs);
+            solve_at(&source, inputs, receive_epoch, with_geodetic, policy)
+        }
     }
     .map(SppSolution::from_inner)
     .map_err(|error| positioning_error(&solve_policy_detail(&error)))
 }
 
-/// Marshal one SPP request and solve against `eph` under the request's
-/// [`SolvePolicy`] (coarse-search seeds, PDOP ceiling) and inputs (Huber/IRLS).
-pub fn solve(eph: &CoreSp3, request: JsValue) -> Result<SppSolution, JsValue> {
-    let (req, sbas_iono) = spp_request(request)?;
-    let (inputs, with_geodetic) = build_solve_inputs(&req, sbas_iono, eph)?;
-    let policy = build_policy(&req)?;
-
-    // Serial reference path: solve_spp, never the rayon batch variant.
-    let solution = sidereon::solve_spp(&req.source(eph), &inputs, with_geodetic, policy)
-        .map_err(|e| facade_error(&e))?;
-
-    Ok(SppSolution { inner: solution })
+/// Solve a receiver position from pseudoranges over any ephemeris source.
+///
+/// `request` is one epoch of observations with the corrections and limits of the solve;
+/// see the `SppRequest` type. `Sp3.solveSpp` and `BroadcastEphemeris.solveBroadcast` are
+/// this call over the product.
+///
+/// `options.strategy` solves in another operation order: `"reference"`, the default, takes
+/// the least-squares steps of RTKLIB, `"ownedDeterministic"` a trust region of scalar
+/// operations in a fixed order, and `"canonical"` the light time iterated until it
+/// converges and the geodetic frame in closed form. `options.solver` names the solver of
+/// the trust region alone, see `SolverRecipe`. One of the two can be stated. A solve with
+/// either is at `tRxJ2000S` and reads no fraction of a second from `epoch`.
+///
+/// The call is synchronous and blocks its thread; see `SppRequest`.
+#[wasm_bindgen(js_name = solveSpp)]
+pub fn solve_spp(
+    source: &JsEphemerisSource,
+    #[wasm_bindgen(unchecked_param_type = "SppRequestArgument")] request: JsValue,
+    #[wasm_bindgen(unchecked_optional_param_type = "SppSolveOptions | null")] options: JsValue,
+) -> Result<SppSolution, JsValue> {
+    let options = if options.is_undefined() || options.is_null() {
+        SppSolveOptions::default()
+    } else {
+        crate::decode::from_value(options)
+            .map_err(|e| type_error(&format!("invalid SPP solve options: {e}")))?
+    };
+    source.with(|eph| solve_with_options(eph, request, options))
 }
 
+/// Solve a batch of independent epochs over one ephemeris source.
+///
+/// `epochs` is an array of `SppRequest` objects and `options` the `SppBatchOptions` that
+/// replace those of every epoch. The result has one entry for each epoch, a solution or
+/// the failure of that epoch.
+///
+/// The call is synchronous and blocks its thread; see `SppBatchOptions`.
+#[wasm_bindgen(js_name = solveSppBatch)]
+pub fn solve_spp_batch(
+    source: &JsEphemerisSource,
+    #[wasm_bindgen(unchecked_param_type = "readonly SppRequest[]")] epochs: JsValue,
+    #[wasm_bindgen(unchecked_optional_param_type = "SppBatchOptions | null")] options: JsValue,
+) -> Result<SppBatchSolution, JsValue> {
+    source.with(|eph| solve_batch(eph, epochs, options))
+}
+
+/// Solve a receiver position at a receive time given without rounding, over any
+/// ephemeris source.
+///
 /// The call is synchronous and blocks its thread; see `SppRequest`.
 #[wasm_bindgen(js_name = solveWithExactEpoch)]
 pub fn solve_with_exact_epoch_js(
-    eph: &crate::sp3::Sp3,
+    source: &JsEphemerisSource,
     #[wasm_bindgen(unchecked_param_type = "SppRequestArgument")] request: JsValue,
     receive_epoch: &ExactEpochValue,
 ) -> Result<SppSolution, JsValue> {
     let (req, sbas_iono) = spp_request(request)?;
-    let (inputs, with_geodetic) =
-        build_solve_inputs_at(&req, sbas_iono, &eph.inner, Some(receive_epoch.core()))?;
     let policy = build_policy(&req)?;
-    let exact_inputs = ExactSolveInputs {
-        inputs,
-        receive_epoch: receive_epoch.core(),
-    };
-    let solution = sidereon::positioning::solve_with_exact_epoch_and_policy(
-        &req.source(&eph.inner),
-        &exact_inputs,
-        with_geodetic,
-        policy,
-    )
-    .map_err(|error| positioning_error(&solve_policy_detail(&error)))?;
-    Ok(SppSolution { inner: solution })
+    let receive_epoch = receive_epoch.core();
+    source.with(|eph| {
+        let (inputs, with_geodetic) =
+            build_solve_inputs_at(&req, sbas_iono, eph, Some(receive_epoch))?;
+        solve_at(
+            &req.source(eph),
+            inputs,
+            Some(receive_epoch),
+            with_geodetic,
+            policy,
+        )
+        .map(SppSolution::from_inner)
+        .map_err(|error| positioning_error(&solve_policy_detail(&error)))
+    })
 }
 
 /// The call is synchronous and blocks its thread; see `SppRequest`.
@@ -1416,7 +1508,7 @@ pub fn solve_spp_with_ssr_exact_epoch_js(
     Ok(SppSolution { inner: solution })
 }
 
-fn build_doppler_observations(
+pub(crate) fn build_doppler_observations(
     value: JsValue,
     strict_keys: bool,
 ) -> Result<Vec<DopplerObservation>, JsValue> {
@@ -1454,8 +1546,8 @@ fn build_doppler_observations(
 
 /// Marshal one SPP request and a Doppler row array into the core fused
 /// position/velocity entry point.
-pub fn solve_with_doppler_velocity(
-    eph: &CoreSp3,
+pub(crate) fn solve_with_doppler_velocity(
+    eph: &dyn AnySource,
     request: JsValue,
     doppler_observations: JsValue,
 ) -> Result<SppDopplerSolution, JsValue> {
@@ -1465,16 +1557,13 @@ pub fn solve_with_doppler_velocity(
     solve_doppler(eph, &req, sbas_iono, &doppler_observations, options)
 }
 
-fn solve_doppler<E>(
-    eph: &E,
+fn solve_doppler(
+    eph: &dyn AnySource,
     req: &SppRequest,
     sbas_iono: Option<SbasIonoGrid>,
     doppler_observations: &[DopplerObservation],
     options: CoreDopplerVelocityOptions,
-) -> Result<SppDopplerSolution, JsValue>
-where
-    E: EphemerisSource + sidereon_core::observables::ObservableEphemerisSource,
-{
+) -> Result<SppDopplerSolution, JsValue> {
     let (inputs, with_geodetic) = build_solve_inputs(req, sbas_iono, eph)?;
     let inner = core_solve_with_doppler_velocity_with_policy(
         &req.source(eph),
@@ -1605,15 +1694,12 @@ pub(crate) fn solve_with_placement_pseudoranges_for_eph(
     Ok(SppSolution { inner })
 }
 
-pub(crate) fn solve_with_doppler_velocity_with_options_for_eph<E>(
-    eph: &E,
+pub(crate) fn solve_with_doppler_velocity_with_options_for_eph(
+    eph: &dyn AnySource,
     request: JsValue,
     doppler_observations: JsValue,
     options: JsValue,
-) -> Result<SppDopplerSolution, JsValue>
-where
-    E: EphemerisSource + sidereon_core::observables::ObservableEphemerisSource,
-{
+) -> Result<SppDopplerSolution, JsValue> {
     reject_unknown_spp_request_keys(&request)?;
     let (req, sbas_iono) = spp_request(request)?;
     let doppler_observations = build_doppler_observations(doppler_observations, true)?;
@@ -1627,11 +1713,11 @@ where
 /// The call is synchronous and blocks its thread; see `SppRequest`.
 #[wasm_bindgen(js_name = solveSppWithPlacementPseudoranges)]
 pub fn solve_spp_with_placement_pseudoranges(
-    ephemeris: &JsEphemerisSource,
+    source: &JsEphemerisSource,
     #[wasm_bindgen(unchecked_param_type = "SppRequest")] request: JsValue,
     #[wasm_bindgen(unchecked_param_type = "SppPlacementOptions")] placement: JsValue,
 ) -> Result<SppSolution, JsValue> {
-    solve_with_placement_pseudoranges_for_eph(ephemeris.inner.as_ephemeris(), request, placement)
+    source.with(|eph| solve_with_placement_pseudoranges_for_eph(eph, request, placement))
 }
 
 /// Solve SPP and Doppler velocity against any [`EphemerisSource`] with
@@ -1640,59 +1726,20 @@ pub fn solve_spp_with_placement_pseudoranges(
 /// The call is synchronous and blocks its thread; see `SppRequest`.
 #[wasm_bindgen(js_name = solveSppWithDopplerVelocityWithOptions)]
 pub fn solve_spp_with_doppler_velocity_with_options(
-    ephemeris: &JsEphemerisSource,
+    source: &JsEphemerisSource,
     #[wasm_bindgen(unchecked_param_type = "SppRequest")] request: JsValue,
     #[wasm_bindgen(unchecked_param_type = "SppDopplerObservation[]")] doppler_observations: JsValue,
     #[wasm_bindgen(unchecked_optional_param_type = "DopplerVelocityOptions | null")]
     options: JsValue,
 ) -> Result<SppDopplerSolution, JsValue> {
-    use crate::ephemeris_source::EphemerisSourceInner as Inner;
-    match &ephemeris.inner {
-        Inner::Sp3(inner) => solve_with_doppler_velocity_with_options_for_eph(
-            inner.as_ref(),
+    source.with(|eph| {
+        solve_with_doppler_velocity_with_options_for_eph(
+            eph,
             request,
             doppler_observations,
             options,
-        ),
-        Inner::Broadcast(inner) => solve_with_doppler_velocity_with_options_for_eph(
-            inner.as_ref(),
-            request,
-            doppler_observations,
-            options,
-        ),
-        Inner::PreciseInterpolant(inner) => solve_with_doppler_velocity_with_options_for_eph(
-            inner.as_ref(),
-            request,
-            doppler_observations,
-            options,
-        ),
-        Inner::PreciseSamples { interpolant, .. } => {
-            solve_with_doppler_velocity_with_options_for_eph(
-                interpolant.as_ref(),
-                request,
-                doppler_observations,
-                options,
-            )
-        }
-        Inner::PreciseArtifact(inner) => solve_with_doppler_velocity_with_options_for_eph(
-            inner.as_ref(),
-            request,
-            doppler_observations,
-            options,
-        ),
-        Inner::Ssr(inner) => solve_with_doppler_velocity_with_options_for_eph(
-            inner.as_ref(),
-            request,
-            doppler_observations,
-            options,
-        ),
-        Inner::Sbas(inner) => solve_with_doppler_velocity_with_options_for_eph(
-            inner.as_ref(),
-            request,
-            doppler_observations,
-            options,
-        ),
-    }
+        )
+    })
 }
 
 /// Options of a batch SPP solve for all of its epochs. Every field is optional. A
@@ -2163,16 +2210,6 @@ impl RinexSppEpochInputsObject {
     }
 }
 
-#[derive(Clone)]
-enum RinexSppSourceInner {
-    Broadcast(Arc<CoreBroadcastStore>),
-    Sp3(Arc<CoreSp3>),
-    Composed {
-        ephemeris: JsEphemerisSource,
-        broadcast: Option<Arc<CoreBroadcastStore>>,
-    },
-}
-
 /// Delegating ephemeris source for RINEX OBS / RTCM MSM SPP assembly and
 /// solving, pairing any exposed ephemeris source with an optional broadcast
 /// store for ionospheric coefficients, GLONASS FDMA channels, and SP3
@@ -2180,48 +2217,32 @@ enum RinexSppSourceInner {
 #[wasm_bindgen]
 #[derive(Clone)]
 pub struct RinexSppSource {
-    inner: RinexSppSourceInner,
+    ephemeris: JsEphemerisSource,
+    broadcast: Option<Arc<CoreBroadcastStore>>,
 }
 
-impl RinexSppSource {
-    fn as_ephemeris_ref(&self) -> &dyn EphemerisSource {
-        match &self.inner {
-            RinexSppSourceInner::Broadcast(b) => b.as_ref(),
-            RinexSppSourceInner::Sp3(s) => s.as_ref(),
-            RinexSppSourceInner::Composed { ephemeris, .. } => ephemeris.as_ephemeris(),
-        }
-    }
+struct ReceiveScale;
 
-    fn with_composed<'a, R>(
-        ephemeris: &'a JsEphemerisSource,
-        broadcast: Option<&'a Arc<CoreBroadcastStore>>,
-        f: impl FnOnce(&CoreRinexSppSource<'a, dyn EphemerisSource + 'a>) -> R,
-    ) -> R {
-        let eph: &'a (dyn EphemerisSource + 'a) = ephemeris.as_ephemeris();
-        let src = match broadcast {
-            Some(nav) => CoreRinexSppSource::with_broadcast_context(eph, nav.as_ref()),
-            None => CoreRinexSppSource::new(eph),
-        };
-        f(&src)
+impl AssemblyCall for ReceiveScale {
+    type Output = Result<Option<CoreTimeScale>, JsValue>;
+    fn run<S: AnySource + RinexSppAssemblySource>(self, source: &S) -> Self::Output {
+        Ok(source.rinex_spp_receive_time_scale())
     }
 }
 
 impl RinexSppSource {
-    fn receive_scale(&self) -> Option<CoreTimeScale> {
-        match &self.inner {
-            RinexSppSourceInner::Broadcast(b) => {
-                RinexSppAssemblySource::rinex_spp_receive_time_scale(b.as_ref())
-            }
-            RinexSppSourceInner::Sp3(s) => {
-                RinexSppAssemblySource::rinex_spp_receive_time_scale(s.as_ref())
-            }
-            RinexSppSourceInner::Composed {
-                ephemeris,
-                broadcast,
-            } => Self::with_composed(ephemeris, broadcast.as_ref(), |src| {
-                RinexSppAssemblySource::rinex_spp_receive_time_scale(src)
-            }),
-        }
+    /// Run a call of the engine that assembles observations over this source.
+    pub(crate) fn assemble<R, C: AssemblyCall<Output = Result<R, JsValue>>>(
+        &self,
+        arithmetic: NequickGArithmetic,
+        call: C,
+    ) -> Result<R, JsValue> {
+        self.ephemeris
+            .assemble(self.broadcast.as_deref(), arithmetic, call)
+    }
+
+    fn receive_scale(&self) -> Result<Option<CoreTimeScale>, JsValue> {
+        self.assemble(NequickGArithmetic::default(), ReceiveScale)
     }
 }
 
@@ -2235,10 +2256,8 @@ impl RinexSppSource {
         broadcast_context: Option<BroadcastEphemeris>,
     ) -> Self {
         Self {
-            inner: RinexSppSourceInner::Composed {
-                ephemeris: ephemeris.clone(),
-                broadcast: broadcast_context.map(|b| b.inner),
-            },
+            ephemeris: ephemeris.clone(),
+            broadcast: broadcast_context.map(|b| b.inner),
         }
     }
 
@@ -2250,47 +2269,28 @@ impl RinexSppSource {
         broadcast_context: &BroadcastEphemeris,
     ) -> Self {
         Self {
-            inner: RinexSppSourceInner::Composed {
-                ephemeris: ephemeris.clone(),
-                broadcast: Some(Arc::clone(&broadcast_context.inner)),
-            },
+            ephemeris: ephemeris.clone(),
+            broadcast: Some(Arc::clone(&broadcast_context.inner)),
         }
     }
 
-    #[wasm_bindgen(js_name = __fromBroadcast, skip_typescript)]
-    pub fn from_broadcast(broadcast: &BroadcastEphemeris) -> Self {
-        Self {
-            inner: RinexSppSourceInner::Broadcast(Arc::clone(&broadcast.inner)),
-        }
-    }
-
-    #[wasm_bindgen(js_name = __fromSp3, skip_typescript)]
-    pub fn from_sp3(sp3: &Sp3) -> Self {
-        Self {
-            inner: RinexSppSourceInner::Sp3(Arc::new(sp3.inner.clone())),
-        }
-    }
-
-    /// Whether broadcast metadata context was supplied.
+    /// Whether the assembly has the metadata of a navigation product: one was supplied, or
+    /// the ephemeris is one.
     #[wasm_bindgen(getter, js_name = hasBroadcastContext)]
     pub fn has_broadcast_context(&self) -> bool {
-        match &self.inner {
-            RinexSppSourceInner::Broadcast(_) => true,
-            RinexSppSourceInner::Sp3(_) => false,
-            RinexSppSourceInner::Composed { broadcast, .. } => broadcast.is_some(),
-        }
+        self.broadcast.is_some() || self.ephemeris.is_navigation()
     }
 
     /// Time scale this source's ephemeris is queried in, or `undefined`.
     #[wasm_bindgen(getter, js_name = queryTimeScale)]
     pub fn query_time_scale(&self) -> Option<TimeScale> {
-        self.as_ephemeris_ref().query_time_scale().map(Into::into)
+        self.ephemeris.query_time_scale()
     }
 
     /// Time scale of the receive epochs RINEX SPP assembly supplies to the solver.
     #[wasm_bindgen(getter, js_name = rinexSppReceiveTimeScale)]
-    pub fn rinex_spp_receive_time_scale(&self) -> Option<TimeScale> {
-        self.receive_scale().map(Into::into)
+    pub fn rinex_spp_receive_time_scale(&self) -> Result<Option<TimeScale>, JsValue> {
+        Ok(self.receive_scale()?.map(Into::into))
     }
 
     /// Position in ECEF metres and optional clock offset in seconds at `tJ2000S`
@@ -2305,10 +2305,7 @@ impl RinexSppSource {
         t_j2000_s: f64,
         selection_j2000_s: f64,
     ) -> Result<JsValue, JsValue> {
-        let satellite = GnssSatelliteId::from_str(satellite)
-            .map_err(|_| type_error("invalid satellite token"))?;
-        crate::sp3::position_optional_clock_selected_at_j2000_s(
-            self.as_ephemeris_ref(),
+        self.ephemeris.position_optional_clock_selected_at_j2000_s(
             satellite,
             t_j2000_s,
             selection_j2000_s,
@@ -2318,16 +2315,25 @@ impl RinexSppSource {
     /// View the underlying ephemeris as a polymorphic [`EphemerisSource`] handle.
     #[wasm_bindgen(js_name = asEphemerisSource)]
     pub fn as_ephemeris_source(&self) -> JsEphemerisSource {
-        match &self.inner {
-            RinexSppSourceInner::Broadcast(b) => JsEphemerisSource::from_broadcast(Arc::clone(b)),
-            RinexSppSourceInner::Sp3(s) => JsEphemerisSource::from_sp3(s.as_ref().clone()),
-            RinexSppSourceInner::Composed { ephemeris, .. } => ephemeris.clone(),
-        }
+        self.ephemeris.clone()
     }
 }
 
-/// Assemble parsed RINEX OBS epochs into SPP solve inputs from a
-/// `BroadcastEphemeris`, `Sp3`, or [`RinexSppSource`].
+struct RinexInputs<'a> {
+    obs: &'a RinexObs,
+    options: &'a CoreRinexSppOptions,
+}
+
+impl AssemblyCall for RinexInputs<'_> {
+    type Output = Result<Vec<CoreRinexSppEpochInputs>, JsValue>;
+    fn run<S: AnySource + RinexSppAssemblySource>(self, source: &S) -> Self::Output {
+        core_spp_inputs_from_rinex_obs(&self.obs.inner, source, self.options)
+            .map_err(|e| positioning_error(&rinex_spp_detail(&e)))
+    }
+}
+
+/// Assemble parsed RINEX OBS epochs into SPP solve inputs over any ephemeris
+/// source, or a [`RinexSppSource`] with a navigation product beside it.
 ///
 /// `options` accepts `signalPolicy`, `corrections`, `initialGuess`,
 /// `satellites`, `met`, `robust`, `qzssClock`, `galileoIonosphere`,
@@ -2341,21 +2347,13 @@ pub fn spp_inputs_from_rinex_obs_js(
     options: JsValue,
 ) -> Result<JsValue, JsValue> {
     let (options, _) = rinex_spp_options(Some(obs.inner.header().version), options, None)?;
-    let epochs = match &source.inner {
-        RinexSppSourceInner::Broadcast(b) => {
-            core_spp_inputs_from_rinex_obs(&obs.inner, b.as_ref(), &options)
-        }
-        RinexSppSourceInner::Sp3(s) => {
-            core_spp_inputs_from_rinex_obs(&obs.inner, s.as_ref(), &options)
-        }
-        RinexSppSourceInner::Composed {
-            ephemeris,
-            broadcast,
-        } => RinexSppSource::with_composed(ephemeris, broadcast.as_ref(), |src| {
-            core_spp_inputs_from_rinex_obs(&obs.inner, src, &options)
-        }),
-    }
-    .map_err(|e| positioning_error(&rinex_spp_detail(&e)))?;
+    let epochs = source.assemble(
+        NequickGArithmetic::default(),
+        RinexInputs {
+            obs,
+            options: &options,
+        },
+    )?;
     let out: Vec<_> = epochs
         .iter()
         .map(|e| RinexSppEpochInputsObject::new(e.epoch_index, e.epoch, &e.inputs))
@@ -2402,6 +2400,37 @@ fn map_msm_epoch(
     )))
 }
 
+struct MsmInputs<'a> {
+    messages: &'a [sidereon_core::rtcm::MsmMessage],
+    options: &'a CoreRinexSppOptions,
+    map_epoch: &'a js_sys::Function,
+}
+
+impl AssemblyCall for MsmInputs<'_> {
+    type Output = Result<Vec<RtcmSppEpochInputs>, JsValue>;
+    fn run<S: AnySource + RinexSppAssemblySource>(self, source: &S) -> Self::Output {
+        let mut failure = None;
+        let epochs = sidereon::spp_inputs_from_rtcm_msm(
+            self.messages,
+            source,
+            self.options,
+            &mut |system, raw| {
+                if failure.is_some() {
+                    return None;
+                }
+                map_msm_epoch(self.map_epoch, system, raw).unwrap_or_else(|error| {
+                    failure = Some(error);
+                    None
+                })
+            },
+        );
+        match failure {
+            Some(error) => Err(error),
+            None => epochs.map_err(|e| positioning_error(&rinex_spp_detail(&e))),
+        }
+    }
+}
+
 /// Assemble decoded RTCM observations in stream order, grouped by reference
 /// station, system and raw epoch. The callback maps each group's system and raw
 /// epoch to its civil label and receive time, or skips the group with null.
@@ -2423,38 +2452,15 @@ pub fn spp_inputs_from_rtcm_msm(
         .map(crate::rtcm::checked_msm)
         .collect::<Result<Vec<_>, _>>()?;
     let (options, _) = rinex_spp_options(None, options, None)?;
-    let mut failure = None;
-    let mut mapper = |system, raw| {
-        if failure.is_some() {
-            return None;
-        }
-        match map_msm_epoch(map_epoch, system, raw) {
-            Ok(mapped) => mapped,
-            Err(error) => {
-                failure = Some(error);
-                None
-            }
-        }
-    };
-    let epochs = match &source.inner {
-        RinexSppSourceInner::Broadcast(b) => {
-            sidereon::spp_inputs_from_rtcm_msm(&messages, b.as_ref(), &options, &mut mapper)
-        }
-        RinexSppSourceInner::Sp3(s) => {
-            sidereon::spp_inputs_from_rtcm_msm(&messages, s.as_ref(), &options, &mut mapper)
-        }
-        RinexSppSourceInner::Composed {
-            ephemeris,
-            broadcast,
-        } => RinexSppSource::with_composed(ephemeris, broadcast.as_ref(), |src| {
-            sidereon::spp_inputs_from_rtcm_msm(&messages, src, &options, &mut mapper)
-        }),
-    };
-    if let Some(error) = failure {
-        return Err(error);
-    }
-    let epochs = epochs.map_err(|e| positioning_error(&rinex_spp_detail(&e)))?;
-    let receive_scale = source.receive_scale();
+    let epochs = source.assemble(
+        NequickGArithmetic::default(),
+        MsmInputs {
+            messages: &messages,
+            options: &options,
+            map_epoch,
+        },
+    )?;
+    let receive_scale = source.receive_scale()?;
     for row in &epochs {
         RinexSppEpochTimeObject::from(row.epoch)
             .check_receive_time(row.inputs.t_rx_j2000_s, receive_scale)?;
@@ -2466,8 +2472,29 @@ pub fn spp_inputs_from_rtcm_msm(
     to_js(&out)
 }
 
-/// Solve parsed RINEX OBS epochs serially against a `BroadcastEphemeris`,
-/// `Sp3`, or [`RinexSppSource`].
+struct RinexSolve<'a> {
+    obs: &'a RinexObs,
+    options: &'a CoreRinexSppOptions,
+    with_geodetic: bool,
+    policy: SolvePolicy,
+}
+
+impl AssemblyCall for RinexSolve<'_> {
+    type Output = Result<Vec<RinexSppEpochSolution>, JsValue>;
+    fn run<S: AnySource + RinexSppAssemblySource>(self, source: &S) -> Self::Output {
+        core_solve_spp_from_rinex_obs_exact_with_policy(
+            source,
+            &self.obs.inner,
+            self.options,
+            self.with_geodetic,
+            self.policy,
+        )
+        .map_err(|e| positioning_error(&rinex_spp_detail(&e)))
+    }
+}
+
+/// Solve parsed RINEX OBS epochs serially over any ephemeris source, or a
+/// [`RinexSppSource`] with a navigation product beside it.
 ///
 /// `rinexOptions` selects `galileoIonosphere`, `qzssClock` and `troposphereModel`.
 /// `nequickGArithmetic` is `"exact"` (default) or `"fast"`, which is refused with
@@ -2492,35 +2519,15 @@ pub fn solve_spp_from_rinex_obs_js(
         rinex_options,
         solve_options.nequick_g_arithmetic,
     )?;
-    let epochs = match &source.inner {
-        RinexSppSourceInner::Broadcast(b) => core_solve_spp_from_rinex_obs_exact_with_policy(
-            &NequickGArithmeticSource::new(b.as_ref(), arithmetic),
-            &obs.inner,
-            &rinex_options,
+    let epochs = source.assemble(
+        arithmetic,
+        RinexSolve {
+            obs,
+            options: &rinex_options,
             with_geodetic,
             policy,
-        ),
-        RinexSppSourceInner::Sp3(s) => core_solve_spp_from_rinex_obs_exact_with_policy(
-            &NequickGArithmeticSource::new(s.as_ref(), arithmetic),
-            &obs.inner,
-            &rinex_options,
-            with_geodetic,
-            policy,
-        ),
-        RinexSppSourceInner::Composed {
-            ephemeris,
-            broadcast,
-        } => RinexSppSource::with_composed(ephemeris, broadcast.as_ref(), |src| {
-            core_solve_spp_from_rinex_obs_exact_with_policy(
-                &NequickGArithmeticSource::new(src, arithmetic),
-                &obs.inner,
-                &rinex_options,
-                with_geodetic,
-                policy,
-            )
-        }),
-    }
-    .map_err(|e| positioning_error(&rinex_spp_detail(&e)))?;
+        },
+    )?;
     Ok(RinexSppSolutionBatch { epochs })
 }
 
@@ -2602,11 +2609,9 @@ impl RinexSppSolutionBatch {
 /// `withGeodetic`, the solution limits, `coarseSearchSeeds` and
 /// `nequickGArithmetic`. An option stated in `options` replaces that of every
 /// entry. Element `i` of the result corresponds to `epochs[i]` and is either a
-/// solution or that epoch's solve error. Delegates to the serial reference batch
-/// kernel `sidereon_core::positioning::solve_spp_batch_serial`; the binding never spawns
-/// the rayon thread pool the parallel variant uses.
-pub fn solve_batch(
-    eph: &CoreSp3,
+/// solution or that epoch's solve error, as `solveSpp` gives it.
+pub(crate) fn solve_batch(
+    eph: &dyn EphemerisSource,
     epochs: JsValue,
     options: JsValue,
 ) -> Result<SppBatchSolution, JsValue> {
@@ -2654,24 +2659,18 @@ pub fn solve_batch(
         reject_unused_arithmetic(shared_arithmetic.unwrap_or_default())?;
     }
 
-    // The epochs can differ in their policy and in their NeQuick-G arithmetic,
-    // which is the source's, so the serial kernel takes one epoch at a time.
     let mut epochs = Vec::with_capacity(reqs.len());
-    for (req, (input, with_geodetic, policy)) in reqs.iter().zip(&inputs) {
+    for (req, (input, with_geodetic, policy)) in reqs.iter().zip(inputs) {
         let arithmetic = opts
             .nequick_g_arithmetic
             .or(req.nequick_g_arithmetic)
             .unwrap_or_default();
         let source = NequickGArithmeticSource::new(eph, arithmetic.into());
-        let results = solve_spp_batch_serial(
-            &source,
-            std::slice::from_ref(input),
-            *with_geodetic,
-            *policy,
+        let receive_epoch = exact_epoch(req, &input);
+        epochs.push(
+            solve_at(&source, input, receive_epoch, with_geodetic, policy)
+                .map_err(|error| solve_policy_detail(&error)),
         );
-        for result in results {
-            epochs.push(result.map_err(|error| solve_policy_detail(&error)));
-        }
     }
 
     Ok(SppBatchSolution { epochs })

@@ -103,6 +103,37 @@ test("RTK float baseline matches the engine reference", () => {
   assert.equal(Object.keys(sol.ambiguitiesM).length, fx.ambiguity_ids.length);
 });
 
+test("an RTK solve takes a strategy", () => {
+  const fx = fixtureJson("rtk_wtzr.json");
+  const config = {
+    epochs: mapEpochs(fx),
+    base: fx.base_arp_m,
+    ambiguityIds: fx.ambiguity_ids,
+    model: mapModel(fx),
+    initialBaselineM: fx.initial_baseline_m,
+  };
+  const floatConfig = { ...config, options: mapFloatOpts(fx) };
+  const fixedConfig = {
+    ...config,
+    ambiguitySatellites: fx.ambiguity_satellites,
+    wavelengthsM: fx.wavelengths_m,
+    offsetsM: fx.offsets_m,
+    floatOptions: mapFloatOpts(fx),
+    fixedOptions: mapFixedOpts(fx),
+    residualOptions: mapResidualOpts(fx),
+    floatOnlySystems: fx.float_only_systems,
+  };
+  for (const [solve, solveConfig, name, expected] of [
+    [solveRtkFloat, floatConfig, "baselineM", fx.expected.float_baseline_m],
+    [solveRtkFixed, fixedConfig, "fixedBaselineM", fx.expected.fixed_baseline_m],
+  ]) {
+    assertBaseline(solve(solveConfig, "reference")[name], expected, "reference");
+    const canonical = solve(solveConfig, "canonical")[name];
+    assert.ok(Math.hypot(...canonical.map((value, axis) => value - expected[axis])) < 0.01);
+    assert.throws(() => solve(solveConfig, "ownedDeterministic"), /strategy must be/);
+  }
+});
+
 test("RTK fixed baseline matches the engine reference", () => {
   const fx = fixtureJson("rtk_wtzr.json");
   const sol = solveRtkFixed({

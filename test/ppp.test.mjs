@@ -1,7 +1,13 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
-import { loadSp3, solvePppFloat, solvePppFixed, pppFdeFloatEpoch } from "../pkg-node/sidereon.js";
+import {
+  EphemerisFunctionSource,
+  loadSp3,
+  solvePppFloat,
+  solvePppFixed,
+  pppFdeFloatEpoch,
+} from "../pkg-node/sidereon.js";
 import { coreGoldens, f64Bits, fixture, fixtureJson } from "./helpers.mjs";
 
 // Bit patterns ("0x...") the golden generator (test/golden-gen) computed
@@ -346,4 +352,33 @@ test("exactly determined PPP is untested and does not estimate residual variance
   assert.equal(result.status, "untested");
   assert.equal(result.solution.posteriorVarianceFactorEstimated, false);
   assert.equal(result.solution.posteriorVarianceFactor, 1);
+});
+
+test("a PPP solve takes every source and a strategy", () => {
+  const fx = fixtureJson("ppp_esbc.json");
+  using sp3 = loadSp3Fixture(fx);
+  const epochs = mapEpochs(fx);
+  const float = (source, strategy) =>
+    solvePppFloat(source, epochs, mapState(fx), mapFloatConfig(fx), strategy);
+  using handle = sp3.asEphemerisSource();
+  using general = float(handle, "reference");
+  assert.deepEqual(Array.from(general.positionM), fx.expected.position_m);
+  using fixed = solvePppFixed(handle, epochs, general, mapFixedConfig(fx), "reference");
+  assert.deepEqual(Array.from(fixed.positionM), fx.expected.fixed_position_m);
+  const near = (solution, expected) =>
+    Math.hypot(...solution.positionM.map((value, axis) => value - expected[axis])) < 0.05;
+  using canonical = float(sp3, "canonical");
+  assert.ok(near(canonical, fx.expected.position_m));
+  using canonicalFixed = solvePppFixed(sp3, epochs, canonical, mapFixedConfig(fx), "canonical");
+  assert.ok(near(canonicalFixed, fx.expected.fixed_position_m));
+  assert.throws(() => float(sp3, "ownedDeterministic"), /strategy must be/);
+
+  const failure = new Error("no states");
+  using source = new EphemerisFunctionSource(() => {
+    throw failure;
+  });
+  assert.throws(
+    () => float(source),
+    (thrown) => thrown === failure,
+  );
 });
