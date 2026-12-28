@@ -19,6 +19,18 @@ pub fn type_error(message: &str) -> JsValue {
     js_sys::TypeError::new(message).into()
 }
 
+/// Refuse the list or map `name` if it is stated and `empty`. `left_out` says what
+/// holds without it, so that an empty selection does not pass for a result
+/// without a match.
+pub(crate) fn refuse_empty(name: &str, empty: bool, left_out: &str) -> Result<(), JsValue> {
+    if empty {
+        return Err(type_error(&format!(
+            "{name} must not be empty; leave it out for {left_out}"
+        )));
+    }
+    Ok(())
+}
+
 /// Caller passed an out-of-domain or non-finite numeric value.
 pub fn range_error(message: &str) -> JsValue {
     js_sys::RangeError::new(message).into()

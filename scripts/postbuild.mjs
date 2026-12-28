@@ -692,11 +692,12 @@ export interface RinexSppOptions {
     /**
      * Codes of each system in order of preference. A system that is not named, or
      * named with an empty list, is left out. Without a policy the codes of
-     * SignalPolicy.defaultFor hold.
+     * SignalPolicy.defaultFor hold. A policy that names no system is refused.
      */
     signalPolicy?: Record<string, string[]> | null;
     corrections?: SppCorrections | null;
     initialGuess?: Vec4 | null;
+    /** Without it all satellites are used. An empty list is refused. */
     satellites?: string[] | null;
     met?: SurfaceMetInput | null;
     robust?: RobustOptions | null;

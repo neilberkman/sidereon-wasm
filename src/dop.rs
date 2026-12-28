@@ -44,12 +44,15 @@ export type GnssSystemLabel =
 export interface GnssVisibilityOptions {
   /** Defaults to 5. */
   elevationMaskDeg?: number | null;
-  /** Without it every constellation of the product counts. */
+  /** Without it every constellation of the product counts. An empty list is refused. */
   systems?: readonly GnssSystemLabel[] | null;
 }
 
 export interface GnssDopOptions extends GnssVisibilityOptions {
-  /** Satellite tokens. Without it every satellite of the product counts. */
+  /**
+   * Satellite tokens. Without it every satellite of the product counts. An empty
+   * list is refused.
+   */
   satellites?: readonly string[] | null;
   /** Defaults to `"unit"`. */
   weighting?: "unit" | "elevation" | null;
@@ -595,6 +598,23 @@ fn parse_dop_series_options(options: JsValue) -> Result<DopSeriesOptions, JsValu
     }
 }
 
+/// The constellations of a stated `systems` list, `None` for all.
+fn parse_systems(systems: Option<&[String]>) -> Result<Option<BTreeSet<GnssSystem>>, JsValue> {
+    let Some(systems) = systems else {
+        return Ok(None);
+    };
+    crate::error::refuse_empty(
+        "systems",
+        systems.is_empty(),
+        "every constellation of the product",
+    )?;
+    systems
+        .iter()
+        .map(|v| parse_system(v))
+        .collect::<Result<_, _>>()
+        .map(Some)
+}
+
 /// Build the explicit-satellite filter and core `DopOptions` from the parsed
 /// options, applying the engine defaults the same way for every DOP entry point.
 #[allow(clippy::type_complexity)]
@@ -608,6 +628,11 @@ fn dop_options_from(
         return Err(range_error("elevationMaskDeg must be finite"));
     }
 
+    crate::error::refuse_empty(
+        "satellites",
+        opts.satellites.as_ref().is_some_and(Vec::is_empty),
+        "every satellite of the product",
+    )?;
     let explicit_satellites = match &opts.satellites {
         Some(values) => Some(
             values
@@ -621,15 +646,7 @@ fn dop_options_from(
         None => None,
     };
 
-    let systems = match &opts.systems {
-        Some(values) => Some(
-            values
-                .iter()
-                .map(|v| parse_system(v))
-                .collect::<Result<BTreeSet<_>, JsValue>>()?,
-        ),
-        None => None,
-    };
+    let systems = parse_systems(opts.systems.as_deref())?;
 
     if let (Some(satellites), Some(systems)) = (&explicit_satellites, &systems) {
         crate::error::reject_unused(
@@ -942,7 +959,7 @@ pub fn gnss_dop_series_window(
 
 /// Visibility filters: optional elevation mask (degrees) and constellation
 /// allow-list. Both fields are optional; omitting `systems` admits every
-/// constellation in the SP3 product.
+/// constellation in the SP3 product, and an empty list is refused.
 #[derive(Deserialize, Default)]
 #[serde(rename_all = "camelCase", default)]
 struct VisibilityOptionsInput {
@@ -959,15 +976,7 @@ impl VisibilityOptionsInput {
         if !elevation_mask_deg.is_finite() {
             return Err(range_error("elevationMaskDeg must be finite"));
         }
-        let systems = match &self.systems {
-            Some(values) => Some(
-                values
-                    .iter()
-                    .map(|v| parse_system(v))
-                    .collect::<Result<BTreeSet<_>, JsValue>>()?,
-            ),
-            None => None,
-        };
+        let systems = parse_systems(self.systems.as_deref())?;
         let mut options = VisibilityOptions::default();
         options.elevation_mask_deg = elevation_mask_deg;
         options.systems = systems;
