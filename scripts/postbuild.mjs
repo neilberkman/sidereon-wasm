@@ -174,7 +174,12 @@ export interface Sp3MergeIdentityOptions {
      * mergeSp3 refuses this unless combine is "precedence". Mean and median leave out
      * outliers by positionToleranceM and clockToleranceS.
      */
-    outlierReject?: { positionToleranceM: number; clockToleranceS: number } | null;
+    outlierReject?: {
+        /** Defaults to 0.5 m. */
+        positionToleranceM?: number | null;
+        /** Defaults to 5e-9 s. */
+        clockToleranceS?: number | null;
+    } | null;
     targetEpochIntervalS?: number | null;
     systems?: string[] | null;
     assertedFrameLabelSets?: string[][] | null;
@@ -1683,9 +1688,17 @@ export interface PppFloatState {
     residualIonosphereM?: Record<string, number> | null;
 }
 
+/**
+ * The noise of the code and phase observations: for each either the standard
+ * deviation in metres or the weight, its inverse. Stating both for one is refused.
+ * Without them the solve takes 1 m for the code and 0.01 m for the phase.
+ */
 export interface PppWeights {
-    code?: number | null;
-    phase?: number | null;
+    codeSigmaM?: number | null;
+    phaseSigmaM?: number | null;
+    codeWeight?: number | null;
+    phaseWeight?: number | null;
+    /** Multiplies the weights by the sine of the elevation. Off by default. */
     elevationWeighting?: boolean | null;
 }
 
@@ -2525,7 +2538,6 @@ export type TleRecordIssueDetail =
 export type DecayLatchedErrorCause =
     | { kind: "decayed"; firstFailingEpochMinutes: Sgp4ExactFloat; requestedEpochMinutes: Sgp4ExactFloat }
     | { kind: "propagation"; message: string; cause: Sgp4ErrorCause };
-export interface DecayLatchedErrorDetail { family: "decayLatched"; cause: DecayLatchedErrorCause; }
 export type LookAngleErrorCause =
     | { kind: "invalidInput"; field: string; reason: string }
     | { kind: "init" | "propagate"; message: string; cause: Sgp4ErrorCause }
@@ -2693,7 +2705,7 @@ export interface PassBatchErrorDetail {
         cause: PassErrorCause;
     };
 }
-export type Sgp4OperationErrorDetail = Sgp4ErrorDetail | TleErrorDetail | DecayLatchedErrorDetail | LookAngleErrorDetail | PassErrorDetail | TleFitErrorDetail | Sgp4BatchErrorDetail | PassBatchErrorDetail;
+export type Sgp4OperationErrorDetail = Sgp4ErrorDetail | TleErrorDetail | LookAngleErrorDetail | PassErrorDetail | TleFitErrorDetail | Sgp4BatchErrorDetail | PassBatchErrorDetail;
 export type Sgp4OperationError = Error & { detail: Sgp4OperationErrorDetail };
 
 export interface DllJitterOptions {

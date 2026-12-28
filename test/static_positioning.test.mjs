@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
-import { loadSp3, solveStatic } from "../pkg-node/sidereon.js";
+import { klobucharGps20040101, loadSp3, solveStatic } from "../pkg-node/sidereon.js";
 import {
   coreGoldens,
   fixture,
@@ -119,6 +119,7 @@ test("static epochs leave out a GLONASS satellite with no carrier and keep the r
     dayOfYear: 176,
     initialGuess: [...rx, 0.0],
     corrections: { ionosphere: true, troposphere: false },
+    klobuchar: klobucharGps20040101(),
     withGeodetic: true,
   }));
   assert.ok(

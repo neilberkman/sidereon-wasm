@@ -30,10 +30,11 @@ use sidereon_core::astro::passes::{
     look_angle_arc_with_validity, look_angle_at_instant as core_look_angle_at_instant,
     look_angle_at_instant_with_validity as core_look_angle_at_instant_with_validity,
     look_angle_batch_at_instants_serial, look_angle_batch_at_instants_serial_with_validity,
-    pass_instant_to_utc_epoch as core_pass_instant_to_utc_epoch,
+    pass_instant_to_utc_epoch as core_pass_instant_to_utc_epoch, visible_from_satellites_outcomes,
     visible_from_satellites_with_validity, ExactSatellitePass as CoreExactSatellitePass,
     LookAngle as CoreLookAngle, UtcInstant,
 };
+use sidereon_core::astro::sgp4::{DecayLatchedError, Prediction as CorePrediction};
 use sidereon_core::frame::Wgs84Geodetic;
 use sidereon_core::geometry::visible_at_elevation_mask;
 
@@ -46,8 +47,8 @@ use crate::ndm_error::omm_error;
 use crate::omm::Omm;
 use crate::rinex_clock::ClockInstant;
 use crate::sgp4_error::{
-    decay_latched_error, fit_error, indexed_pass_error, indexed_sgp4_error, look_angle_error,
-    pass_error, record_issue_cause, sgp4_error, tle_error,
+    decay_cause, fit_error, indexed_pass_error, indexed_sgp4_error, look_angle_error, pass_error,
+    record_issue_cause, sgp4_error, tle_error,
 };
 
 #[wasm_bindgen(typescript_custom_section)]
@@ -1238,33 +1239,27 @@ impl Tle {
         propagate_satellite(&self.satellite, epochs_unix_us)
     }
 
-    /// Propagate over unix-microsecond epochs with an opt-in decay latch.
+    /// Propagate over unix-microsecond epochs with a decay latch, one result per epoch.
     ///
-    /// The returned TEME arrays match [`propagate`] until the first decay-like
-    /// SGP4 failure. At that point the core latch records the failing epoch and
-    /// this method throws. Later calls using the same latch at that epoch or a
-    /// later one also throw, while raw [`propagate`] remains stateless.
+    /// The first decay-like SGP4 failure is recorded in `latch`. That epoch and those
+    /// at or after it have `NaN` states and an entry in `errors`, also in later calls
+    /// with the same latch; the other epochs keep their states. `propagate` takes no
+    /// latch and throws at the first failure.
     #[wasm_bindgen(js_name = propagateWithDecayLatch)]
     pub fn propagate_with_decay_latch(
         &self,
         epochs_unix_us: &[i64],
         latch: &mut DecayLatch,
-    ) -> Result<TlePropagation, JsValue> {
-        let mut positions = Vec::with_capacity(epochs_unix_us.len() * 3);
-        let mut velocities = Vec::with_capacity(epochs_unix_us.len() * 3);
+    ) -> DecayLatchPropagation {
+        let mut out = DecayLatchPropagation::default();
         for &epoch_unix_us in epochs_unix_us {
             let jd = CoreJulianDate::from_unix_microseconds(epoch_unix_us);
-            let prediction = self
-                .satellite
-                .propagate_jd_with_decay_latch(jd, &mut latch.inner)
-                .map_err(decay_latched_error)?;
-            positions.extend_from_slice(&prediction.position);
-            velocities.extend_from_slice(&prediction.velocity);
+            out.push(
+                self.satellite
+                    .propagate_jd_with_decay_latch(jd, &mut latch.inner),
+            );
         }
-        Ok(TlePropagation {
-            positions,
-            velocities,
-        })
+        out
     }
 
     /// Topocentric azimuth/elevation/range from `station` over a
@@ -1931,6 +1926,64 @@ impl TlePropagation {
     }
 }
 
+/// The states of a propagation with a [`DecayLatch`], one per epoch.
+#[wasm_bindgen]
+#[derive(Default)]
+pub struct DecayLatchPropagation {
+    positions: Vec<f64>,
+    velocities: Vec<f64>,
+    errors: Vec<Option<serde_json::Value>>,
+}
+
+impl DecayLatchPropagation {
+    fn push(&mut self, state: Result<CorePrediction, DecayLatchedError>) {
+        let (position, velocity, error) = match state {
+            Ok(state) => (state.position, state.velocity, None),
+            Err(error) => (
+                [f64::NAN; 3],
+                [f64::NAN; 3],
+                Some(serde_json::json!({
+                    "message": error.to_string(),
+                    "cause": decay_cause(&error),
+                })),
+            ),
+        };
+        self.positions.extend_from_slice(&position);
+        self.velocities.extend_from_slice(&velocity);
+        self.errors.push(error);
+    }
+}
+
+#[wasm_bindgen]
+impl DecayLatchPropagation {
+    /// TEME positions, km, flat `[x0, y0, z0, x1, ...]`. `NaN` for a failed epoch.
+    #[wasm_bindgen(getter, js_name = positionKm)]
+    pub fn position_km(&self) -> Vec<f64> {
+        self.positions.clone()
+    }
+
+    /// TEME velocities, km/s, flat `[vx0, vy0, vz0, ...]`. `NaN` for a failed epoch.
+    #[wasm_bindgen(getter, js_name = velocityKmS)]
+    pub fn velocity_km_s(&self) -> Vec<f64> {
+        self.velocities.clone()
+    }
+
+    /// Number of epochs.
+    #[wasm_bindgen(getter, js_name = epochCount)]
+    pub fn epoch_count(&self) -> usize {
+        self.errors.len()
+    }
+
+    /// Why an epoch has no state, `null` for one that has.
+    #[wasm_bindgen(
+        getter,
+        unchecked_return_type = "Array<{ message: string; cause: DecayLatchedErrorCause } | null>"
+    )]
+    pub fn errors(&self) -> Result<JsValue, JsValue> {
+        crate::error::to_plain_js(&self.errors, "the errors of a propagation")
+    }
+}
+
 /// Topocentric look angles from a batched arc, each a `Float64Array` of length
 /// `epochCount`.
 #[wasm_bindgen]
@@ -2139,10 +2192,11 @@ impl VisibleSatellite {
 /// `catalogNumber` of `satellites[i]`, so the two arrays must be the same length.
 /// The `Tle` instances are consumed by this call.
 ///
-/// `epochUnixUs` is a unix-microsecond UTC `bigint`. Per-satellite propagation or
-/// frame failures are skipped; the result is filtered by `minElevationDeg` and
-/// sorted by elevation descending. Throws an `Error` on an invalid station,
-/// elevation threshold, or `ids`/`satellites` length mismatch.
+/// `epochUnixUs` is a unix-microsecond UTC `bigint`. The result is filtered by
+/// `minElevationDeg` and sorted by elevation descending. Throws an `Error` for a
+/// satellite without a state at that time, on an invalid station or elevation
+/// threshold, and for `ids` and `satellites` of different length.
+/// [`visibleFromSatellitesOutcomes`] keeps the other satellites.
 #[wasm_bindgen(js_name = visibleFromSatellites)]
 pub fn visible_from_satellites_js(
     satellites: Vec<Tle>,
@@ -2196,6 +2250,64 @@ pub fn visible_from_satellites_with_validity_js(
         &js_array(validated.value.iter().map(VisibleSatellite::from)),
         validated.degraded,
     )
+}
+
+/// One outcome per satellite of [`visibleFromSatellites`], in input order: `value` is
+/// null for a satellite below `minElevationDeg`, and `error` says why one has no state.
+/// `ut1` is the policy for a time outside the UT1 table, `"strict"` by default. Returns
+/// `{ value, ut1Degraded }`.
+#[wasm_bindgen(
+    js_name = visibleFromSatellitesOutcomes,
+    unchecked_return_type = "Ut1Validated<FleetVisibleOutcome[]>"
+)]
+pub fn visible_from_satellites_outcomes_js(
+    satellites: Vec<Tle>,
+    ids: Vec<String>,
+    station: &GroundStation,
+    epoch_unix_us: js_sys::BigInt,
+    min_elevation_deg: f64,
+    ut1: Option<String>,
+) -> Result<JsValue, JsValue> {
+    let sats: Vec<Satellite> = satellites.into_iter().map(|t| t.satellite).collect();
+    visible_outcomes(&sats, &ids, station, epoch_unix_us, min_elevation_deg, ut1)
+}
+
+fn visible_outcomes(
+    satellites: &[Satellite],
+    ids: &[String],
+    station: &GroundStation,
+    epoch_unix_us: js_sys::BigInt,
+    min_elevation_deg: f64,
+    ut1: Option<String>,
+) -> Result<JsValue, JsValue> {
+    let epoch_unix_us = crate::error::i64_arg(epoch_unix_us, "epochUnixUs")?;
+    let validated = visible_from_satellites_outcomes(
+        satellites,
+        ids,
+        station.inner,
+        utc_instant("epochUnixUs", epoch_unix_us)?,
+        min_elevation_deg,
+        ut1_validity(ut1)?,
+    )
+    .map_err(pass_error)?;
+    let outcomes = js_sys::Array::new();
+    for (index, result) in validated.value.into_iter().enumerate() {
+        let (value, error) = match result {
+            Ok(Some(visible)) => (VisibleSatellite::from(&visible).into(), JsValue::NULL),
+            Ok(None) => (JsValue::NULL, JsValue::NULL),
+            Err(error) => (JsValue::NULL, pass_error(error)),
+        };
+        let outcome = js_sys::Object::new();
+        for (key, member) in [
+            ("satelliteIndex", JsValue::from_f64(index as f64)),
+            ("value", value),
+            ("error", error),
+        ] {
+            js_sys::Reflect::set(&outcome, &JsValue::from_str(key), &member)?;
+        }
+        outcomes.push(&outcome);
+    }
+    validated_object(&outcomes, validated.degraded)
 }
 
 /// Propagate a fleet of already-initialized [`Tle`]s over a shared epoch grid in
@@ -2388,9 +2500,9 @@ impl Constellation {
 
     /// Satellites above `minElevationDeg` from `station` at a single epoch, each
     /// with its catalog number and topocentric az/el/range, sorted by elevation
-    /// (highest first). The constellation form of the core `visibleFromSatellites`
-    /// (Elixir `Constellation.visible_from`). Throws on an invalid station or
-    /// elevation threshold.
+    /// (highest first). The constellation form of `visibleFromSatellites`. Throws for a satellite without a state at
+    /// that time, which `visibleOutcomes` reports beside the others, and on an invalid
+    /// station or elevation threshold.
     #[wasm_bindgen]
     pub fn visible(
         &self,
@@ -2409,6 +2521,29 @@ impl Constellation {
         )
         .map_err(pass_error)?;
         Ok(visible.iter().map(VisibleSatellite::from).collect())
+    }
+
+    /// One outcome per satellite of `visible`, as `visibleFromSatellitesOutcomes` gives
+    /// it, in fleet order.
+    #[wasm_bindgen(
+        js_name = visibleOutcomes,
+        unchecked_return_type = "Ut1Validated<FleetVisibleOutcome[]>"
+    )]
+    pub fn visible_outcomes(
+        &self,
+        station: &GroundStation,
+        epoch_unix_us: js_sys::BigInt,
+        min_elevation_deg: f64,
+        ut1: Option<String>,
+    ) -> Result<JsValue, JsValue> {
+        visible_outcomes(
+            &self.satellites,
+            &self.ids,
+            station,
+            epoch_unix_us,
+            min_elevation_deg,
+            ut1,
+        )
     }
 
     /// Topocentric az/el/range arcs from `station` for every satellite over a
@@ -3480,6 +3615,12 @@ export type FleetGroundTrackOutcome = {
     satelliteIndex: number;
     value: FleetGroundTrackValue | null;
     error: FleetLookAngleError | null;
+};
+export type FleetVisibleOutcome = {
+    satelliteIndex: number;
+    /** Null for a satellite below the elevation and for one with an error. */
+    value: VisibleSatellite | null;
+    error: FleetPassError | null;
 };
 export type FleetPassOutcome = {
     satelliteIndex: number;

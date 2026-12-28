@@ -13,6 +13,9 @@ use sidereon::almanac::{
     AlmanacTimeScale as CoreAlmanacTimeScale, CulminationKind, EclipseKind, EphemerisSource,
     MoonPhaseKind, Planet, PlanetaryEventKind, SeasonKind, TransitBody,
 };
+use sidereon_core::astro::almanac::{
+    DEFAULT_STEP_SECONDS, DEFAULT_TIME_TOLERANCE_SECONDS, DEFAULT_TRANSIT_STEP_SECONDS,
+};
 use sidereon_core::astro::frames::transforms::GeodeticStationKm;
 use sidereon_core::astro::time::JulianDateSplit;
 
@@ -317,15 +320,15 @@ fn seasons_with_source(
     source: EphemerisSource<'_>,
     start_unix_us: i64,
     end_unix_us: i64,
-    step_s: f64,
-    tolerance_s: f64,
+    step_s: Option<f64>,
+    tolerance_s: Option<f64>,
 ) -> Result<JsValue, JsValue> {
     let events = core_seasons(
         source,
         instant("startUnixUs", start_unix_us)?,
         instant("endUnixUs", end_unix_us)?,
-        step_s,
-        tolerance_s,
+        step_s.unwrap_or(DEFAULT_STEP_SECONDS),
+        tolerance_s.unwrap_or(DEFAULT_TIME_TOLERANCE_SECONDS),
     )
     .map_err(almanac_error)?;
     let out: Vec<TimedKindJs> = events
@@ -338,12 +341,14 @@ fn seasons_with_source(
     serde_wasm_bindgen::to_value(&out).map_err(|e| type_error(&e.to_string()))
 }
 
+/// `stepS` is the spacing of the samples, 1 day by default, and `toleranceS` the
+/// accuracy of the time of an event, 1 s by default.
 #[wasm_bindgen(js_name = seasons, unchecked_return_type = "SeasonEvent[]")]
 pub fn seasons(
     start_unix_us: js_sys::BigInt,
     end_unix_us: js_sys::BigInt,
-    step_s: f64,
-    tolerance_s: f64,
+    step_s: Option<f64>,
+    tolerance_s: Option<f64>,
 ) -> Result<JsValue, JsValue> {
     let start_unix_us = crate::error::i64_arg(start_unix_us, "startUnixUs")?;
     let end_unix_us = crate::error::i64_arg(end_unix_us, "endUnixUs")?;
@@ -357,13 +362,15 @@ pub fn seasons(
     )
 }
 
+/// `stepS` is the spacing of the samples, 1 day by default, and `toleranceS` the
+/// accuracy of the time of an event, 1 s by default.
 #[wasm_bindgen(js_name = seasonsSpk, unchecked_return_type = "SeasonEvent[]")]
 pub fn seasons_spk(
     spk: &Spk,
     start_unix_us: js_sys::BigInt,
     end_unix_us: js_sys::BigInt,
-    step_s: f64,
-    tolerance_s: f64,
+    step_s: Option<f64>,
+    tolerance_s: Option<f64>,
 ) -> Result<JsValue, JsValue> {
     let start_unix_us = crate::error::i64_arg(start_unix_us, "startUnixUs")?;
     let end_unix_us = crate::error::i64_arg(end_unix_us, "endUnixUs")?;
@@ -381,15 +388,15 @@ fn moon_phases_with_source(
     source: EphemerisSource<'_>,
     start_unix_us: i64,
     end_unix_us: i64,
-    step_s: f64,
-    tolerance_s: f64,
+    step_s: Option<f64>,
+    tolerance_s: Option<f64>,
 ) -> Result<JsValue, JsValue> {
     let events = core_moon_phases(
         source,
         instant("startUnixUs", start_unix_us)?,
         instant("endUnixUs", end_unix_us)?,
-        step_s,
-        tolerance_s,
+        step_s.unwrap_or(DEFAULT_STEP_SECONDS),
+        tolerance_s.unwrap_or(DEFAULT_TIME_TOLERANCE_SECONDS),
     )
     .map_err(almanac_error)?;
     let out: Vec<TimedKindJs> = events
@@ -402,12 +409,14 @@ fn moon_phases_with_source(
     serde_wasm_bindgen::to_value(&out).map_err(|e| type_error(&e.to_string()))
 }
 
+/// `stepS` is the spacing of the samples, 1 day by default, and `toleranceS` the
+/// accuracy of the time of an event, 1 s by default.
 #[wasm_bindgen(js_name = moonPhases, unchecked_return_type = "MoonPhaseEvent[]")]
 pub fn moon_phases(
     start_unix_us: js_sys::BigInt,
     end_unix_us: js_sys::BigInt,
-    step_s: f64,
-    tolerance_s: f64,
+    step_s: Option<f64>,
+    tolerance_s: Option<f64>,
 ) -> Result<JsValue, JsValue> {
     let start_unix_us = crate::error::i64_arg(start_unix_us, "startUnixUs")?;
     let end_unix_us = crate::error::i64_arg(end_unix_us, "endUnixUs")?;
@@ -421,13 +430,15 @@ pub fn moon_phases(
     )
 }
 
+/// `stepS` is the spacing of the samples, 1 day by default, and `toleranceS` the
+/// accuracy of the time of an event, 1 s by default.
 #[wasm_bindgen(js_name = moonPhasesSpk, unchecked_return_type = "MoonPhaseEvent[]")]
 pub fn moon_phases_spk(
     spk: &Spk,
     start_unix_us: js_sys::BigInt,
     end_unix_us: js_sys::BigInt,
-    step_s: f64,
-    tolerance_s: f64,
+    step_s: Option<f64>,
+    tolerance_s: Option<f64>,
 ) -> Result<JsValue, JsValue> {
     let start_unix_us = crate::error::i64_arg(start_unix_us, "startUnixUs")?;
     let end_unix_us = crate::error::i64_arg(end_unix_us, "endUnixUs")?;
@@ -441,6 +452,8 @@ pub fn moon_phases_spk(
     )
 }
 
+/// `stepS` is the spacing of the samples, 1 day by default, and `toleranceS` the
+/// accuracy of the time of an event, 1 s by default.
 #[wasm_bindgen(js_name = planetaryEvents, unchecked_return_type = "PlanetaryEvent[]")]
 pub fn planetary_events(
     spk: &Spk,
@@ -448,8 +461,8 @@ pub fn planetary_events(
     kind: &str,
     start_unix_us: js_sys::BigInt,
     end_unix_us: js_sys::BigInt,
-    step_s: f64,
-    tolerance_s: f64,
+    step_s: Option<f64>,
+    tolerance_s: Option<f64>,
 ) -> Result<JsValue, JsValue> {
     let start_unix_us = crate::error::i64_arg(start_unix_us, "startUnixUs")?;
     let end_unix_us = crate::error::i64_arg(end_unix_us, "endUnixUs")?;
@@ -462,8 +475,8 @@ pub fn planetary_events(
         kind,
         instant("startUnixUs", start_unix_us)?,
         instant("endUnixUs", end_unix_us)?,
-        step_s,
-        tolerance_s,
+        step_s.unwrap_or(DEFAULT_STEP_SECONDS),
+        tolerance_s.unwrap_or(DEFAULT_TIME_TOLERANCE_SECONDS),
     )
     .map_err(almanac_error)?;
     let out: Vec<PlanetaryEventJs> = events
@@ -492,8 +505,8 @@ fn transits_with_source(
     station: JsValue,
     start_unix_us: i64,
     end_unix_us: i64,
-    step_s: f64,
-    tolerance_s: f64,
+    step_s: Option<f64>,
+    tolerance_s: Option<f64>,
 ) -> Result<JsValue, JsValue> {
     let station: StationInput = crate::decode::from_value(station)
         .map_err(|e| type_error(&format!("invalid station: {e}")))?;
@@ -503,8 +516,8 @@ fn transits_with_source(
         &station.to_core(),
         instant("startUnixUs", start_unix_us)?,
         instant("endUnixUs", end_unix_us)?,
-        step_s,
-        tolerance_s,
+        step_s.unwrap_or(DEFAULT_TRANSIT_STEP_SECONDS),
+        tolerance_s.unwrap_or(DEFAULT_TIME_TOLERANCE_SECONDS),
     )
     .map_err(almanac_error)?;
     let out: Vec<TransitEventJs> = events
@@ -525,8 +538,8 @@ fn transits_with_source_validity(
     station: JsValue,
     start_unix_us: i64,
     end_unix_us: i64,
-    step_s: f64,
-    tolerance_s: f64,
+    step_s: Option<f64>,
+    tolerance_s: Option<f64>,
     ut1: Option<String>,
 ) -> Result<JsValue, JsValue> {
     let station: StationInput = crate::decode::from_value(station)
@@ -537,8 +550,8 @@ fn transits_with_source_validity(
         &station.to_core(),
         instant("startUnixUs", start_unix_us)?,
         instant("endUnixUs", end_unix_us)?,
-        step_s,
-        tolerance_s,
+        step_s.unwrap_or(DEFAULT_TRANSIT_STEP_SECONDS),
+        tolerance_s.unwrap_or(DEFAULT_TIME_TOLERANCE_SECONDS),
         ut1_validity(ut1)?,
     )
     .map_err(almanac_error)?;
@@ -558,6 +571,9 @@ fn transits_with_source_validity(
 /// [`meridianTransits`] under a UT1 validity policy: `"strict"` (the default)
 /// refuses a window reaching past the UT1 table, `"permissive"` accepts it.
 /// Returns `{ value, ut1Degraded }` with `value` the transit events.
+///
+/// `stepS` is the spacing of the samples, 1800 s by default, and `toleranceS` the
+/// accuracy of the time of an event, 1 s by default.
 #[wasm_bindgen(
     js_name = meridianTransitsWithValidity,
     unchecked_return_type = "Ut1Validated<MeridianTransitEvent[]>"
@@ -568,8 +584,8 @@ pub fn meridian_transits_with_validity(
     #[wasm_bindgen(unchecked_param_type = "ObserveStation")] station: JsValue,
     start_unix_us: js_sys::BigInt,
     end_unix_us: js_sys::BigInt,
-    step_s: f64,
-    tolerance_s: f64,
+    step_s: Option<f64>,
+    tolerance_s: Option<f64>,
     ut1: Option<String>,
 ) -> Result<JsValue, JsValue> {
     let start_unix_us = crate::error::i64_arg(start_unix_us, "startUnixUs")?;
@@ -589,6 +605,9 @@ pub fn meridian_transits_with_validity(
 
 /// [`meridianTransitsSpk`] under a UT1 validity policy, as
 /// [`meridianTransitsWithValidity`].
+///
+/// `stepS` is the spacing of the samples, 1800 s by default, and `toleranceS` the
+/// accuracy of the time of an event, 1 s by default.
 #[wasm_bindgen(
     js_name = meridianTransitsSpkWithValidity,
     unchecked_return_type = "Ut1Validated<MeridianTransitEvent[]>"
@@ -600,8 +619,8 @@ pub fn meridian_transits_spk_with_validity(
     #[wasm_bindgen(unchecked_param_type = "ObserveStation")] station: JsValue,
     start_unix_us: js_sys::BigInt,
     end_unix_us: js_sys::BigInt,
-    step_s: f64,
-    tolerance_s: f64,
+    step_s: Option<f64>,
+    tolerance_s: Option<f64>,
     ut1: Option<String>,
 ) -> Result<JsValue, JsValue> {
     let start_unix_us = crate::error::i64_arg(start_unix_us, "startUnixUs")?;
@@ -619,14 +638,16 @@ pub fn meridian_transits_spk_with_validity(
     )
 }
 
+/// `stepS` is the spacing of the samples, 1800 s by default, and `toleranceS` the
+/// accuracy of the time of an event, 1 s by default.
 #[wasm_bindgen(js_name = meridianTransits, unchecked_return_type = "MeridianTransitEvent[]")]
 pub fn meridian_transits(
     body: &str,
     #[wasm_bindgen(unchecked_param_type = "ObserveStation")] station: JsValue,
     start_unix_us: js_sys::BigInt,
     end_unix_us: js_sys::BigInt,
-    step_s: f64,
-    tolerance_s: f64,
+    step_s: Option<f64>,
+    tolerance_s: Option<f64>,
 ) -> Result<JsValue, JsValue> {
     let start_unix_us = crate::error::i64_arg(start_unix_us, "startUnixUs")?;
     let end_unix_us = crate::error::i64_arg(end_unix_us, "endUnixUs")?;
@@ -642,6 +663,8 @@ pub fn meridian_transits(
     )
 }
 
+/// `stepS` is the spacing of the samples, 1800 s by default, and `toleranceS` the
+/// accuracy of the time of an event, 1 s by default.
 #[wasm_bindgen(js_name = meridianTransitsSpk, unchecked_return_type = "MeridianTransitEvent[]")]
 pub fn meridian_transits_spk(
     spk: &Spk,
@@ -649,8 +672,8 @@ pub fn meridian_transits_spk(
     #[wasm_bindgen(unchecked_param_type = "ObserveStation")] station: JsValue,
     start_unix_us: js_sys::BigInt,
     end_unix_us: js_sys::BigInt,
-    step_s: f64,
-    tolerance_s: f64,
+    step_s: Option<f64>,
+    tolerance_s: Option<f64>,
 ) -> Result<JsValue, JsValue> {
     let start_unix_us = crate::error::i64_arg(start_unix_us, "startUnixUs")?;
     let end_unix_us = crate::error::i64_arg(end_unix_us, "endUnixUs")?;
@@ -670,15 +693,15 @@ fn eclipses_with_source(
     source: EphemerisSource<'_>,
     start_unix_us: i64,
     end_unix_us: i64,
-    step_s: f64,
-    tolerance_s: f64,
+    step_s: Option<f64>,
+    tolerance_s: Option<f64>,
 ) -> Result<JsValue, JsValue> {
     let events = core_lunar_solar_eclipses(
         source,
         instant("startUnixUs", start_unix_us)?,
         instant("endUnixUs", end_unix_us)?,
-        step_s,
-        tolerance_s,
+        step_s.unwrap_or(DEFAULT_STEP_SECONDS),
+        tolerance_s.unwrap_or(DEFAULT_TIME_TOLERANCE_SECONDS),
     )
     .map_err(almanac_error)?;
     let out: Vec<EclipseEventJs> = events
@@ -695,12 +718,14 @@ fn eclipses_with_source(
     serde_wasm_bindgen::to_value(&out).map_err(|e| type_error(&e.to_string()))
 }
 
+/// `stepS` is the spacing of the samples, 1 day by default, and `toleranceS` the
+/// accuracy of the time of an event, 1 s by default.
 #[wasm_bindgen(js_name = lunarSolarEclipses, unchecked_return_type = "LunarSolarEclipseEvent[]")]
 pub fn lunar_solar_eclipses(
     start_unix_us: js_sys::BigInt,
     end_unix_us: js_sys::BigInt,
-    step_s: f64,
-    tolerance_s: f64,
+    step_s: Option<f64>,
+    tolerance_s: Option<f64>,
 ) -> Result<JsValue, JsValue> {
     let start_unix_us = crate::error::i64_arg(start_unix_us, "startUnixUs")?;
     let end_unix_us = crate::error::i64_arg(end_unix_us, "endUnixUs")?;
@@ -714,13 +739,15 @@ pub fn lunar_solar_eclipses(
     )
 }
 
+/// `stepS` is the spacing of the samples, 1 day by default, and `toleranceS` the
+/// accuracy of the time of an event, 1 s by default.
 #[wasm_bindgen(js_name = lunarSolarEclipsesSpk, unchecked_return_type = "LunarSolarEclipseEvent[]")]
 pub fn lunar_solar_eclipses_spk(
     spk: &Spk,
     start_unix_us: js_sys::BigInt,
     end_unix_us: js_sys::BigInt,
-    step_s: f64,
-    tolerance_s: f64,
+    step_s: Option<f64>,
+    tolerance_s: Option<f64>,
 ) -> Result<JsValue, JsValue> {
     let start_unix_us = crate::error::i64_arg(start_unix_us, "startUnixUs")?;
     let end_unix_us = crate::error::i64_arg(end_unix_us, "endUnixUs")?;
@@ -819,14 +846,21 @@ fn seasons_jd_with_source(
     scale: f64,
     start: JsValue,
     end: JsValue,
-    step_s: f64,
-    tolerance_s: f64,
+    step_s: Option<f64>,
+    tolerance_s: Option<f64>,
 ) -> Result<JsValue, JsValue> {
     let scale = parse_almanac_time_scale(scale)?;
     let start = parse_split_jd(start, "start")?;
     let end = parse_split_jd(end, "end")?;
-    let events =
-        core_seasons_jd(source, scale, start, end, step_s, tolerance_s).map_err(almanac_error)?;
+    let events = core_seasons_jd(
+        source,
+        scale,
+        start,
+        end,
+        step_s.unwrap_or(DEFAULT_STEP_SECONDS),
+        tolerance_s.unwrap_or(DEFAULT_TIME_TOLERANCE_SECONDS),
+    )
+    .map_err(almanac_error)?;
     let out: Vec<TimedKindJdJs> = events
         .into_iter()
         .map(|event| TimedKindJdJs {
@@ -844,13 +878,16 @@ fn seasons_jd_with_source(
 /// The analytic Sun and Moon series cover two centuries on each side of
 /// J2000.0, TT Julian dates 2378495.0 to 2524595.0. A window that reaches
 /// beyond them throws an `Error`; use the SPK variant for it.
+///
+/// `stepS` is the spacing of the samples, 1 day by default, and `toleranceS` the
+/// accuracy of the time of an event, 1 s by default.
 #[wasm_bindgen(js_name = seasonsJd, unchecked_return_type = "SeasonEventJd[]")]
 pub fn seasons_jd(
     #[wasm_bindgen(unchecked_param_type = "AlmanacTimeScale")] scale: f64,
     #[wasm_bindgen(unchecked_param_type = "AlmanacSplitJdInput")] start: JsValue,
     #[wasm_bindgen(unchecked_param_type = "AlmanacSplitJdInput")] end: JsValue,
-    step_s: f64,
-    tolerance_s: f64,
+    step_s: Option<f64>,
+    tolerance_s: Option<f64>,
 ) -> Result<JsValue, JsValue> {
     seasons_jd_with_source(
         EphemerisSource::Analytic,
@@ -863,14 +900,17 @@ pub fn seasons_jd(
 }
 
 /// SPK-backed variant of [`seasonsJd`].
+///
+/// `stepS` is the spacing of the samples, 1 day by default, and `toleranceS` the
+/// accuracy of the time of an event, 1 s by default.
 #[wasm_bindgen(js_name = seasonsSpkJd, unchecked_return_type = "SeasonEventJd[]")]
 pub fn seasons_spk_jd(
     spk: &Spk,
     #[wasm_bindgen(unchecked_param_type = "AlmanacTimeScale")] scale: f64,
     #[wasm_bindgen(unchecked_param_type = "AlmanacSplitJdInput")] start: JsValue,
     #[wasm_bindgen(unchecked_param_type = "AlmanacSplitJdInput")] end: JsValue,
-    step_s: f64,
-    tolerance_s: f64,
+    step_s: Option<f64>,
+    tolerance_s: Option<f64>,
 ) -> Result<JsValue, JsValue> {
     seasons_jd_with_source(source_spk(spk), scale, start, end, step_s, tolerance_s)
 }
@@ -880,14 +920,21 @@ fn moon_phases_jd_with_source(
     scale: f64,
     start: JsValue,
     end: JsValue,
-    step_s: f64,
-    tolerance_s: f64,
+    step_s: Option<f64>,
+    tolerance_s: Option<f64>,
 ) -> Result<JsValue, JsValue> {
     let scale = parse_almanac_time_scale(scale)?;
     let start = parse_split_jd(start, "start")?;
     let end = parse_split_jd(end, "end")?;
-    let events = core_moon_phases_jd(source, scale, start, end, step_s, tolerance_s)
-        .map_err(almanac_error)?;
+    let events = core_moon_phases_jd(
+        source,
+        scale,
+        start,
+        end,
+        step_s.unwrap_or(DEFAULT_STEP_SECONDS),
+        tolerance_s.unwrap_or(DEFAULT_TIME_TOLERANCE_SECONDS),
+    )
+    .map_err(almanac_error)?;
     let out: Vec<TimedKindJdJs> = events
         .into_iter()
         .map(|event| TimedKindJdJs {
@@ -905,13 +952,16 @@ fn moon_phases_jd_with_source(
 /// The analytic Sun and Moon series cover two centuries on each side of
 /// J2000.0, TT Julian dates 2378495.0 to 2524595.0. A window that reaches
 /// beyond them throws an `Error`; use the SPK variant for it.
+///
+/// `stepS` is the spacing of the samples, 1 day by default, and `toleranceS` the
+/// accuracy of the time of an event, 1 s by default.
 #[wasm_bindgen(js_name = moonPhasesJd, unchecked_return_type = "MoonPhaseEventJd[]")]
 pub fn moon_phases_jd(
     #[wasm_bindgen(unchecked_param_type = "AlmanacTimeScale")] scale: f64,
     #[wasm_bindgen(unchecked_param_type = "AlmanacSplitJdInput")] start: JsValue,
     #[wasm_bindgen(unchecked_param_type = "AlmanacSplitJdInput")] end: JsValue,
-    step_s: f64,
-    tolerance_s: f64,
+    step_s: Option<f64>,
+    tolerance_s: Option<f64>,
 ) -> Result<JsValue, JsValue> {
     moon_phases_jd_with_source(
         EphemerisSource::Analytic,
@@ -924,14 +974,17 @@ pub fn moon_phases_jd(
 }
 
 /// SPK-backed variant of [`moonPhasesJd`].
+///
+/// `stepS` is the spacing of the samples, 1 day by default, and `toleranceS` the
+/// accuracy of the time of an event, 1 s by default.
 #[wasm_bindgen(js_name = moonPhasesSpkJd, unchecked_return_type = "MoonPhaseEventJd[]")]
 pub fn moon_phases_spk_jd(
     spk: &Spk,
     #[wasm_bindgen(unchecked_param_type = "AlmanacTimeScale")] scale: f64,
     #[wasm_bindgen(unchecked_param_type = "AlmanacSplitJdInput")] start: JsValue,
     #[wasm_bindgen(unchecked_param_type = "AlmanacSplitJdInput")] end: JsValue,
-    step_s: f64,
-    tolerance_s: f64,
+    step_s: Option<f64>,
+    tolerance_s: Option<f64>,
 ) -> Result<JsValue, JsValue> {
     moon_phases_jd_with_source(source_spk(spk), scale, start, end, step_s, tolerance_s)
 }
@@ -969,14 +1022,21 @@ fn eclipses_jd_with_source(
     scale: f64,
     start: JsValue,
     end: JsValue,
-    step_s: f64,
-    tolerance_s: f64,
+    step_s: Option<f64>,
+    tolerance_s: Option<f64>,
 ) -> Result<JsValue, JsValue> {
     let scale = parse_almanac_time_scale(scale)?;
     let start = parse_split_jd(start, "start")?;
     let end = parse_split_jd(end, "end")?;
-    let events = core_lunar_solar_eclipses_jd(source, scale, start, end, step_s, tolerance_s)
-        .map_err(almanac_error)?;
+    let events = core_lunar_solar_eclipses_jd(
+        source,
+        scale,
+        start,
+        end,
+        step_s.unwrap_or(DEFAULT_STEP_SECONDS),
+        tolerance_s.unwrap_or(DEFAULT_TIME_TOLERANCE_SECONDS),
+    )
+    .map_err(almanac_error)?;
     let out: Vec<EclipseEventJdJs> = events
         .into_iter()
         .map(|event| EclipseEventJdJs {
@@ -998,13 +1058,16 @@ fn eclipses_jd_with_source(
 /// The analytic Sun and Moon series cover two centuries on each side of
 /// J2000.0, TT Julian dates 2378495.0 to 2524595.0. A window that reaches
 /// beyond them throws an `Error`; use the SPK variant for it.
+///
+/// `stepS` is the spacing of the samples, 1 day by default, and `toleranceS` the
+/// accuracy of the time of an event, 1 s by default.
 #[wasm_bindgen(js_name = lunarSolarEclipsesJd, unchecked_return_type = "EclipseEventJd[]")]
 pub fn lunar_solar_eclipses_jd(
     #[wasm_bindgen(unchecked_param_type = "AlmanacTimeScale")] scale: f64,
     #[wasm_bindgen(unchecked_param_type = "AlmanacSplitJdInput")] start: JsValue,
     #[wasm_bindgen(unchecked_param_type = "AlmanacSplitJdInput")] end: JsValue,
-    step_s: f64,
-    tolerance_s: f64,
+    step_s: Option<f64>,
+    tolerance_s: Option<f64>,
 ) -> Result<JsValue, JsValue> {
     eclipses_jd_with_source(
         EphemerisSource::Analytic,
@@ -1017,14 +1080,17 @@ pub fn lunar_solar_eclipses_jd(
 }
 
 /// SPK-backed variant of [`lunarSolarEclipsesJd`].
+///
+/// `stepS` is the spacing of the samples, 1 day by default, and `toleranceS` the
+/// accuracy of the time of an event, 1 s by default.
 #[wasm_bindgen(js_name = lunarSolarEclipsesSpkJd, unchecked_return_type = "EclipseEventJd[]")]
 pub fn lunar_solar_eclipses_spk_jd(
     spk: &Spk,
     #[wasm_bindgen(unchecked_param_type = "AlmanacTimeScale")] scale: f64,
     #[wasm_bindgen(unchecked_param_type = "AlmanacSplitJdInput")] start: JsValue,
     #[wasm_bindgen(unchecked_param_type = "AlmanacSplitJdInput")] end: JsValue,
-    step_s: f64,
-    tolerance_s: f64,
+    step_s: Option<f64>,
+    tolerance_s: Option<f64>,
 ) -> Result<JsValue, JsValue> {
     eclipses_jd_with_source(source_spk(spk), scale, start, end, step_s, tolerance_s)
 }

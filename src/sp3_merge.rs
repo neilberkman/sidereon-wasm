@@ -60,8 +60,8 @@ struct MergeOptionsInput {
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct OutlierRejectInput {
-    position_tolerance_m: f64,
-    clock_tolerance_s: f64,
+    position_tolerance_m: Option<f64>,
+    clock_tolerance_s: Option<f64>,
 }
 
 const VERIFY_CONTINUITY_KEYS: &[&str] = &[
@@ -582,10 +582,23 @@ impl MergeOptionsInput {
             opts.precedence_scope = precedence_scope(label)?;
         }
         if let Some(guard) = &self.outlier_reject {
-            opts.outlier_reject = Some(OutlierRejectOptions::new(
-                guard.position_tolerance_m,
-                guard.clock_tolerance_s,
-            ));
+            opts.outlier_reject = Some(
+                match (guard.position_tolerance_m, guard.clock_tolerance_s) {
+                    (Some(position_m), Some(clock_s)) => {
+                        OutlierRejectOptions::new(position_m, clock_s)
+                    }
+                    (None, None) => OutlierRejectOptions::default(),
+                    (position_m, _) => {
+                        let missing = match position_m {
+                            Some(_) => "clockToleranceS",
+                            None => "positionToleranceM",
+                        };
+                        return Err(type_error(&format!(
+                            "outlierReject.{missing} is required beside the other limit; state both limits or none"
+                        )));
+                    }
+                },
+            );
         }
         if let Some(value) = self.target_epoch_interval_s {
             // The engine applies its one exact interval-tick rule to merges
@@ -771,6 +784,32 @@ pub fn sp3_merge_input_identity(
     })
 }
 
+/// Check merge options without products, for example before the products are
+/// downloaded. Throws what `mergeSp3` would throw for the options.
+#[wasm_bindgen(js_name = validateSp3MergeOptions)]
+pub fn validate_sp3_merge_options(
+    #[wasm_bindgen(unchecked_param_type = "Sp3MergeOptions | null | undefined")] options: JsValue,
+) -> Result<(), JsValue> {
+    checked_merge_options(options).map(|_| ())
+}
+
+fn checked_merge_options(options: JsValue) -> Result<MergeOptions, JsValue> {
+    validate_merge_option_fields(&options)?;
+    let opts = merge_options_from_js(options)?;
+    if opts.combine != MergeCombine::Precedence {
+        reject_unused(
+            "a merge whose combine is not \"precedence\"",
+            &[stated(
+                "precedenceScope",
+                Some(opts.precedence_scope),
+                &[MergeOptions::default().precedence_scope],
+            )],
+        )?;
+    }
+    opts.validate().map_err(sp3_core_error_js)?;
+    Ok(opts)
+}
+
 /// Merge SP3 products with the core consensus merge path.
 ///
 /// `sources` is a JS array of parsed [`Sp3`] products, ordered by source
@@ -787,19 +826,7 @@ pub fn merge_sp3(sources: Vec<Sp3>, options: JsValue) -> Result<Sp3MergeResult, 
         return Err(type_error("mergeSp3 requires at least one SP3 product"));
     }
 
-    validate_merge_option_fields(&options)?;
-    let opts = merge_options_from_js(options)?;
-    if opts.combine != MergeCombine::Precedence {
-        reject_unused(
-            "a merge whose combine is not \"precedence\"",
-            &[stated(
-                "precedenceScope",
-                Some(opts.precedence_scope),
-                &[MergeOptions::default().precedence_scope],
-            )],
-        )?;
-    }
-
+    let opts = checked_merge_options(options)?;
     let core_sources: Vec<_> = sources.into_iter().map(|s| s.inner).collect();
     let (merged, report) = merge(&core_sources, &opts).map_err(sp3_core_error_js)?;
 

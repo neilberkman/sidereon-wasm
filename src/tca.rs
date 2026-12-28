@@ -29,13 +29,14 @@ use sidereon_core::astro::tca::{
     TcaScreeningConjunctionHit, TcaScreeningHit, TcaTle, TcaWindow,
     DEFAULT_CATALOG_GRID_MEMORY_BYTES,
 };
+use sidereon_core::astro::tle::TleError;
 
 use crate::astro_error::event_finder_cause;
 use crate::error::{
     index_arg, range_error, reject_unknown_keys, to_plain_js, type_error, typed_error, u32_arg,
 };
 use crate::marshal::carry_split_jd;
-use crate::sgp4_error::{sgp4_cause, tle_error};
+use crate::sgp4_error::{sgp4_cause, tle_cause};
 
 #[wasm_bindgen(typescript_custom_section)]
 const TS_TCA: &str = r#"
@@ -110,8 +111,10 @@ export interface TcaCatalogSatelliteError {
   index: number;
   name: string;
   message: string;
-  cause: Sgp4ErrorCause;
+  /** Why the lines cannot be read, or the error of SGP4. */
+  cause: TleErrorCause | Sgp4ErrorCause;
 }
+/** The counts are over the satellites that could be read. */
 export interface TcaCatalogStageCounts {
   pairsTotal: number;
   discardedRadial: number;
@@ -845,14 +848,49 @@ fn read_handle_elements_and_mode(
     Ok((elements_in.into_core()?, mode))
 }
 
-fn parse_catalog_entries(value: JsValue) -> Result<Vec<TcaCatalogEntry>, JsValue> {
+/// The entries of a catalog that can be read, each with its index in the catalog, and
+/// the errors of the others.
+#[derive(Default)]
+struct CatalogInput {
+    entries: Vec<TcaCatalogEntry>,
+    indices: Vec<usize>,
+    unreadable: Vec<CatalogErrorJs>,
+}
+
+impl CatalogInput {
+    fn push(&mut self, index: usize, entry: TcaCatalogEntry) {
+        self.entries.push(entry);
+        self.indices.push(index);
+    }
+}
+
+/// The elements of two TLE lines. A mean motion that SGP4 refuses is kept, so that
+/// the screening names it.
+fn elements_of_lines(line1: &str, line2: &str) -> Result<ElementSet, TleError> {
+    let parsed = parse_tle_with_policy(line1.trim(), line2.trim(), TlePolicy::Strict)?;
+    match parsed.elements.to_element_set() {
+        Err(TleError::InvalidField {
+            field: "mean_motion",
+            ..
+        }) => {
+            let mut probe = parsed.elements.clone();
+            probe.mean_motion = 1.0;
+            let mut elements = probe.to_element_set()?;
+            elements.mean_motion_rev_per_day = parsed.elements.mean_motion;
+            Ok(elements)
+        }
+        elements => elements,
+    }
+}
+
+fn parse_catalog_entries(value: JsValue) -> Result<CatalogInput, JsValue> {
     if !js_sys::Array::is_array(&value) {
         return Err(type_error(
             "catalog must be an array of TcaCatalogEntryInput",
         ));
     }
     let array = value.unchecked_into::<js_sys::Array>();
-    let mut entries = Vec::with_capacity(array.length() as usize);
+    let mut catalog = CatalogInput::default();
     for i in 0..array.length() {
         let item = array.get(i);
         if !item.is_object() || item.is_null() {
@@ -879,7 +917,10 @@ fn parse_catalog_entries(value: JsValue) -> Result<Vec<TcaCatalogEntry>, JsValue
                             let _ = f.call0(&tle_prop);
                         }
                     }
-                    entries.push(TcaCatalogEntry::new(name, elements).with_opsmode(mode));
+                    catalog.push(
+                        i as usize,
+                        TcaCatalogEntry::new(name, elements).with_opsmode(mode),
+                    );
                     continue;
                 }
                 let (elements, mode) =
@@ -889,7 +930,10 @@ fn parse_catalog_entries(value: JsValue) -> Result<Vec<TcaCatalogEntry>, JsValue
                     .and_then(|v| v.as_string())
                     .or_else(|| elements.catalog_number.map(|n| n.to_string()))
                     .unwrap_or_default();
-                entries.push(TcaCatalogEntry::new(name, elements).with_opsmode(mode));
+                catalog.push(
+                    i as usize,
+                    TcaCatalogEntry::new(name, elements).with_opsmode(mode),
+                );
                 continue;
             }
         }
@@ -948,23 +992,22 @@ fn parse_catalog_entries(value: JsValue) -> Result<Vec<TcaCatalogEntry>, JsValue
                 .as_string()
                 .ok_or_else(|| type_error(&format!("catalog[{i}].line2 must be a string")))?;
             let mode = ops_override.unwrap_or_default();
-            let parsed = parse_tle_with_policy(l1.trim(), l2.trim(), TlePolicy::Strict)
-                .map_err(tle_error)?;
-            let elements = match parsed.elements.to_element_set() {
+            let elements = match elements_of_lines(&l1, &l2) {
                 Ok(elements) => elements,
-                Err(sidereon_core::astro::tle::TleError::InvalidField {
-                    field: "mean_motion",
-                    ..
-                }) => {
-                    let mut probe = parsed.elements.clone();
-                    probe.mean_motion = 1.0;
-                    let mut elements = probe.to_element_set().map_err(tle_error)?;
-                    elements.mean_motion_rev_per_day = parsed.elements.mean_motion;
-                    elements
+                Err(error) => {
+                    catalog.unreadable.push(CatalogErrorJs {
+                        index: i as usize,
+                        name,
+                        message: error.to_string(),
+                        cause: tle_cause(&error),
+                    });
+                    continue;
                 }
-                Err(err) => return Err(tle_error(err)),
             };
-            entries.push(TcaCatalogEntry::new(name, elements).with_opsmode(mode));
+            catalog.push(
+                i as usize,
+                TcaCatalogEntry::new(name, elements).with_opsmode(mode),
+            );
         } else if has_elements {
             let elements_val = js_sys::Reflect::get(&item, &JsValue::from_str("elements"))?;
             reject_unknown_keys(
@@ -975,24 +1018,29 @@ fn parse_catalog_entries(value: JsValue) -> Result<Vec<TcaCatalogEntry>, JsValue
             let parsed: ElementSetInput = crate::decode::part_from_value(elements_val)
                 .map_err(|e| type_error(&format!("invalid catalog[{i}].elements: {e}")))?;
             let mode = ops_override.unwrap_or_default();
-            entries.push(TcaCatalogEntry::new(name, parsed.into_core()?).with_opsmode(mode));
+            catalog.push(
+                i as usize,
+                TcaCatalogEntry::new(name, parsed.into_core()?).with_opsmode(mode),
+            );
         } else if has_tle {
             let tle_val = js_sys::Reflect::get(&item, &JsValue::from_str("tle"))?;
             let (elements, mode) =
                 read_handle_elements_and_mode(&tle_val, &format!("catalog[{i}].tle"))?;
-            entries.push(
+            catalog.push(
+                i as usize,
                 TcaCatalogEntry::new(name, elements).with_opsmode(ops_override.unwrap_or(mode)),
             );
         } else {
             let sat_val = js_sys::Reflect::get(&item, &JsValue::from_str("satellite"))?;
             let (elements, mode) =
                 read_handle_elements_and_mode(&sat_val, &format!("catalog[{i}].satellite"))?;
-            entries.push(
+            catalog.push(
+                i as usize,
                 TcaCatalogEntry::new(name, elements).with_opsmode(ops_override.unwrap_or(mode)),
             );
         }
     }
-    Ok(entries)
+    Ok(catalog)
 }
 
 fn parse_jd_pair(value: JsValue, name: &str) -> Result<JulianDate, JsValue> {
@@ -1183,7 +1231,8 @@ struct CatalogReportJs {
 /// Serially screen every unordered pair `(i, j)` (`i < j`) in a satellite
 /// catalog for close approaches within `missDistanceThresholdKm` over `window`.
 ///
-/// Delegates to `sidereon_core::astro::tca::screen_tca_catalog_serial`.
+/// A satellite whose TLE lines cannot be read, that SGP4 refuses or that decays in the
+/// window is listed in `errors` with its index in `catalog`; the others are screened.
 #[wasm_bindgen(
     js_name = screenTcaCatalog,
     unchecked_return_type = "TcaCatalogScreeningReport"
@@ -1195,14 +1244,27 @@ pub fn screen_tca_catalog(
     #[wasm_bindgen(unchecked_optional_param_type = "TcaCatalogScreeningOptions | null")]
     options: JsValue,
 ) -> Result<JsValue, JsValue> {
-    let entries = parse_catalog_entries(catalog)?;
+    let catalog = parse_catalog_entries(catalog)?;
     let window = parse_tca_window(window)?;
     let opts = parse_catalog_screening_options(options)?;
-    let report = screen_tca_catalog_serial(&entries, window, miss_distance_threshold_km, opts)
-        .map_err(tca_error)?;
+    let report =
+        screen_tca_catalog_serial(&catalog.entries, window, miss_distance_threshold_km, opts)
+            .map_err(tca_error)?;
+    let indices = catalog.indices;
+    let mut errors = catalog.unreadable;
+    errors.extend(report.errors.iter().map(|error| CatalogErrorJs {
+        index: indices[error.index],
+        ..CatalogErrorJs::from(error)
+    }));
+    errors.sort_by_key(|error| error.index);
+    let hits = report.hits.iter().map(|hit| CatalogHitJs {
+        primary_index: indices[hit.primary_index],
+        secondary_index: indices[hit.secondary_index],
+        ..CatalogHitJs::from(hit)
+    });
     let out = CatalogReportJs {
-        hits: report.hits.iter().map(CatalogHitJs::from).collect(),
-        errors: report.errors.iter().map(CatalogErrorJs::from).collect(),
+        hits: hits.collect(),
+        errors,
         stats: CatalogStageCountsJs::from(report.stats),
     };
     to_plain_js(&out, "TcaCatalogScreeningReport")

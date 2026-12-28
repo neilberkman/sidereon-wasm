@@ -93,7 +93,7 @@ test("galileoNequickDelay responds to the broadcast coefficients", () => {
   assert.ok(hot > base);
 });
 
-test("galileoNequickDelay takes the second of the day in the stated time scale", () => {
+test("galileoNequickDelay converts the time to Galileo System Time", () => {
   const delay = (minute, second, scale) =>
     galileoNequickDelay(
       200,
@@ -112,8 +112,8 @@ test("galileoNequickDelay takes the second of the day in the stated time scale",
       scale,
       L1_HZ,
     );
-  assert.equal(delay(0, 0, TimeScale.Utc), delay(0, 0, TimeScale.Gst));
-  assert.notEqual(delay(0, 0, TimeScale.Utc), delay(0, 18, TimeScale.Gst));
+  assert.equal(delay(0, 0, TimeScale.Utc), delay(0, 18, TimeScale.Gst));
+  assert.notEqual(delay(0, 0, TimeScale.Utc), delay(0, 0, TimeScale.Gst));
   assert.throws(() => delay(0, 0, undefined), /timeScale/);
   assert.throws(() => delay(0, 0, 99), RangeError);
 });

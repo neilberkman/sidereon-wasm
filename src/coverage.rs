@@ -9,8 +9,8 @@
 use wasm_bindgen::prelude::*;
 
 use sidereon_core::astro::coverage::{
-    look_angles_batch_with_validity, max_elevation, try_access_counts, try_visible_mask,
-    LookAngleGrid,
+    look_angles_batch_with_validity, station_coverage, try_access_counts, try_max_elevation,
+    try_visible_mask, LookAngleGrid,
 };
 use sidereon_core::astro::sgp4::Satellite;
 use sidereon_core::astro::time::DegradeReason;
@@ -18,6 +18,18 @@ use sidereon_core::astro::time::DegradeReason;
 use crate::error::{index_arg, type_error, ut1_validity};
 use crate::marshal::utc_instant;
 use crate::sgp4::{GroundStation, Tle};
+
+#[wasm_bindgen(typescript_custom_section)]
+const COVERAGE_TYPES: &str = r#"
+/** What one station sees of the satellites of a `CoverageGrid`. */
+export interface StationCoverage {
+  visible: number;
+  /** Degrees; null without a satellite that has a look angle. */
+  maxElevationDeg: number | null;
+  /** The satellites without a look angle, by their row in the grid. */
+  failed: Array<{ satelliteIndex: number; message: string; cause: LookAngleErrorCause }>;
+}
+"#;
 
 /// A computed look-angle grid for a set of satellites and ground stations at one
 /// epoch. Build with [`coverageLookAngles`].
@@ -130,15 +142,46 @@ impl CoverageGrid {
             .map_err(crate::sgp4_error::look_angle_error)
     }
 
-    /// Maximum successful elevation per station, degrees, as a flat array of
-    /// length `stationCount`. A station with no successful cell reports `NaN`.
-    /// Delegates to `sidereon_core::astro::coverage::max_elevation`.
+    /// The largest elevation per station, degrees, as a flat array of length
+    /// `stationCount`. Throws the error of the first satellite without a look angle;
+    /// `stationCoverage` keeps the other satellites.
     #[wasm_bindgen(js_name = maxElevationDeg)]
-    pub fn max_elevation_deg(&self) -> Vec<f64> {
-        max_elevation(&self.grid)
+    pub fn max_elevation_deg(&self) -> Result<Vec<f64>, JsValue> {
+        Ok(try_max_elevation(&self.grid)
+            .map_err(crate::sgp4_error::look_angle_error)?
             .into_iter()
             .map(|cell| cell.unwrap_or(f64::NAN))
-            .collect()
+            .collect())
+    }
+
+    /// For each station the number of satellites at or above `minElevationDeg`, the
+    /// largest elevation, and the satellites without a look angle with the error of
+    /// each. These are in neither of the other two values.
+    #[wasm_bindgen(js_name = stationCoverage, unchecked_return_type = "StationCoverage[]")]
+    pub fn station_coverage(&self, min_elevation_deg: f64) -> Result<JsValue, JsValue> {
+        let stations: Vec<_> = station_coverage(&self.grid, min_elevation_deg)
+            .map_err(crate::sgp4_error::look_angle_error)?
+            .into_iter()
+            .map(|station| {
+                let failed: Vec<_> = station
+                    .failed
+                    .iter()
+                    .map(|(index, error)| {
+                        serde_json::json!({
+                            "satelliteIndex": index,
+                            "message": error.to_string(),
+                            "cause": crate::sgp4_error::look_angle_cause(error),
+                        })
+                    })
+                    .collect();
+                serde_json::json!({
+                    "visible": station.visible,
+                    "maxElevationDeg": station.max_elevation_deg,
+                    "failed": failed,
+                })
+            })
+            .collect();
+        crate::error::to_plain_js(&stations, "StationCoverage[]")
     }
 }
 

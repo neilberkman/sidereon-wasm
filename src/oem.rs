@@ -11,7 +11,7 @@ use sidereon_core::astro::oem::{
     encode_kvn, encode_xml, parse_kvn, parse_xml, Oem as CoreOem, OemComment as CoreOemComment,
     OemCovariance as CoreOemCovariance, OemMetadata as CoreOemMetadata,
     OemSegment as CoreOemSegment, OemSkippedState as CoreOemSkippedState, OemState as CoreOemState,
-    OemStateLineError,
+    OemStateLineError, DEFAULT_OEM_VERSION,
 };
 
 use crate::error::{reject_unknown_keys, to_plain_js, type_error};
@@ -507,7 +507,9 @@ impl Oem {
         let header: OemHeaderMeta = parse_meta(meta, "Oem meta", OEM_HEADER_KEYS)?;
         Ok(Oem {
             inner: CoreOem {
-                ccsds_oem_vers: header.ccsds_oem_vers.unwrap_or_else(|| "2.0".to_string()),
+                ccsds_oem_vers: header
+                    .ccsds_oem_vers
+                    .unwrap_or_else(|| DEFAULT_OEM_VERSION.to_string()),
                 comments: header.comments,
                 classification: header.classification,
                 creation_date: header.creation_date,

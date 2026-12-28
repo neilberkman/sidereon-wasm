@@ -417,7 +417,6 @@ test("SPP SolvePolicy exposes minPlausibleRadiusM, maxPlausibleRadiusM, maxConve
     ["maxPlausibleRadiusM", 10_000_000, -5],
     ["maxPlausibleRadiusM", 10_000_000, 7_000_000],
     ["maxPlausibleRadiusM", 10_000_000, NaN],
-    ["maxPlausibleRadiusM", 10_000_000, 10_000_000],
     ["minPlausibleRadiusM", 6_300_000, -1],
     ["minPlausibleRadiusM", 6_300_000, 7_000_000],
     ["maxPdop", 20, -1],
@@ -425,7 +424,7 @@ test("SPP SolvePolicy exposes minPlausibleRadiusM, maxPlausibleRadiusM, maxConve
     ["maxConvergedResidualRmsM", 5000, 10],
   ]) {
     const dupRe = new RegExp(
-      `specify ${field} either at top level or inside validation\\.${field}`,
+      `state either ${field} or validation\\.${field}, not both with different values`,
     );
     const dupReq = { ...spaceReq, [field]: topVal, validation: { [field]: nestedVal } };
     assert.throws(() => sp3.solveSpp(dupReq), { name: "TypeError", message: dupRe });
@@ -448,8 +447,7 @@ test("SPP SolvePolicy exposes minPlausibleRadiusM, maxPlausibleRadiusM, maxConve
       }),
     {
       name: "TypeError",
-      message:
-        /specify maxPlausibleRadiusM either at top level or inside validation\.maxPlausibleRadiusM/,
+      message: /state either maxPlausibleRadiusM or validation\.maxPlausibleRadiusM, not both/,
     },
   );
   // Disjoint top-level and nested validation fields continue to compose cleanly.
@@ -1135,8 +1133,8 @@ test("PPP codeBias options and PppCorrectionLookup.codeBiasEnabled match engine 
   };
   const esbcConfig = {
     weights: {
-      code: esbcFx.config.weights.code,
-      phase: esbcFx.config.weights.phase,
+      codeWeight: esbcFx.config.weights.code,
+      phaseWeight: esbcFx.config.weights.phase,
       elevationWeighting: esbcFx.config.weights.elevation_weighting,
     },
     tropo: {

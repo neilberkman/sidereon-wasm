@@ -85,8 +85,8 @@ pub fn klobuchar_delay(
 /// `latDeg`/`lonDeg` are the receiver geodetic coordinates, `azimuthDeg` /
 /// `elevationDeg` the satellite topocentric angles (degrees). The receive epoch
 /// is the civil time `year`/`month`/`day`/`hour`/`minute`/`second` in
-/// `timeScale`, which has no default. The model takes the date and the second of
-/// the day in that scale and does not convert them. `frequencyHz` is the
+/// `timeScale`, which has no default. It is converted to Galileo System Time, in
+/// which the model takes the date and the second of the day. `frequencyHz` is the
 /// reporting carrier. Delegates to
 /// `sidereon_core::atmosphere::ionosphere::ionosphere_delay` with
 /// `IonoModel::GalileoNequickG`, which dispatches to the Galileo arm. Throws an

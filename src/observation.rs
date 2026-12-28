@@ -20,6 +20,7 @@ use sidereon_core::astro::observation::{
     satellite_visual_magnitude as core_satellite_visual_magnitude,
     sub_observer_point as core_sub_observer_point, sub_solar_point as core_sub_solar_point,
     terminator_latitude_deg as core_terminator_latitude_deg, SurfacePoint,
+    STANDARD_MAGNITUDE_RANGE_KM,
 };
 
 use crate::error::{engine_error, stated, type_error, ut1_validity, validated_object};
@@ -238,8 +239,8 @@ pub fn parallactic_angle_deg(
 /// Apparent visual magnitude of a sunlit body from a diffuse-sphere phase law.
 ///
 /// `rangeKm` and `referenceRangeKm` (both positive) are the observation range
-/// and the reference range at which `standardMagnitude` is defined;
-/// `phaseAngleDeg` is the solar phase angle (Sun-body-observer), clamped to
+/// and the reference range at which `standardMagnitude` is defined, 1000 km where
+/// it is left out; `phaseAngleDeg` is the solar phase angle (Sun-body-observer), clamped to
 /// `[0, 180]`. Delegates to
 /// `sidereon_core::astro::observation::satellite_visual_magnitude`.
 #[wasm_bindgen(js_name = satelliteVisualMagnitude)]
@@ -247,13 +248,13 @@ pub fn satellite_visual_magnitude(
     range_km: f64,
     phase_angle_deg: f64,
     standard_magnitude: f64,
-    reference_range_km: f64,
+    reference_range_km: Option<f64>,
 ) -> Result<f64, JsValue> {
     core_satellite_visual_magnitude(
         range_km,
         phase_angle_deg,
         standard_magnitude,
-        reference_range_km,
+        reference_range_km.unwrap_or(STANDARD_MAGNITUDE_RANGE_KM),
     )
     .map_err(engine_error)
 }

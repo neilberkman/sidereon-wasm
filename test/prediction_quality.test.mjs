@@ -192,7 +192,7 @@ test("assessPrediction and predictionContinuity match engine bit-for-bit on publ
   );
 });
 
-test("assessPrediction and predictionContinuity accept SisreWeights and fixed SisreWeightSelection", () => {
+test("assessPrediction accepts SisreWeights and a fixed SisreWeightSelection, predictionContinuity reads none", () => {
   using ult1800 = loadSp3(fixture("sp3/IGS0OPSULT_20261311800_02D_15M_ORB_2245_0415.SP3"));
   using ult0000 = loadSp3(fixture("sp3/IGS0OPSULT_20261320000_02D_15M_ORB_2145_0415.SP3"));
   using brdc = loadRinexNav(fixture("nav/BRDC00IGS_R_20261330000_ZIM2_GPS.rnx"));
@@ -209,11 +209,6 @@ test("assessPrediction and predictionContinuity accept SisreWeights and fixed Si
   using baselineAssess = assessPrediction(ult0000, brdc, ["G05"], span, {
     triad: TriadVelocity.EarthFixed,
     clockDatum: ClockDatum.Unadjusted,
-    sisreWeights: { radial: 0.99, transverseNormalSquared: 0.02 },
-    grid: smallGrid,
-    elevationMaskDeg: 10.0,
-  });
-  using baselineCont = predictionContinuity(ult1800, ult0000, ["G01"], span, {
     sisreWeights: { radial: 0.99, transverseNormalSquared: 0.02 },
     grid: smallGrid,
     elevationMaskDeg: 10.0,
@@ -242,20 +237,17 @@ test("assessPrediction and predictionContinuity accept SisreWeights and fixed Si
   });
   assert.equal(assessWithFixed.equals(baselineAssess), true);
 
-  // SisreWeights handle and SisreWeightSelection.fixed(...) handle in predictionContinuity.
-  using contWithWeights = predictionContinuity(ult1800, ult0000, ["G01"], span, {
-    sisreWeights: customWeights,
-    grid: smallGrid,
-    elevationMaskDeg: 10.0,
-  });
-  assert.equal(contWithWeights.equals(baselineCont), true);
-
-  using contWithFixed = predictionContinuity(ult1800, ult0000, ["G01"], span, {
-    sisreWeights: fixedSelection,
-    grid: smallGrid,
-    elevationMaskDeg: 10.0,
-  });
-  assert.equal(contWithFixed.equals(baselineCont), true);
+  // The continuity of two predictions has no SISRE: its options state no weights.
+  for (const sisreWeights of [
+    customWeights,
+    fixedSelection,
+    { radial: 0.99, transverseNormalSquared: 0.02 },
+  ]) {
+    assert.throws(
+      () => predictionContinuity(ult1800, ult0000, ["G01"], span, { sisreWeights }),
+      (err) => err.name === "PredictionQualityError" && err.detail.field === "sisre_weights",
+    );
+  }
 
   // Handles remain alive after repeated calls.
   assert.equal(customWeights.radial(), 0.99);
@@ -278,7 +270,6 @@ test("assessPrediction and predictionContinuity run adapter on 6-argument calls"
   using span = new PredictionSpan(startS, startS + 12.0 * stepS, stepS);
   using smallGrid = ReceiverGrid.equalArea(6, 12);
   using customWeights = new SisreWeights(0.99, 0.02);
-  using fixedSelection = SisreWeightSelection.fixed(customWeights);
 
   using baselineAssess = assessPrediction(ult0000, brdc, ["G05"], span, {
     triad: TriadVelocity.EarthFixed,
@@ -288,7 +279,6 @@ test("assessPrediction and predictionContinuity run adapter on 6-argument calls"
     elevationMaskDeg: 10.0,
   });
   using baselineCont = predictionContinuity(ult1800, ult0000, ["G01"], span, {
-    sisreWeights: fixedSelection,
     grid: smallGrid,
     elevationMaskDeg: 10.0,
   });
@@ -316,7 +306,6 @@ test("assessPrediction and predictionContinuity run adapter on 6-argument calls"
     ["G01"],
     span,
     {
-      sisreWeights: fixedSelection,
       grid: smallGrid,
       elevationMaskDeg: 10.0,
     },
@@ -355,7 +344,6 @@ test("assessPrediction and predictionContinuity run adapter on 6-argument calls"
     ["G01"],
     span,
     {
-      sisreWeights: fixedSelection,
       grid: smallGrid,
       elevationMaskDeg: 10.0,
     },
@@ -390,7 +378,6 @@ test("assessPrediction and predictionContinuity run adapter on 6-argument calls"
     ["G01"],
     span,
     {
-      sisreWeights: fixedSelection,
       elevationMaskDeg: 10.0,
     },
     smallGrid,

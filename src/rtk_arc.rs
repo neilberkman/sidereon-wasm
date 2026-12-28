@@ -697,9 +697,22 @@ impl ArcPreprocessingInput {
     }
 }
 
+fn base_positions<'de, D: serde::Deserializer<'de>>(
+    deserializer: D,
+) -> Result<BTreeMap<String, [f64; 3]>, D::Error> {
+    own_positions("baseSatellitePositionsM", deserializer)
+}
+
+fn rover_positions<'de, D: serde::Deserializer<'de>>(
+    deserializer: D,
+) -> Result<BTreeMap<String, [f64; 3]>, D::Error> {
+    own_positions("roverSatellitePositionsM", deserializer)
+}
+
 /// The satellite positions of one receiver. Left out, they are the shared ones, which
 /// the engine takes for an empty map, so a stated map has to name a satellite.
 fn own_positions<'de, D: serde::Deserializer<'de>>(
+    name: &str,
     deserializer: D,
 ) -> Result<BTreeMap<String, [f64; 3]>, D::Error> {
     struct Positions(BTreeMap<String, [f64; 3]>);
@@ -710,7 +723,7 @@ fn own_positions<'de, D: serde::Deserializer<'de>>(
     }
     match Option::<Positions>::deserialize(deserializer)? {
         Some(Positions(positions)) if positions.is_empty() => Err(serde::de::Error::custom(
-            "the satellite positions of a receiver must not be empty; leave them out to take satellitePositionsM",
+            format!("{name} must not be empty; leave it out to take satellitePositionsM"),
         )),
         stated => Ok(stated.map_or_else(BTreeMap::new, |positions| positions.0)),
     }
@@ -725,9 +738,9 @@ struct ArcEpochInput {
     rover: Vec<ArcObservationInput>,
     #[serde(deserialize_with = "crate::exact::map_vec3")]
     satellite_positions_m: BTreeMap<String, [f64; 3]>,
-    #[serde(default, deserialize_with = "own_positions")]
+    #[serde(default, deserialize_with = "base_positions")]
     base_satellite_positions_m: BTreeMap<String, [f64; 3]>,
-    #[serde(default, deserialize_with = "own_positions")]
+    #[serde(default, deserialize_with = "rover_positions")]
     rover_satellite_positions_m: BTreeMap<String, [f64; 3]>,
     #[serde(default, deserialize_with = "crate::exact::option_vec3")]
     velocity_mps: Option<[f64; 3]>,
@@ -1229,9 +1242,9 @@ struct DualFrequencyArcEpochInput {
     observations: Vec<DualFrequencySatelliteObservationInput>,
     #[serde(deserialize_with = "crate::exact::map_vec3")]
     satellite_positions_m: BTreeMap<String, [f64; 3]>,
-    #[serde(default, deserialize_with = "own_positions")]
+    #[serde(default, deserialize_with = "base_positions")]
     base_satellite_positions_m: BTreeMap<String, [f64; 3]>,
-    #[serde(default, deserialize_with = "own_positions")]
+    #[serde(default, deserialize_with = "rover_positions")]
     rover_satellite_positions_m: BTreeMap<String, [f64; 3]>,
     #[serde(default, deserialize_with = "crate::exact::option_vec3")]
     velocity_mps: Option<[f64; 3]>,

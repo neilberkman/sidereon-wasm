@@ -175,6 +175,18 @@ test("apply pairs corrections to the rover and reports the unmatched", () => {
   assert.deepEqual(applied.dropped, ["G09"]);
 });
 
+test("a satellite is the same with one digit and with two", () => {
+  const applied = dgnssApply(
+    [{ satelliteId: "G5", pseudorangeM: 100.0 }],
+    [{ satelliteId: "G05", correctionM: 1.0 }],
+  );
+  assert.deepEqual(
+    applied.corrected.map((row) => row.pseudorangeM),
+    [99.0],
+  );
+  assert.deepEqual(applied.dropped, []);
+});
+
 test("a full DGNSS solve cancels the common error and recovers the rover", async () => {
   const sp3 = await loadFixtureSp3();
   const { tRx, base, rover } = scenario(sp3);

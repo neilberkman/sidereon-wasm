@@ -58,6 +58,17 @@ export const SCALES = {
   QZSST: s.TimeScale.Qzsst,
 };
 
+/** The system of the letter of its satellites. */
+export const SYSTEMS = {
+  G: s.GnssSystem.Gps,
+  R: s.GnssSystem.Glonass,
+  E: s.GnssSystem.Galileo,
+  C: s.GnssSystem.BeiDou,
+  J: s.GnssSystem.Qzss,
+  I: s.GnssSystem.Navic,
+  S: s.GnssSystem.Sbas,
+};
+
 /** Seconds since J2000 on the scale of the time. */
 export const j2000 = ({ civil, second }) => s.civilToJ2000Seconds(...civil, second);
 

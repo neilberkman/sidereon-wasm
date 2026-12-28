@@ -155,12 +155,14 @@ test("RTKLIB SPP solve, fault exclusion, handle reuse and every RtklibSppError v
   assert.equal(exclSol.excluded, fx.excludedAlways.excluded);
   assert.deepEqual(exclSol.usedSatellites, fx.excludedAlways.usedSatellites);
 
-  // The coefficients of a correction that is off and not stated
+  // The corrections are on unless the request states otherwise
   const klobuchar = { alpha: [1e-8, 0, 0, 0], beta: [1e5, 0, 0, 0] };
-  assert.throws(() => s.solveRtklib(nav, { observations, klobuchar }, rxEpoch), {
-    name: "TypeError",
-    message: /klobuchar has no effect without corrections\.ionosphere/,
-  });
+  const chiSquare = (more) => {
+    using sol = s.solveRtklib(nav, { ...request, klobuchar, ...more }, rxEpoch);
+    return sol.chiSquare;
+  };
+  assert.equal(chiSquare({ corrections: undefined }), chiSquare({}));
+  assert.notEqual(chiSquare({ corrections: { ionosphere: false } }), chiSquare({}));
   const off = { ionosphere: false };
   assert.doesNotThrow(() =>
     s.solveRtklib(nav, { observations, klobuchar, corrections: off }, rxEpoch).free(),
@@ -1746,7 +1748,8 @@ test("Galileo SPP selects GPS Klobuchar or the epoch's NeQuick-G coefficients", 
   nav.setSelectionPolicy(s.BroadcastSelectionPolicy.RtklibNearestReference);
   using obs = s.parseRinexObs(fixture("obs/ESBC00DNK_R_20201770000_01D_30S_MO_trim.rnx"));
   for (const [model, index] of [
-    [undefined, 0],
+    [undefined, 1],
+    ["broadcast", 1],
     ["gpsKlobuchar", 0],
     ["nequickG", 1],
   ]) {
@@ -1756,7 +1759,7 @@ test("Galileo SPP selects GPS Klobuchar or the epoch's NeQuick-G coefficients", 
     assert.ok(epoch.observations.some((o) => o.satelliteId.startsWith("E")));
     if (expected.coefficients)
       assertBitsArrayEqual(epoch.galileoNequick, expected.coefficients, "GAL");
-    else assert.equal(epoch.galileoNequick, null);
+    else assert.equal(epoch.galileoNequick, "gpsKlobuchar");
     using batch = s.solveSppFromRinexObs(nav, obs, options);
     using solution = batch.solution(0);
     assertBitsArrayEqual(solution.positionM, expected.positionM, "receiver");
@@ -1896,7 +1899,8 @@ test("Galileo MSM assembly applies the model to each mapped receive epoch", () =
     return first;
   };
   for (const [model, index] of [
-    [undefined, 0],
+    [undefined, 1],
+    ["broadcast", 1],
     ["gpsKlobuchar", 0],
     ["nequickG", 1],
   ]) {
@@ -1914,7 +1918,7 @@ test("Galileo MSM assembly applies the model to each mapped receive epoch", () =
     assertBitsEqual(row.observations[0].pseudorangeM, expected.range, "pseudorange");
     if (expected.coefficients)
       assertBitsArrayEqual(row.galileoNequick, expected.coefficients, "MSM GAL");
-    else assert.equal(row.galileoNequick, null);
+    else assert.equal(row.galileoNequick, "gpsKlobuchar");
   }
   using noGal = s.parseRinexNav(Buffer.from(navData.toString().replace(/^GAL .*\n/m, "")));
   assert.throws(

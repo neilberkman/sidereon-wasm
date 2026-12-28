@@ -294,21 +294,14 @@ test("models of a correction that is switched off", () => {
     tRxSecondOfDayS: 0,
     dayOfYear: 1,
   };
-  const models = ["rtklib", "saastamoinenNiell"];
-  const refusals = models.filter((troposphereModel) => {
-    try {
-      sp3.solveSpp({ ...request, troposphereModel });
-    } catch (error) {
-      return /troposphereModel has no effect/.test(error.message);
-    }
-    return false;
-  });
-  // The other one is the default.
-  assert.equal(refusals.length, 1);
   check(
     (options) => sp3.solveSpp({ ...request, ...options }),
     [],
-    [{ troposphereModel: refusals[0], corrections: { troposphere: true } }],
+    ["rtklib", "saastamoinenNiell"].flatMap((troposphereModel) => [
+      { troposphereModel },
+      { troposphereModel, corrections: { troposphere: true } },
+      { troposphereModel, corrections: { troposphere: false } },
+    ]),
   );
 
   check(
@@ -325,7 +318,7 @@ test("PPP options of a part that is not used", () => {
   using sp3 = s.loadSp3(fixture("sp3/g02_ecef_two_epoch.sp3"));
   const pppFloat = (options, tropo) =>
     s.solvePppAutoInitFloat(sp3, [], options, {
-      weights: { code: 1, phase: 100, elevationWeighting: true },
+      weights: { codeWeight: 1, phaseWeight: 100, elevationWeighting: true },
       tropo,
       options: {},
     });
@@ -480,15 +473,10 @@ test("static epochs that state different settings of the whole solve", () => {
     assert.doesNotMatch(message(epochs, { [name]: other }), differ(name));
   }
 
-  const unused = /troposphereModel has no effect/;
   const troposphereModel = "rtklib";
-  assert.match(message([epoch], { troposphereModel }), unused);
-  const corrected = { ...epoch, corrections: { troposphere: true } };
-  assert.doesNotMatch(message([corrected], { troposphereModel }), unused);
   const off = { ...epoch, corrections: { troposphere: false } };
-  assert.doesNotMatch(message([off, corrected], { troposphereModel }), unused);
-  assert.doesNotMatch(message([off, off], { troposphereModel }), unused);
-  assert.match(message([off, epoch], { troposphereModel }), unused);
+  for (const epochs of [[epoch], [off, epoch], [off, off]])
+    assert.doesNotMatch(message(epochs, { troposphereModel }), NO_EFFECT);
 
   const limited = (maxGdop) => ({ ...epoch, maxGdop });
   assert.match(message([limited(5), limited(6)]), differ("maxGdop"));
@@ -496,7 +484,7 @@ test("static epochs that state different settings of the whole solve", () => {
     assert.doesNotMatch(message(epochs), /maxGdop/);
 });
 
-test("the data of a correction that is off", () => {
+test("the data of a correction may stay where it is off", () => {
   using sp3 = s.loadSp3(fixture("sp3/g02_ecef_two_epoch.sp3"));
   using nav = s.parseRinexNav(fixture("nav/ESBC00DNK_R_20201770000_01D_MN.rnx"));
   using obs = s.parseRinexObs(fixture("obs/ESBC00DNK_R_20201770000_01D_30S_MO_trim.rnx"));
@@ -527,7 +515,7 @@ test("the data of a correction that is off", () => {
   for (const solve of solves) {
     check(
       solve,
-      data.map(([name, , value]) => [name, { [name]: value }]),
+      [],
       data.map(([name, correction, value]) => ({
         corrections: { [correction]: false },
         [name]: value,
@@ -538,19 +526,16 @@ test("the data of a correction that is off", () => {
     using solution = nav.solveBroadcast({ ...request, ...options });
     return [solution.positionM, solution.rxClockS, solution.residualsM];
   };
-  const plain = solve({});
   const corrections = { ionosphere: false, troposphere: false };
+  const plain = solve({ corrections });
+  assert.notDeepEqual(solve({}), plain);
   for (const [name, , value] of data)
     assert.deepEqual(solve({ corrections, [name]: value }), plain, name);
-  check(
-    (options) => nav.solveBroadcast({ ...request, ...options }),
-    [["sbasIono", { sbasIono }]],
-    [{ corrections, sbasIono }],
-  );
   assert.deepEqual(solve({ corrections, sbasIono }), plain);
 
+  const gps = { ...request, klobuchar: coefficients, galileoNequick: "gpsKlobuchar" };
   check(
-    (options) => sp3.solveSppBatch([request, { ...request, corrections }], options),
+    (options) => sp3.solveSppBatch([gps, { ...request, corrections }], options),
     [["nequickGArithmetic", { nequickGArithmetic: "fast" }]],
     [{ nequickGArithmetic: "exact" }],
   );

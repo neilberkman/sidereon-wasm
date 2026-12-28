@@ -585,6 +585,10 @@ export type EclipseSeasonLimit =
     | { kind: "umbra" }
     | { kind: "beta"; limitRad: number };
 
+/**
+ * `seasonGeometry` reads `earth` and `gmM3S2` only and refuses any other member that is not at its
+ * default.
+ */
 export interface SeasonOptions {
     limit?: EclipseSeasonLimit | null;
     earth?: EarthShadowModel | "spherical" | "wgs84Oblate" | "wgs84_oblate" | null;

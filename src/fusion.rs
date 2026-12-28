@@ -178,7 +178,9 @@ fn parse_ukf_options(
 
 fn parse_imu_spec(input: Option<ImuSpecInput>) -> Result<core_inertial::ImuSpec, JsValue> {
     match input {
-        None => Ok(core_inertial::ImuSpec::mems()),
+        None => Err(type_error(
+            "imuSpec is required: a preset such as \"mems\" or the noise of the sensor",
+        )),
         Some(ImuSpecInput::Preset(label)) => {
             Ok(core_inertial::ImuSpec::preset(parse_imu_grade(&label)?))
         }
@@ -406,7 +408,13 @@ fn parse_tight_config(
 }
 
 fn parse_time_sync(input: TimeSyncHistoryConfigInput) -> core_fusion::TimeSyncHistoryConfig {
-    core_fusion::TimeSyncHistoryConfig::new(input.imu_capacity, input.checkpoint_capacity)
+    let default = core_fusion::TimeSyncHistoryConfig::default();
+    core_fusion::TimeSyncHistoryConfig::new(
+        input.imu_capacity.unwrap_or(default.imu_capacity),
+        input
+            .checkpoint_capacity
+            .unwrap_or(default.checkpoint_capacity),
+    )
 }
 
 fn build_nav_state(input: NavStateInput) -> Result<core_inertial::NavState, JsValue> {
@@ -1369,9 +1377,12 @@ export interface FusionTightConfig {
   updateOptions?: FusionUpdateOptions | null;
 }
 
+/** How much of the past a filter keeps for measurements that arrive late. */
 export interface FusionTimeSyncConfig {
-  imuCapacity: number;
-  checkpointCapacity: number;
+  /** Number of IMU samples. Defaults to 256. */
+  imuCapacity?: number | null;
+  /** Number of states at measurements. Defaults to 64. */
+  checkpointCapacity?: number | null;
 }
 
 /**
@@ -1384,8 +1395,8 @@ export interface FusionConfig {
   layout?: "fifteen" | "15" | "twentyOne" | "twenty_one" | "21" | null;
   covarianceDiagonal?: NumberArray | null;
   covariance?: MatrixRows | null;
-  /** Defaults to `"mems"`. */
-  imuSpec?: FusionImuSpec | null;
+  /** The noise of the inertial sensor: a preset such as `"mems"` or its values. */
+  imuSpec: FusionImuSpec;
   /** Defaults to `"ekf"`. */
   filterKind?: "ekf" | "EKF" | "ukf" | "UKF" | null;
   imuModel?: {
@@ -1591,8 +1602,8 @@ export interface UkfUpdateOptions {
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct TimeSyncHistoryConfigInput {
-    imu_capacity: usize,
-    checkpoint_capacity: usize,
+    imu_capacity: Option<usize>,
+    checkpoint_capacity: Option<usize>,
 }
 
 #[derive(Deserialize)]

@@ -20,7 +20,7 @@ use sidereon_core::positioning::{
 };
 use sidereon_core::{GnssSystem, Wgs84Geodetic};
 
-use crate::error::{agrees, engine_error, range_error, stated, type_error};
+use crate::error::{agrees, engine_error, range_error, type_error};
 use crate::geometry_quality::GeometryQuality;
 use crate::marshal::mat3_flat;
 use crate::positioning_error::{positioning_error, static_detail};

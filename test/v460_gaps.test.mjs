@@ -22,6 +22,7 @@ import {
   solvePppAutoInitFloatWithStrategy,
   solveRtkArc,
   solveSppFromRinexObs,
+  solveSppWithDopplerVelocityWithOptions,
   solveStaticRtkArc,
   solveWideLaneFixedRtkArc,
   sppInputsFromRinexObs,
@@ -160,10 +161,17 @@ test("broadcast_fde: BroadcastEphemeris.fde supports sbasIono and full SolutionV
   const assembled = sppInputsFromRinexObs(nav, obs, {
     signalPolicy: { G: ["C1C"] },
     corrections: { ionosphere: true, troposphere: true },
+    galileoIonosphere: "gpsKlobuchar",
     troposphereModel: "rtklib",
   });
-  const baseReq = {
+  // `signalPolicy` keeps the other systems.
+  const gps = {
     ...assembled[0],
+    observations: assembled[0].observations.filter(({ satelliteId }) => satelliteId[0] === "G"),
+  };
+  assert.notEqual(gps.observations.length, assembled[0].observations.length);
+  const baseReq = {
+    ...gps,
     withGeodetic: false,
     minPlausibleRadiusM: 6_300_000.0,
     maxPlausibleRadiusM: 6_500_000.0,
@@ -195,6 +203,7 @@ test("broadcast_fde: BroadcastEphemeris.fde supports sbasIono and full SolutionV
     ...baseReq,
     klobuchar: undefined,
     beidouKlobuchar: undefined,
+    galileoNequick: undefined,
     sbasIono: { iodi: 1, igps, varianceModel: "rtklibAgeScaled" },
   });
   assertHex3(fdeSbas.positionM, goldens.broadcastFde.sbasPositionM, "fdeSbas.positionM");
@@ -208,7 +217,7 @@ test("broadcast_fde: BroadcastEphemeris.fde supports sbasIono and full SolutionV
 
   // Nested validation object works and tightened bounds reject the solution.
   const nestedOk = nav.fde({
-    ...assembled[0],
+    ...gps,
     withGeodetic: false,
     validation: {
       minPlausibleRadiusM: 6_300_000.0,
@@ -221,7 +230,7 @@ test("broadcast_fde: BroadcastEphemeris.fde supports sbasIono and full SolutionV
   assert.throws(
     () =>
       nav.fde({
-        ...assembled[0],
+        ...gps,
         minPlausibleRadiusM: 7_000_000.0,
       }),
     (err) => err.detail?.kind === "SOLUTION_REJECTED",
@@ -229,7 +238,7 @@ test("broadcast_fde: BroadcastEphemeris.fde supports sbasIono and full SolutionV
   assert.throws(
     () =>
       nav.fde({
-        ...assembled[0],
+        ...gps,
         maxConvergedResidualRmsM: 1e-6,
       }),
     (err) => err.detail?.kind === "SOLUTION_REJECTED",
@@ -244,15 +253,20 @@ test("rinex_obs_spp_convenience: Sp3, RinexSppSource with broadcast context, and
   const interp = PreciseEphemerisInterpolant.fromSp3(sp3);
   const opts = {
     corrections: { ionosphere: true, troposphere: true },
+    galileoIonosphere: "gpsKlobuchar",
     troposphereModel: "rtklib",
   };
+  // Coefficients that give the delay of the night at every hour.
+  const night = { alpha: [0, 0, 0, 0], beta: [72_000, 0, 0, 0] };
 
-  // 1. Direct Sp3
+  // 1. Direct Sp3, which has no ionosphere coefficients
   const sp3Inputs = sppInputsFromRinexObs(sp3, obs, opts);
   assert.equal(sp3Inputs[0].observations.length, goldens.rinexObsSpp.sp3ObsCount);
   const sp3Batch = solveSppFromRinexObs(sp3, obs, opts, { withGeodetic: true });
-  assert.equal(sp3Batch.isOk(0), true);
-  const sp3Sol = sp3Batch.solution(0);
+  assert.equal(sp3Batch.isOk(0), false);
+  assert.equal(sp3Batch.error(0).field, "klobuchar");
+  const row = { ...sp3Inputs[0], klobuchar: night };
+  const sp3Sol = sp3.solveSpp(row);
   assertHex3(sp3Sol.positionM, goldens.rinexObsSpp.sp3PositionM, "sp3Sol.positionM");
   assertHex(sp3Sol.rxClockS, goldens.rinexObsSpp.sp3RxClockS, "sp3Sol.rxClockS");
 
@@ -280,7 +294,13 @@ test("rinex_obs_spp_convenience: Sp3, RinexSppSource with broadcast context, and
   const interpSource = new RinexSppSource(interp);
   assert.equal(interpSource.hasBroadcastContext, false);
   const interpBatch = solveSppFromRinexObs(interpSource, obs, opts, { withGeodetic: true });
-  const interpSol = interpBatch.solution(0);
+  assert.equal(interpBatch.isOk(0), false);
+  assert.equal(interpBatch.error(0).field, "klobuchar");
+  const interpSol = solveSppWithDopplerVelocityWithOptions(
+    interp.asEphemerisSource(),
+    row,
+    [],
+  ).receiver;
   assertHex3(interpSol.positionM, goldens.rinexObsSpp.interpPositionM, "interp.positionM");
   assertHex(interpSol.rxClockS, goldens.rinexObsSpp.interpRxClockS, "interp.rxClockS");
 });
@@ -306,8 +326,8 @@ test("ppp_auto_init_float & ppp_auto_init_fixed: non-SP3 sources and PppRangeCor
     })),
   }));
   const mapWeights = (raw) => ({
-    code: raw.code,
-    phase: raw.phase,
+    codeWeight: raw.code,
+    phaseWeight: raw.phase,
     elevationWeighting: raw.elevation_weighting,
   });
   const mapTropo = (raw) => ({
