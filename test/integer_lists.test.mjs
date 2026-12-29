@@ -65,6 +65,7 @@ for (const [name, [{ list, min, max }, parameter, valid, call]] of Object.entrie
       [true, "boolean"],
       [1n, "bigint"],
       [{}, "object"],
+      [new Number(1), "object"],
       [Symbol("1"), "symbol"],
     ]) {
       const values = [...valid];
@@ -93,6 +94,20 @@ test("the ends of each element type are taken", () => {
   assert.deepEqual(s.autocorrelation([-128, 127]), s.autocorrelation(Int8Array.of(-128, 127)));
   assert.equal(s.terrainStoreChecksum64([0, 255]), s.terrainStoreChecksum64(Uint8Array.of(0, 255)));
   assert.equal(s.leapSecondsBatch([2020, 2 ** 31 - 1, 1]).length, 1);
+});
+
+test("the bytes of chips are taken as an Int8Array", () => {
+  const bytes = Buffer.from([1, 255, 255, 1]);
+  const message = "code[1] must be an integer from -128 to 127, got 255";
+  assert.throws(() => s.autocorrelation(bytes), { name: "RangeError", message });
+  const chips = new Int8Array(bytes.buffer, bytes.byteOffset, bytes.length);
+  assert.deepEqual(s.autocorrelation(chips), s.autocorrelation(code));
+});
+
+test("the elements of a list of texts are converted before the call", () => {
+  const texts = ["2020", "1", "1"];
+  assert.throws(() => s.leapSecondsBatch(texts), TypeError);
+  assert.deepEqual(s.leapSecondsBatch(texts.map(Number)), Float64Array.of(37));
 });
 
 test("lnavDecode names the subframe and the index", () => {
