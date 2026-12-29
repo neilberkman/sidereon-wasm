@@ -4551,7 +4551,7 @@ function patchTextArguments(text, path) {
     .replace(
       arrayDefinition,
       `function passArrayJsValueToWasm0(array, malloc, textsName) {
-    if (typeof array !== "object" || array === null || !Number.isInteger(array.length)) {
+    if (typeof array !== "object" || array === null || !__isLength(array.length)) {
         const name = textsName === undefined ? "the argument" : textsName;
         throw new TypeError(\`\${name} must be an array, got \${array === null ? "null" : typeof array}\`);
     }
@@ -4568,8 +4568,9 @@ function patchTextArguments(text, path) {
 // The generated glue passes one argument after the other: it allocates a text or an array and
 // takes the copy of a handle, and then looks at the next argument. If that one is refused, what
 // was taken before stays in the memory of the module. All arguments of such a call are checked
-// before the first is passed, and the error names the argument. A list of integers and a value of
-// an enum are checked in every call: the glue would cut their numbers to the width of the type.
+// before the first is passed, and the error names the argument. A list and a value of an enum are
+// checked in every call: the glue would cut their numbers to the width of the type, and a length
+// that is none ends in a trap.
 const ARGUMENT_CHECKS = `
 function __textArgument(value, name) {
     if (typeof value !== "string") {
@@ -4577,8 +4578,12 @@ function __textArgument(value, name) {
     }
 }
 
+function __isLength(value) {
+    return Number.isInteger(value) && value >= 0;
+}
+
 function __arrayArgument(value, name) {
-    if (typeof value !== "object" || value === null || !Number.isInteger(value.length)) {
+    if (typeof value !== "object" || value === null || !__isLength(value.length)) {
         throw new TypeError(\`\${name} must be an array, got \${value === null ? "null" : typeof value}\`);
     }
 }
@@ -4607,13 +4612,17 @@ function __enumTuplesArgument(rows, name, ...columns) {
     }
 }
 
-// A typed array of the parameter holds nothing else. TypedArray.set would cut the numbers of
-// another list to the width of the parameter.
-function __integersArgument(values, name, arrayClass, min, max) {
-    if (values instanceof arrayClass) return;
+// Whether a list is a typed array of the parameter, which holds nothing else. TypedArray.set
+// would cut the numbers of another list to the width of the parameter.
+function __holdsOnly(values, name, arrayClass) {
+    if (values instanceof arrayClass) return true;
     __arrayArgument(values, name);
     // The same class of another realm.
-    if (ArrayBuffer.isView(values) && values[Symbol.toStringTag] === arrayClass.name) return;
+    return ArrayBuffer.isView(values) && values[Symbol.toStringTag] === arrayClass.name;
+}
+
+function __integersArgument(values, name, arrayClass, min, max) {
+    if (__holdsOnly(values, name, arrayClass)) return;
     for (let i = 0; i < values.length; i++) {
         const value = values[i];
         if (typeof value !== "number") {
@@ -4648,9 +4657,14 @@ function __bigintArgument(value, name) {
 }
 
 function __bigintsArgument(values, name) {
-    if (values instanceof BigInt64Array || values instanceof BigUint64Array) return;
-    __arrayArgument(values, name);
-    for (let i = 0; i < values.length; i++) __bigintArgument(values[i], \`\${name}[\${i}]\`);
+    if (__holdsOnly(values, name, BigInt64Array)) return;
+    for (let i = 0; i < values.length; i++) {
+        const value = values[i];
+        __bigintArgument(value, \`\${name}[\${i}]\`);
+        if (value < -9223372036854775808n || value > 9223372036854775807n) {
+            throw new RangeError(\`\${name}[\${i}] must be between -9223372036854775808n and 9223372036854775807n, got \${value}n\`);
+        }
+    }
 }
 `;
 
@@ -4682,7 +4696,7 @@ function enumCheck(plain, name, enums) {
   throw new Error(`no check for the parameter ${name} of type ${plain}`);
 }
 
-const INTEGER_LIST = /(?<!function )passArray(?:8|16|32)ToWasm0\((\w+), /g;
+const INTEGER_LIST = /(?<!function )passArray(?:8|16|32|64)ToWasm0\((\w+), /g;
 const isAdapted = (code, name) => new RegExp(`^ *(?:const|let) ${name}\\b`, "m").test(code);
 
 function argumentChecks(doc, code, classes, enums) {
@@ -4711,11 +4725,12 @@ function argumentChecks(doc, code, classes, enums) {
       check = `__handlesArgument(${name}, "${name}", ${element})`;
     } else if (passed !== undefined && code.includes(`_malloc, "${name}")`)) {
       check = `__textsArgument(${name}, "${name}")`;
-    } else if (passed === "passArray64ToWasm0") check = `__bigintsArgument(${name}, "${name}")`;
-    else if (passed !== undefined && INTEGER_ARRAYS.has(plain)) {
+    } else if (passed === "passArray64ToWasm0" && plain === "BigInt64Array") {
+      check = `__bigintsArgument(${name}, "${name}")`;
+    } else if (passed !== undefined && INTEGER_ARRAYS.has(plain)) {
       const [min, max] = INTEGER_ARRAYS.get(plain);
       check = `__integersArgument(${name}, "${name}", ${plain}, ${min}, ${max})`;
-    } else if (/^passArray(?:8|16|32)ToWasm0$/.test(passed ?? "")) {
+    } else if (/^passArray(?:8|16|32|64)ToWasm0$/.test(passed ?? "")) {
       throw new Error(`no range for the list ${name} of type ${type}`);
     } else if (passed !== undefined) check = `__arrayArgument(${name}, "${name}")`;
     else if (plain === "bigint") check = `__bigintArgument(${name}, "${name}")`;
@@ -4759,7 +4774,7 @@ function patchArgumentChecks(text, path) {
       const checks = argumentChecks(part.slice(0, end), code, classes, enums);
       const handles = checks.filter((check) => check.includes("__handlesArgument("));
       const values = checks.filter((check) =>
-        /__(?:integers|enum|enumTuples)Argument\(/.test(check),
+        /__(?:array|integers|bigints|enum|enumTuples)Argument\(/.test(check),
       );
       if (checks.length < 2 && handles.length === 0 && values.length === 0) return part;
       const first = code.search(
@@ -4782,12 +4797,14 @@ function patchArgumentChecks(text, path) {
     })
     .join("");
   for (const part of checked.split(/(?=\/\*\*)/)) {
-    const lists = [...part.matchAll(INTEGER_LIST)].map(([, name]) => [name, "integers"]);
+    const lists = [...part.matchAll(INTEGER_LIST)].map(([, name]) => [
+      name,
+      "(?:integers|bigints)",
+    ]);
     const ofEnums = [...part.matchAll(/@param \{([^\n]*)\} \[?(\w+)/g)]
       .filter(([, type]) => type.match(/\w+/g)?.some((word) => enums.has(word)))
       .map(([, , name]) => [name, "enum(?:Tuples)?"]);
-    for (const [name, kind] of [...lists, ...ofEnums]) {
-      if (kind === "integers" && isAdapted(part, name)) continue;
+    for (const [name, kind] of [...lists.filter(([name]) => !isAdapted(part, name)), ...ofEnums]) {
       if (!new RegExp(`__${kind}Argument\\(${name}, `).test(part)) {
         throw new Error(`${path}: ${name} is passed without a check of its value`);
       }
