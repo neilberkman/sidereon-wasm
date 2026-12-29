@@ -4568,7 +4568,8 @@ function patchTextArguments(text, path) {
 // The generated glue passes one argument after the other: it allocates a text or an array and
 // takes the copy of a handle, and then looks at the next argument. If that one is refused, what
 // was taken before stays in the memory of the module. All arguments of such a call are checked
-// before the first is passed, and the error names the argument.
+// before the first is passed, and the error names the argument. A list of integers is checked
+// also where it is the only argument.
 const ARGUMENT_CHECKS = `
 function __textArgument(value, name) {
     if (typeof value !== "string") {
@@ -4579,6 +4580,21 @@ function __textArgument(value, name) {
 function __arrayArgument(value, name) {
     if (typeof value !== "object" || value === null || !Number.isInteger(value.length)) {
         throw new TypeError(\`\${name} must be an array, got \${value === null ? "null" : typeof value}\`);
+    }
+}
+
+// A typed array of the parameter holds nothing else. TypedArray.set would cut the numbers of
+// another list to the width of the parameter.
+function __integersArgument(values, name, arrayClass, min, max) {
+    if (values instanceof arrayClass) return;
+    __arrayArgument(values, name);
+    // The same class of another realm.
+    if (ArrayBuffer.isView(values) && values[Symbol.toStringTag] === arrayClass.name) return;
+    for (let i = 0; i < values.length; i++) {
+        const value = +values[i];
+        if (!Number.isInteger(value) || value < min || value > max) {
+            throw new RangeError(\`\${name}[\${i}] must be an integer from \${min} to \${max}, got \${values[i]}\`);
+        }
     }
 }
 
@@ -4611,6 +4627,15 @@ function __bigintsArgument(values, name) {
 }
 `;
 
+const INTEGER_ARRAYS = new Map([
+  ["Uint8Array", [0, 255]],
+  ["Int8Array", [-128, 127]],
+  ["Uint16Array", [0, 65535]],
+  ["Int16Array", [-32768, 32767]],
+  ["Uint32Array", [0, 4294967295]],
+  ["Int32Array", [-2147483648, 2147483647]],
+]);
+
 function argumentChecks(doc, code, classes) {
   const types = [...doc.matchAll(/@param \{([^\n]*)\} \[?(\w+)/g)].map((found) => found.slice(1));
   const checks = [];
@@ -4629,7 +4654,12 @@ function argumentChecks(doc, code, classes) {
     } else if (passed !== undefined && code.includes(`_malloc, "${name}")`)) {
       check = `__textsArgument(${name}, "${name}")`;
     } else if (passed === "passArray64ToWasm0") check = `__bigintsArgument(${name}, "${name}")`;
-    else if (passed !== undefined) check = `__arrayArgument(${name}, "${name}")`;
+    else if (passed !== undefined && INTEGER_ARRAYS.has(plain)) {
+      const [min, max] = INTEGER_ARRAYS.get(plain);
+      check = `__integersArgument(${name}, "${name}", ${plain}, ${min}, ${max})`;
+    } else if (/^passArray(?:8|16|32)ToWasm0$/.test(passed ?? "")) {
+      throw new Error(`no range for the list ${name} of type ${type}`);
+    } else if (passed !== undefined) check = `__arrayArgument(${name}, "${name}")`;
     else if (plain === "bigint") check = `__bigintArgument(${name}, "${name}")`;
     else if (plain === "number") check = `__numberArgument(${name}, "${name}")`;
     if (check === undefined) continue;
@@ -4667,12 +4697,15 @@ function patchArgumentChecks(text, path) {
         return part;
       const checks = argumentChecks(part.slice(0, end), code, classes);
       const handles = checks.filter((check) => check.includes("__handlesArgument("));
-      if (checks.length < 2 && handles.length === 0) return part;
+      const integers = checks.filter((check) => check.includes("__integersArgument("));
+      if (checks.length < 2 && handles.length === 0 && integers.length === 0) return part;
       const first = code.search(
         /^ *(?:(?:const|let|var) (?:ptr|len)\d|if \(!isLikeNone\(\w+\)\) \{|_assert(?:Class|Num|Boolean|BigInt)\(|const ret = wasm\.)/m,
       );
       if (first < 0) {
-        if (taken > 0 || handles.length > 0) throw new Error(`${path}: no place for ${checks[0]}`);
+        if (taken > 0 || handles.length > 0 || integers.length > 0) {
+          throw new Error(`${path}: no place for ${checks[0]}`);
+        }
         return part;
       }
       const place = code.slice(first).match(/^ */)[0];
@@ -4683,6 +4716,14 @@ function patchArgumentChecks(text, path) {
       return part.slice(0, end + 2) + code.slice(0, first) + added + code.slice(first);
     })
     .join("");
+  for (const part of checked.split(/(?=\/\*\*)/)) {
+    for (const [, name] of part.matchAll(/(?<!function )passArray(?:8|16|32)ToWasm0\((\w+), /g)) {
+      const adapted = new RegExp(`^ *(?:const|let) ${name}\\b`, "m").test(part);
+      if (!adapted && !part.includes(`__integersArgument(${name}, `)) {
+        throw new Error(`${path}: the list ${name} is passed without a check of its numbers`);
+      }
+    }
+  }
   return checked + ARGUMENT_CHECKS;
 }
 
