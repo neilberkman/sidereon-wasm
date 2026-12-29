@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [4.16.0] - 2026-12-29
+
 ### Added
 
 - `metadata.ionosphereModels` of a position solution: the ionosphere model that corrected each system. The last solution of an unresolved fault has it as well.
@@ -105,6 +107,7 @@
 
 ### Changed
 
+- Engine update to the published `sidereon` and `sidereon-core` 4.16.0 releases.
 - Every solve of single-frequency rows gives another position than before where `corrections` is left out: it corrects the ionosphere and the troposphere, as the solves of observation files do. It corrected neither. This holds for `Sp3.solveSpp`, `solveBroadcast`, `solveSppBatch`, `solveWithExactEpoch`, `solveWithFallback`, `solveSppSbas`, `solveSppWithSsrExactEpoch`, `solveStatic`, `fde`, `sppRobustFdeDriver`, `solveRtklib`, `solveSppWithPlacementPseudoranges` and `solveSppWithDopplerVelocity`, and not for `dgnssSolve`. Over an `Sp3`, which has no ionosphere coefficients, such a request without `klobuchar` throws. Mean difference of single-frequency positions at three stations: 19.8 m, 20.2 m and 14.1 m. State `corrections: { ionosphere: false, troposphere: false }` for the old result. A request with `pseudorangeCode: "ionosphereFree"` has to state `ionosphere: false`: its codes hold no ionosphere delay, and the solve refuses to subtract one.
 - Without `klobuchar`, or with eight zeros in it, a solve takes the GPS coefficients of the broadcast product it goes over. It took RTKLIB's coefficients of 2004-01-01, by about 6 m in position by day. Without coefficients in either place, as over an `Sp3` product, a solve with the ionosphere corrected throws, unless every observed system has its own. This holds for `solveRtklib` and for rows assembled from files too. State `klobuchar: klobucharGps20040101()` for the old result.
 - Without `galileoNequick`, Galileo satellites are corrected with NeQuick-G where the broadcast product has Galileo coefficients, in solves of rows and of files: `galileoIonosphere` is `"broadcast"` by default. They took the GPS coefficients. Positions of a station with GPS and Galileo move by 0.5 m on average at night. The solve takes longer, about 4 ms more for an epoch with 7 Galileo satellites. State `galileoNequick: "gpsKlobuchar"` in a request or `galileoIonosphere: "gpsKlobuchar"` for files for the old result.
