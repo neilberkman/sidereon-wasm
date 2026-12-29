@@ -2,18 +2,15 @@
 
 ## [Unreleased]
 
-<!-- The version after 4.16.0 -->
-
 ### Fixed
 
 - A plain array of numbers in the place of a `Uint8Array`, `Int8Array` or `Int32Array` throws a `RangeError` for a number that is no integer or that the typed array cannot hold. The error names the parameter and the index: `dates[0] must be an integer from -2147483648 to 2147483647, got 4294969316`. The number was cut before, so that `leapSecondsBatch([2 ** 32 + 2020, 1, 1])` gave the leap seconds of 2020 and a bit of 257 or 1.5 was read as 1. This holds for `leapSecondsBatch`, `lnavTow`, `lnavSubframeId`, `lnavParity`, `lnavParityValid`, `lnavDecode`, `autocorrelation`, `crossCorrelation`, `correlationAt`, `correlateAgainst` and every function that reads the bytes of a file or a message. Another typed array, such as a `Float64Array`, is checked in the same way. That refuses the chips of a code in a `Buffer` or a `Uint8Array`, where -1 stands as 255: `autocorrelation(b)` and the other three functions read it as -1 before. Write `new Int8Array(b.buffer, b.byteOffset, b.length)` for such a `b`. Lists of numbers that fit give the same results as before.
 - An element of such a list that is no number throws a `TypeError` with its index: `dates[1] must be a number, got null`. `null`, `undefined`, `false` and `""` counted as 0, `true` as 1 and `"5"` as 5. Write the numbers instead, or `values.map(Number)`. An object such as `new Number(1)` is refused too, here and in the place of an enum.
 - A list of bigints, such as the epochs of `sunMoonEci`, `gcrsToTeme` or `propagate`, throws a `RangeError` with the index for one that does not fit in 64 bits: `[2n ** 64n + 5n]` was read as `[5n]`, and `2n ** 64n - 5n` in a `BigUint64Array` as -5. An element that is no bigint throws a `TypeError` with its index in every function. In ten functions, among them `sunMoonEci`, `sunMoonEcef` and the `propagate` and `groundTrack` of a `Tle`, such a refused list stayed in the memory of the module.
-- What is no list in the place of a list throws a `TypeError` that names the parameter, also where it is the only list of a function: a number was read as an empty list there. An object with a negative length is no list; it ended in `RuntimeError: unreachable`.
+- What is no list in the place of a list throws a `TypeError` that names the parameter, also where it is the only list of a function: a number was read as an empty list there. An object with a negative or fractional length is no list; a negative one ended in `RuntimeError: unreachable`.
 - Every parameter that takes a value of an enum refuses another number with a `RangeError` that names the parameter and the enum: `system must be a GnssSystem value, got 4294967296`. Many of them cut the number to 32 bits, so that `gnssSystemLetter(2 ** 32)` and `gnssSystemLetter(NaN)` gave `"G"` and `gnssSystemLetter(1.5)` gave `"R"`; an optional one also read the first number after its last value as not stated. For a number that no value has, these threw an `Error` with the text `invalid enum value passed`, and the others a `RangeError` in several wordings.
 - What is no number throws a `TypeError` in the place of an enum: `system must be a GnssSystem value, got string`. `"1"` and `true` were read as 1 and `null` as 0. `undefined` and `null` stay valid where the parameter is optional, and so does a label where the parameter takes one. Write the value of the enum, such as `GnssSystem.Glonass`.
-
-<!-- 4.16.0 -->
+- The errors for a wrong text, number, bigint, list or handle name the parameter as JavaScript writes it: `epochsUnixUs must be an array, got number`. They had the spelling of the declarations, `epochs_unix_us`. Code that reads the name out of such a message has to look for the new one. The errors from inside the module keep their names, as in `invalid time model tow_s: must be finite`.
 
 ## [4.16.0] - 2026-12-29
 

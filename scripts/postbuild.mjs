@@ -4505,6 +4505,10 @@ const __copyHandles = new Map([${copiedClasses.join(", ")}].map((handleClass) =>
   return patched;
 }
 
+/** A parameter as the errors of the package name it: the glue has `epochs_unix_us`. */
+const shownName = (name) =>
+  name.replace(/^_/, "").replace(/_(\w)/g, (_, letter) => letter.toUpperCase());
+
 // The generated glue reads `length` and `charCodeAt` of whatever stands in the
 // place of a text. A number or an object then gives a wrong length, and the call
 // ends in a memory error of the module. Refuse it by name before the call.
@@ -4529,7 +4533,7 @@ function patchTextArguments(text, path) {
         (code, name) =>
           code.replaceAll(
             `passArrayJsValueToWasm0(${name}, wasm.__wbindgen_malloc)`,
-            `passArrayJsValueToWasm0(${name}, wasm.__wbindgen_malloc, "${name}")`,
+            `passArrayJsValueToWasm0(${name}, wasm.__wbindgen_malloc, "${shownName(name)}")`,
           ),
         part,
       );
@@ -4539,7 +4543,7 @@ function patchTextArguments(text, path) {
     .replace(
       calls,
       (_call, name) =>
-        `passStringToWasm0(${name}, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc, "${name}")`,
+        `passStringToWasm0(${name}, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc, "${shownName(name)}")`,
     )
     .replace(
       definition,
@@ -4678,11 +4682,9 @@ const INTEGER_ARRAYS = new Map([
 ]);
 
 /** The check of a parameter of the type `plain`, if that type has an enum. */
-function enumCheck(plain, name, enums) {
+function enumCheck(plain, name, shown, enums) {
   const words = plain.match(/\w+/g) ?? [];
   if (!words.some((word) => enums.has(word))) return undefined;
-  // The errors of the package write a name as JavaScript does.
-  const shown = name.replace(/^_/, "").replace(/_(\w)/g, (_, letter) => letter.toUpperCase());
   if (enums.has(plain)) return `__enumArgument(${name}, "${shown}", ${plain}, "${plain}")`;
   const labelled = plain.match(/^(\w+) \| string$/)?.[1];
   if (enums.has(labelled)) {
@@ -4712,29 +4714,30 @@ function argumentChecks(doc, code, classes, enums) {
     const handleClass = code.match(new RegExp(`_assertClass\\(${name}, (\\w+), `))?.[1];
     const passed = code.match(new RegExp(`(pass(?:String|Array\\w+)ToWasm0)\\(${name}, `))?.[1];
     const element = plain.match(/^(\w+)\[\]$/)?.[1];
-    const checkEnum = enumCheck(plain, name, enums);
+    const shown = shownName(name);
+    const checkEnum = enumCheck(plain, name, shown, enums);
     if (checkEnum !== undefined) {
       checks.push(plain === type ? `${checkEnum};` : `if (!isLikeNone(${name})) ${checkEnum};`);
       continue;
     }
     if (!copies) continue;
     let check;
-    if (handleClass !== undefined) check = `_assertClass(${name}, ${handleClass}, "${name}")`;
-    else if (passed === "passStringToWasm0") check = `__textArgument(${name}, "${name}")`;
+    if (handleClass !== undefined) check = `_assertClass(${name}, ${handleClass}, "${shown}")`;
+    else if (passed === "passStringToWasm0") check = `__textArgument(${name}, "${shown}")`;
     else if (passed === "passArrayJsValueToWasm0" && classes.has(element)) {
-      check = `__handlesArgument(${name}, "${name}", ${element})`;
-    } else if (passed !== undefined && code.includes(`_malloc, "${name}")`)) {
-      check = `__textsArgument(${name}, "${name}")`;
+      check = `__handlesArgument(${name}, "${shown}", ${element})`;
+    } else if (passed !== undefined && code.includes(`_malloc, "${shown}")`)) {
+      check = `__textsArgument(${name}, "${shown}")`;
     } else if (passed === "passArray64ToWasm0" && plain === "BigInt64Array") {
-      check = `__bigintsArgument(${name}, "${name}")`;
+      check = `__bigintsArgument(${name}, "${shown}")`;
     } else if (passed !== undefined && INTEGER_ARRAYS.has(plain)) {
       const [min, max] = INTEGER_ARRAYS.get(plain);
-      check = `__integersArgument(${name}, "${name}", ${plain}, ${min}, ${max})`;
+      check = `__integersArgument(${name}, "${shown}", ${plain}, ${min}, ${max})`;
     } else if (/^passArray(?:8|16|32|64)ToWasm0$/.test(passed ?? "")) {
       throw new Error(`no range for the list ${name} of type ${type}`);
-    } else if (passed !== undefined) check = `__arrayArgument(${name}, "${name}")`;
-    else if (plain === "bigint") check = `__bigintArgument(${name}, "${name}")`;
-    else if (plain === "number") check = `__numberArgument(${name}, "${name}")`;
+    } else if (passed !== undefined) check = `__arrayArgument(${name}, "${shown}")`;
+    else if (plain === "bigint") check = `__bigintArgument(${name}, "${shown}")`;
+    else if (plain === "number") check = `__numberArgument(${name}, "${shown}")`;
     if (check === undefined) continue;
     checks.push(
       code.includes(`isLikeNone(${name})`) ? `if (!isLikeNone(${name})) ${check};` : `${check};`,
@@ -4763,7 +4766,10 @@ function patchArgumentChecks(text, path) {
     }
 }`,
     )
-    .replace(/_assertClass\((\w+), (\w+)\);/g, '_assertClass($1, $2, "$1");');
+    .replace(
+      /_assertClass\((\w+), (\w+)\);/g,
+      (_, name, klass) => `_assertClass(${name}, ${klass}, "${shownName(name)}");`,
+    );
   const checked = named
     .split(/(?=\/\*\*)/)
     .map((part) => {
