@@ -41,7 +41,7 @@ const PARAMETERS = {
 
 for (const [name, [{ list, min, max }, parameter, valid, call]] of Object.entries(PARAMETERS)) {
   test(`${name} refuses a number that ${list.name} cannot hold`, () => {
-    const wrong = [min - 1, max + 1, 2 ** 32 + 1, -(2 ** 32), 1.5, -0.5, NaN, Infinity, undefined];
+    const wrong = [min - 1, max + 1, 2 ** 32 + 1, -(2 ** 32), 1.5, -0.5, NaN, Infinity];
     for (const index of [0, valid.length - 1]) {
       for (const value of wrong) {
         const values = [...valid];
@@ -54,8 +54,26 @@ for (const [name, [{ list, min, max }, parameter, valid, call]] of Object.entrie
     }
     const float = Float64Array.from(valid);
     float[1] = 0.5;
-    assert.throws(() => call(float), { name: "RangeError", message: /\[1\] must be an integer/ });
-    assert.throws(() => call([1n, ...valid]), TypeError);
+    assert.throws(() => call(float), {
+      name: "RangeError",
+      message: /\[1\] must be an integer/,
+    });
+    for (const [value, kind] of [
+      [null, "null"],
+      [undefined, "undefined"],
+      ["1", "string"],
+      [true, "boolean"],
+      [1n, "bigint"],
+      [{}, "object"],
+      [Symbol("1"), "symbol"],
+    ]) {
+      const values = [...valid];
+      values[1] = value;
+      assert.throws(() => call(values), {
+        name: "TypeError",
+        message: `${parameter}[1] must be a number, got ${kind}`,
+      });
+    }
     for (const value of [undefined, null, 5, "11"]) assert.throws(() => call(value), TypeError);
   });
 
@@ -63,7 +81,9 @@ for (const [name, [{ list, min, max }, parameter, valid, call]] of Object.entrie
     const expected = call(list.from(valid));
     assert.deepEqual(call(valid), expected);
     assert.deepEqual(call(Float64Array.from(valid)), expected);
-    const foreign = runInNewContext(`${list.name}.from(values)`, { values: valid });
+    const foreign = runInNewContext(`${list.name}.from(values)`, {
+      values: valid,
+    });
     assert.equal(foreign instanceof list, false);
     assert.deepEqual(call(foreign), expected);
   });

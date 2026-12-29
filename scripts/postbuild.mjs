@@ -4568,8 +4568,8 @@ function patchTextArguments(text, path) {
 // The generated glue passes one argument after the other: it allocates a text or an array and
 // takes the copy of a handle, and then looks at the next argument. If that one is refused, what
 // was taken before stays in the memory of the module. All arguments of such a call are checked
-// before the first is passed, and the error names the argument. A list of integers is checked
-// also where it is the only argument.
+// before the first is passed, and the error names the argument. A list of integers and a value of
+// an enum are checked in every call: the glue would cut their numbers to the width of the type.
 const ARGUMENT_CHECKS = `
 function __textArgument(value, name) {
     if (typeof value !== "string") {
@@ -4583,6 +4583,30 @@ function __arrayArgument(value, name) {
     }
 }
 
+function __kindOf(value) {
+    return value === null ? "null" : typeof value;
+}
+
+// An enum object has the name of each value under the value.
+function __enumArgument(value, name, values, enumName) {
+    if (typeof value !== "number") {
+        throw new TypeError(\`\${name} must be a \${enumName} value, got \${__kindOf(value)}\`);
+    }
+    if (values[value] === undefined) {
+        throw new RangeError(\`\${name} must be a \${enumName} value, got \${value}\`);
+    }
+}
+
+function __enumTuplesArgument(rows, name, ...columns) {
+    __arrayArgument(rows, name);
+    for (let i = 0; i < rows.length; i++) {
+        __arrayArgument(rows[i], \`\${name}[\${i}]\`);
+        for (let j = 0; j < columns.length; j++) {
+            __enumArgument(rows[i][j], \`\${name}[\${i}][\${j}]\`, ...columns[j]);
+        }
+    }
+}
+
 // A typed array of the parameter holds nothing else. TypedArray.set would cut the numbers of
 // another list to the width of the parameter.
 function __integersArgument(values, name, arrayClass, min, max) {
@@ -4591,9 +4615,12 @@ function __integersArgument(values, name, arrayClass, min, max) {
     // The same class of another realm.
     if (ArrayBuffer.isView(values) && values[Symbol.toStringTag] === arrayClass.name) return;
     for (let i = 0; i < values.length; i++) {
-        const value = +values[i];
+        const value = values[i];
+        if (typeof value !== "number") {
+            throw new TypeError(\`\${name}[\${i}] must be a number, got \${__kindOf(value)}\`);
+        }
         if (!Number.isInteger(value) || value < min || value > max) {
-            throw new RangeError(\`\${name}[\${i}] must be an integer from \${min} to \${max}, got \${values[i]}\`);
+            throw new RangeError(\`\${name}[\${i}] must be an integer from \${min} to \${max}, got \${value}\`);
         }
     }
 }
@@ -4636,16 +4663,47 @@ const INTEGER_ARRAYS = new Map([
   ["Int32Array", [-2147483648, 2147483647]],
 ]);
 
-function argumentChecks(doc, code, classes) {
+/** The check of a parameter of the type `plain`, if that type has an enum. */
+function enumCheck(plain, name, enums) {
+  const words = plain.match(/\w+/g) ?? [];
+  if (!words.some((word) => enums.has(word))) return undefined;
+  // The errors of the package write a name as JavaScript does.
+  const shown = name.replace(/^_/, "").replace(/_(\w)/g, (_, letter) => letter.toUpperCase());
+  if (enums.has(plain)) return `__enumArgument(${name}, "${shown}", ${plain}, "${plain}")`;
+  const labelled = plain.match(/^(\w+) \| string$/)?.[1];
+  if (enums.has(labelled)) {
+    return `if (typeof ${name} !== "string") __enumArgument(${name}, "${shown}", ${labelled}, "${labelled}")`;
+  }
+  const columns = plain.match(/^\[(\w+(?:, \w+)*)\]\[\]$/)?.[1].split(", ");
+  if (columns?.every((column) => enums.has(column))) {
+    const values = columns.map((column) => `[${column}, "${column}"]`);
+    return `__enumTuplesArgument(${name}, "${shown}", ${values.join(", ")})`;
+  }
+  throw new Error(`no check for the parameter ${name} of type ${plain}`);
+}
+
+const INTEGER_LIST = /(?<!function )passArray(?:8|16|32)ToWasm0\((\w+), /g;
+const isAdapted = (code, name) => new RegExp(`^ *(?:const|let) ${name}\\b`, "m").test(code);
+
+function argumentChecks(doc, code, classes, enums) {
   const types = [...doc.matchAll(/@param \{([^\n]*)\} \[?(\w+)/g)].map((found) => found.slice(1));
+  // Without a text, an array or a copied handle, a refused argument keeps nothing in the
+  // memory, and only the enums are checked here.
+  const copies = /pass(?:String|Array\w+)ToWasm0\(|__copyHandles\.get\(/.test(code);
   const checks = [];
   for (const [type, name] of types) {
     // An adapter reads this one out of the options and has checked it.
-    if (new RegExp(`^ *(?:const|let) ${name}\\b`, "m").test(code)) continue;
+    if (isAdapted(code, name)) continue;
     const plain = type.replace(/^readonly /, "").replace(/(?: \| (?:null|undefined))+$/, "");
     const handleClass = code.match(new RegExp(`_assertClass\\(${name}, (\\w+), `))?.[1];
     const passed = code.match(new RegExp(`(pass(?:String|Array\\w+)ToWasm0)\\(${name}, `))?.[1];
     const element = plain.match(/^(\w+)\[\]$/)?.[1];
+    const checkEnum = enumCheck(plain, name, enums);
+    if (checkEnum !== undefined) {
+      checks.push(plain === type ? `${checkEnum};` : `if (!isLikeNone(${name})) ${checkEnum};`);
+      continue;
+    }
+    if (!copies) continue;
     let check;
     if (handleClass !== undefined) check = `_assertClass(${name}, ${handleClass}, "${name}")`;
     else if (passed === "passStringToWasm0") check = `__textArgument(${name}, "${name}")`;
@@ -4677,6 +4735,10 @@ function patchArgumentChecks(text, path) {
   const classes = new Set(
     [...text.matchAll(/^(?:export )?class (\w+)/gm)].map((found) => found[1]),
   );
+  const enums = new Set(
+    [...text.matchAll(/^(?:export )?const (\w+) = Object\.freeze\(\{$/gm)].map((found) => found[1]),
+  );
+  if (enums.size === 0) throw new Error(`no enum in ${path}`);
   const named = text
     .replace(
       definition,
@@ -4693,34 +4755,41 @@ function patchArgumentChecks(text, path) {
       const end = part.indexOf("*/");
       const code = part.slice(end + 2);
       const taken = code.split("__copyHandles.get(").length - 1;
-      if (end < 0 || !/pass(?:String|Array\w+)ToWasm0\(|__copyHandles\.get\(/.test(code))
-        return part;
-      const checks = argumentChecks(part.slice(0, end), code, classes);
+      if (end < 0) return part;
+      const checks = argumentChecks(part.slice(0, end), code, classes, enums);
       const handles = checks.filter((check) => check.includes("__handlesArgument("));
-      const integers = checks.filter((check) => check.includes("__integersArgument("));
-      if (checks.length < 2 && handles.length === 0 && integers.length === 0) return part;
+      const values = checks.filter((check) =>
+        /__(?:integers|enum|enumTuples)Argument\(/.test(check),
+      );
+      if (checks.length < 2 && handles.length === 0 && values.length === 0) return part;
       const first = code.search(
-        /^ *(?:(?:const|let|var) (?:ptr|len)\d|if \(!isLikeNone\(\w+\)\) \{|_assert(?:Class|Num|Boolean|BigInt)\(|const ret = wasm\.)/m,
+        /^ *(?:(?:const|let|var) (?:ptr|len)\d|if \(!isLikeNone\(\w+\)\) \{|_assert(?:Class|Num|Boolean|BigInt)\(|(?:const ret = )?wasm\.\w+\()/m,
       );
       if (first < 0) {
-        if (taken > 0 || handles.length > 0 || integers.length > 0) {
+        if (taken > 0 || handles.length > 0 || values.length > 0) {
           throw new Error(`${path}: no place for ${checks[0]}`);
         }
         return part;
       }
       const place = code.slice(first).match(/^ */)[0];
-      const self = /wasm\.\w+\(this\.__wbg_ptr/.test(code)
-        ? ['_assertClass(this, this.constructor, "this");']
-        : [];
+      const copies = /pass(?:String|Array\w+)ToWasm0\(|__copyHandles\.get\(/.test(code);
+      const self =
+        copies && /wasm\.\w+\(this\.__wbg_ptr/.test(code)
+          ? ['_assertClass(this, this.constructor, "this");']
+          : [];
       const added = [...self, ...checks].map((check) => `${place}${check}\n`).join("");
       return part.slice(0, end + 2) + code.slice(0, first) + added + code.slice(first);
     })
     .join("");
   for (const part of checked.split(/(?=\/\*\*)/)) {
-    for (const [, name] of part.matchAll(/(?<!function )passArray(?:8|16|32)ToWasm0\((\w+), /g)) {
-      const adapted = new RegExp(`^ *(?:const|let) ${name}\\b`, "m").test(part);
-      if (!adapted && !part.includes(`__integersArgument(${name}, `)) {
-        throw new Error(`${path}: the list ${name} is passed without a check of its numbers`);
+    const lists = [...part.matchAll(INTEGER_LIST)].map(([, name]) => [name, "integers"]);
+    const ofEnums = [...part.matchAll(/@param \{([^\n]*)\} \[?(\w+)/g)]
+      .filter(([, type]) => type.match(/\w+/g)?.some((word) => enums.has(word)))
+      .map(([, , name]) => [name, "enum(?:Tuples)?"]);
+    for (const [name, kind] of [...lists, ...ofEnums]) {
+      if (kind === "integers" && isAdapted(part, name)) continue;
+      if (!new RegExp(`__${kind}Argument\\(${name}, `).test(part)) {
+        throw new Error(`${path}: ${name} is passed without a check of its value`);
       }
     }
   }
