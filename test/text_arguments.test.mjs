@@ -3,7 +3,14 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
-import { loadSp3, predictBatch, Tle } from "../pkg-node/sidereon.js";
+import {
+  crossCorrelation,
+  gcrsToTeme,
+  loadSp3,
+  predictBatch,
+  rinexObservationFrequencyHz,
+  Tle,
+} from "../pkg-node/sidereon.js";
 import { fixture } from "./helpers.mjs";
 
 const wrong = [5, true, 10n, Symbol("a"), null, undefined, {}, ["G03"], () => "G03"];
@@ -40,4 +47,16 @@ test("an array of texts is checked with its elements, and the handles stay usabl
   }
   using batch = predictBatch(sp3, ["G03"], receivers, epochs);
   assert.ok(batch);
+});
+
+test("the errors name a parameter as JavaScript writes it", () => {
+  const place = Float64Array.of(7000, 0, 0);
+  const refused = [
+    [() => gcrsToTeme(place, place, 5), "epochsUnixUs must be an array, got number"],
+    [() => gcrsToTeme(place, 5, [5n]), "velocityKmS must be an array, got number"],
+    [() => gcrsToTeme(place, place, [5]), "epochsUnixUs[0] must be a bigint, got number"],
+    [() => crossCorrelation([1], [500]), "codeB[0] must be an integer from -128 to 127, got 500"],
+    [() => rinexObservationFrequencyHz(0, 5), "code must be a string, got number"],
+  ];
+  for (const [call, message] of refused) assert.throws(call, { message });
 });

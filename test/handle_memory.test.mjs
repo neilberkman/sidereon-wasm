@@ -64,7 +64,7 @@ test("the other arguments are checked before the handles of an array are copied"
   }
   const station = new s.GroundStation(52, 13, 0);
   const stations = Array.from({ length: 200 }, () => station);
-  keepsNothing(() => s.coverageLookAngles([], stations, 5), /epoch_unix_us must be a bigint/);
+  keepsNothing(() => s.coverageLookAngles([], stations, 5), /epochUnixUs must be a bigint/);
   keepsNothing(() => s.coverageLookAngles([], stations, 5n, 7), /ut1 must be a string/);
   keepsNothing(() => s.coverageLookAngles([], [...stations, {}], 5n), /stations\[200\] must be/);
 });
@@ -73,7 +73,7 @@ test("the handles of one call are checked before the first is copied", () => {
   const lookup = new s.PppCorrectionLookup();
   keepsNothing(
     () => new s.PppRangeCorrections(undefined, true, {}, lookup),
-    /satellite_clock must be a live PppSatelliteClockCorrections handle/,
+    /satelliteClock must be a live PppSatelliteClockCorrections handle/,
   );
   keepsNothing(
     () => new s.PppRangeCorrections(undefined, true, undefined, nav),
