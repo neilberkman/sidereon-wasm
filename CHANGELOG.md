@@ -2,6 +2,14 @@
 
 ## [Unreleased]
 
+<!-- The version after 4.16.0 -->
+
+### Fixed
+
+- A plain array of numbers in the place of a `Uint8Array`, `Int8Array` or `Int32Array` throws a `RangeError` for a number that is no integer or that the typed array cannot hold. The error names the parameter and the index: `dates[0] must be an integer from -2147483648 to 2147483647, got 4294969316`. The number was cut before, so that `leapSecondsBatch([2 ** 32 + 2020, 1, 1])` gave the leap seconds of 2020 and a bit of 257 or 1.5 was read as 1. This holds for `leapSecondsBatch`, `lnavTow`, `lnavSubframeId`, `lnavParity`, `lnavParityValid`, `lnavDecode`, `autocorrelation`, `crossCorrelation`, `correlationAt`, `correlateAgainst` and every function that reads the bytes of a file or a message. Another typed array, such as a `Float64Array`, is checked in the same way. Lists of numbers that fit give the same results as before.
+
+<!-- 4.16.0 -->
+
 ## [4.16.0] - 2026-12-29
 
 ### Added
