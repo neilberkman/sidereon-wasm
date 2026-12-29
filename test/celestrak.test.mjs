@@ -582,10 +582,10 @@ test("GP framing distinguishes stray text and an incomplete record", () => {
 });
 
 test("GP response validates format and bytes", () => {
-  assert.throws(
-    () => parseCelestrakGpResponse(bytes(""), 999),
-    (e) => e.name === "Error" && e.message === "invalid enum value passed",
-  );
+  assert.throws(() => parseCelestrakGpResponse(bytes(""), 999), {
+    name: "RangeError",
+    message: "format must be a CelestrakGpFormat value, got 999",
+  });
   assert.throws(
     () => parseCelestrakGpResponse(Uint8Array.of(255), F.Json),
     (e) => {

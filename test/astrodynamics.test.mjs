@@ -90,7 +90,7 @@ test("DE440 inputs, constants, geocentric states and typed errors", () => {
   );
   assert.throws(() => de.gmM3S2(99), {
     name: "RangeError",
-    message: "body must be a DeBody value",
+    message: "body must be a DeBody value, got 99",
   });
 
   const damaged = Uint8Array.from(bytes);
