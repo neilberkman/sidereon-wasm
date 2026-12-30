@@ -2,12 +2,15 @@
 
 ## [Unreleased]
 
+## [4.17.0] - 2026-12-30
+
 ### Added
 
 - `locateSourceBatch(sensors, arrivalTimesS, propagationSpeedMS, options?)`: `locateSource` for many events with one sensor array. `arrivalTimesS` has one number array or `Float64Array` per event. The result has one row per event, `{ ok, solution, error, detail }`, with the solution of the single call, bit for bit, or its error: `error` is the text, `detail.name` the class of the exception and `detail.kind` the cause. An event that cannot be solved does not touch the other rows.
 
 ### Changed
 
+- Engine update to the published `sidereon` and `sidereon-core` 4.17.0 releases.
 - `locateSource`, `sourceDop` and `sourceCrlb` take less time, with the same results to the last bit.
 
 ### Fixed
