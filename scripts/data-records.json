@@ -121,6 +121,7 @@
   "latestUltraSp3": ["3 []"],
   "linearizeErrorState": ["0"],
   "locateSource": ["0 []"],
+  "locateSourceBatch": ["0 []"],
   "mee2coe": ["0"],
   "mee2eq": ["0"],
   "mee2rv": ["0"],

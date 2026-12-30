@@ -744,7 +744,7 @@ range (`earthRotation: "rtklibResdop"` states RTKLIB's). Multi-epoch static
 positioning and source localization use a trust-region reflective solver with
 netlib contraction disabled. These fits take the step of MINPACK's `lmpar`.
 `subproblem: "scipy"` selects SciPy's step in `solveStatic`, `fitTle`,
-`locateSource`, the broadcast fits and the trajectory fit.
+`locateSource`, `locateSourceBatch`, the broadcast fits and the trajectory fit.
 
 ## RTKLIB reference positioning, ARAIM and chi-square quantiles
 
@@ -1115,7 +1115,8 @@ The package provides these APIs:
   each real-data validated, Bias-SINEX code and phase biases (DCB/OSB).
 - **Timing, estimation, and geodesy:** Allan-family clock stability with
   power-law noise identification (IEEE 1139), scalar Kalman and alpha-beta
-  trackers, CFAR detection thresholds, source localization (ToA/TDOA),
+  trackers, CFAR detection thresholds, source localization (ToA/TDOA) of one
+  event (`locateSource`) or of many with one sensor array (`locateSourceBatch`),
   station velocity (MIDAS) with trajectory fitting and step detection,
   repeating-geometry (sidereal) filtering, geodesic direct and inverse
   problems (Karney) on WGS84 or custom ellipsoids (`GeodesicEllipsoid`)
