@@ -87,6 +87,43 @@ test("every row is the single call, bit for bit", () => {
   }
 });
 
+test("a sensor with a speed of its own", () => {
+  const events = mixedEvents();
+  const own = sensors.map((sensor, i) =>
+    i === 4 ? { ...sensor, propagationSpeedMS: 300 } : sensor,
+  );
+  for (const options of [{}, { mode: "tdoa", referenceSensor: 4 }]) {
+    const rows = compare(own, events, SPEED, options);
+    const shared = s.locateSourceBatch(sensors, events, SPEED, options);
+    assert.equal(rows[0].ok, true);
+    assert.notDeepEqual(rows[0].solution.positionM, shared[0].solution.positionM);
+  }
+});
+
+test("sensors in three dimensions", () => {
+  const corners = [
+    [0, 0, 0],
+    [400, 0, 10],
+    [0, 400, 20],
+    [10, 20, 300],
+    [390, 380, 250],
+    [200, 410, 120],
+  ];
+  const events = [0, 1, 2, 3].map((i) =>
+    corners.map(
+      ([x, y, z]) => 0.5 * i + Math.hypot(x - 100 - 20 * i, y - 150, z - 80 - 5 * i) / SPEED,
+    ),
+  );
+  events[2].pop();
+  const rows = compare(
+    corners.map((positionM) => ({ positionM })),
+    events,
+    SPEED,
+  );
+  assert.deepEqual(failed(rows), [2]);
+  assert.equal(rows[0].solution.positionM.length, 3);
+});
+
 test("a row tells the cause of its error", () => {
   const rows = s.locateSourceBatch(sensors, mixedEvents(), SPEED);
   for (const i of FAILED.slice(0, 4)) {
@@ -108,6 +145,11 @@ test("a row tells the cause of its error", () => {
     name: "Error",
     message: singular.error,
   });
+
+  const [flat] = compare(sensors, [[0, 1, 2, 1, 1]], SPEED);
+  const { source, ...geometry } = flat.detail;
+  assert.deepEqual(geometry, { kind: "GEOMETRY", name: "Error", message: flat.error });
+  assert.equal(flat.error, `source geometry failed: ${source}`);
 
   const noisy = arrivals([120, 80], 0).map((time, i) => time + 0.05 * (i % 2));
   const [stopped] = compare(sensors, [noisy], SPEED, { maxNfev: 1 });
