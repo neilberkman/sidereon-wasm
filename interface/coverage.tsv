@@ -295,7 +295,7 @@ lnav.encode	d03c0b9e94b7	full	lnavEncode LnavEncodeOptions
 lnav.words	24c1b09e903a	full	lnavParity lnavParityValid lnavSubframeId lnavTow	
 localization.accuracy	21ac4409b143	full	sourceCrlb sourceDop	
 localization.initial_guess	e7745e43f202	full	SourceInitialGuess SourceSolveMode chanHoInitialGuess closedFormInitialGuess	
-localization.locate	6fb42a49932c	full	locateSource SourceSensor SourceLocateOptions SourceSolution SourceCovariance SourceResidual SourceSensorInfluence	
+localization.locate	d2203d5fbe13	full	locateSource locateSourceBatch SourceLocateBatchEntry SourceLocateErrorDetail SourceSensor SourceLocateOptions SourceSolution SourceCovariance SourceResidual SourceSensorInfluence	
 look_angles.beta	d0fb7f5fe2aa	full	betaAngle betaAngleFromState	
 look_angles.earth_radius	db3737762962	full	earthAngularRadius	
 look_angles.phase	38dc8f0ab1e4	full	phaseAngle	

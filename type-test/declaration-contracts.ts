@@ -553,6 +553,32 @@ const nodeSourceSolution: NodeBindings.SourceSolution = NodeBindings.locateSourc
   343,
   { includeInfluence: true },
 );
+const webSourceRows: WebBindings.SourceLocateBatchEntry[] = WebBindings.locateSourceBatch(
+  sourceSensors,
+  [sourceArrivalTimes, [1, 2, 3]],
+  343,
+  sourceOptions,
+);
+const nodeSourceRows: NodeBindings.SourceLocateBatchEntry[] = NodeBindings.locateSourceBatch(
+  sourceSensors,
+  [],
+  343,
+);
+for (const row of [...webSourceRows, ...nodeSourceRows]) {
+  if (row.ok) {
+    const positionM: number[] = row.solution.positionM;
+    void positionM;
+  } else {
+    const name: "RangeError" | "TypeError" | "Error" = row.detail.name;
+    const text: string = row.error;
+    void [name, text];
+    if (row.detail.kind === "DID_NOT_CONVERGE") void row.detail.status.toFixed();
+  }
+}
+// @ts-expect-error a batch takes a list of events, not the times of one
+void (() => NodeBindings.locateSourceBatch(sourceSensors, sourceArrivalTimes, 343));
+// @ts-expect-error there is no option for threads
+void (() => NodeBindings.locateSourceBatch(sourceSensors, [], 343, { parallel: true }));
 const webSourceSeed: WebBindings.SourceInitialGuess = WebBindings.closedFormInitialGuess(
   sourceSensors,
   sourceArrivalTimes,

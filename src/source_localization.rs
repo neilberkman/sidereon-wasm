@@ -14,6 +14,7 @@ use wasm_bindgen::prelude::*;
 use sidereon_core::dop::{Dop as CoreDop, DopError};
 use sidereon_core::source_localization::{
     closed_form_initial_guess as core_closed_form_initial_guess,
+    locate_source_batch_serial as core_locate_source_batch_serial,
     locate_source_with as core_locate_source_with, source_crlb as core_source_crlb,
     source_dop as core_source_dop, Loss, Sensor as CoreSensor,
     SourceCovariance as CoreSourceCovariance, SourceCrlb as CoreSourceCrlb,
@@ -38,6 +39,26 @@ export interface SourceDop {
 }
 "#;
 
+#[wasm_bindgen(typescript_custom_section)]
+const SOURCE_BATCH_TYPES: &str = r#"
+/**
+ * Why an event of `locateSourceBatch` has no solution. `name` is the class of the exception that
+ * `locateSource` throws for the event, and `message` its text.
+ */
+export type SourceLocateErrorDetail =
+  | { kind: "INVALID_INPUT"; name: "RangeError"; field: string; reason: string; message: string }
+  | { kind: "TOO_FEW_SENSORS"; name: "TypeError"; sensors: number; needed: number; message: string }
+  | { kind: "INITIALIZER_SINGULAR"; name: "Error"; message: string }
+  | { kind: "GEOMETRY"; name: "RangeError" | "TypeError" | "Error"; source: string; message: string }
+  | { kind: "SOLVER"; name: "Error"; source: string; message: string }
+  | { kind: "DID_NOT_CONVERGE"; name: "Error"; status: number; message: string };
+
+/** The row of one event of `locateSourceBatch`. */
+export type SourceLocateBatchEntry =
+  | { ok: true; solution: SourceSolution; error: null; detail: null }
+  | { ok: false; solution: null; error: string; detail: SourceLocateErrorDetail };
+"#;
+
 fn to_js<T: Serialize>(value: &T) -> Result<JsValue, JsValue> {
     value
         .serialize(&serde_wasm_bindgen::Serializer::json_compatible())
@@ -48,20 +69,88 @@ fn from_js<T: for<'de> Deserialize<'de>>(value: JsValue, label: &str) -> Result<
     crate::decode::from_value(value).map_err(|e| type_error(&format!("invalid {label}: {e}")))
 }
 
-fn source_error(err: SourceLocalizationError) -> JsValue {
+/// The class of the exception for `err`.
+fn error_class(err: &SourceLocalizationError) -> &'static str {
     match err {
-        SourceLocalizationError::InvalidInput { .. } => range_error(&err.to_string()),
-        SourceLocalizationError::TooFewSensors { .. } => type_error(&err.to_string()),
-        SourceLocalizationError::Geometry(DopError::InvalidInput { .. }) => {
-            range_error(&err.to_string())
-        }
-        SourceLocalizationError::Geometry(DopError::TooFewSatellites) => {
-            type_error(&err.to_string())
-        }
+        SourceLocalizationError::InvalidInput { .. }
+        | SourceLocalizationError::Geometry(DopError::InvalidInput { .. }) => "RangeError",
+        SourceLocalizationError::TooFewSensors { .. }
+        | SourceLocalizationError::Geometry(DopError::TooFewSatellites) => "TypeError",
         SourceLocalizationError::InitializerSingular
         | SourceLocalizationError::Geometry(DopError::Singular)
         | SourceLocalizationError::Solver(_)
-        | SourceLocalizationError::DidNotConverge { .. } => engine_error(err),
+        | SourceLocalizationError::DidNotConverge { .. } => "Error",
+    }
+}
+
+fn source_error(err: SourceLocalizationError) -> JsValue {
+    match error_class(&err) {
+        "RangeError" => range_error(&err.to_string()),
+        "TypeError" => type_error(&err.to_string()),
+        _ => engine_error(err),
+    }
+}
+
+/// The error of one event of a batch.
+#[derive(Serialize)]
+struct SourceErrorDetailJs {
+    name: &'static str,
+    message: String,
+    #[serde(flatten)]
+    cause: SourceErrorCauseJs,
+}
+
+#[derive(Serialize)]
+#[serde(tag = "kind", rename_all = "SCREAMING_SNAKE_CASE")]
+enum SourceErrorCauseJs {
+    InvalidInput {
+        field: &'static str,
+        reason: &'static str,
+    },
+    TooFewSensors {
+        sensors: usize,
+        needed: usize,
+    },
+    InitializerSingular,
+    Geometry {
+        source: String,
+    },
+    Solver {
+        source: String,
+    },
+    DidNotConverge {
+        status: i32,
+    },
+}
+
+impl From<&SourceLocalizationError> for SourceErrorDetailJs {
+    fn from(err: &SourceLocalizationError) -> Self {
+        let cause = match err {
+            SourceLocalizationError::InvalidInput { field, reason } => {
+                SourceErrorCauseJs::InvalidInput { field, reason }
+            }
+            SourceLocalizationError::TooFewSensors { sensors, needed } => {
+                SourceErrorCauseJs::TooFewSensors {
+                    sensors: *sensors,
+                    needed: *needed,
+                }
+            }
+            SourceLocalizationError::InitializerSingular => SourceErrorCauseJs::InitializerSingular,
+            SourceLocalizationError::Geometry(source) => SourceErrorCauseJs::Geometry {
+                source: source.to_string(),
+            },
+            SourceLocalizationError::Solver(source) => SourceErrorCauseJs::Solver {
+                source: source.to_string(),
+            },
+            SourceLocalizationError::DidNotConverge { status } => {
+                SourceErrorCauseJs::DidNotConverge { status: *status }
+            }
+        };
+        Self {
+            name: error_class(err),
+            message: err.to_string(),
+            cause,
+        }
     }
 }
 
@@ -273,6 +362,34 @@ impl From<CoreSourceSolution> for SourceSolutionJs {
     }
 }
 
+/// The result of one event of a batch.
+#[derive(Serialize)]
+struct SourceBatchEntryJs {
+    ok: bool,
+    solution: Option<SourceSolutionJs>,
+    error: Option<String>,
+    detail: Option<SourceErrorDetailJs>,
+}
+
+impl From<Result<CoreSourceSolution, SourceLocalizationError>> for SourceBatchEntryJs {
+    fn from(value: Result<CoreSourceSolution, SourceLocalizationError>) -> Self {
+        match value {
+            Ok(solution) => Self {
+                ok: true,
+                solution: Some(solution.into()),
+                error: None,
+                detail: None,
+            },
+            Err(err) => Self {
+                ok: false,
+                solution: None,
+                error: Some(err.to_string()),
+                detail: Some((&err).into()),
+            },
+        }
+    }
+}
+
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 struct SourceCrlbJs {
@@ -296,6 +413,20 @@ fn parse_sensors(value: JsValue) -> Result<Vec<CoreSensor>, JsValue> {
 
 fn parse_f64_array(value: JsValue, label: &str) -> Result<Vec<f64>, JsValue> {
     from_js(value, label)
+}
+
+/// An element of a list that is decoded in a later step.
+#[derive(Deserialize)]
+struct Kept(#[serde(deserialize_with = "crate::decode::kept")] JsValue);
+
+/// The arrival times of each event. An error names the event.
+fn parse_events(value: JsValue) -> Result<Vec<Vec<f64>>, JsValue> {
+    let events: Vec<Kept> = from_js(value, "arrivalTimesS")?;
+    events
+        .into_iter()
+        .enumerate()
+        .map(|(index, Kept(times))| parse_f64_array(times, &format!("arrivalTimesS[{index}]")))
+        .collect()
 }
 
 fn parse_loss(value: Option<&str>) -> Result<Loss, JsValue> {
@@ -421,6 +552,48 @@ pub fn locate_source(
         core_locate_source_with(&sensors, &arrival_times_s, propagation_speed_m_s, &config)
             .map_err(source_error)?;
     to_js(&SourceSolutionJs::from(solution))
+}
+
+/// Locate many sources with one sensor array.
+///
+/// `arrivalTimesS` is an array with the arrival times of one event in each
+/// element, a number array or a `Float64Array`. The other arguments are those of
+/// [`locateSource`], with the same defaults.
+///
+/// The result has one row per event, in the order of the events:
+/// `{ ok: true, solution, error: null, detail: null }` with the solution that
+/// `locateSource` returns for the event, bit for bit, or
+/// `{ ok: false, solution: null, error, detail }` with the text of the exception
+/// that it throws. `detail.name` is the class of that exception (`"RangeError"`,
+/// `"TypeError"` or `"Error"`) and `detail.kind` its cause.
+///
+/// An event that cannot be solved, such as one with a wrong number of times or
+/// with `NaN`, leaves the other rows as they are. A fault of the sensors, the speed
+/// or an option that the solve finds, such as a negative `timingSigmaS`, is in every
+/// row. An argument of the wrong type, an unknown option and an element of
+/// `arrivalTimesS` that is no list of numbers throw, as in `locateSource`. No
+/// events give an empty array, without a check of the sensors or the speed.
+///
+/// The module has one thread, so the events are solved one after the other and
+/// there is no `parallel` option.
+#[wasm_bindgen(js_name = locateSourceBatch, unchecked_return_type = "SourceLocateBatchEntry[]")]
+pub fn locate_source_batch(
+    #[wasm_bindgen(unchecked_param_type = "readonly SourceSensor[]")] sensors: JsValue,
+    #[wasm_bindgen(js_name = arrivalTimesS, unchecked_param_type = "ReadonlyArray<NumberArray>")]
+    arrival_times_s: JsValue,
+    #[wasm_bindgen(js_name = propagationSpeedMS)] propagation_speed_m_s: f64,
+    #[wasm_bindgen(unchecked_optional_param_type = "SourceLocateOptions | null")] options: JsValue,
+) -> Result<JsValue, JsValue> {
+    let sensors = parse_sensors(sensors)?;
+    let events = parse_events(arrival_times_s)?;
+    let config = parse_options(options)?;
+    let rows = core_locate_source_batch_serial(&sensors, &events, propagation_speed_m_s, &config);
+    to_js(
+        &rows
+            .into_iter()
+            .map(SourceBatchEntryJs::from)
+            .collect::<Vec<_>>(),
+    )
 }
 
 fn closed_form_initial_guess_impl(

@@ -301,6 +301,7 @@ try {
     "iauOrientation",
     "ionexSlantDelayAtRtklibEpoch",
     "locateSource",
+    "locateSourceBatch",
     "lookAngleAtInstant",
     "maxProductRedirects",
     "nextIssueDue",
