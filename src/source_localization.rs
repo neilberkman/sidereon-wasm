@@ -572,7 +572,8 @@ pub fn locate_source(
 /// or an option that the solve finds, such as a negative `timingSigmaS`, is in every
 /// row. An argument of the wrong type, an unknown option and an element of
 /// `arrivalTimesS` that is no list of numbers throw, as in `locateSource`. No
-/// events give an empty array, without a check of the sensors or the speed.
+/// events give an empty array, without a check of the values of the other
+/// arguments.
 ///
 /// The module has one thread, so the events are solved one after the other and
 /// there is no `parallel` option.
