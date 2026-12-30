@@ -6,6 +6,10 @@
 
 - `locateSourceBatch(sensors, arrivalTimesS, propagationSpeedMS, options?)`: `locateSource` for many events with one sensor array. `arrivalTimesS` has one number array or `Float64Array` per event. The result has one row per event, `{ ok, solution, error, detail }`, with the solution of the single call, bit for bit, or its error: `error` is the text, `detail.name` the class of the exception and `detail.kind` the cause. An event that cannot be solved does not touch the other rows.
 
+### Changed
+
+- `locateSource`, `sourceDop` and `sourceCrlb` take less time, with the same results to the last bit.
+
 ### Fixed
 
 - A plain array of numbers in the place of a `Uint8Array`, `Int8Array` or `Int32Array` throws a `RangeError` for a number that is no integer or that the typed array cannot hold. The error names the parameter and the index: `dates[0] must be an integer from -2147483648 to 2147483647, got 4294969316`. The number was cut before, so that `leapSecondsBatch([2 ** 32 + 2020, 1, 1])` gave the leap seconds of 2020 and a bit of 257 or 1.5 was read as 1. This holds for `leapSecondsBatch`, `lnavTow`, `lnavSubframeId`, `lnavParity`, `lnavParityValid`, `lnavDecode`, `autocorrelation`, `crossCorrelation`, `correlationAt`, `correlateAgainst` and every function that reads the bytes of a file or a message. Another typed array, such as a `Float64Array`, is checked in the same way. That refuses the chips of a code in a `Buffer` or a `Uint8Array`, where -1 stands as 255: `autocorrelation(b)` and the other three functions read it as -1 before. Write `new Int8Array(b.buffer, b.byteOffset, b.length)` for such a `b`. Lists of numbers that fit give the same results as before.
