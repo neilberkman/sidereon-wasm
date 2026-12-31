@@ -1877,7 +1877,7 @@ test("SbasIonoGrid handle: preserves band_entries and unavailableIgps in SPP and
       0,
       50,
       40 * degToRad,
-      150 * degToRad,
+      210 * degToRad,
       fL1,
       req.tRxJ2000S,
     ),
@@ -1891,7 +1891,7 @@ test("SbasIonoGrid handle: preserves band_entries and unavailableIgps in SPP and
       0,
       50,
       40 * degToRad,
-      150 * degToRad,
+      210 * degToRad,
       fL1,
       req.tRxJ2000S,
       s.SbasIonoVarianceModel.RtklibAgeScaled,
@@ -1906,7 +1906,7 @@ test("SbasIonoGrid handle: preserves band_entries and unavailableIgps in SPP and
       0,
       50,
       40 * degToRad,
-      150 * degToRad,
+      210 * degToRad,
       fL1,
       req.tRxJ2000S,
       s.SbasIonoVarianceModel.Do229,
@@ -1915,10 +1915,16 @@ test("SbasIonoGrid handle: preserves band_entries and unavailableIgps in SPP and
     "store.ionoSlantVarianceWithModelM2",
   );
   assertBits(
-    store.ionoSlantVarianceDo229M2("S20", 40 * degToRad, 0, 50, 40 * degToRad, 150 * degToRad, fL1),
+    store.ionoSlantVarianceDo229M2("S20", 40 * degToRad, 0, 50, 40 * degToRad, 210 * degToRad, fL1),
     fx.storeVarDo229DirectHex,
     "store.ionoSlantVarianceDo229M2",
   );
+
+  // South-east of the receiver the point 40 N 5 E of the cell is "do not use".
+  const southEast = ["S20", 40 * degToRad, 0, 50, 40 * degToRad, 150 * degToRad, fL1];
+  assert.equal(store.ionoSlantDelayM(...southEast), undefined);
+  assert.equal(store.ionoSlantVarianceM2(...southEast, req.tRxJ2000S), undefined);
+  assert.equal(store.ionoSlantVarianceDo229M2(...southEast), undefined);
 
   using gridHandle = store.ionoGridHandle("S20");
   assert.ok(gridHandle);
@@ -2880,20 +2886,20 @@ test("SbasIonoGrid: rejects non-finite IGP fields and guards slantDelayM overflo
     0,
     50,
     40 * degToRad,
-    150 * degToRad,
+    210 * degToRad,
     fL1,
   );
   assert.ok(typeof storeNominal === "number" && Number.isFinite(storeNominal));
   // A longitude of many turns has a result too. 4.7.0 took off one turn at a time.
   const delayAtLongitude = (lonRad) =>
-    store.ionoSlantDelayM("S20", 40 * degToRad, lonRad, 50, 40 * degToRad, 150 * degToRad, fL1);
+    store.ionoSlantDelayM("S20", 40 * degToRad, lonRad, 50, 40 * degToRad, 210 * degToRad, fL1);
   assert.ok(Math.abs(delayAtLongitude(2 * Math.PI) - storeNominal) < 1e-9);
   for (const lonRad of [1e10, -1e10, 1e155, -1e155]) {
     const delay = delayAtLongitude(lonRad);
     assert.ok(delay === undefined || Number.isFinite(delay));
   }
   assert.equal(
-    store.ionoSlantDelayM("S20", 40 * degToRad, 0, 50, 40 * degToRad, 150 * degToRad, 1e-200),
+    store.ionoSlantDelayM("S20", 40 * degToRad, 0, 50, 40 * degToRad, 210 * degToRad, 1e-200),
     undefined,
   );
 

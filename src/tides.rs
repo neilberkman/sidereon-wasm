@@ -424,6 +424,10 @@ struct StationDisplacementOutput {
     degraded: Option<&'static str>,
 }
 
+/// Displacement of a station by the requested tides, ECEF metres.
+///
+/// Throws a `TideError` for input that is refused. A sum of the tides beyond the range of a
+/// double has `detail.kind = "INVALID_INPUT"` and `detail.field = "displacement"`.
 #[wasm_bindgen(
     js_name = stationTideDisplacement,
     unchecked_return_type = "StationDisplacementResult"
@@ -692,6 +696,9 @@ fn sun_moon_json(error: &sidereon_core::astro::bodies::SunMoonError) -> serde_js
     }
 }
 
+/// Displacement of a station by the requested tides at each epoch, ECEF metres. An epoch that
+/// `stationTideDisplacement` refuses has the error in its row, and the other rows are
+/// computed.
 #[wasm_bindgen(
     js_name = stationTideDisplacementBatch,
     unchecked_return_type = "StationDisplacementBatchRow[]"

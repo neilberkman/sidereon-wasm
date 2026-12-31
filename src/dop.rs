@@ -1287,7 +1287,9 @@ pub fn gnss_passes(
 /// Single-clock ENU DOP matching RTKLIB's scaled-pivot LU in observation order.
 ///
 /// `azimuthElevationRad` is a flat row-major `(n, 2)` `Float64Array` of
-/// `[azimuthRad, elevationRad]` pairs.
+/// `[azimuthRad, elevationRad]` pairs. Every DOP is zero when fewer than four satellites pass
+/// the elevation mask, when the normal matrix is singular, when a DOP is beyond the range of a
+/// double, and for a NaN mask. `tryDopRtklib` throws for these.
 #[wasm_bindgen(js_name = dopRtklib)]
 pub fn dop_rtklib(azimuth_elevation_rad: &[f64], elevation_mask_rad: f64) -> Result<Dop, JsValue> {
     Ok(core_dop_rtklib(az_el_pairs(azimuth_elevation_rad)?, elevation_mask_rad).into())

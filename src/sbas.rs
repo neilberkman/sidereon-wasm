@@ -1381,7 +1381,8 @@ impl SbasCorrectionStore {
     }
 
     /// Evaluate SBAS slant ionospheric delay variance (m^2) using `geo`'s grid
-    /// active variance model.
+    /// active variance model. The grid points and the cases without a variance are those of
+    /// `SbasIonoGrid.slantVarianceM2`; it is `undefined` without a grid of `geo` as well.
     #[allow(clippy::too_many_arguments)]
     #[wasm_bindgen(js_name = ionoSlantVarianceM2)]
     pub fn iono_slant_variance_m2(
@@ -1404,7 +1405,9 @@ impl SbasCorrectionStore {
     }
 
     /// Evaluate SBAS slant ionospheric delay variance (m^2) under an explicit
-    /// [`SbasIonoVarianceModel`].
+    /// [`SbasIonoVarianceModel`]. The grid points and the cases without a variance are those
+    /// of `SbasIonoGrid.slantVarianceWithModelM2`; it is `undefined` without a grid of `geo`
+    /// as well.
     #[allow(clippy::too_many_arguments)]
     #[wasm_bindgen(js_name = ionoSlantVarianceWithModelM2)]
     pub fn iono_slant_variance_with_model_m2(
@@ -1435,7 +1438,9 @@ impl SbasCorrectionStore {
         }))
     }
 
-    /// Evaluate RTCA DO-229D slant ionospheric delay variance (m^2).
+    /// Evaluate RTCA DO-229D slant ionospheric delay variance (m^2). The grid points and the
+    /// cases without a variance are those of `SbasIonoGrid.slantVarianceDo229M2`; it is
+    /// `undefined` without a grid of `geo` as well.
     #[allow(clippy::too_many_arguments)]
     #[wasm_bindgen(js_name = ionoSlantVarianceDo229M2)]
     pub fn iono_slant_variance_do229_m2(
@@ -1506,10 +1511,11 @@ impl SbasCorrectionStore {
         Ok(out.into())
     }
 
-    /// SBAS ionospheric slant delay in meters, or `null`.
+    /// SBAS ionospheric slant delay in meters, or `undefined`.
     ///
     /// Receiver latitude, longitude, elevation, and azimuth are radians.
-    /// `frequencyHz` is the carrier frequency for the reported group delay.
+    /// `frequencyHz` is the carrier frequency for the reported group delay. The grid
+    /// points and the cases without a delay are those of `SbasIonoGrid.slantDelayM`.
     #[wasm_bindgen(js_name = ionoSlantDelayM)]
     #[allow(clippy::too_many_arguments)]
     pub fn iono_slant_delay_m(
@@ -2039,6 +2045,11 @@ impl SbasIonoGrid {
 
     /// Construct an SBAS ionospheric grid from IGP entries, IODI, and an
     /// optional [`SbasIonoVarianceModel`].
+    ///
+    /// For the interpolation the entries are the points of the IGP mask. A grid made from
+    /// the points of another one does not know that grid's points that are not monitored or
+    /// "do not use", so it can give a delay and a variance where the other gives none. Of
+    /// several entries for one point the first is taken.
     #[wasm_bindgen(constructor)]
     pub fn new(
         #[wasm_bindgen(unchecked_param_type = "SbasIgpInput[]")] igps: JsValue,
@@ -2150,6 +2161,16 @@ impl SbasIonoGrid {
     }
 
     /// Slant ionospheric delay (m) at a receiver look direction scaled to `frequencyHz`.
+    ///
+    /// The grid points are those that ICAO Annex 10 (Volume I, Appendix B, 3.5.5.5.4) and
+    /// DO-229 select from the IGP mask, and not always those of RTKLIB `sbsioncorr`. The
+    /// variances of the grid and `SbasErrorModel.fromStore` take the same points and
+    /// weights.
+    ///
+    /// `undefined` where no points are selected, where a selected point is "do not use" or
+    /// had no delay so far, where a selected point is not monitored and the other three
+    /// cannot be used, for a receiver at or above the shell, for a frequency that is not
+    /// positive and finite, or where the delay is beyond the range of a double.
     #[wasm_bindgen(js_name = slantDelayM)]
     pub fn slant_delay_m(
         &self,
@@ -2166,7 +2187,13 @@ impl SbasIonoGrid {
             .filter(|v| v.is_finite()))
     }
 
-    /// Slant ionospheric delay variance (m^2) at `tJ2000S` using `varianceModel`.
+    /// Slant ionospheric delay variance (m^2) at `tJ2000S`, seconds since J2000 in GPS time,
+    /// using `varianceModel`. The grid points and weights are those of `slantDelayM`.
+    ///
+    /// `undefined` where `slantDelayM` gives no delay for another reason than its size, for
+    /// an epoch that is not finite, where a point that is used has no GIVE variance, or where
+    /// the variance is beyond the range of a double. With `RtklibAgeScaled` a point without a
+    /// GIVE variance adds nothing instead. `Do229`, the default, does not depend on the epoch.
     #[wasm_bindgen(js_name = slantVarianceM2)]
     pub fn slant_variance_m2(
         &self,
@@ -2187,7 +2214,8 @@ impl SbasIonoGrid {
     }
 
     /// Slant ionospheric delay variance (m^2) at `tJ2000S` under an explicit
-    /// [`SbasIonoVarianceModel`].
+    /// [`SbasIonoVarianceModel`]. The grid points, the weights and the cases without a
+    /// variance are those of `slantVarianceM2`.
     #[wasm_bindgen(js_name = slantVarianceWithModelM2)]
     pub fn slant_variance_with_model_m2(
         &self,
@@ -2210,7 +2238,13 @@ impl SbasIonoGrid {
         ))
     }
 
-    /// RTCA DO-229D Appendix A §A.4.4.10.2 slant ionospheric delay variance (m^2).
+    /// RTCA DO-229D Appendix A §A.4.4.10.2 slant ionospheric delay variance (m^2), without an
+    /// epoch and whatever `varianceModel` is. The grid points and weights are those of
+    /// `slantDelayM`.
+    ///
+    /// `undefined` where `slantDelayM` gives no delay for another reason than its size, where
+    /// a point that is used has no GIVE variance, or where the variance is beyond the range of
+    /// a double.
     #[wasm_bindgen(js_name = slantVarianceDo229M2)]
     pub fn slant_variance_do229_m2(
         &self,
