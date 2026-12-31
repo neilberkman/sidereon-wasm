@@ -758,7 +758,7 @@ impl GnssAttitude {
         self.0.body_z.to_vec()
     }
 
-    /// Sun-fixed axes if defined.
+    /// Sun-fixed axes, or `undefined` where the Sun is exactly along the radial direction.
     #[wasm_bindgen(getter)]
     pub fn dyb(&self) -> Option<DybAxes> {
         self.0.dyb.map(DybAxes)
@@ -873,7 +873,7 @@ impl GnssAttitudeEvaluation {
         self.0.body_z.to_vec()
     }
 
-    /// Sun-fixed axes if defined.
+    /// Sun-fixed axes, or `undefined` where the Sun is exactly along the radial direction.
     #[wasm_bindgen(getter)]
     pub fn dyb(&self) -> Option<DybAxes> {
         self.0.dyb.map(DybAxes)
@@ -1282,7 +1282,8 @@ pub fn nominal_yaw(
     .map_err(attitude_error)
 }
 
-/// Sun-fixed axes from inertial satellite and Sun positions.
+/// Sun-fixed axes from inertial satellite and Sun positions. They are orthonormal and defined
+/// for every Sun that is not exactly along the radial direction.
 #[wasm_bindgen(js_name = dybAxes)]
 pub fn dyb_axes(position_m: &[f64], sun_position_m: &[f64]) -> JsResult<DybAxes> {
     gnss::dyb_axes(

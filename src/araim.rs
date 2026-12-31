@@ -180,6 +180,10 @@ pub(crate) fn araim_error(error: AraimError) -> JsValue {
 }
 
 /// Construct the ADD v3.0 dual-frequency local-error model for one satellite.
+///
+/// Throws `Error` with `detail.kind = "invalidIsm"` for `sigmaUraM`, `sigmaUreM` or `bNomM`
+/// outside `[0, 1e30]` m, a `pSat` that is neither 0 nor in `[1e-100, 1)`, and an elevation
+/// outside 5 to 90 degrees.
 #[wasm_bindgen(js_name = araimSatelliteIsmModelAddV30, unchecked_return_type = "Stated<AraimSatelliteIsmModel>")]
 pub fn satellite_ism_model_add_v3_0(
     system: &str,

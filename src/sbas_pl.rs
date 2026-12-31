@@ -429,7 +429,19 @@ impl SbasErrorModel {
     ///
     /// `geo` is an SBAS satellite token, `geometry` is protection geometry, and
     /// `epochJ2000S` is the receive epoch used for freshness checks. Omit
-    /// `airborne` or `degradation` to use their defaults.
+    /// `airborne` or `degradation` to use their defaults. The default of
+    /// `degradation` adds 8 m to the UDRE sigma; `DegradationParams.none()` states
+    /// that every term is zero.
+    ///
+    /// The ionospheric sigma comes from the grid points and weights of
+    /// `SbasIonoGrid.slantDelayM`, with `epsIonoM` added to the GIVE sigma of each point
+    /// first, times the obliquity factor at the height of the receiver. That of a GLONASS
+    /// satellite is multiplied by 1.0384, the squared ratio of the highest GLONASS L1
+    /// carrier, 1605.375 MHz, to that of GPS, since the store does not hold the channel.
+    ///
+    /// Throws a `RangeError` when a satellite has no fresh fast correction, is not
+    /// monitored or not to be used, or has no GIVE variance at its pierce point, for
+    /// example where a selected grid point is "do not use".
     #[wasm_bindgen(js_name = fromStore)]
     pub fn from_store(
         store: &SbasCorrectionStore,
@@ -536,7 +548,17 @@ impl AirborneModel {
     }
 }
 
-/// SBAS degradation terms used when deriving an error model from a store.
+/// Degradation terms of DO-229 for the SBAS error model, which the caller supplies. They
+/// are not derived from the correction store.
+///
+/// `epsFcM` follows from message type 7, the other `eps` terms from type 10, `deltaUdre`
+/// from type 27 or 28, and `rssUdre` from type 10. The sigma of the fast and long-term
+/// corrections is `deltaUdre * sigmaUdre + epsFcM + epsRrcM + epsLtcM + epsErM` with
+/// `rssUdre` false, and the root sum square of the same five terms with it true.
+///
+/// `new DegradationParams()` and `DegradationParams.defaultParams()` are the case without
+/// degradation parameters, 8 m on the UDRE sigma; `DegradationParams.none()` states that
+/// every term is zero.
 #[wasm_bindgen]
 #[derive(Clone, Copy)]
 pub struct DegradationParams {
@@ -547,8 +569,14 @@ pub struct DegradationParams {
 impl DegradationParams {
     /// Construct SBAS degradation parameters.
     ///
-    /// Omitted numeric fields use the no-degradation defaults. Invalid values
-    /// throw a `RangeError`.
+    /// An omitted argument has the value of `DegradationParams.defaultParams()`,
+    /// so `epsFcM` is 8 unless it is stated. A caller who computes the terms sets all of
+    /// them, `epsFcM` too. The 8 m stand in `epsFcM` and are used with `rssUdre` true as
+    /// well, as one term of the root sum square, which the Annex does not provide for. If
+    /// you state `rssUdre` or any term, state `epsFcM` as well.
+    ///
+    /// Invalid terms throw a `RangeError`: `deltaUdre` has to be positive, the other terms
+    /// non-negative, all finite.
     #[wasm_bindgen(constructor)]
     pub fn new(
         delta_udre: Option<f64>,
@@ -570,12 +598,17 @@ impl DegradationParams {
             rss_udre: rss_udre.unwrap_or(defaults.rss_udre),
         };
         if !inner.is_valid() {
-            return Err(range_error("invalid SBAS degradation parameters"));
+            return Err(range_error(
+                "invalid SBAS degradation parameters: deltaUdre has to be positive, the other \
+                 terms non-negative, all finite",
+            ));
         }
         Ok(Self { inner })
     }
 
-    /// No extra degradation and no UDRE inflation.
+    /// Every term zero and `deltaUdre` 1: the explicit statement that the caller knows the
+    /// terms, and that they are zero. Without any knowledge of the terms take
+    /// `DegradationParams.defaultParams()`, which adds 8 m.
     #[wasm_bindgen(js_name = none)]
     pub fn none() -> DegradationParams {
         Self {
@@ -583,7 +616,10 @@ impl DegradationParams {
         }
     }
 
-    /// Default degradation parameters.
+    /// The default, the case in which the degradation parameters are not applied: 8 m are
+    /// added to the UDRE sigma, as ICAO Annex 10 (Volume I, Appendix B, 3.5.5.6.2) does for
+    /// a receiver that applies the corrections without them. `epsFcM` is 8, the other terms
+    /// are zero, `deltaUdre` is 1 and `rssUdre` false.
     #[wasm_bindgen(js_name = defaultParams)]
     pub fn default_params() -> DegradationParams {
         Self {
@@ -591,7 +627,7 @@ impl DegradationParams {
         }
     }
 
-    /// Variance multiplier applied to the UDRE variance table.
+    /// Factor of the UDRE sigma from message type 27 or 28, 1 without either message.
     #[wasm_bindgen(getter, js_name = deltaUdre)]
     pub fn delta_udre(&self) -> f64 {
         self.inner.delta_udre
@@ -621,13 +657,16 @@ impl DegradationParams {
         self.inner.eps_er_m
     }
 
-    /// Ionospheric degradation term added to UIRE, metres.
+    /// Ionospheric degradation term, metres. It is added to the GIVE sigma of each grid
+    /// point before the interpolation and the obliquity factor, as DO-229 does with
+    /// `RSS_iono` 0; with `RSS_iono` 1 the result is an upper bound.
     #[wasm_bindgen(getter, js_name = epsIonoM)]
     pub fn eps_iono_m(&self) -> f64 {
         self.inner.eps_iono_m
     }
 
-    /// Whether UDRE degradation terms are combined by root-sum-square.
+    /// True when the UDRE sigma and its degradation terms are combined by root sum square,
+    /// false when they are added.
     #[wasm_bindgen(getter, js_name = rssUdre)]
     pub fn rss_udre(&self) -> bool {
         self.inner.rss_udre
@@ -680,9 +719,12 @@ pub fn sbas_give_variance_m2(givei: f64) -> Result<Option<f64>, JsValue> {
     Ok(give_variance_m2_for_givei(indicator(givei, "givei")?))
 }
 
-/// The standard deviation of the fast and long-term corrections for a UDREI, metres.
-/// `degradation` is `DegradationParams.defaultParams()` when left out. `undefined` for a
-/// UDREI without a variance.
+/// The standard deviation of the fast and long-term corrections for a UDREI, metres, with
+/// the degradation terms combined as `DegradationParams` says. `degradation` is
+/// `DegradationParams.defaultParams()` when left out, which adds 8 m.
+///
+/// `undefined` for a UDREI without a variance: 14, not monitored, and 15, do not use. Throws
+/// a `RangeError` where the sigma is beyond the range of a double.
 #[wasm_bindgen(js_name = sbasSigmaFltM)]
 pub fn sbas_sigma_flt_m(
     udrei: f64,
@@ -691,15 +733,24 @@ pub fn sbas_sigma_flt_m(
     >,
 ) -> Result<Option<f64>, JsValue> {
     let udrei = indicator(udrei, "udrei")?;
+    if udre_variance_m2_for_udrei(udrei).is_none() {
+        return Ok(None);
+    }
     let degradation = degradation.map_or_else(CoreDegradationParams::default, |value| value.inner);
-    Ok(sigma_flt_m_for_udrei(udrei, &degradation))
+    sigma_flt_m_for_udrei(udrei, &degradation)
+        .map(Some)
+        .ok_or_else(|| {
+            range_error("the sigma of the degradation terms is beyond the range of a double")
+        })
 }
 
 fn at_elevation(sigma_m: Option<f64>) -> Result<f64, JsValue> {
     sigma_m.ok_or_else(|| range_error("elevationRad must be a finite number"))
 }
 
-/// The standard deviation of the troposphere correction at an elevation, metres.
+/// The standard deviation of the troposphere correction at an elevation, metres. The
+/// mapping function is stated for elevations of 5 degrees and more; a lower one is not
+/// refused, but its sigma is outside the range of the model.
 #[wasm_bindgen(js_name = sbasSigmaTropoM)]
 pub fn sbas_sigma_tropo_m(elevation_rad: f64) -> Result<f64, JsValue> {
     at_elevation(sigma_tropo_m(elevation_rad))

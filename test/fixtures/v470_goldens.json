@@ -1728,25 +1728,23 @@
       "storeVarDo229Hex": "3fdc26ed96b6d58d",
       "storeVarDo229DirectHex": "3fdc26ed96b6d58d",
       "sppPosHex": [
-        "41512a87518c89a0",
-        "411e847e7ee4bb8e",
-        "41512a87677074b6"
+        "41512a8754ead21d",
+        "411e8480bd8d0d59",
+        "41512a86f02f4cab"
       ],
-      "sppClockHex": "be54022d118bc125",
-      "sppCov00Hex": "405b508da308434e",
+      "sppClockHex": "be591f31982520d4",
+      "sppCov00Hex": "406cae4d001c7128",
       "sppUsedSats": [
         "G08",
-        "G10",
         "G16",
-        "G20",
         "G21",
         "G27"
       ],
-      "sppRejectedCount": 2,
+      "sppRejectedCount": 4,
       "fdePosHex": [
-        "41512a87518c899b",
-        "411e847e7ee4bb9f",
-        "41512a87677074b4"
+        "41512a8754ead228",
+        "411e8480bd8d0d2d",
+        "41512a86f02f4c8e"
       ],
       "fdeExcluded": []
     },

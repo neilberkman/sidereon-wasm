@@ -275,6 +275,9 @@ pub fn wtest_noncentrality(alpha: f64, power: f64) -> Result<JsValue, JsValue> {
 /// `{ alpha?, power?, beta?, lambda0Override?, lambda0?, minRedundancy? }`.
 /// `power` is converted to the core missed-detection probability. Rows below
 /// `minRedundancy` return `null` for `mdbM`, `externalEnuM`, and `biasToNoise`.
+///
+/// Throws `Error` with `detail.kind = "INVALID_RELIABILITY_PARAMETER"` where one of these
+/// is beyond the range of a double.
 #[wasm_bindgen(js_name = reliabilityDesign, unchecked_return_type = "ReliabilityReport")]
 pub fn reliability_design(
     #[wasm_bindgen(unchecked_param_type = "readonly RangeReliabilityRow[]")] rows: JsValue,
@@ -304,7 +307,8 @@ pub fn reliability_design(
 /// positive `sigmaUraM^2 + localVariance` and `sigmaUreM^2 + localVariance`
 /// when effective sigmas are omitted); violations throw `Error` with
 /// `detail.kind = "invalidIsm"`. Invalid reliability options throw `Error` with
-/// `detail.kind = "invalidAllocation"`, and insufficient or singular geometry
+/// `detail.kind = "invalidAllocation"`, as does a bias, an external effect or a
+/// bias-to-noise ratio beyond the range of a double, and insufficient or singular geometry
 /// throws `Error` with `detail.kind = "insufficientGeometry"`. Unlike `araim`,
 /// `reliabilityAraim` does not check `bNomM`, `pSat`/`pConst`, or the `1e15`
 /// cross-row sigma-ratio limit.

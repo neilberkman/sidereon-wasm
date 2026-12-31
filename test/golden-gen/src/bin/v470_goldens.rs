@@ -1937,7 +1937,7 @@ fn extended_surface_section(fixtures: &Path) -> Value {
     };
     // Band 4 (-20..+15 lon) and Band 5 (+20..+55 lon): all 201 bits active.
     // Put two unavailable IGPs in Band 4:
-    //   0-based pos 147 = (lat +45, lon +5) -> vertical_delay = 511 (DoNotUse)
+    //   0-based pos 147 = (lat +40, lon +5) -> vertical_delay = 511 (DoNotUse)
     //   0-based pos 174 = (lat +50, lon +10) -> givei = 15 (NotMonitored)
     for band in [4u8, 5u8] {
         push_sbas_msg(SbasMessage::IgpMask(SbasIgpMask {
@@ -1996,7 +1996,7 @@ fn extended_surface_section(fixtures: &Path) -> Value {
         .slant_variance_m2(
             rx_sbas_geo,
             40.0 * DEG_TO_RAD,
-            150.0 * DEG_TO_RAD,
+            210.0 * DEG_TO_RAD,
             1_575_420_000.0,
             t_rx,
         )
@@ -2005,7 +2005,7 @@ fn extended_surface_section(fixtures: &Path) -> Value {
         .slant_variance_m2_with_model(
             rx_sbas_geo,
             40.0 * DEG_TO_RAD,
-            150.0 * DEG_TO_RAD,
+            210.0 * DEG_TO_RAD,
             1_575_420_000.0,
             t_rx,
             SbasIonoVarianceModel::Do229,
@@ -2015,7 +2015,7 @@ fn extended_surface_section(fixtures: &Path) -> Value {
         .slant_variance_do229_m2(
             rx_sbas_geo,
             40.0 * DEG_TO_RAD,
-            150.0 * DEG_TO_RAD,
+            210.0 * DEG_TO_RAD,
             1_575_420_000.0,
         )
         .unwrap();

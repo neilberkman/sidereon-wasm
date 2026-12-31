@@ -97,6 +97,12 @@ store, or says that there is no model for that time.
 and `sbasSigmaAirMultipathM` are the parts of the error model that
 `SbasErrorModel.fromStore` builds.
 
+Without `degradation`, `sbasSigmaFltM` and `SbasErrorModel.fromStore` take
+`DegradationParams.defaultParams()`, the case in which the degradation parameters
+are not applied: 8 m are added to the UDRE sigma, as ICAO Annex 10 does. If you
+know that the terms are zero, pass `DegradationParams.none()`. If you compute
+them, state all of them, `epsFcM` too.
+
 `SbasCorrectionStore.unassignedMaskCorrections(geo)` returns, per 1-based PRN
 mask number, the corrections a GEO addressed to active mask bits that name no
 satellite held here, as `{ maskNumber, count }` with `count` an exact `bigint`,
