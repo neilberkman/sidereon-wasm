@@ -207,7 +207,9 @@ fn fde_error_to_js(err: FdeError<ReceiverSolution, FdeSppError>) -> JsValue {
 /// array is refused. The default exclusion budget is one and the default
 /// candidate residual RMS cap is 100 m.
 pub(crate) fn fde(source: &dyn AnySource, request: JsValue) -> Result<FdeSolution, JsValue> {
-    if js_sys::Reflect::has(&request, &JsValue::from_str("maxIterations")).unwrap_or(false) {
+    if (request.is_object() || request.is_function())
+        && js_sys::Reflect::has(&request, &JsValue::from_str("maxIterations"))?
+    {
         return Err(type_error(
             "maxIterations is unsupported; use maxExclusions",
         ));

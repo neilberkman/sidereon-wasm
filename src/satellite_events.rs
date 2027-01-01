@@ -3,7 +3,7 @@
 
 use std::str::FromStr;
 
-use js_sys::{Array, Float64Array, Reflect};
+use js_sys::{Float64Array, Reflect};
 use serde::Serialize;
 use sidereon::satellite_events::{
     self as core_se, BroadcastEventOptions as CoreBroadcastEventOptions,
@@ -390,7 +390,6 @@ fn satellite_event_error(error: CoreSatelliteEventError) -> JsValue {
 
 fn get_prop(object: &JsValue, key: &str) -> Result<JsValue, JsValue> {
     Reflect::get(object, &JsValue::from_str(key))
-        .map_err(|_| type_error(&format!("failed to read property '{key}'")))
 }
 
 fn parse_system_value(value: JsValue) -> Result<CoreGnssSystem, JsValue> {
@@ -418,12 +417,12 @@ fn parse_system_value(value: JsValue) -> Result<CoreGnssSystem, JsValue> {
 }
 
 fn parse_satellite_array(value: JsValue, field: &str) -> Result<Vec<GnssSatelliteId>, JsValue> {
-    if !Array::is_array(&value) {
+    if !crate::decode::is_array(&value)? {
         return Err(type_error(&format!(
             "{field} must be an array of satellite IDs"
         )));
     }
-    let array = Array::from(&value);
+    let array = crate::decode::array_from(&value)?;
     if array.length() == 0 {
         return Err(type_error(&format!(
             "{field} must not be empty; state \"all\" or leave the selection out for all satellites"
@@ -452,7 +451,7 @@ fn parse_satellite_selection(value: JsValue) -> Result<CoreSatelliteSelection, J
             ))),
         };
     }
-    if Array::is_array(&value) {
+    if crate::decode::is_array(&value)? {
         return Ok(CoreSatelliteSelection::Satellites(parse_satellite_array(
             value,
             "satellites",
@@ -489,9 +488,9 @@ fn parse_satellite_selection(value: JsValue) -> Result<CoreSatelliteSelection, J
     }
 }
 
-fn parse_opt_f64_non_null(obj: &JsValue, key: &str) -> Result<Option<f64>, JsValue> {
+fn parse_opt_f64(obj: &JsValue, key: &str) -> Result<Option<f64>, JsValue> {
     let val = get_prop(obj, key)?;
-    if val.is_undefined() {
+    if val.is_null_or_undefined() {
         return Ok(None);
     }
     val.as_f64()
@@ -505,7 +504,7 @@ fn parse_opt_usize_option(
     core_field: &'static str,
 ) -> Result<Option<usize>, JsValue> {
     let val = get_prop(obj, js_key)?;
-    if val.is_undefined() {
+    if val.is_null_or_undefined() {
         return Ok(None);
     }
     let num = val
@@ -539,16 +538,16 @@ fn parse_gap_fit_options(value: JsValue) -> Result<CoreGapFitOptions, JsValue> {
         ],
     )?;
     let mut out = CoreGapFitOptions::default();
-    if let Some(v) = parse_opt_f64_non_null(&value, "sideS")? {
+    if let Some(v) = parse_opt_f64(&value, "sideS")? {
         out.side_s = v;
     }
     if let Some(v) = parse_opt_usize_option(&value, "minSideSamples", "gap_fit.min_side_samples")? {
         out.min_side_samples = v;
     }
-    if let Some(v) = parse_opt_f64_non_null(&value, "maxGapS")? {
+    if let Some(v) = parse_opt_f64(&value, "maxGapS")? {
         out.max_gap_s = v;
     }
-    if let Some(v) = parse_opt_f64_non_null(&value, "boundM")? {
+    if let Some(v) = parse_opt_f64(&value, "boundM")? {
         out.bound_m = v;
     }
     let fit_val = get_prop(&value, "fit")?;
@@ -556,7 +555,7 @@ fn parse_gap_fit_options(value: JsValue) -> Result<CoreGapFitOptions, JsValue> {
         out.fit = orbit_options_for_gap_fit(fit_val)?;
     }
     let validity_val = get_prop(&value, "validity")?;
-    if !validity_val.is_undefined() {
+    if !validity_val.is_null_or_undefined() {
         let label = validity_val
             .as_string()
             .ok_or_else(|| type_error("gapFit.validity must be \"strict\" or \"permissive\""))?;
@@ -641,16 +640,16 @@ fn parse_clock_jump_options(options: JsValue) -> Result<CoreClockJumpOptions, Js
     if !sats_val.is_undefined() {
         out.satellites = parse_satellite_selection(sats_val)?;
     }
-    if let Some(v) = parse_opt_f64_non_null(&options, "thresholdSigmas")? {
+    if let Some(v) = parse_opt_f64(&options, "thresholdSigmas")? {
         out.threshold_sigmas = v;
     }
-    if let Some(v) = parse_opt_f64_non_null(&options, "minStepS")? {
+    if let Some(v) = parse_opt_f64(&options, "minStepS")? {
         out.min_step_s = v;
     }
     if let Some(v) = parse_opt_usize_option(&options, "minDifferences", "min_differences")? {
         out.min_differences = v;
     }
-    if let Some(v) = parse_opt_f64_non_null(&options, "gapFactor")? {
+    if let Some(v) = parse_opt_f64(&options, "gapFactor")? {
         out.gap_factor = v;
     }
     Ok(out)
@@ -675,13 +674,13 @@ fn parse_broadcast_options(options: JsValue) -> Result<CoreBroadcastEventOptions
     if !sats_val.is_undefined() {
         out.satellites = parse_satellite_selection(sats_val)?;
     }
-    if let Some(v) = parse_opt_f64_non_null(&options, "orbitStepBoundM")? {
+    if let Some(v) = parse_opt_f64(&options, "orbitStepBoundM")? {
         out.orbit_step_bound_m = v;
     }
-    if let Some(v) = parse_opt_f64_non_null(&options, "clockStepBoundS")? {
+    if let Some(v) = parse_opt_f64(&options, "clockStepBoundS")? {
         out.clock_step_bound_s = v;
     }
-    if let Some(v) = parse_opt_f64_non_null(&options, "maxExtrapolationS")? {
+    if let Some(v) = parse_opt_f64(&options, "maxExtrapolationS")? {
         out.max_extrapolation_s = v;
     }
     Ok(out)
@@ -689,10 +688,10 @@ fn parse_broadcast_options(options: JsValue) -> Result<CoreBroadcastEventOptions
 
 pub(crate) fn read_f64_series(value: JsValue, field: &str) -> Result<Vec<f64>, JsValue> {
     if let Some(typed) = value.dyn_ref::<Float64Array>() {
-        return Ok(typed.to_vec());
+        return crate::decode::numbers(typed);
     }
-    if Array::is_array(&value) {
-        let array = Array::from(&value);
+    if crate::decode::is_array(&value)? {
+        let array = crate::decode::array_from(&value)?;
         let mut out = Vec::with_capacity(array.length() as usize);
         for i in 0..array.length() {
             let v = array
@@ -709,8 +708,8 @@ pub(crate) fn read_f64_series(value: JsValue, field: &str) -> Result<Vec<f64>, J
 }
 
 fn parse_clock_samples(samples: JsValue) -> Result<Vec<CoreClockSample>, JsValue> {
-    if Array::is_array(&samples) {
-        let array = Array::from(&samples);
+    if crate::decode::is_array(&samples)? {
+        let array = crate::decode::array_from(&samples)?;
         let mut out = Vec::with_capacity(array.length() as usize);
         for i in 0..array.length() {
             let item = array.get(i);
@@ -1409,10 +1408,10 @@ export type ClockSampleSeriesInput =
     | ClockSamplePackedSeries;
 
 export interface GapFitOptions {
-    sideS?: number;
-    minSideSamples?: number;
-    maxGapS?: number;
-    boundM?: number;
+    sideS?: number | null;
+    minSideSamples?: number | null;
+    maxGapS?: number | null;
+    boundM?: number | null;
     /**
      * Options of the fit across each gap. Unknown names are refused, in nested
      * options too.
@@ -1425,11 +1424,12 @@ export interface GapFitOptions {
      * provider in `fit.propagationContext` keeps its own policy, strict unless
      * `withValidity("permissive")` made it, and one that differs is refused.
      */
-    validity?: "strict" | "permissive";
+    validity?: "strict" | "permissive" | null;
 }
 
 export interface Sp3OrbitEventOptions {
     satellites?: SatelliteSelectionInput | null;
+    /** `null` leaves the comparison at shared epochs out. */
     productDisagreementBoundM?: number | null;
     /**
      * One tolerance in meters for the hold-out interpolation residual of every
@@ -1445,22 +1445,23 @@ export interface Sp3OrbitEventOptions {
      * leaves the check out.
      */
     orbitResidualTolerance?: Sp3OrbitResidualTolerance | null;
+    /** `null` leaves the fit across gaps out. */
     gapFit?: GapFitOptions | null;
 }
 
 export interface ClockJumpOptions {
     satellites?: SatelliteSelectionInput | null;
-    thresholdSigmas?: number;
-    minStepS?: number;
-    minDifferences?: number;
-    gapFactor?: number;
+    thresholdSigmas?: number | null;
+    minStepS?: number | null;
+    minDifferences?: number | null;
+    gapFactor?: number | null;
 }
 
 export interface BroadcastEventOptions {
     satellites?: SatelliteSelectionInput | null;
-    orbitStepBoundM?: number;
-    clockStepBoundS?: number;
-    maxExtrapolationS?: number;
+    orbitStepBoundM?: number | null;
+    clockStepBoundS?: number | null;
+    maxExtrapolationS?: number | null;
 }
 
 export type EventEvidence =

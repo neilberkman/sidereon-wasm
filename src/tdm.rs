@@ -68,12 +68,12 @@ const TDM_COMMENT_KEYS: &[&str] = &["text", "beforeRecord"];
 /// `TdmField` instances. The order is kept exactly; the core validates the
 /// keys, values and their order.
 fn fields_from_js(value: &JsValue) -> Result<Vec<CoreTdmField>, JsValue> {
-    if !js_sys::Array::is_array(value) {
+    if !crate::decode::is_array(value)? {
         return Err(type_error(
             "fields must be an array of { key, value } objects",
         ));
     }
-    let array = js_sys::Array::from(value);
+    let array = crate::decode::array_from(value)?;
     let mut fields = Vec::with_capacity(array.length() as usize);
     for (index, item) in array.iter().enumerate() {
         let context = format!("fields[{index}]");
@@ -94,12 +94,12 @@ fn comments_from_js(value: &JsValue) -> Result<Vec<CoreTdmComment>, JsValue> {
     if value.is_undefined() || value.is_null() {
         return Ok(Vec::new());
     }
-    if !js_sys::Array::is_array(value) {
+    if !crate::decode::is_array(value)? {
         return Err(type_error(
             "comments must be an array of { text, beforeRecord } objects",
         ));
     }
-    let array = js_sys::Array::from(value);
+    let array = crate::decode::array_from(value)?;
     let mut comments = Vec::with_capacity(array.length() as usize);
     for (index, item) in array.iter().enumerate() {
         let context = format!("comments[{index}]");

@@ -1141,9 +1141,8 @@ impl ArcEpochInput {
 }
 
 fn arc_from_js(arc: JsValue) -> Result<Vec<ArcEpoch>, JsValue> {
-    let js_epochs = js_sys::Array::from(&arc);
-    let arc: Vec<ArcEpochInput> =
-        crate::decode::from_value(arc).map_err(|e| type_error(&format!("invalid arc: {e}")))?;
+    let (js_epochs, arc) = crate::decode::rows::<ArcEpochInput>(arc)
+        .map_err(|e| type_error(&format!("invalid arc: {e}")))?;
     arc.into_iter()
         .enumerate()
         .map(|(index, input)| {

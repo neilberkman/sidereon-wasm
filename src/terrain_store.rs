@@ -59,7 +59,7 @@ enum TerrainStorePointInput {
     Object(TerrainStorePointObjectInput),
 }
 
-crate::decode::decode_by_type!(TerrainStorePointInput, "a pair or an object", is_list => Pair, is_object => Object);
+crate::decode::decode_by_type!(TerrainStorePointInput, "a pair or an object", List => Pair, Object => Object);
 
 #[derive(Deserialize)]
 #[serde(rename(deserialize = "record"))]
@@ -779,16 +779,13 @@ impl MmapTerrain {
     pub fn from_dted_tile_list(
         #[wasm_bindgen(unchecked_param_type = "DtedTileListEntryInput[]")] entries: JsValue,
     ) -> Result<MmapTerrain, JsValue> {
-        use wasm_bindgen::JsCast;
-        if !js_sys::Array::is_array(&entries) {
-            return Err(type_error(
-                "entries must be an array of { latIndex, lonIndex, path } objects",
-            ));
-        }
-        let array = entries.unchecked_ref::<js_sys::Array>();
-        let mut core_entries = Vec::with_capacity(array.length() as usize);
-        for i in 0..array.length() {
-            let item = array.get(i);
+        let array = crate::decode::array(
+            &entries,
+            "entries must be an array of { latIndex, lonIndex, path } objects",
+        )?;
+        let mut core_entries = Vec::new();
+        for i in 0..array.length()? {
+            let item = array.get(i)?;
             let label = format!("entries[{i}]");
             reject_unknown_keys(&item, &label, DTED_TILE_LIST_ENTRY_KEYS)?;
             let lat_num = js_sys::Reflect::get(&item, &JsValue::from_str("latIndex"))?

@@ -396,10 +396,10 @@ pub(crate) fn solve(eph: &dyn AnySource, request: JsValue) -> Result<DgnssSoluti
     reject_unknown_keys(&request, "DgnssSolveRequest", DGNSS_SOLVE_REQUEST_KEYS)?;
     for obs_field in ["baseObservations", "roverObservations"] {
         let arr_val = js_sys::Reflect::get(&request, &JsValue::from_str(obs_field))?;
-        if js_sys::Array::is_array(&arr_val) {
-            let arr = arr_val.unchecked_ref::<js_sys::Array>();
-            for i in 0..arr.length() {
-                let item = arr.get(i);
+        if crate::decode::is_array(&arr_val)? {
+            let arr = arr_val.unchecked_ref::<crate::decode::InputArray>();
+            for i in 0..arr.length()? {
+                let item = arr.get(i)?;
                 reject_unknown_keys(
                     &item,
                     &format!("DgnssSolveRequest.{obs_field}[{i}]"),

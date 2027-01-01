@@ -95,11 +95,12 @@ impl EmpiricalRtnAcceleration {
     pub fn with_zero_terms(
         #[wasm_bindgen(unchecked_param_type = "[RtnAxis, EmpiricalHarmonic][]")] terms: JsValue,
     ) -> Result<Self, JsValue> {
-        let terms: Vec<(f64, f64)> = crate::decode::from_value(terms)
+        // Each checked enum index is 0, 1 or 2.
+        let terms: Vec<(u8, u8)> = crate::decode::from_value(terms)
             .map_err(|error| type_error(&format!("invalid empirical terms: {error}")))?;
         let terms = terms
             .into_iter()
-            .map(|(a, h)| Ok((axis(a)?, harmonic(h)?)))
+            .map(|(a, h)| Ok((axis(a.into())?, harmonic(h.into())?)))
             .collect::<Result<Vec<_>, JsValue>>()?;
         Ok(Self(forces::EmpiricalRtnAcceleration::with_zero_terms(
             &terms,

@@ -68,7 +68,7 @@ enum TemplateMethodInput {
     Object(TemplateMethodObjectInput),
 }
 
-crate::decode::decode_by_type!(TemplateMethodInput, "a string or an object", is_text => Label, is_object => Object);
+crate::decode::decode_by_type!(TemplateMethodInput, "a string or an object", Text => Label, Object => Object);
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]

@@ -150,10 +150,10 @@ fn robust_config(input: &RobustInput) -> Result<CoreRobustConfig, JsValue> {
 }
 
 fn decode_epoch_array(epochs: JsValue) -> Result<Vec<JsValue>, JsValue> {
-    if !js_sys::Array::is_array(&epochs) {
+    if !crate::decode::is_array(&epochs)? {
         return Err(type_error("epochs must be an array"));
     }
-    let array = js_sys::Array::from(&epochs);
+    let array = crate::decode::array_from(&epochs)?;
     Ok((0..array.length()).map(|idx| array.get(idx)).collect())
 }
 

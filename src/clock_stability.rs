@@ -171,7 +171,7 @@ enum AllanEstimatorSetInput {
     Flags(AllanEstimatorFlagsInput),
 }
 
-crate::decode::decode_by_type!(AllanEstimatorSetInput, "a string or an object", is_text => Label, is_object => Flags);
+crate::decode::decode_by_type!(AllanEstimatorSetInput, "a string or an object", Text => Label, Object => Flags);
 
 impl Default for AllanEstimatorSetInput {
     fn default() -> Self {
@@ -194,7 +194,7 @@ enum TauGridInput {
     Object(TauGridObjectInput),
 }
 
-crate::decode::decode_by_type!(TauGridInput, "a string or an object", is_text => Label, is_object => Object);
+crate::decode::decode_by_type!(TauGridInput, "a string or an object", Text => Label, Object => Object);
 
 impl Default for TauGridInput {
     fn default() -> Self {

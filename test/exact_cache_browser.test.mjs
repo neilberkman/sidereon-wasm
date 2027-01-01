@@ -512,3 +512,7 @@ test("a pruned product can be fetched again", async () => {
   assert.equal((await cache.read(products[0].identity, "direct")).entryId, entry.entryId);
   cache.close();
 });
+
+test("an array in place of cache options names the argument", async () => {
+  await assert.rejects(BrowserExactProductCache.open([]), /options must be an object/);
+});

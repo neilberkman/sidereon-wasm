@@ -221,13 +221,13 @@ fn parse_weights_value(value: JsValue) -> Result<CoreRaimWeights, JsValue> {
     }
     // The untagged forms below would lose the reason of the refusal.
     crate::ionosphere::refuse_misplaced_nequick_g_arithmetic(&value)?;
-    if js_sys::Array::is_array(&value) {
-        for entry in js_sys::Array::from(&value).iter() {
+    if crate::decode::is_array(&value)? {
+        for entry in crate::decode::array_from(&value)?.iter() {
             crate::ionosphere::refuse_misplaced_nequick_g_arithmetic(&entry)?;
         }
     }
     let described = ["mode", "isUnit", "isSolution", "satelliteIds"];
-    if value.is_object() && !js_sys::Array::is_array(&value) {
+    if value.is_object() && !crate::decode::is_array(&value)? {
         for key in described {
             if optional_property(&value, key)?.is_some() {
                 let known = [&described[..], &["weights", "values"]].concat();
@@ -294,7 +294,7 @@ enum RaimWeightsInput {
     Map(BTreeMap<String, f64>),
 }
 
-crate::decode::decode_by_type!(RaimWeightsInput, "an array or an object", is_list => Entries, is_object => Map);
+crate::decode::decode_by_type!(RaimWeightsInput, "an array or an object", List => Entries, Object => Map);
 
 impl RaimWeightsInput {
     fn to_core(&self) -> Result<CoreRaimWeights, JsValue> {

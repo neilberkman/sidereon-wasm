@@ -462,9 +462,9 @@ fn parse_diff_step_js(value: JsValue) -> Result<Option<DiffStep>, JsValue> {
         return Ok(Some(DiffStep::Scalar(scalar)));
     }
     if let Some(typed) = value.dyn_ref::<js_sys::Float64Array>() {
-        return Ok(Some(DiffStep::PerParameter(typed.to_vec())));
+        return Ok(Some(DiffStep::PerParameter(crate::decode::numbers(typed)?)));
     }
-    if js_sys::Array::is_array(&value) {
+    if crate::decode::is_array(&value)? {
         let values: Vec<f64> = crate::decode::from_value(value)
             .map_err(|e| type_error(&format!("invalid diffStep: {e}")))?;
         return Ok(Some(DiffStep::PerParameter(values)));
@@ -475,7 +475,7 @@ fn parse_diff_step_js(value: JsValue) -> Result<Option<DiffStep>, JsValue> {
 }
 
 fn build_problem(request: JsValue) -> Result<BuiltProblem, JsValue> {
-    if !request.is_object() || request.is_null() || js_sys::Array::is_array(&request) {
+    if !request.is_object() || request.is_null() || crate::decode::is_array(&request)? {
         return Err(type_error(
             "invalid least-squares request: expected a plain object",
         ));

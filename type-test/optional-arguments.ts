@@ -154,3 +154,32 @@ export const functions = {
     s.temeToGcrsWithTables(a[0], a[1], a[2], a[3]),
   validateSp3MergeOptions: () => s.validateSp3MergeOptions(),
 };
+
+export function namedInputs(product: s.Sp3) {
+  const limit = { minSemiMajorAxisM: 2.6e7, maxEccentricity: 0.03 };
+  product.checkContinuity(undefined, undefined, undefined, {
+    systems: new Map([
+      ["G", limit],
+      ["R", null],
+    ]),
+    satellites: new Set([
+      ["G02", limit],
+      ["G03", undefined],
+    ] as const),
+  });
+  using options = new s.NormalizedQrOptions({
+    forceParameterScales: new Set([
+      ["srp.cr", 0.5],
+      ["drag.cd", null],
+    ] as const),
+  });
+  using clock = new s.PppSatelliteClockCorrections(
+    new Map([
+      ["G01", [[0, 0.25]]],
+      ["G02", undefined],
+    ] as const),
+  );
+  const scales: Record<string, number> = options.forceParameterScales;
+  const rows: Record<string, Array<[number, number]>> = clock.series;
+  return { scales, rows };
+}

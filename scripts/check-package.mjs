@@ -70,26 +70,8 @@ function untypedParameters(path, text) {
 
 /**
  * Optional input properties that do not take `null`, by interface and property, with the reason.
- * Everywhere else `null` counts as not stated.
  */
 const REFUSED_NULL = {
-  "refused by the function": [
-    "BroadcastEventOptions.clockStepBoundS",
-    "BroadcastEventOptions.maxExtrapolationS",
-    "BroadcastEventOptions.orbitStepBoundM",
-    "ClockJumpOptions.gapFactor",
-    "ClockJumpOptions.minDifferences",
-    "ClockJumpOptions.minStepS",
-    "ClockJumpOptions.thresholdSigmas",
-    "GapFitOptions.boundM",
-    "GapFitOptions.maxGapS",
-    "GapFitOptions.minSideSamples",
-    "GapFitOptions.sideS",
-    "GapFitOptions.validity",
-    "OrbitParameterFitInput.additionalForces",
-    "SampledPropagationRequest.additionalForces",
-    "StatePropagationOptions.additionalForces",
-  ],
   "required for one kind of request and refused for the other": [
     "LeastSquaresRequest.a",
     "LeastSquaresRequest.b",

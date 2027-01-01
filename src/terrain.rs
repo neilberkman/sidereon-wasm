@@ -26,7 +26,7 @@ enum TerrainPointInput {
     Object(TerrainPointObjectInput),
 }
 
-crate::decode::decode_by_type!(TerrainPointInput, "a pair or an object", is_list => Pair, is_object => Object);
+crate::decode::decode_by_type!(TerrainPointInput, "a pair or an object", List => Pair, Object => Object);
 
 #[derive(Deserialize)]
 #[serde(rename(deserialize = "record"))]

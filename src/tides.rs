@@ -80,8 +80,8 @@ fn reject_nested_object(
 }
 
 fn reject_array_item_keys(value: &JsValue, context: &str, known: &[&str]) -> Result<(), JsValue> {
-    if js_sys::Array::is_array(value) {
-        for (index, item) in js_sys::Array::from(value).iter().enumerate() {
+    if crate::decode::is_array(value)? {
+        for (index, item) in crate::decode::array_from(value)?.iter().enumerate() {
             reject_unknown_keys(&item, &format!("{context}[{index}]"), known)?;
         }
     }
@@ -946,8 +946,8 @@ fn blq_placement(
 fn blq_block_from_js(value: &JsValue, path: &str) -> Result<OceanLoadingBlqBlock, JsValue> {
     reject_unknown_keys(value, path, BLQ_BLOCK_KEYS)?;
     if let Ok(comments) = js_sys::Reflect::get(value, &JsValue::from_str("comments")) {
-        if js_sys::Array::is_array(&comments) {
-            for (index, comment) in js_sys::Array::from(&comments).iter().enumerate() {
+        if crate::decode::is_array(&comments)? {
+            for (index, comment) in crate::decode::array_from(&comments)?.iter().enumerate() {
                 reject_unknown_keys(
                     &comment,
                     &format!("{path}.comments[{index}]"),
@@ -1233,10 +1233,10 @@ pub fn write_ocean_loading_blq_block_js(
 pub fn write_ocean_loading_blq_blocks_js(
     #[wasm_bindgen(unchecked_param_type = "OceanLoadingBlqBlockInput[]")] blocks: JsValue,
 ) -> Result<String, JsValue> {
-    if !js_sys::Array::is_array(&blocks) {
+    if !crate::decode::is_array(&blocks)? {
         return Err(type_error("blocks must be an array of BLQ blocks"));
     }
-    let blocks = js_sys::Array::from(&blocks)
+    let blocks = crate::decode::array_from(&blocks)?
         .iter()
         .enumerate()
         .map(|(index, block)| blq_block_from_js(&block, &format!("blocks[{index}]")))

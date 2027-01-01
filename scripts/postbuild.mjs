@@ -2,6 +2,7 @@
 // JsValue arguments/results. Patch the generated declarations with the public
 // object contracts for the audited high-level APIs.
 import { readFileSync, writeFileSync } from "node:fs";
+import { catchHandleReads, inlineInputReads, memoryDeclarations } from "./input-readers.mjs";
 
 const OVERLAY_MARKER = "/* sidereon typed JsValue overlay */";
 const NODE_PATH_ADAPTER_MARKER = "/* sidereon Node path-open adapters */";
@@ -238,9 +239,9 @@ export interface Sp3OrbitResidualTolerance {
     /** The largest tolerance a sample passes with, in meters; default 1. At least baseM. */
     maximumM?: number | null;
     /** Limits by system, such as "G" or "gps". Both names of one system together are refused. */
-    systems?: Record<string, Sp3OrbitLimits> | null;
+    systems?: NamedValues<Sp3OrbitLimits> | null;
     /** Limits by satellite, such as "G01"; used before those of the system. */
-    satellites?: Record<string, Sp3OrbitLimits> | null;
+    satellites?: NamedValues<Sp3OrbitLimits> | null;
     /** Whether the limits of the GNSS constellations apply where none are stated; default true. */
     builtInLimits?: boolean | null;
 }
@@ -3341,7 +3342,8 @@ function patchDeclarations(path) {
     /(\w+\??: )(?:EphemerisSource|RinexSppSource)(?=[,)])/g,
     "$1EphemerisSourceInput",
   );
-  return text;
+  // Only the browser declarations include the WebAssembly exports.
+  return path.startsWith("pkg-node/") ? text : memoryDeclarations(text, path);
 }
 
 function patchNodePathAdapters(path) {
@@ -3496,7 +3498,7 @@ function patchOrbitAdapters(text, path) {
       "ephemerisWithContext(epochs_tdb_seconds, context, additional_forces) {",
       `ephemerisWithContext(epochs_tdb_seconds, context, additional_forces) {
         _assertClass(context, PropagationContext);
-        additional_forces = __additionalForces(additional_forces ?? undefined);`,
+        additional_forces = __additionalForces(additional_forces);`,
     ],
     [
       "constructor(input, force_handles, estimator_handle) {",
@@ -3601,10 +3603,9 @@ function patchOrbitAdapters(text, path) {
     [
       "function solvePppFloat(source, epochs, initial_state, config, strategy) {",
       `function solvePppFloat(source, epochs, initial_state, config, strategy) {
-    if (config != null && typeof config === "object" && Object.prototype.hasOwnProperty.call(config, "rangeCorrections")) {
+    if (config != null && typeof config === "object" && Object.hasOwn(__options(config, "config"), "rangeCorrections")) {
         const rc = config.rangeCorrections;
-        const plain = Object.assign({}, config);
-        delete plain.rangeCorrections;
+        const plain = __copyOptions(config, "rangeCorrections");
         if (rc != null) {
             _assertClass(rc, PppRangeCorrections);
             return solvePppFloatWithCorrections(source, epochs, initial_state, plain, rc, strategy);
@@ -3615,10 +3616,9 @@ function patchOrbitAdapters(text, path) {
     [
       "function solvePppFixed(source, epochs, float_solution, config, strategy) {",
       `function solvePppFixed(source, epochs, float_solution, config, strategy) {
-    if (config != null && typeof config === "object" && Object.prototype.hasOwnProperty.call(config, "rangeCorrections")) {
+    if (config != null && typeof config === "object" && Object.hasOwn(__options(config, "config"), "rangeCorrections")) {
         const rc = config.rangeCorrections;
-        const plain = Object.assign({}, config);
-        delete plain.rangeCorrections;
+        const plain = __copyOptions(config, "rangeCorrections");
         if (rc != null) {
             _assertClass(rc, PppRangeCorrections);
             return solvePppFixedWithCorrections(source, epochs, float_solution, plain, rc, strategy);
@@ -3638,8 +3638,39 @@ function patchOrbitAdapters(text, path) {
     patched = replaceExactly(patched, signature, replacement, `${path}: ${signature}`);
   }
   patched += `
+function __dateNumber(date, method) {
+    const n = +date[method]();
+    return method === "getTime" ? n : n >>> 0;
+}
+
+function __fieldSet(names) {
+    names.push("__wbg_ptr");
+    return new Set(names);
+}
+
+function __isCollection(value) {
+    return value instanceof Map || value instanceof Set;
+}
+
+// An adapter must check the original input before extracting a handle.
+// Keep non-enumerable option names for the same validation as ordinary fields.
+function __options(value, label) {
+    if (Array.isArray(value) || __isCollection(value)) {
+        throw new TypeError(label + " must be an object with named fields");
+    }
+    return value;
+}
+
+function __copyOptions(value, omit) {
+    const copy = Object.create(null);
+    for (const key of Object.getOwnPropertyNames(value)) {
+        if (key !== omit) copy[key] = value[key];
+    }
+    return copy;
+}
+
 function __additionalForces(forces) {
-    if (forces === undefined) return [];
+    if (forces == null) return [];
     if (!Array.isArray(forces)) throw new TypeError("additionalForces must be an array of ForceModel handles");
     for (const force of forces) {
         if (!(force instanceof ForceModel) || !force.__wbg_ptr) {
@@ -3710,27 +3741,22 @@ function __toOwnedHorizonEarthModel(value) {
 function __extractHorizonEarthModel(options, explicitModel) {
     let fromOptions;
     let plain = options;
-    let stripped = false;
-    if (options != null && typeof options === "object" && Object.prototype.hasOwnProperty.call(options, "earthModel")) {
+    if (options != null && typeof options === "object" && Object.hasOwn(__options(options, "options"), "earthModel")) {
         fromOptions = options.earthModel;
-        const ownedFromOptions = __toOwnedHorizonEarthModel(fromOptions);
-        if (ownedFromOptions !== null) {
-            if (explicitModel != null && fromOptions != null) {
-                ownedFromOptions?.free();
-                throw new TypeError("pass earthModel either in options.earthModel or as an explicit argument, not both");
-            }
-            if (ownedFromOptions !== undefined) {
-                plain = Object.assign({}, options);
-                delete plain.earthModel;
-                stripped = true;
-                return { plain, model: ownedFromOptions };
+        if (fromOptions != null && explicitModel != null) {
+            throw new TypeError("pass earthModel either in options.earthModel or as an explicit argument, not both");
+        }
+        const model = __toOwnedHorizonEarthModel(fromOptions);
+        if (model != null) {
+            try {
+                return { plain: __copyOptions(options, "earthModel"), model };
+            } catch (error) {
+                model.free();
+                throw error;
             }
         }
     }
     if (explicitModel != null) {
-        if (fromOptions != null && !stripped) {
-            throw new TypeError("pass earthModel either in options.earthModel or as an explicit argument, not both");
-        }
         if (typeof explicitModel === "string") {
             if (explicitModel === "wgs84Egm96OneDegree" || explicitModel === "wgs84_egm96_one_degree") {
                 return { plain, model: HorizonEarthModel.wgs84Egm96OneDegree() };
@@ -3803,10 +3829,9 @@ function __clonePppRangeCorrections(corrections) {
 function __extractPppRangeCorrections(config, explicitCorrections, label) {
     let fromConfig;
     let plain = config;
-    if (config != null && typeof config === "object" && Object.prototype.hasOwnProperty.call(config, "rangeCorrections")) {
+    if (config != null && typeof config === "object" && Object.hasOwn(__options(config, label), "rangeCorrections")) {
         fromConfig = config.rangeCorrections;
-        plain = Object.assign({}, config);
-        delete plain.rangeCorrections;
+        plain = __copyOptions(config, "rangeCorrections");
     }
     if (fromConfig != null && explicitCorrections != null) {
         throw new TypeError("pass rangeCorrections either on " + label + ".rangeCorrections or as an explicit argument, not both");
@@ -3915,7 +3940,7 @@ function __packConstellationSeasonsInputs(lawsInput, trajectoriesInput) {
 function __normalizePredictionQualityOptions(options, explicitGrid) {
     let fromOptions;
     if (options != null && typeof options === "object") {
-        fromOptions = options.grid;
+        fromOptions = __options(options, "options").grid;
     }
     if (fromOptions != null && explicitGrid != null) {
         throw new TypeError("pass grid either on options.grid or as an explicit argument, not both");
@@ -3933,8 +3958,7 @@ function __normalizePredictionQualityOptions(options, explicitGrid) {
         if (typeof options !== "object") {
             return { plainOptions: options, grid };
         }
-        const plain = Object.assign({}, options);
-        delete plain.grid;
+        const plain = __copyOptions(options, "grid");
         if (plain.sisreWeights instanceof SisreWeightSelection) {
             const fixed = plain.sisreWeights.fixedWeights;
             if (fixed === undefined) {
@@ -4815,7 +4839,7 @@ function patchArgumentChecks(text, path) {
       }
     }
   }
-  return checked + ARGUMENT_CHECKS;
+  return catchHandleReads(inlineInputReads(checked, path), path) + ARGUMENT_CHECKS;
 }
 
 // Both loaders look for sidereon_bg.wasm in their own directory. Only the
@@ -4839,7 +4863,11 @@ const patchedWebJs = patchArgumentChecks(
   webPath,
 );
 
+const wasmDeclarations = ["pkg/sidereon_bg.wasm.d.ts", "pkg-node/sidereon_bg.wasm.d.ts"].map(
+  (path) => [path, memoryDeclarations(readFileSync(path, "utf8"), path)],
+);
 writeFileSync("pkg/sidereon.d.ts", webDeclarations);
 writeFileSync("pkg/sidereon.d.cts", nodeDeclarations);
+for (const [path, types] of wasmDeclarations) writeFileSync(path, types);
 writeFileSync("pkg/sidereon.cjs", patchedNodeJs);
 writeFileSync(webPath, patchedWebJs);

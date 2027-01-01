@@ -818,7 +818,7 @@ struct EclipseEventJdJs {
 }
 
 fn parse_split_jd(value: JsValue, name: &str) -> Result<JulianDateSplit, JsValue> {
-    if js_sys::Array::is_array(&value) || value.is_instance_of::<js_sys::Float64Array>() {
+    if crate::decode::is_array(&value)? || value.is_instance_of::<js_sys::Float64Array>() {
         let pair: Vec<f64> = crate::decode::from_value(value)
             .map_err(|e| type_error(&format!("invalid {name}: {e}")))?;
         if pair.len() != 2 {

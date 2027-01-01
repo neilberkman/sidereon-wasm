@@ -209,7 +209,7 @@ fn parse_scenario_value(value: JsValue) -> Result<Scenario, JsValue> {
         return parse_scenario_json_value(&text);
     }
     // A scenario is a data record of the engine; see `crate::decode`.
-    serde_wasm_bindgen::from_value(value)
+    crate::decode::data_from_value(value)
         .map_err(|e| type_error(&format!("invalid scenario schema: {e}")))
 }
 
@@ -261,7 +261,7 @@ fn simulate_json_value(text: &str, options: JsValue) -> Result<ScenarioObservati
 /// What a scenario declares of a product.
 fn parse_identity(value: JsValue, name: &str) -> Result<ScenarioExternalProduct, JsValue> {
     // It is a part of the scenario, a data record of the engine; see `crate::decode`.
-    serde_wasm_bindgen::from_value(value).map_err(|e| type_error(&format!("invalid {name}: {e}")))
+    crate::decode::data_from_value(value).map_err(|e| type_error(&format!("invalid {name}: {e}")))
 }
 
 /// The IONEX product of a caller with what the scenario declares of it.

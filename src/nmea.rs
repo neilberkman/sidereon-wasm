@@ -1798,7 +1798,7 @@ enum NmeaTimeInput {
     Fields(NmeaTimeFieldsInput),
 }
 
-crate::decode::decode_by_type!(NmeaTimeInput, "a string or an object", is_text => Text, is_object => Fields);
+crate::decode::decode_by_type!(NmeaTimeInput, "a string or an object", Text => Text, Object => Fields);
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -2183,7 +2183,7 @@ enum ChecksumWriteInput {
     Tagged(ChecksumTaggedInput),
 }
 
-crate::decode::decode_by_type!(ChecksumWriteInput, "a boolean or an object", is_flag => Flag, is_object => Tagged);
+crate::decode::decode_by_type!(ChecksumWriteInput, "a boolean or an object", Flag => Flag, Object => Tagged);
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -2219,7 +2219,7 @@ pub fn nmea_write_proprietary(
     )?;
     let checksum_val = js_sys::Reflect::get(&request, &JsValue::from_str("checksum"))?;
     if !checksum_val.is_undefined() && !checksum_val.is_null() && checksum_val.as_bool().is_none() {
-        if !checksum_val.is_object() || js_sys::Array::is_array(&checksum_val) {
+        if !checksum_val.is_object() || crate::decode::is_array(&checksum_val)? {
             return Err(type_error(
                 "checksum must be a boolean or { kind: \"valid\" | \"missing\" } object",
             ));

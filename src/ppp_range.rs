@@ -3,7 +3,7 @@
 use std::collections::BTreeMap;
 use std::str::FromStr;
 
-use js_sys::{Array, Object, Reflect};
+use js_sys::Array;
 use serde::{Deserialize, Serialize};
 use wasm_bindgen::prelude::*;
 
@@ -188,7 +188,7 @@ impl PppSatelliteClockCorrections {
     #[wasm_bindgen(constructor)]
     pub fn new(
         #[wasm_bindgen(
-            unchecked_optional_param_type = "Record<string, ReadonlyArray<readonly [number, number]>>"
+            unchecked_optional_param_type = "NamedValues<ReadonlyArray<readonly [number, number]>> | null"
         )]
         series: Option<JsValue>,
     ) -> Result<Self, JsValue> {
@@ -197,20 +197,16 @@ impl PppSatelliteClockCorrections {
                 inner: SatelliteClockCorrections::default(),
             });
         };
-        let object = Object::from(series);
         let mut out = BTreeMap::new();
-        for key in Object::keys(&object).iter() {
-            let token = key
-                .as_string()
-                .ok_or_else(|| type_error("satellite clock keys must be strings"))?;
+        crate::decode::properties(&series, "satellite clock series", |token, value| {
             let sat = GnssSatelliteId::from_str(&token)
                 .map_err(|_| type_error(&format!("invalid satellite clock token: {token}")))?;
-            let value = Reflect::get(&object, &key)?;
             let rows: Vec<(f64, f64)> = crate::decode::from_value(value).map_err(|e| {
                 type_error(&format!("invalid satellite clock series for {token}: {e}"))
             })?;
             out.insert(sat, rows);
-        }
+            Ok(())
+        })?;
         Ok(Self {
             inner: SatelliteClockCorrections { series: out },
         })

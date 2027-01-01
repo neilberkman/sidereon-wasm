@@ -122,7 +122,7 @@ pub fn gp_url(
     #[wasm_bindgen(unchecked_param_type = "CelestrakGpQuery")] query: JsValue,
     format: CelestrakGpFormat,
 ) -> Result<String, JsValue> {
-    if !query.is_object() {
+    if !query.is_object() || crate::decode::is_array(&query)? {
         return Err(type_error("query must be an object"));
     }
     let kind = js_sys::Reflect::get(&query, &JsValue::from_str("kind"))?

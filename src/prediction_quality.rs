@@ -341,7 +341,7 @@ enum SisreWeightsInput {
     Fixed(FixedSisreWeightsInput),
 }
 
-crate::decode::decode_by_type!(SisreWeightsInput, "a string or an object", is_text => Label, is_object => Fixed);
+crate::decode::decode_by_type!(SisreWeightsInput, "a string or an object", Text => Label, Object => Fixed);
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]

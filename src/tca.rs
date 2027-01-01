@@ -1374,66 +1374,54 @@ fn elements_of_lines(line1: &str, line2: &str) -> Result<ElementSet, TleError> {
 }
 
 fn parse_catalog_entries(value: JsValue) -> Result<CatalogInput, JsValue> {
-    if !js_sys::Array::is_array(&value) {
-        return Err(type_error(
-            "catalog must be an array of TcaCatalogEntryInput",
-        ));
-    }
-    let array = value.unchecked_into::<js_sys::Array>();
+    let array = crate::decode::array(&value, "catalog must be an array of TcaCatalogEntryInput")?;
     let mut catalog = CatalogInput::default();
-    for i in 0..array.length() {
-        let item = array.get(i);
+    for i in 0..array.length()? {
+        let item = array.get(i)?;
         if !item.is_object() || item.is_null() {
             return Err(type_error(&format!(
                 "catalog[{i}] must be a TcaCatalogEntryInput object or handle"
             )));
         }
-        if let Ok(ptr) = js_sys::Reflect::get(&item, &JsValue::from_str("__wbg_ptr")) {
-            if let Some(raw) = ptr.as_f64() {
-                if raw == 0.0 {
-                    return Err(type_error(&format!("catalog[{i}] handle has been freed")));
-                }
-                let tle_prop = js_sys::Reflect::get(&item, &JsValue::from_str("tle"))?;
-                if !tle_prop.is_undefined() && !tle_prop.is_null() {
-                    let name = js_sys::Reflect::get(&item, &JsValue::from_str("name"))?
-                        .as_string()
-                        .unwrap_or_default();
-                    let (elements, mode) =
-                        read_handle_elements_and_mode(&tle_prop, &format!("catalog[{i}].tle"))?;
-                    // NamedTle.tle getter returns a fresh cloned Tle handle; free it cleanly.
-                    if let Ok(free_fn) = js_sys::Reflect::get(&tle_prop, &JsValue::from_str("free"))
-                    {
-                        if let Some(f) = free_fn.dyn_ref::<js_sys::Function>() {
-                            let _ = f.call0(&tle_prop);
-                        }
-                    }
-                    catalog.push(
-                        i as usize,
-                        TcaCatalogEntry::new(name, elements).with_opsmode(mode),
-                    );
-                    continue;
-                }
-                let (elements, mode) =
-                    read_handle_elements_and_mode(&item, &format!("catalog[{i}]"))?;
-                let name = js_sys::Reflect::get(&item, &JsValue::from_str("catalogNumber"))
-                    .ok()
-                    .and_then(|v| v.as_string())
-                    .or_else(|| elements.catalog_number.map(|n| n.to_string()))
+        if let Some(raw) = js_sys::Reflect::get(&item, &JsValue::from_str("__wbg_ptr"))?.as_f64() {
+            if raw == 0.0 {
+                return Err(type_error(&format!("catalog[{i}] handle has been freed")));
+            }
+            let tle_prop = js_sys::Reflect::get(&item, &JsValue::from_str("tle"))?;
+            if !tle_prop.is_undefined() && !tle_prop.is_null() {
+                let name = js_sys::Reflect::get(&item, &JsValue::from_str("name"))?
+                    .as_string()
                     .unwrap_or_default();
+                let (elements, mode) =
+                    read_handle_elements_and_mode(&tle_prop, &format!("catalog[{i}].tle"))?;
+                // NamedTle.tle getter returns a fresh cloned Tle handle; free it cleanly.
+                let free = js_sys::Reflect::get(&tle_prop, &JsValue::from_str("free"))?;
+                if let Some(f) = free.dyn_ref::<js_sys::Function>() {
+                    f.call0(&tle_prop)?;
+                }
                 catalog.push(
                     i as usize,
                     TcaCatalogEntry::new(name, elements).with_opsmode(mode),
                 );
                 continue;
             }
+            let (elements, mode) = read_handle_elements_and_mode(&item, &format!("catalog[{i}]"))?;
+            let name = js_sys::Reflect::get(&item, &JsValue::from_str("catalogNumber"))?
+                .as_string()
+                .or_else(|| elements.catalog_number.map(|n| n.to_string()))
+                .unwrap_or_default();
+            catalog.push(
+                i as usize,
+                TcaCatalogEntry::new(name, elements).with_opsmode(mode),
+            );
+            continue;
         }
-        let has_line1 = js_sys::Reflect::has(&item, &JsValue::from_str("line1")).unwrap_or(false);
-        let has_line2 = js_sys::Reflect::has(&item, &JsValue::from_str("line2")).unwrap_or(false);
+        let has_line1 = js_sys::Reflect::has(&item, &JsValue::from_str("line1"))?;
+        let has_line2 = js_sys::Reflect::has(&item, &JsValue::from_str("line2"))?;
         let has_lines = has_line1 || has_line2;
-        let has_elements =
-            js_sys::Reflect::has(&item, &JsValue::from_str("elements")).unwrap_or(false);
-        let has_tle = js_sys::Reflect::has(&item, &JsValue::from_str("tle")).unwrap_or(false);
-        let has_sat = js_sys::Reflect::has(&item, &JsValue::from_str("satellite")).unwrap_or(false);
+        let has_elements = js_sys::Reflect::has(&item, &JsValue::from_str("elements"))?;
+        let has_tle = js_sys::Reflect::has(&item, &JsValue::from_str("tle"))?;
+        let has_sat = js_sys::Reflect::has(&item, &JsValue::from_str("satellite"))?;
         let count = usize::from(has_lines)
             + usize::from(has_elements)
             + usize::from(has_tle)
@@ -1558,13 +1546,11 @@ fn parse_tca_window(value: JsValue) -> Result<TcaWindow, JsValue> {
     if !value.is_object() || value.is_null() {
         return Err(type_error("window must be a TcaWindowInput object"));
     }
-    let has_start_us =
-        js_sys::Reflect::has(&value, &JsValue::from_str("startUnixUs")).unwrap_or(false);
-    let has_end_us = js_sys::Reflect::has(&value, &JsValue::from_str("endUnixUs")).unwrap_or(false);
-    let has_start_jd = js_sys::Reflect::has(&value, &JsValue::from_str("startJd")).unwrap_or(false);
-    let has_end_jd = js_sys::Reflect::has(&value, &JsValue::from_str("endJd")).unwrap_or(false);
-    let has_dur =
-        js_sys::Reflect::has(&value, &JsValue::from_str("durationSeconds")).unwrap_or(false);
+    let has_start_us = js_sys::Reflect::has(&value, &JsValue::from_str("startUnixUs"))?;
+    let has_end_us = js_sys::Reflect::has(&value, &JsValue::from_str("endUnixUs"))?;
+    let has_start_jd = js_sys::Reflect::has(&value, &JsValue::from_str("startJd"))?;
+    let has_end_jd = js_sys::Reflect::has(&value, &JsValue::from_str("endJd"))?;
+    let has_dur = js_sys::Reflect::has(&value, &JsValue::from_str("durationSeconds"))?;
 
     if has_start_us || has_end_us {
         reject_unknown_keys(&value, "window", &["startUnixUs", "endUnixUs"])?;

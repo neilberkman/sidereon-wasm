@@ -91,7 +91,7 @@ pub(crate) enum ForceModelInput {
     Object(Box<ForceModelObject>),
 }
 
-crate::decode::decode_by_type!(ForceModelInput, "a string or an object", is_text => Label, is_object => Object);
+crate::decode::decode_by_type!(ForceModelInput, "a string or an object", Text => Label, Object => Object);
 
 #[derive(Clone, Deserialize, Default)]
 #[serde(rename_all = "camelCase", default)]
@@ -125,7 +125,7 @@ enum ComponentInput<T> {
     Object(T),
 }
 
-crate::decode::decode_by_type!(ComponentInput<T>, "a boolean, a string or an object", is_flag => Enabled, is_text => Label, is_object => Object);
+crate::decode::decode_by_type!(ComponentInput<T>, "a boolean, a string or an object", Flag => Enabled, Text => Label, Object => Object);
 
 #[derive(Clone, Deserialize, Default)]
 #[serde(rename_all = "camelCase", default)]
@@ -672,7 +672,7 @@ impl DragForms {
 }
 
 pub(crate) fn is_plain_js_object(value: &JsValue) -> bool {
-    value.is_object() && !value.is_null() && !js_sys::Array::is_array(value)
+    value.is_object() && !value.is_null() && matches!(crate::decode::is_array(value), Ok(false))
 }
 
 pub(crate) fn get_js_prop(object: &JsValue, key: &str, context: &str) -> Result<JsValue, JsValue> {

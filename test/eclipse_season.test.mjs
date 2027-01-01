@@ -81,6 +81,33 @@ const orekitTerms = (epoch, elements, gravity) =>
     EcksteinHechlerTerms.Orekit,
   );
 
+test("a tagged eclipse limit reads its iterator only once", () => {
+  using earth = ZonalHarmonics.earth();
+  using elements = new CircularElements(26_560, 0, 0, degToRad(55), 0, 0);
+  using prop = orekitTerms(0, elements, earth);
+  using trajectory = OrbitAttitudeTrajectory.fromEcksteinHechler(prop);
+  const seasons = (limit) => eclipseSeasons(trajectory, 0, 3600, { limit });
+  const expected = seasons("umbra");
+  for (const method of [null, undefined]) {
+    let reads = 0;
+    const limit = new Proxy(
+      { kind: "umbra", [Symbol.iterator]: method },
+      {
+        get(target, key) {
+          if (key === Symbol.iterator) reads++;
+          return target[key];
+        },
+        has(target, key) {
+          assert.notEqual(key, Symbol.iterator);
+          return Reflect.has(target, key);
+        },
+      },
+    );
+    assert.deepEqual(seasons(limit), expected);
+    assert.equal(reads, 1);
+  }
+});
+
 test("eclipse_season geometry, limits, seasons, shadow passes, turns, and constellation match engine bit-for-bit", () => {
   const ref = goldens.eclipseSeason;
   const start = hexToF64(ref.startS);

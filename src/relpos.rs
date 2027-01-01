@@ -275,7 +275,7 @@ fn check_row(row: &JsValue, field: &str, dimensions: &[u32]) -> Result<(), JsVal
         )));
     }
     if dimensions.len() > 1 {
-        for item in js_sys::Array::from(row) {
+        for item in crate::decode::array_from(row)? {
             check_row(&item, field, &dimensions[1..])?;
         }
     }
@@ -323,15 +323,15 @@ fn check_epoch(value: &JsValue) -> Result<(), JsValue> {
     check_dimensions(&fix, "ecefM", &[3])?;
     let angles = js_sys::Reflect::get(&fix, &"azimuthElevationRad".into())?;
     let rows = js_sys::Reflect::get(value, &"observations".into())?;
-    if !js_sys::Array::is_array(&angles) || !js_sys::Array::is_array(&rows) {
-        return Err(type_error(
-            "azimuthElevationRad and observations must be arrays",
-        ));
-    }
-    for pair in angles.unchecked_ref::<js_sys::Array>().iter() {
+    let expected = "azimuthElevationRad and observations must be arrays";
+    let angles = crate::decode::array(&angles, expected)?;
+    let rows = crate::decode::array(&rows, expected)?;
+    for index in 0..angles.length()? {
+        let pair = angles.get(index)?;
         check_row(&pair, "azimuthElevationRad", &[2])?;
     }
-    for row in rows.unchecked_ref::<js_sys::Array>().iter() {
+    for index in 0..rows.length()? {
+        let row = rows.get(index)?;
         reject_unknown_keys(
             &row,
             "RelposObservation",

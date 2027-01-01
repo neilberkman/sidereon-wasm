@@ -56,14 +56,13 @@ fn vertices_from_flat(name: &str, values: &[f64]) -> Result<Vec<(f64, f64)>, JsV
 
 fn parse_flat_ring_js(value: &JsValue, name: &str) -> Result<Vec<(f64, f64)>, JsValue> {
     if let Some(typed) = value.dyn_ref::<js_sys::Float64Array>() {
-        return vertices_from_flat(name, &typed.to_vec());
+        return vertices_from_flat(name, &crate::decode::numbers(typed)?);
     }
-    if js_sys::Array::is_array(value) {
-        let arr = value.unchecked_ref::<js_sys::Array>();
-        let len = arr.length() as usize;
-        let mut flat = Vec::with_capacity(len);
-        for i in 0..arr.length() {
-            let elem = arr.get(i);
+    if crate::decode::is_array(value)? {
+        let arr = value.unchecked_ref::<crate::decode::InputArray>();
+        let mut flat = Vec::new();
+        for i in 0..arr.length()? {
+            let elem = arr.get(i)?;
             let num = elem
                 .as_f64()
                 .ok_or_else(|| type_error(&format!("{name}[{i}] must be a number")))?;
@@ -77,15 +76,13 @@ fn parse_flat_ring_js(value: &JsValue, name: &str) -> Result<Vec<(f64, f64)>, Js
 }
 
 fn parse_holes_js(holes: JsValue) -> Result<Vec<Vec<(f64, f64)>>, JsValue> {
-    if !js_sys::Array::is_array(&holes) {
-        return Err(type_error(
-            "holesDeg must be an array of flat [latDeg, lonDeg, ...] rings",
-        ));
-    }
-    let arr = holes.unchecked_into::<js_sys::Array>();
-    let mut out = Vec::with_capacity(arr.length() as usize);
-    for i in 0..arr.length() {
-        let ring = arr.get(i);
+    let arr = crate::decode::array(
+        &holes,
+        "holesDeg must be an array of flat [latDeg, lonDeg, ...] rings",
+    )?;
+    let mut out = Vec::new();
+    for i in 0..arr.length()? {
+        let ring = arr.get(i)?;
         out.push(parse_flat_ring_js(&ring, &format!("holesDeg[{i}]"))?);
     }
     Ok(out)

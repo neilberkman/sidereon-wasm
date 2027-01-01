@@ -352,7 +352,7 @@ test("an OTHER code with trailing blanks is kept as written and the writer refus
   );
 });
 
-test("mappingFunction and mappingDeclaration must agree, null against DECLARED included", () => {
+test("mappingFunction and mappingDeclaration must agree when both are stated", () => {
   const tecMaps = [
     [
       [10.0, 20.0],
@@ -365,17 +365,17 @@ test("mappingFunction and mappingDeclaration must agree, null against DECLARED i
   const cosz = { kind: "COSZ", code: "COSZ" };
   const none = { kind: "NO_MAPPING", code: "NONE" };
 
-  // An explicit null beside a DECLARED declaration is a contradiction, and an
-  // ordinary optional field could not tell it from the property being absent.
-  assert.throws(
-    () =>
-      build({ mappingFunction: null, mappingDeclaration: { kind: "DECLARED", function: cosz } }),
-    (err) => {
-      assert.equal(err.name, "TypeError");
-      assert.match(err.message, /mappingFunction is null/);
-      return true;
-    },
-  );
+  for (const mapping of [
+    { mappingFunction: null, mappingDeclaration: { kind: "DECLARED", function: cosz } },
+    { mappingFunction: cosz, mappingDeclaration: null },
+  ]) {
+    using grid = build(mapping);
+    using nodes = ionexFromNodeSamples(nodeSamples2x2(), 450, 6371, 0, baseHeader(mapping));
+    for (const { header } of [grid, nodes]) {
+      assert.deepEqual(header.mappingFunction, cosz);
+      assert.deepEqual(header.mappingDeclaration, { kind: "DECLARED", function: cosz });
+    }
+  }
 
   // Both forms refuse an unknown option.
   for (const mappingDeclaration of [{ kind: "ABSENT" }, { kind: "DECLARED", function: cosz }]) {
@@ -391,14 +391,6 @@ test("mappingFunction and mappingDeclaration must agree, null against DECLARED i
     () => build({ mappingFunction: cosz, mappingDeclaration: { kind: "ABSENT" } }),
     (err) => {
       assert.match(err.message, /mappingDeclaration is ABSENT/);
-      return true;
-    },
-  );
-
-  assert.throws(
-    () => build({ mappingFunction: cosz, mappingDeclaration: null }),
-    (err) => {
-      assert.match(err.message, /mappingDeclaration is null/);
       return true;
     },
   );
@@ -1726,9 +1718,7 @@ test("a mapping record that is read but malformed stays this module's own TypeEr
     },
   );
 
-  // Absent, null and a value stay three distinct statements through the same
-  // reads: a getter returning `undefined` is an absence, and the inherited
-  // records a prototype supplies are still read.
+  // A getter returning undefined omits the field. Inherited properties still count.
   const undefinedGetter = baseHeader();
   Object.defineProperty(undefinedGetter, "mappingFunction", {
     enumerable: true,

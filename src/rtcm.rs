@@ -3742,9 +3742,8 @@ impl SsrInput {
 
 /// Build the core `Message` IR from a `type`-tagged JS object.
 fn message_from_value(message: JsValue) -> Result<Message, JsValue> {
-    let tag = js_sys::Reflect::get(&message, &JsValue::from_str("type"))
-        .ok()
-        .and_then(|v| v.as_string())
+    let tag = crate::decode::member(&message, "type")?
+        .as_string()
         .ok_or_else(|| type_error("RTCM message object must carry a string `type` discriminant"))?;
     let built = match tag.as_str() {
         "legacyObservations" => {

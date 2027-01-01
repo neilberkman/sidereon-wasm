@@ -9,7 +9,6 @@
 use std::sync::Arc;
 
 use serde::{Deserialize, Serialize};
-use wasm_bindgen::convert::TryFromJsValue;
 use wasm_bindgen::prelude::*;
 use wasm_bindgen::JsCast;
 
@@ -112,13 +111,23 @@ struct CalendarEpochInput {
 }
 
 /// An epoch inside an options object, where an unknown property is refused.
-fn option_epoch<'de, D: serde::Deserializer<'de>>(
+fn option_epoch<'de, const N: usize, D: serde::Deserializer<'de>>(
     deserializer: D,
 ) -> Result<CalendarEpochInput, D::Error> {
     const KEYS: &[&str] = &["year", "month", "day", "hour", "minute", "second"];
     let value = crate::decode::kept(deserializer)?;
     if value.is_object() {
-        if let Some(key) = crate::decode::unknown_key(&value, KEYS) {
+        if crate::decode::is_array(&value)
+            .map_err(|e| serde::de::Error::custom(crate::decode::diagnostic(e.into())))?
+        {
+            return Err(serde::de::Error::custom(format!(
+                "t{N} must be an object, got an array"
+            )));
+        }
+        if let Some(key) =
+            crate::decode::unknown_key(&value, if N == 0 { "t0" } else { "t1" }, KEYS)
+                .map_err(|e| serde::de::Error::custom(crate::decode::diagnostic(e.into())))?
+        {
             return Err(serde::de::Error::custom(crate::decode::unknown_text(
                 "", &key, KEYS,
             )));
@@ -227,9 +236,9 @@ macro_rules! sampling_input {
         #[derive(Deserialize)]
         #[serde(rename_all = "camelCase")]
         struct $name {
-            #[serde(deserialize_with = "option_epoch")]
+            #[serde(deserialize_with = "option_epoch::<0, _>")]
             t0: CalendarEpochInput,
-            #[serde(deserialize_with = "option_epoch")]
+            #[serde(deserialize_with = "option_epoch::<1, _>")]
             t1: CalendarEpochInput,
             cadence_s: f64,
             satellite: Option<String>,
@@ -289,11 +298,9 @@ impl Source {
         let Some(product) = product else {
             return satellite_of(value, "source").map(|satellite| Self::Sgp4(Box::new(satellite)));
         };
-        EphemerisSource::try_from_js_value(product.call0(value)?)
-            .ok()
-            .and_then(|source| source.sp3())
-            .map(Self::Sp3)
-            .ok_or_else(|| type_error("source must be an Sp3, a Tle or an Sgp4Satellite"))
+        let refused = || type_error("source must be an Sp3, a Tle or an Sgp4Satellite");
+        let source: EphemerisSource = crate::handles::take(product.call0(value)?, refused)?;
+        source.sp3().map(Self::Sp3).ok_or_else(refused)
     }
 
     fn scale(&self) -> CoreTimeScale {
@@ -337,14 +344,17 @@ fn with_satellite(options: &JsValue, satellite: &str) -> Result<JsValue, JsValue
     if !options.is_object() {
         return Ok(options.clone());
     }
+    if crate::decode::is_array(options)? {
+        return Err(type_error("options must be an object, got an array"));
+    }
     let name = JsValue::from_str("satellite");
     let stated = js_sys::Reflect::get(options, &name)?;
     if !(stated.is_undefined() || stated.is_null()) {
         return Err(type_error("state satellite as an argument or in options"));
     }
-    let own = js_sys::Object::assign(&js_sys::Object::new(), options.unchecked_ref());
+    let own = crate::decode::assign(&js_sys::Object::new(), options)?;
     js_sys::Reflect::set(&own, &name, &JsValue::from_str(satellite))?;
-    Ok(own.into())
+    Ok(own)
 }
 
 /// The value of a strict call, which has no mark.
@@ -1685,8 +1695,8 @@ pub fn fit_gcrs_trust_region(
     options: JsValue,
 ) -> Result<ReducedOrbit, JsValue> {
     let scale: CoreTimeScale = time_scale_arg(scale)?.into();
-    if js_sys::Array::is_array(&samples) {
-        for (index, item) in js_sys::Array::from(&samples).iter().enumerate() {
+    if crate::decode::is_array(&samples)? {
+        for (index, item) in crate::decode::array_from(&samples)?.iter().enumerate() {
             reject_unknown_keys(
                 &item,
                 &format!("samples[{index}]"),

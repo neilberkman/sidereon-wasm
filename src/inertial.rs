@@ -66,8 +66,8 @@ fn reject_nested_object(
 }
 
 fn reject_array_item_keys(value: &JsValue, context: &str, known: &[&str]) -> Result<(), JsValue> {
-    if js_sys::Array::is_array(value) {
-        for (index, item) in js_sys::Array::from(value).iter().enumerate() {
+    if crate::decode::is_array(value)? {
+        for (index, item) in crate::decode::array_from(value)?.iter().enumerate() {
             reject_unknown_keys(&item, &format!("{context}[{index}]"), known)?;
         }
     }

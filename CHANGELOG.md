@@ -2,6 +2,18 @@
 
 ## [Unreleased]
 
+### Changed
+
+- The WebAssembly file shrinks from 23.0 MB to 22.1 MB.
+- Use objects with named fields for records and options. Arrays, bare `Map` and `Set` inputs can now raise `TypeError` where they previously selected defaults. Documented lists and tuples still work.
+- SP3 system and satellite limits, force scales and satellite clock series accept objects, maps and sets of pairs. Both pair slots are required. Unknown options in entries now raise `TypeError`.
+- `null` and `undefined` normally omit options and named values, including satellite event thresholds, `additionalForces` and IONEX mapping fields. Null can still disable SP3 checks (`orbitClass`/`speedBound`, `residualToleranceM`, `holdOutToleranceM`, `orbitResidualTolerance`), the `gapFit` and `productDisagreementBoundM` tests of `sp3OrbitEvents` or media ionosphere corrections, delete RINEX header fields or supply scenario data.
+
+### Fixed
+
+- Failed conversions of individual handles, malformed pairs and oversized sparse inputs could prevent reuse or disposal. When decoding records, including scenarios, throwing getters and iterators now propagate their exceptions or report the cause in a `TypeError`.
+- Iterable options use the first `Symbol.iterator` read. A missing or null method selects the object form where supported. Malformed iterators and detached typed arrays can report different errors. Numeric lists can bypass an overridden typed array length.
+
 ## [4.18.0] - 2026-12-31
 
 ### Changed

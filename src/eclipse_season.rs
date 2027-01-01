@@ -85,7 +85,7 @@ enum LimitInput {
     Tagged(LimitTaggedInput),
 }
 
-crate::decode::decode_by_type!(LimitInput, "a string or an object", is_text => Label, is_object => Tagged);
+crate::decode::decode_by_type!(LimitInput, "a string or an object", Text => Label, Object => Tagged);
 
 #[derive(Deserialize)]
 #[serde(tag = "kind", rename_all = "camelCase", deny_unknown_fields)]

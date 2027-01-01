@@ -55,7 +55,7 @@ fn ap_array_input(value: JsValue) -> Result<Option<ApArray>, JsValue> {
         return Ok(None);
     }
     let is_array =
-        js_sys::Array::is_array(&value) || value.is_instance_of::<js_sys::Float64Array>();
+        crate::decode::is_array(&value)? || value.is_instance_of::<js_sys::Float64Array>();
     let values = if value.is_object() && !is_array {
         reject_unknown_keys(
             &value,
