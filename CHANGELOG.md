@@ -2,8 +2,11 @@
 
 ## [Unreleased]
 
+## [4.18.0] - 2026-12-31
+
 ### Changed
 
+- Engine update to the published `sidereon` and `sidereon-core` 4.18.0 releases.
 - Node and browsers now share one WebAssembly file. The package download shrinks from 19.7 MB to 10.8 MB and the unpacked size from 58.0 MB to 34.6 MB. Direct imports from `pkg-node/` no longer work. In Node, use `import * as sidereon from "@neilberkman/sidereon"` or `const sidereon = require("@neilberkman/sidereon")`.
 - `new DegradationParams()` and `DegradationParams.defaultParams()` give the case in which the degradation parameters are not applied: `epsFcM` is 8, where it was 0. ICAO Annex 10 (Volume I, Appendix B, 3.5.5.6.2) adds 8 m to the UDRE sigma for a receiver that applies SBAS corrections without these parameters, so the former default was too small for everybody who did not compute the terms. It is also the default of `degradation` in `SbasErrorModel.fromStore` and `sbasSigmaFltM`. Default protection levels get larger: for UDREI 5 `sbasSigmaFltM` gives 8.91 m, where it gave 0.91 m. If you know that your terms are zero, pass `DegradationParams.none()`, which keeps the former numbers. If you compute the terms, set all of them, `epsFcM` too: left out it is 8, also with `rssUdre` true.
 - `sbasSigmaFltM` gives `undefined` only for a UDREI without a variance, 14 and 15, and throws a `RangeError` for a sigma beyond the range of a double. The `RangeError` of `new DegradationParams(...)` for invalid terms states the rule: `deltaUdre` has to be positive, the other terms non-negative, all finite.

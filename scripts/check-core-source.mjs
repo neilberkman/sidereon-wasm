@@ -6,10 +6,10 @@ import { fileURLToPath } from "node:url";
 
 const root = dirname(dirname(fileURLToPath(import.meta.url)));
 const registry = "registry+https://github.com/rust-lang/crates.io-index";
-const coreVersion = "4.17.0";
-const coreRevision = "3c5e169451a997b6daba5db40c378c576fb2e6b0";
-const trlsVersion = "0.16.0";
-const trlsRevision = "3c5e169451a997b6daba5db40c378c576fb2e6b0";
+const coreVersion = "4.18.0";
+const coreRevision = "ceb660b20603079d0226c599a2c92eab24caf3b2";
+const trlsVersion = "0.16.1";
+const trlsRevision = "ceb660b20603079d0226c599a2c92eab24caf3b2";
 
 for (const manifest of ["Cargo.toml", "test/golden-gen/Cargo.toml"]) {
   const metadata = JSON.parse(

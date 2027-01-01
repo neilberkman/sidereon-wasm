@@ -1,9 +1,9 @@
 # Third-Party Notices
 
 `@neilberkman/sidereon` (`sidereon-wasm`) is licensed under the MIT License
-(see `LICENSE`). It compiles `sidereon`, `sidereon-core` (`4.17.0` at commit
-`3c5e169451a997b6daba5db40c378c576fb2e6b0`), and `trust-region-least-squares`
-(`0.16.0`), and contains, ports, or derives code and data from the third-party
+(see `LICENSE`). It compiles `sidereon`, `sidereon-core` (`4.18.0` at commit
+`ceb660b20603079d0226c599a2c92eab24caf3b2`), and `trust-region-least-squares`
+(`0.16.1`), and contains, ports, or derives code and data from the third-party
 sources listed below under their respective licenses, notices, and terms of use
 (including the IERS Conventions Software License, whose source-inclusion and
 non-endorsement terms are stated in its section below). Their attributions and
@@ -163,15 +163,15 @@ including the source code of all derived routines, and stating non-endorsement
 by the IERS Conventions Center. The intact official IERS license text is
 reproduced in `licenses/IERS-Conventions-Software-License.txt`.
 
-The exact source files from `sidereon-core` 4.17.0 at commit
-`3c5e169451a997b6daba5db40c378c576fb2e6b0` are included under
-`third_party_source/sidereon-core-4.17.0/`:
+The exact source files from `sidereon-core` 4.18.0 at commit
+`ceb660b20603079d0226c599a2c92eab24caf3b2` are included under
+`third_party_source/sidereon-core-4.18.0/`:
 
-- `third_party_source/sidereon-core-4.17.0/tides/mod.rs`
-- `third_party_source/sidereon-core-4.17.0/tides/ocean.rs`
-- `third_party_source/sidereon-core-4.17.0/tides/ocean_rtklib.rs`
-- `third_party_source/sidereon-core-4.17.0/igs_erp/zonal_tides.rs`
-- `third_party_source/sidereon-core-4.17.0/rtk_filter/relpos_tide.rs`
+- `third_party_source/sidereon-core-4.18.0/tides/mod.rs`
+- `third_party_source/sidereon-core-4.18.0/tides/ocean.rs`
+- `third_party_source/sidereon-core-4.18.0/tides/ocean_rtklib.rs`
+- `third_party_source/sidereon-core-4.18.0/igs_erp/zonal_tides.rs`
+- `third_party_source/sidereon-core-4.18.0/rtk_filter/relpos_tide.rs`
 
 This Sidereon derived work is neither distributed by nor endorsed by the IERS
 Conventions Center.
