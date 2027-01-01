@@ -79,7 +79,7 @@ jobs:
     name: Verify public npm consumer
     needs: publish
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 40
     permissions:
       contents: read
     steps:
@@ -106,24 +106,16 @@ jobs:
           cd "$scratch"
           npm init -y >/dev/null
 
-          installed=false
-          for attempt in {1..30}; do
-            # --prefer-online revalidates the cached package metadata on every
-            # attempt; without it npm reuses the pre-release packument for its
-            # five-minute max-age and every retry in that window fails.
-            if npm install --prefer-online --save-exact --ignore-scripts --no-audit --no-fund \
-              "@neilberkman/sidereon@$version"; then
-              installed=true
-              break
+          # Revalidate cached metadata until the registry serves the new version.
+          deadline=$((SECONDS + 30 * 60))
+          until npm install --prefer-online --save-exact --ignore-scripts --no-audit --no-fund \
+            "@neilberkman/sidereon@$version"; do
+            if (( SECONDS >= deadline )); then
+              echo "npm registry did not serve @neilberkman/sidereon@$version" >&2
+              exit 1
             fi
-            if [ "$attempt" -lt 30 ]; then
-              sleep 10
-            fi
+            sleep 10
           done
-          if [ "$installed" != true ]; then
-            echo "npm registry did not serve @neilberkman/sidereon@$version" >&2
-            exit 1
-          fi
 
           export EXPECTED_VERSION="$version"
           node --input-type=module <<'NODE'
