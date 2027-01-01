@@ -8,7 +8,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
-import { loadSp3, fitPiecewiseReducedOrbit, TimeScale } from "../pkg-node/sidereon.js";
+import { loadSp3, fitPiecewiseReducedOrbit, TimeScale } from "@neilberkman/sidereon";
 import { fixture } from "./helpers.mjs";
 
 // GRG0MGXFIN_2020 DOY176 0000 = 2020-06-24 00:00:00 GPST, 900 s node grid.

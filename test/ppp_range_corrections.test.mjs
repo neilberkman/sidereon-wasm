@@ -12,7 +12,7 @@ import {
   pppCorrections,
   solvePppFloat,
   solvePppFloatWithCorrections,
-} from "../pkg-node/sidereon.js";
+} from "@neilberkman/sidereon";
 import { fixture, fixtureJson, hexToF64 } from "./helpers.mjs";
 
 const fx = fixtureJson("ppp_esbc.json");

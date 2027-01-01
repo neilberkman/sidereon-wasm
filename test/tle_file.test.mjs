@@ -6,7 +6,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
-import { parseTleFile, Tle, GroundStation } from "../pkg-node/sidereon.js";
+import { parseTleFile, Tle, GroundStation } from "@neilberkman/sidereon";
 
 // Valid ISS element set, reused as both a named (3-line) and a bare (2-line) record.
 const L1 = "1 25544U 98067A   18184.80969102  .00001614  00000-0  31745-4 0  9993";

@@ -4,7 +4,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import * as s from "../pkg-node/sidereon.js";
+import * as s from "@neilberkman/sidereon";
 import { f64Bits, fixtureJson } from "./helpers.mjs";
 
 const fx = fixtureJson("v470_goldens.json").twoBody;

@@ -11,7 +11,7 @@ import {
   j2000SecondsToCivil,
   JulianDate,
   splitJdToJ2000Seconds,
-} from "../pkg-node/sidereon.js";
+} from "@neilberkman/sidereon";
 
 test("fromUtcCivil at midnight has the *.5 boundary and zero fraction", () => {
   // 2000-01-01T00:00:00Z is JD 2451544.5; civil-midnight boundary is 2451544.5,

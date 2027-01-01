@@ -25,7 +25,7 @@ import {
   itrsToGcrs,
   geodeticToEcef,
   ecefToGeodetic,
-} from "../pkg-node/sidereon.js";
+} from "@neilberkman/sidereon";
 import { fixtureJson, hexToF64, f64Bits, bigints } from "./helpers.mjs";
 
 const FX = fixtureJson("frames_time.json");

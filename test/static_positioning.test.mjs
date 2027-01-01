@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
-import { klobucharGps20040101, loadSp3, solveStatic } from "../pkg-node/sidereon.js";
+import { klobucharGps20040101, loadSp3, solveStatic } from "@neilberkman/sidereon";
 import {
   coreGoldens,
   fixture,

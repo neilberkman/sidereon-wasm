@@ -22,7 +22,7 @@ import {
   parseRinexObs,
   sppInputsFromRinexObs,
   predictBatch,
-} from "../pkg-node/sidereon.js";
+} from "@neilberkman/sidereon";
 
 import { C_M_S, coreGoldens, fixture, fixtureJson, f64Bits, hexToF64, norm } from "./helpers.mjs";
 

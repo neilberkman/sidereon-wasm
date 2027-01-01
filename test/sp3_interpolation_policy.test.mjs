@@ -8,7 +8,7 @@ import {
   preciseEphemerisSamplesFromSamples,
   sp3PreciseEphemerisSamples,
   PreciseEphemerisInterpolant,
-} from "../pkg-node/sidereon.js";
+} from "@neilberkman/sidereon";
 import { fixture, fixtureJson, hexToF64, f64Bits } from "./helpers.mjs";
 
 const MID_HOLE_J2000_S = 646_260_300.0;

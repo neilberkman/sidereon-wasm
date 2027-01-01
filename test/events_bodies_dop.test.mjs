@@ -20,7 +20,7 @@ import {
   Dop,
   Wgs84Geodetic,
   loadSp3,
-} from "../pkg-node/sidereon.js";
+} from "@neilberkman/sidereon";
 import { fixture, fixtureJson, hexToF64, f64Bits } from "./helpers.mjs";
 
 const FX = fixtureJson("events_bodies_dop.json");

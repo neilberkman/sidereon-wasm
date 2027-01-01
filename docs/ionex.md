@@ -410,8 +410,8 @@ Three outcomes are kept apart:
 ## 10. TypeScript
 
 The IONEX declarations are generated from the `typescript_custom_section` in
-`src/ionex.rs`, so `wasm-pack` writes them into both `pkg/sidereon.d.ts` and
-`pkg-node/sidereon.d.ts`, and the `unchecked_return_type` /
+`src/ionex.rs` and included in both `pkg/sidereon.d.ts` and
+`pkg/sidereon.d.cts`. The `unchecked_return_type` /
 `unchecked_param_type` attributes on the bindings resolve against them. Every
 public boundary that crosses as a `JsValue` — constructors, getters, methods,
 free functions, inputs and error details — names a precise type rather than

@@ -6,7 +6,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
-import { Tle, Constellation, GroundStation, visibleFromSatellites } from "../pkg-node/sidereon.js";
+import { Tle, Constellation, GroundStation, visibleFromSatellites } from "@neilberkman/sidereon";
 import { f64Bits, bigints, fixtureJson, hexToF64 } from "./helpers.mjs";
 
 const eqBits = (a, b, msg) => assert.equal(f64Bits(a), f64Bits(b), msg);

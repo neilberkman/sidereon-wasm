@@ -6,7 +6,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
-import { Constellation, GroundStation, Tle } from "../pkg-node/sidereon.js";
+import { Constellation, GroundStation, Tle } from "@neilberkman/sidereon";
 import { fixtureJson, hexToF64, bigints } from "./helpers.mjs";
 
 const FX = fixtureJson("pass_finder.json");

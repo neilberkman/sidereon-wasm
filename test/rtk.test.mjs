@@ -16,7 +16,7 @@ import {
   observabilityTierLabel,
   solveRtkFloat,
   solveRtkFixed,
-} from "../pkg-node/sidereon.js";
+} from "@neilberkman/sidereon";
 import { fixtureJson } from "./helpers.mjs";
 
 const BASELINE_TOL = 1e-6; // metres

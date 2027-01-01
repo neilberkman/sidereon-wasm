@@ -1,7 +1,7 @@
 // One adapter for each call of the shared cases, written with the public
 // interface of the package. The names and units of the inputs and results are
 // those that CALLS.md of the engine gives them.
-import * as s from "../../pkg-node/sidereon.js";
+import * as s from "@neilberkman/sidereon";
 import { geometry } from "./geometry.mjs";
 import { messages } from "./messages.mjs";
 import {
@@ -841,7 +841,7 @@ const GLUE =
  */
 export function errorOutcome(error) {
   if (error instanceof Refusal) return error.outcome;
-  if (!(error instanceof Error) || !/pkg-node/.test(error.stack ?? "")) throw error;
+  if (!(error instanceof Error) || !/pkg[/\\]sidereon\.cjs:/.test(error.stack ?? "")) throw error;
   const { message } = error;
   if (error instanceof WebAssembly.RuntimeError || GLUE.test(message)) throw error;
   const known = error.detail === undefined && TEXTS.find(([text]) => text.test(message));

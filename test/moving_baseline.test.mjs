@@ -9,7 +9,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
-import { solveMovingBaseline } from "../pkg-node/sidereon.js";
+import { solveMovingBaseline } from "@neilberkman/sidereon";
 
 const C_M_S = 299792458.0;
 const F_L1_HZ = 1575.42e6;

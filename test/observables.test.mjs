@@ -62,7 +62,7 @@ import {
   CarrierBand,
   SlipReason,
   PseudorangeDropReason,
-} from "../pkg-node/sidereon.js";
+} from "@neilberkman/sidereon";
 
 import { coreGoldens, fixture, fixtureJson, hexToF64, f64Bits, hf } from "./helpers.mjs";
 

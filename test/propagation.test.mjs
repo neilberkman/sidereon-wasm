@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
-import { propagateState, Tle, GroundStation, IntegrationMethod } from "../pkg-node/sidereon.js";
+import { propagateState, Tle, GroundStation, IntegrationMethod } from "@neilberkman/sidereon";
 import { fixtureJson, hexToF64 } from "./helpers.mjs";
 
 test("numerical propagation matches core bit for bit", () => {

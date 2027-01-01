@@ -11,7 +11,7 @@ import {
   timescaleOffsetAtS,
   timeScaleAbbrev,
   TimeScale,
-} from "../pkg-node/sidereon.js";
+} from "@neilberkman/sidereon";
 
 test("fixed atomic offsets resolve without an epoch", () => {
   // GPST - BDT = +14 s (BDT epoch is 14 leap seconds behind GPST), so the

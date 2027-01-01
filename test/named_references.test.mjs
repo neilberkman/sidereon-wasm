@@ -11,7 +11,7 @@ import {
   parseRinexNav,
   parseRinexNavRecords,
   sppInputsFromRtcmMsm,
-} from "../pkg-node/sidereon.js";
+} from "@neilberkman/sidereon";
 import { f64Bits, fixture, fixtureJson, hexToF64 } from "./helpers.mjs";
 
 const references = fixtureJson("named_references.json");

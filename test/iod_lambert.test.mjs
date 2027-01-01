@@ -9,7 +9,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 
-import { iodGibbs, iodHerrickGibbs, iodGaussAngles, lambertBattin } from "../pkg-node/sidereon.js";
+import { iodGibbs, iodHerrickGibbs, iodGaussAngles, lambertBattin } from "@neilberkman/sidereon";
 
 const MU = 398600.4415; // km^3/s^2, Earth gravitational parameter
 const R = 7000.0; // km

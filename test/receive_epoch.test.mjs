@@ -1,7 +1,7 @@
 // The civil label of a request beside its receive time in seconds since J2000.
 import test from "node:test";
 import assert from "node:assert/strict";
-import * as s from "../pkg-node/sidereon.js";
+import * as s from "@neilberkman/sidereon";
 import { fixture, fixtureJson } from "./helpers.mjs";
 
 const NAV = fixture("nav/ESBC00DNK_R_20201770000_01D_MN.rnx");

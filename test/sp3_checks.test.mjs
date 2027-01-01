@@ -4,7 +4,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import * as s from "../pkg-node/sidereon.js";
+import * as s from "@neilberkman/sidereon";
 import { fixture, fixtureText } from "./helpers.mjs";
 
 const NAME = "sp3/IGS0OPSFIN_20240050000_01D_15M_ORB_G03_G04_G05.SP3";

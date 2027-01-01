@@ -10,7 +10,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
-import { Tle, propagateBatch } from "../pkg-node/sidereon.js";
+import { Tle, propagateBatch } from "@neilberkman/sidereon";
 import { f64Bits, bigints } from "./helpers.mjs";
 
 const eqBits = (a, b, msg) => assert.equal(f64Bits(a), f64Bits(b), msg);

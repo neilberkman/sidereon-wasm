@@ -8,7 +8,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
-import { GroundStation, Instant, Tle, sunAzEl, sunAzElWithValidity } from "../pkg-node/sidereon.js";
+import { GroundStation, Instant, Tle, sunAzEl, sunAzElWithValidity } from "@neilberkman/sidereon";
 import { fixtureText } from "./helpers.mjs";
 
 const unixUs = (year) => BigInt(Date.UTC(year, 0, 1, 12)) * 1000n;

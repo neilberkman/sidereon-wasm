@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 
 import { fixture, fixtureJson } from "./helpers.mjs";
-import { loadSp3, mergeSp3 } from "../pkg-node/sidereon.js";
+import { loadSp3, mergeSp3 } from "@neilberkman/sidereon";
 
 const encode = new TextEncoder();
 const intervalS = 300;

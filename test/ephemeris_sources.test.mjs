@@ -4,7 +4,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import * as s from "../pkg-node/sidereon.js";
+import * as s from "@neilberkman/sidereon";
 import { fixture, geodeticToEcef } from "./helpers.mjs";
 
 const C_M_S = 299792458;

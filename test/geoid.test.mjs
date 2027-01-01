@@ -13,7 +13,7 @@ import {
   ellipsoidalHeightM,
   GeoidGrid,
   ProjVgridshiftArithmetic,
-} from "../pkg-node/sidereon.js";
+} from "@neilberkman/sidereon";
 
 const DEG = Math.PI / 180;
 

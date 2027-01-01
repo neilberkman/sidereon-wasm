@@ -1,7 +1,7 @@
 // Instants from and to calendar times, days of the year, weeks and whole counts.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import * as s from "../pkg-node/sidereon.js";
+import * as s from "@neilberkman/sidereon";
 
 const { Utc, Gpst, Bdt } = s.TimeScale;
 const { ClockInstant } = s;

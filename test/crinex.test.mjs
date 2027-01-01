@@ -10,7 +10,7 @@ import {
   encodeCrinex,
   loadCrinex,
   parseRinexObs,
-} from "../pkg-node/sidereon.js";
+} from "@neilberkman/sidereon";
 
 import { fixture, fixtureText, splitlines } from "./helpers.mjs";
 

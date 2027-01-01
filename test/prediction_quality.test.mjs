@@ -19,7 +19,7 @@ import {
   loadRinexNav,
   loadSp3,
   predictionContinuity,
-} from "../pkg-node/sidereon.js";
+} from "@neilberkman/sidereon";
 import { f64Bits, fixture, fixtureJson } from "./helpers.mjs";
 
 const goldens = fixtureJson("v460_goldens.json");

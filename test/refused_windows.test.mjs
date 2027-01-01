@@ -26,7 +26,7 @@ import {
   moonPhases,
   sampleSp3Ephemeris,
   seasons,
-} from "../pkg-node/sidereon.js";
+} from "@neilberkman/sidereon";
 import { fixture } from "./helpers.mjs";
 
 const DAY_US = 86_400_000_000n;

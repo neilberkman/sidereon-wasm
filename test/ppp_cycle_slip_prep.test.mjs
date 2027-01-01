@@ -15,7 +15,7 @@ import {
   pppUpdateMelbourneWubbena,
   preparePppWidelaneFixedEpochs,
   splitPppFloatCycleSlipEpochs,
-} from "../pkg-node/sidereon.js";
+} from "@neilberkman/sidereon";
 
 const C = 299792458;
 const F1 = 1575.42e6;

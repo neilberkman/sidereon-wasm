@@ -1,7 +1,7 @@
 // Single forces, the derivative of a state, difference quotients and tide coefficients.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import * as s from "../pkg-node/sidereon.js";
+import * as s from "@neilberkman/sidereon";
 
 const vec = (...values) => Float64Array.from(values);
 /** 2024-01-01 in TDB seconds from J2000, near enough. */

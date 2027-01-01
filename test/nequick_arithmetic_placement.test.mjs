@@ -9,7 +9,7 @@ import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
 import ts from "typescript";
 
-import * as s from "../pkg-node/sidereon.js";
+import * as s from "@neilberkman/sidereon";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const fixture = (name) => readFileSync(join(HERE, "fixtures", name));
@@ -21,7 +21,7 @@ const SIMILAR = /AutoInit|[sS]olveSpp|solveRtklib|dgnssSolve|\.fde$/;
 
 // --- the declared types -----------------------------------------------------
 
-const DECLARATIONS = join(HERE, "../pkg-node/sidereon.d.ts");
+const DECLARATIONS = join(HERE, "../pkg/sidereon.d.cts");
 const program = ts.createProgram([DECLARATIONS], {
   target: ts.ScriptTarget.ESNext,
   lib: ["lib.esnext.d.ts", "lib.dom.d.ts"],

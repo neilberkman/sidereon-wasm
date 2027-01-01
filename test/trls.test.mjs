@@ -9,7 +9,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
-import { leastSquares, leastSquaresDropOne } from "../pkg-node/sidereon.js";
+import { leastSquares, leastSquaresDropOne } from "@neilberkman/sidereon";
 
 // Tight numeric assertions only where the native libm matches the reference.
 const TIGHT = process.platform === "linux" && process.arch === "x64";

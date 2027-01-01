@@ -4,7 +4,7 @@
 import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 
-const s = createRequire(import.meta.url)("../pkg-node/sidereon.js");
+const s = createRequire(import.meta.url)("@neilberkman/sidereon");
 const fixture = (name) => readFileSync(new URL(`../test/fixtures/${name}`, import.meta.url));
 
 export const UNKNOWN = "unknownProperty";

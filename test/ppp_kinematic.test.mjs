@@ -8,7 +8,7 @@ import {
   PppKinematicProcessNoise,
   PppKinematicState,
   predictKinematicState,
-} from "../pkg-node/sidereon.js";
+} from "@neilberkman/sidereon";
 
 test("kinematic defaults expose exact core values and value equality", () => {
   const positionNoise = PppKinematicPositionProcessNoise.default();

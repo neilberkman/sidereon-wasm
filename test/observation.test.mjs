@@ -11,7 +11,7 @@ import {
   parallacticAngleDeg,
   satelliteVisualMagnitude,
   subObserverPoint,
-} from "../pkg-node/sidereon.js";
+} from "@neilberkman/sidereon";
 
 test("subSolarPoint of an equatorial prime-meridian Sun is (0, 0)", () => {
   const p = subSolarPoint(Float64Array.from([1, 0, 0]));

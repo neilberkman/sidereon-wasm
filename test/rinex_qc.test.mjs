@@ -10,7 +10,7 @@ import {
   parseRinexObs,
   repairRinexNav,
   repairRinexObs,
-} from "../pkg-node/sidereon.js";
+} from "@neilberkman/sidereon";
 
 import { coreGoldens, fixture } from "./helpers.mjs";
 

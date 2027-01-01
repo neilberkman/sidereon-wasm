@@ -17,7 +17,7 @@ import {
   rtcmGlonassEphemerisToBroadcastRecord,
   evaluateRtcmSsrVtec,
   NavMessage,
-} from "../pkg-node/sidereon.js";
+} from "@neilberkman/sidereon";
 import { coreGoldens, fixture, fixtureJson, f64Bits } from "./helpers.mjs";
 
 const hexToBytes = (hex) => Uint8Array.from(hex.match(/.{2}/g).map((b) => parseInt(b, 16)));

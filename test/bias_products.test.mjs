@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import * as s from "../pkg-node/sidereon.js";
+import * as s from "@neilberkman/sidereon";
 import { fixtureText } from "./helpers.mjs";
 
 const bytes = (text) => new TextEncoder().encode(text);

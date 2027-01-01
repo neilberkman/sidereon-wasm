@@ -7,7 +7,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
-import { nequickGStecTecu, nequickGDelayM } from "../pkg-node/sidereon.js";
+import { nequickGStecTecu, nequickGDelayM } from "@neilberkman/sidereon";
 
 const L1_HZ = 1575.42e6;
 

@@ -5,7 +5,7 @@
 import { appendFileSync, readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 
-const pkg = createRequire(import.meta.url)("../pkg-node/sidereon.js");
+const pkg = createRequire(import.meta.url)("@neilberkman/sidereon");
 const records = JSON.parse(readFileSync(new URL("data-records.json", import.meta.url), "utf8"));
 const parameters = JSON.parse(readFileSync(process.env.OPTION_PROBE_PARAMETERS, "utf8"));
 const EXTRA = "unknownProperty";

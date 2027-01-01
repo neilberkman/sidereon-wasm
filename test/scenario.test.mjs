@@ -21,7 +21,7 @@ import {
   simulateScenarioSet,
   simulateScenarioWithIonex,
   simulateScenarioWithSource,
-} from "../pkg-node/sidereon.js";
+} from "@neilberkman/sidereon";
 import { coreGoldens, f64Bits, fixture } from "./helpers.mjs";
 
 const eqBits = (value, hex) => assert.equal(f64Bits(value), BigInt(hex));

@@ -7,7 +7,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
-import { loadAntex, AntexDateTime } from "../pkg-node/sidereon.js";
+import { loadAntex, AntexDateTime } from "@neilberkman/sidereon";
 import { fixture } from "./helpers.mjs";
 
 const mm = (values) => values.map((v) => v * 1e-3);

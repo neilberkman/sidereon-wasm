@@ -4,7 +4,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
-import { taiUtcOffsetS, gpsUtcOffsetS, leapSeconds } from "../pkg-node/sidereon.js";
+import { taiUtcOffsetS, gpsUtcOffsetS, leapSeconds } from "@neilberkman/sidereon";
 
 test("TAI-UTC is 37 s and GPS-UTC is 18 s from 2017 onward", () => {
   assert.equal(taiUtcOffsetS(2020, 1, 1), 37.0);

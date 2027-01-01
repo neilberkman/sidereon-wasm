@@ -7,7 +7,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
-import { raimFdeDesign } from "../pkg-node/sidereon.js";
+import { raimFdeDesign } from "@neilberkman/sidereon";
 
 // A consistent 2-state linearization about dx = [1, -2]: every residual equals
 // designRow . dx, so the protected solve recovers dx with no fault.

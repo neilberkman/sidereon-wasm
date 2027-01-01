@@ -12,7 +12,7 @@ import {
   covarianceFromJacobian,
   errorEllipse2,
   leastSquares,
-} from "../pkg-node/sidereon.js";
+} from "@neilberkman/sidereon";
 
 const close = (a, b, tol = 1e-12) => assert.ok(Math.abs(a - b) <= tol, `${a} != ${b}`);
 

@@ -12,7 +12,7 @@ WebAssembly.Instance = class extends Instance {
     if (this.exports.memory instanceof WebAssembly.Memory) memories.push(this.exports.memory);
   }
 };
-const s = await import("../pkg-node/sidereon.js");
+const s = await import("@neilberkman/sidereon");
 WebAssembly.Instance = Instance;
 
 const bytesInUse = () => memories.reduce((sum, { buffer }) => sum + buffer.byteLength, 0);

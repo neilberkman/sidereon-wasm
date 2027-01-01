@@ -20,7 +20,7 @@ import {
   GnssSystem,
   sp3PreciseEphemerisSamples,
   wtestNoncentrality,
-} from "../pkg-node/sidereon.js";
+} from "@neilberkman/sidereon";
 
 import { f64Bits, fixture } from "./helpers.mjs";
 

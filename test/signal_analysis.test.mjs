@@ -10,7 +10,7 @@ import {
   effectiveCn0Degradation,
   spectralSeparationCoefficientDbHz,
   spectralSeparationCoefficientHz,
-} from "../pkg-node/sidereon.js";
+} from "@neilberkman/sidereon";
 import { f64Bits } from "./helpers.mjs";
 
 const eqBits = (value, hex) => assert.equal(f64Bits(value), BigInt(hex));

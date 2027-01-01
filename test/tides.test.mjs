@@ -14,7 +14,7 @@ import {
   stationTideDisplacementBatch,
   StationTideConstants,
   writeOceanLoadingBlqBlock,
-} from "../pkg-node/sidereon.js";
+} from "@neilberkman/sidereon";
 
 // A mid-latitude ITRF station and coarse geocentric Sun/Moon directions (m).
 const STATION = Float64Array.from([4517590.0, 837270.0, 4527420.0]);

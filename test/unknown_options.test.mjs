@@ -7,7 +7,7 @@ import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
 import { objectParameters } from "../scripts/object-parameters.mjs";
-import * as s from "../pkg-node/sidereon.js";
+import * as s from "@neilberkman/sidereon";
 import { calls, UNKNOWN } from "../scripts/option-calls.mjs";
 
 const here = fileURLToPath(new URL(".", import.meta.url));

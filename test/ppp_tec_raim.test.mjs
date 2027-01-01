@@ -18,7 +18,7 @@ import {
   pppSlantTecFromPhaseGeometryFreeM,
   pppTecGroupDelayCoefficient,
   pppThinShellMappingFunction,
-} from "../pkg-node/sidereon.js";
+} from "@neilberkman/sidereon";
 
 test("precise-positioning constants and config values are exact", () => {
   assert.equal(VMF_SITE_MAX_SAMPLES(), 8);
@@ -168,7 +168,7 @@ test("PPP Brown fault levels and fault-free bounds match the core NumPy/SciPy fi
     pppRaimProtectionLevels,
     pppRaimProtectionLevelsWithWeights,
     pppRaimFaultFreeAccuracyBounds,
-  } = await import("../pkg-node/sidereon.js");
+  } = await import("@neilberkman/sidereon");
   // Extracted from core tests/fixtures/ppp_raim_oracles.json.
   const f = JSON.parse(
     readFileSync(new URL("./fixtures/ppp-raim-reference.json", import.meta.url)),
@@ -212,7 +212,7 @@ test("PPP Brown fault levels and fault-free bounds match the core NumPy/SciPy fi
 });
 
 test("PPP protection levels distinguish unsupported noncentrality and degrees of freedom", async () => {
-  const { pppRaimProtectionLevels } = await import("../pkg-node/sidereon.js");
+  const { pppRaimProtectionLevels } = await import("@neilberkman/sidereon");
   const vectors = [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, 0, 1], Array(3).fill(1 / Math.sqrt(3))];
   const rows = vectors.map((lineOfSight, i) => ({ satelliteId: `G${i + 1}`, lineOfSight }));
   assert.throws(

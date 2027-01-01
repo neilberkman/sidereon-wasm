@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import * as s from "../pkg-node/sidereon.js";
+import * as s from "@neilberkman/sidereon";
 import { fixture } from "./helpers.mjs";
 
 const sp3 = s.loadSp3(fixture("sp3/IGS0OPSFIN_20261330000_03H_15M_ORB.SP3"));

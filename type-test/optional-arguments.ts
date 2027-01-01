@@ -1,6 +1,6 @@
 // Every option at the end of a call can be left out: the calls below state only what they need.
 
-import * as s from "../pkg-node/sidereon.js";
+import * as s from "../pkg/sidereon.cjs";
 
 export const constructors = {
   Cdm: (a: ConstructorParameters<typeof s.Cdm>) => new s.Cdm(a[0], a[1]),

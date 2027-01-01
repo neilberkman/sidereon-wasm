@@ -1,3 +1,4 @@
+import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -102,8 +103,7 @@ const REFUSED_NULL = {
 const refusedNull = new Set(Object.values(REFUSED_NULL).flat());
 
 /** The optional properties without `null` that the arguments of the package can have. */
-function optionalInputsWithoutNull(path) {
-  const file = join(packageRoot, path);
+function optionalInputsWithoutNull(file) {
   const program = ts.createProgram([file], { target: ts.ScriptTarget.ESNext, strict: true });
   const checker = program.getTypeChecker();
   const source = program.getSourceFile(file);
@@ -173,7 +173,14 @@ try {
     );
   }
 
-  const packedPaths = new Set(packed.files.map(({ path }) => path));
+  const paths = packed.files.map(({ path }) => path);
+  assert.deepEqual(
+    paths.filter((path) => path.endsWith(".wasm")),
+    ["pkg/sidereon_bg.wasm"],
+    "the package must contain exactly one WebAssembly file",
+  );
+  assert.ok(!paths.some((path) => path.startsWith("pkg-node/")), "unexpected Node build directory");
+  const packedPaths = new Set(paths);
   const requiredPackedPaths = [
     "package.json",
     "LICENSE",
@@ -197,13 +204,9 @@ try {
     "third_party_source/sidereon-core-4.17.0/tides/ocean_rtklib.rs",
     "pkg/sidereon.js",
     "pkg/sidereon.d.ts",
-    "pkg/sidereon_bg.wasm",
     "pkg/sidereon_bg.wasm.d.ts",
-    "pkg-node/package.json",
-    "pkg-node/sidereon.js",
-    "pkg-node/sidereon.d.ts",
-    "pkg-node/sidereon_bg.wasm",
-    "pkg-node/sidereon_bg.wasm.d.ts",
+    "pkg/sidereon.cjs",
+    "pkg/sidereon.d.cts",
     "exact-cache.js",
     "types/exact-cache.d.ts",
     "types/sidereon-extra.js",
@@ -400,8 +403,18 @@ try {
     ["Cosine harmonic correction to inclination, radians.", "cic"],
     ["Sine harmonic correction to inclination, radians.", "cis"],
   ];
-  for (const path of ["pkg/sidereon.d.ts", "pkg-node/sidereon.d.ts"]) {
-    const declarations = readFileSync(join(packageRoot, path), "utf8");
+  writeConsumer("package.json", JSON.stringify({ private: true, type: "module" }, null, 2) + "\n");
+  const tarball = join(packDirectory, packed.filename);
+  run(
+    "npm",
+    ["install", "--ignore-scripts", "--no-audit", "--no-fund", "--package-lock=false", tarball],
+    consumerDirectory,
+  );
+
+  const installedPackage = join(consumerDirectory, "node_modules", "@neilberkman", "sidereon");
+  for (const path of ["pkg/sidereon.d.ts", "pkg/sidereon.d.cts"]) {
+    const file = join(installedPackage, path);
+    const declarations = readFileSync(file, "utf8");
     for (const declaration of requiredDeclarations) {
       if (!declarations.includes(declaration)) {
         throw new Error(`${path} is missing declaration ${declaration}`);
@@ -417,7 +430,7 @@ try {
     if (untyped.length > 0) {
       throw new Error(`${path} has parameters of type any: ${untyped.join(", ")}`);
     }
-    const withoutNull = optionalInputsWithoutNull(path);
+    const withoutNull = optionalInputsWithoutNull(file);
     const undeclared = [...withoutNull].filter((property) => !refusedNull.has(property));
     if (undeclared.length > 0) {
       throw new Error(
@@ -429,22 +442,15 @@ try {
       throw new Error(`${path} takes null for the listed exceptions ${stale.join(", ")}`);
     }
   }
-  const cacheWithoutNull = optionalInputsWithoutNull("types/exact-cache.d.ts");
+  const cacheWithoutNull = optionalInputsWithoutNull(
+    join(installedPackage, "types/exact-cache.d.ts"),
+  );
   if (cacheWithoutNull.size > 0) {
     throw new Error(
       `types/exact-cache.d.ts has optional inputs that do not take null: ${[...cacheWithoutNull].join(", ")}`,
     );
   }
 
-  writeConsumer("package.json", JSON.stringify({ private: true, type: "module" }, null, 2) + "\n");
-  const tarball = join(packDirectory, packed.filename);
-  run(
-    "npm",
-    ["install", "--ignore-scripts", "--no-audit", "--no-fund", "--package-lock=false", tarball],
-    consumerDirectory,
-  );
-
-  const installedPackage = join(consumerDirectory, "node_modules", "@neilberkman", "sidereon");
   const apacheLicense = readFileSync(join(installedPackage, "licenses", "Apache-2.0.txt"), "utf8");
   const erfaLicense = readFileSync(
     join(installedPackage, "licenses", "ERFA-BSD-3-Clause.txt"),
@@ -590,15 +596,32 @@ assert.equal(nextIssue.covers.observed.from.toISOString(), "2026-08-03T00:00:00.
     `import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import initialize, * as Sidereon from "@neilberkman/sidereon";
+import { BrowserExactProductCache } from "@neilberkman/sidereon/exact-cache";
+import * as LegacyTypes from "@neilberkman/sidereon/types";
 
 assert.equal(typeof initialize, "function", "browser condition did not load the web build");
 assert.equal(typeof Sidereon.initSync, "function");
+assert.equal(typeof BrowserExactProductCache.open, "function");
+assert.deepEqual(Object.keys(LegacyTypes), []);
 for (const name of ${requiredExportsLiteral}) {
   assert.ok(name in Sidereon, \`browser condition is missing runtime export \${name}\`);
 }
 assert.equal(typeof Sidereon.Sgp4Satellite, "function");
-const browserEntry = import.meta.resolve("@neilberkman/sidereon");
-Sidereon.initSync({ module: readFileSync(new URL("./sidereon_bg.wasm", browserEntry)) });
+const wasm = new URL("./sidereon_bg.wasm", import.meta.resolve("@neilberkman/sidereon"));
+const mode = process.argv[2];
+if (mode === "sync") {
+  Sidereon.initSync({ module: readFileSync(wasm) });
+} else if (mode === "bytes") {
+  await initialize({ module_or_path: readFileSync(wasm) });
+} else {
+  const url = new URL("./custom.wasm", import.meta.url);
+  globalThis.fetch = async (input) => {
+    assert.equal(input.href, mode === "url" ? url.href : wasm.href);
+    return new Response(readFileSync(wasm), { headers: { "Content-Type": "application/wasm" } });
+  };
+  if (mode === "url") await initialize({ module_or_path: url });
+  else await initialize();
+}
 const browserOmmEpoch = new Sidereon.OmmEpoch(2026, 6, 17, 6, 0, 0, 0);
 const browserOmm = new Sidereon.Omm(
   browserOmmEpoch,
@@ -628,7 +651,14 @@ assert.ok(Array.from(browserOmmState.velocityKmS).every(Number.isFinite));
   );
   run(process.execPath, ["node-esm.mjs"], consumerDirectory);
   run(process.execPath, ["node-cjs.cjs"], consumerDirectory);
-  run(process.execPath, ["--conditions=browser", "browser-condition.mjs"], consumerDirectory);
+  // Each mode must initialize a fresh instance, even when the loader caches it.
+  for (const mode of ["default", "url", "bytes", "sync"]) {
+    run(
+      process.execPath,
+      ["--conditions=browser", "browser-condition.mjs", mode],
+      consumerDirectory,
+    );
+  }
 
   writeConsumer(
     "node-consumer.ts",
@@ -711,9 +741,13 @@ void contentStartOffset;
   type Sp3ContentStartConvention,
 } from "@neilberkman/sidereon";
 import type { BrowserExactProductCache } from "@neilberkman/sidereon/exact-cache";
+import type {} from "@neilberkman/sidereon/types";
 
 const asyncInitializer: typeof initialize = initialize;
 const syncInitializer: typeof initSync = initSync;
+void initialize({ module_or_path: new URL("./custom.wasm", import.meta.url) });
+void initialize({ module_or_path: new Uint8Array() });
+initSync({ module: new Uint8Array() });
 const sample: string = defaultSampleForDate("gfz", "sp3", 2021, 5, 17);
 const contentStart: Sp3ContentStartConvention = sp3ContentStartConvention(
   "gfz_ult",

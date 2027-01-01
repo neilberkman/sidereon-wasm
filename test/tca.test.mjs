@@ -12,7 +12,7 @@ import {
   findTcaConjunctions,
   screenTcaCandidates,
   screenTcaConjunctions,
-} from "../pkg-node/sidereon.js";
+} from "@neilberkman/sidereon";
 
 // TLE checksum: sum of digits (minus signs count 1) mod 10, in the last column.
 function tleChecksum(body68) {

@@ -8,7 +8,7 @@ import {
   SmoothedTrack,
   propagateState,
   smoothTrackRts,
-} from "../pkg-node/sidereon.js";
+} from "@neilberkman/sidereon";
 
 const matrixEntryCount = (matrix) => matrix.reduce((sum, row) => sum + row.length, 0);
 const finiteRows = (rows) => rows.flat().every(Number.isFinite);

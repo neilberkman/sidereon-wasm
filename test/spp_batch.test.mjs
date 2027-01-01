@@ -13,7 +13,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 
-import { loadSp3 } from "../pkg-node/sidereon.js";
+import { loadSp3 } from "@neilberkman/sidereon";
 import { f64Bits } from "./helpers.mjs";
 
 const here = (rel) => fileURLToPath(new URL(rel, import.meta.url));

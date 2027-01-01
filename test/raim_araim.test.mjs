@@ -15,7 +15,7 @@ import {
   RaimWeights,
   raim,
   raimForSolution,
-} from "../pkg-node/sidereon.js";
+} from "@neilberkman/sidereon";
 import { coreGoldens, f64Bits, hexToF64 } from "./helpers.mjs";
 
 const here = (rel) => fileURLToPath(new URL(rel, import.meta.url));

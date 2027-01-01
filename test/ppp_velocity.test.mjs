@@ -5,7 +5,7 @@ import {
   predictRangeRateMS,
   solveVelocityLeastSquares,
   stationaryReceiverVelocityState,
-} from "../pkg-node/sidereon.js";
+} from "@neilberkman/sidereon";
 
 const row = (satelliteId, satellitePositionM, measuredRangeRateMS) => ({
   satelliteId,

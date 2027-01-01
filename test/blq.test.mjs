@@ -10,7 +10,7 @@ import {
   parseOceanLoadingBlqBlocks,
   writeOceanLoadingBlqBlock,
   writeOceanLoadingBlqBlocks,
-} from "../pkg-node/sidereon.js";
+} from "@neilberkman/sidereon";
 
 const AMPLITUDES = [
   [

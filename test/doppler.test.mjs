@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
-import { dopplerRangeRate, dopplerShift } from "../pkg-node/sidereon.js";
+import { dopplerRangeRate, dopplerShift } from "@neilberkman/sidereon";
 import { fixtureJson, f64Bits, hexToF64 } from "./helpers.mjs";
 
 const rows = fixtureJson("skyfield_time_doppler.json").doppler;

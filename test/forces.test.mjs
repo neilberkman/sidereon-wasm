@@ -3,7 +3,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
-import { forceTwoBodyAcceleration, forceJ2Acceleration } from "../pkg-node/sidereon.js";
+import { forceTwoBodyAcceleration, forceJ2Acceleration } from "@neilberkman/sidereon";
 import { f64Bits, fixtureJson } from "./helpers.mjs";
 
 const expected = fixtureJson("astrodynamics.json").gravityAccelerations;

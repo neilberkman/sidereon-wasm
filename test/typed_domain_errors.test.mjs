@@ -13,7 +13,7 @@ import {
   simulateScenarioSet,
   solveKepler,
   trueToEccentric,
-} from "../pkg-node/sidereon.js";
+} from "@neilberkman/sidereon";
 
 const MU = 398600.4418;
 

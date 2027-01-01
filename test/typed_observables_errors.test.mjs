@@ -25,7 +25,7 @@ import {
   solveVelocity,
   solveVelocityBroadcast,
   phaseMeters,
-} from "../pkg-node/sidereon.js";
+} from "@neilberkman/sidereon";
 
 import { fixture, hexToF64 } from "./helpers.mjs";
 

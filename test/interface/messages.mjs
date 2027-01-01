@@ -1,5 +1,5 @@
 // The adapters for messages and text formats.
-import * as s from "../../pkg-node/sidereon.js";
+import * as s from "@neilberkman/sidereon";
 import { only, rename } from "./support.mjs";
 
 function message(input, file) {

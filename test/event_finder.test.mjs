@@ -1,7 +1,7 @@
 // Events of a function of the caller.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import * as s from "../pkg-node/sidereon.js";
+import * as s from "@neilberkman/sidereon";
 
 const finder = new s.EventFinder(0, 7, 0.5, 1e-9);
 const near = (value, expected, tolerance) =>

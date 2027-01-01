@@ -11,7 +11,7 @@ import {
   fitReducedOrbitTle,
   gcrsToItrs,
   loadSp3,
-} from "../pkg-node/sidereon.js";
+} from "@neilberkman/sidereon";
 import { fixture } from "./helpers.mjs";
 
 const BASE = { year: 2020, month: 6, day: 24 };

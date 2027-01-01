@@ -4,7 +4,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
-import { propagateCovariance, transportCovariance } from "../pkg-node/sidereon.js";
+import { propagateCovariance, transportCovariance } from "@neilberkman/sidereon";
 
 import { f64Bits, fixtureJson } from "./helpers.mjs";
 

@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
-import { GnssProductIdentity, NominalIssue, nextIssueDue } from "../pkg-node/sidereon.js";
+import { GnssProductIdentity, NominalIssue, nextIssueDue } from "@neilberkman/sidereon";
 
 test("nextIssueDue maps exact identity, UTC deadline, and split coverage", () => {
   const issue = nextIssueDue("igs_ult", "sp3", new Date("2026-08-04T02:59:59Z"));

@@ -2,7 +2,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import * as s from "../pkg-node/sidereon.js";
+import * as s from "@neilberkman/sidereon";
 
 const US = BigInt(Date.UTC(2025, 5, 25, 9)) * 1000n;
 const FAR = BigInt(Date.UTC(2100, 0, 1)) * 1000n;

@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import * as s from "../pkg-node/sidereon.js";
+import * as s from "@neilberkman/sidereon";
 import { fixtureJson, f64Bits } from "./helpers.mjs";
 
 function checkVector(actual, expected) {

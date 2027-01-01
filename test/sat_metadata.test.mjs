@@ -18,7 +18,7 @@ import {
   techniqueCode,
   toCsv,
   validate,
-} from "../pkg-node/sidereon.js";
+} from "@neilberkman/sidereon";
 import { f64Bits, fixtureJson, fixtureText } from "./helpers.mjs";
 
 const goldens = fixtureJson("v460_goldens.json");

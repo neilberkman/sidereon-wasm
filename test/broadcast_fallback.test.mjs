@@ -25,7 +25,7 @@ import {
   solveWithFallback,
   solveSppSbas,
   SbasCorrectionStore,
-} from "../pkg-node/sidereon.js";
+} from "@neilberkman/sidereon";
 import { f64Bits } from "./helpers.mjs";
 
 const here = (rel) => fileURLToPath(new URL(rel, import.meta.url));

@@ -31,7 +31,7 @@ import {
   validateImuCalibration,
   validateImuRateRandomWalk,
   validateImuSimulationOptions,
-} from "../pkg-node/sidereon.js";
+} from "@neilberkman/sidereon";
 
 const initialState = {
   tJ2000S: 0,

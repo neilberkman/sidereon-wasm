@@ -18,7 +18,7 @@ import {
   solveStatic,
   solveWithFallback,
   sppInputsFromRinexObs,
-} from "../pkg-node/sidereon.js";
+} from "@neilberkman/sidereon";
 import { fixture, fixtureText, geodeticToEcef, synthSp3Pseudoranges } from "./helpers.mjs";
 
 const sp3 = loadSp3(fixture("sp3/made_up_day_20201770000_01D_05M.sp3"));

@@ -11,7 +11,7 @@ import {
   metricsFromPositionCovariance,
   sphericalRadiusAt,
   verticalRadiusAt,
-} from "../pkg-node/sidereon.js";
+} from "@neilberkman/sidereon";
 
 function assertRel(actual, expected, rel, label) {
   const scale = Math.max(1, Math.abs(expected));

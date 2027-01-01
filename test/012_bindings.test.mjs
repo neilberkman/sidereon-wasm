@@ -38,7 +38,7 @@ import {
   sbasPrnToSat,
   terrainStoreChecksum64,
   timeDeviation,
-} from "../pkg-node/sidereon.js";
+} from "@neilberkman/sidereon";
 import { fixture, hexToF64 } from "./helpers.mjs";
 
 const CORE_FIXTURES = fileURLToPath(new URL("./fixtures", import.meta.url));

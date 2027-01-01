@@ -6,7 +6,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
-import { fromCelestrakJson, fromCelestrakJsonLenient } from "../pkg-node/sidereon.js";
+import { fromCelestrakJson, fromCelestrakJsonLenient } from "@neilberkman/sidereon";
 import { fixtureText } from "./helpers.mjs";
 
 const GPS_OPS = fixtureText("constellation/gps_ops_sample.json");

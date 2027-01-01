@@ -24,7 +24,7 @@ import {
   parseOmmXmlAll,
   parseOmmXml,
   parseOmmCsvArray,
-} from "../pkg-node/sidereon.js";
+} from "@neilberkman/sidereon";
 
 const bytes = (s) => new TextEncoder().encode(s);
 const fixture = (name) => readFileSync(new URL(`./fixtures/omm/${name}`, import.meta.url), "utf8");
@@ -443,7 +443,7 @@ test("OMM header and strict and lenient writers", () => {
 });
 
 test("fit OMM header failures retain the nested OMM error", async () => {
-  const { fitTle } = await import("../pkg-node/sidereon.js");
+  const { fitTle } = await import("@neilberkman/sidereon");
   assert.throws(
     () => fitTle([], { ommHeader: { creationDate: "bad", originator: "TEST" } }),
     (e) => {
