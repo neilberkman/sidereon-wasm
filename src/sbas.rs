@@ -2058,13 +2058,10 @@ impl SbasIonoGrid {
         variance_model: JsValue,
     ) -> Result<SbasIonoGrid, JsValue> {
         let iodi = u8_arg(iodi, "iodi")?;
-        if !js_sys::Array::is_array(&igps) {
-            return Err(type_error("igps must be an array of SbasIgpInput"));
-        }
-        let array = igps.unchecked_into::<js_sys::Array>();
-        let mut parsed = Vec::with_capacity(array.length() as usize);
-        for i in 0..array.length() {
-            let item = array.get(i);
+        let array = crate::decode::array(&igps, "igps must be an array of SbasIgpInput")?;
+        let mut parsed = Vec::new();
+        for i in 0..array.length()? {
+            let item = array.get(i)?;
             reject_unknown_keys(
                 &item,
                 &format!("igps[{i}]"),

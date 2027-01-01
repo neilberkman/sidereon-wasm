@@ -350,26 +350,23 @@ pub(crate) fn parse_scale_instant(value: JsValue, field: &str) -> Result<CoreIns
             "{field} must be an Instant, a scale-tagged instant object, or a UTC civil date object"
         )));
     }
-    if let Ok(ptr) = js_sys::Reflect::get(&value, &JsValue::from_str("__wbg_ptr")) {
-        if let Some(raw_ptr) = ptr.as_f64() {
-            if raw_ptr == 0.0 {
-                return Err(type_error(&format!("{field} handle has been freed")));
-            }
-            let unix_micros = js_sys::Reflect::get(&value, &JsValue::from_str("unixMicros"))
-                .map_err(|_| type_error(&format!("{field} must be a valid Instant handle")))?;
-            if !unix_micros.is_bigint() {
-                return Err(type_error(&format!(
-                    "{field} wasm handle is not an Instant"
-                )));
-            }
-            let us: i64 = crate::decode::from_value(unix_micros)
-                .map_err(|_| range_error(&format!("{field}.unixMicros exceeds i64 range")))?;
-            return instant_from_unix_microseconds(CoreTimeScale::Utc, us)
-                .map_err(|error| crate::tropo::time_model_error(time_input_error(error)));
+    if let Some(raw_ptr) = js_sys::Reflect::get(&value, &JsValue::from_str("__wbg_ptr"))?.as_f64() {
+        if raw_ptr == 0.0 {
+            return Err(type_error(&format!("{field} handle has been freed")));
         }
+        let unix_micros = js_sys::Reflect::get(&value, &JsValue::from_str("unixMicros"))?;
+        if !unix_micros.is_bigint() {
+            return Err(type_error(&format!(
+                "{field} wasm handle is not an Instant"
+            )));
+        }
+        let us: i64 = crate::decode::from_value(unix_micros)
+            .map_err(|_| range_error(&format!("{field}.unixMicros exceeds i64 range")))?;
+        return instant_from_unix_microseconds(CoreTimeScale::Utc, us)
+            .map_err(|error| crate::tropo::time_model_error(time_input_error(error)));
     }
 
-    let has_scale = js_sys::Reflect::has(&value, &JsValue::from_str("scale")).unwrap_or(false);
+    let has_scale = js_sys::Reflect::has(&value, &JsValue::from_str("scale"))?;
     if has_scale {
         reject_unknown_keys(&value, field, &["scale", "representation"])?;
         let repr = js_sys::Reflect::get(&value, &JsValue::from_str("representation"))?;
@@ -407,7 +404,7 @@ pub(crate) fn parse_scale_instant(value: JsValue, field: &str) -> Result<CoreIns
         return instant_from_js(instant);
     }
 
-    let has_year = js_sys::Reflect::has(&value, &JsValue::from_str("year")).unwrap_or(false);
+    let has_year = js_sys::Reflect::has(&value, &JsValue::from_str("year"))?;
     if has_year {
         reject_unknown_keys(
             &value,
@@ -1069,13 +1066,10 @@ impl GnssAlmanac {
         title: Option<String>,
     ) -> Result<GnssAlmanac, JsValue> {
         let format = parse_almanac_format(format)?;
-        if !js_sys::Array::is_array(&records) {
-            return Err(type_error("records must be an array of almanac records"));
-        }
-        let array = records.unchecked_into::<js_sys::Array>();
-        let mut parsed = Vec::with_capacity(array.length() as usize);
-        for i in 0..array.length() {
-            parsed.push(record_from_js_value(array.get(i))?);
+        let array = crate::decode::array(&records, "records must be an array of almanac records")?;
+        let mut parsed = Vec::new();
+        for i in 0..array.length()? {
+            parsed.push(record_from_js_value(array.get(i)?)?);
         }
         let mut inner = CoreGnssAlmanac::new(format, parsed);
         if let Some(title) = title {

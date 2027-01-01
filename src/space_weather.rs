@@ -399,7 +399,7 @@ pub(crate) fn clone_space_weather_source_and_table_from_js(
     value: &JsValue,
     explicit_policy: JsValue,
 ) -> Result<(SpaceWeatherSource, Option<SpaceWeatherTable>), JsValue> {
-    if !value.is_object() || value.is_null() || js_sys::Array::is_array(value) {
+    if !value.is_object() || value.is_null() || crate::decode::is_array(value)? {
         return Err(type_error(
             "spaceWeather must be a SpaceWeatherTable, { table, policy? }, or { f107?, f107a?, ap? }",
         ));
@@ -415,7 +415,7 @@ pub(crate) fn clone_space_weather_source_and_table_from_js(
         };
         return Ok((source, Some(table)));
     }
-    if js_sys::Reflect::has(value, &JsValue::from_str("table")).unwrap_or(false) {
+    if js_sys::Reflect::has(value, &JsValue::from_str("table"))? {
         reject_unknown_keys(value, "spaceWeather", &["table", "policy"])?;
         let table_val = js_sys::Reflect::get(value, &JsValue::from_str("table"))?;
         let table = clone_table_handle_from_js(&table_val)?;

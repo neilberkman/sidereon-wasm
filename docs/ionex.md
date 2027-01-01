@@ -112,16 +112,14 @@ spec fixes for it:
 
 ### Supplying a header
 
-A constructor reads `mappingFunction` and `mappingDeclaration` presence-aware:
-an absent property, an explicit `null`, and a value are three distinct
-statements.
+In `ionexFromSamples` and `ionexFromNodeSamples`, `null` and `undefined` omit
+`mappingFunction` or `mappingDeclaration`.
 
-- Omitting both states nothing about the mapping function.
-- Supplying either alone states it.
-- Supplying both means they must agree. `mappingFunction: null` beside
-  `mappingDeclaration: { kind: "DECLARED", ... }` is a contradiction and is
-  refused, as are `{ kind: "ABSENT" }` or `null` beside a declared function, and
-  two declared functions that differ.
+- Omitting both leaves the mapping function unspecified.
+- Either property alone supplies the mapping. Use
+  `mappingDeclaration: { kind: "ABSENT" }` to state that the file has no mapping.
+- If both have values they must agree. A declared function conflicts with
+  `{ kind: "ABSENT" }` or with a different function.
 - A known tag carries the code the spec fixes for it, so
   `{ kind: "COSZ", code: "MOD" }` is refused rather than having its `code`
   quietly dropped.
@@ -131,11 +129,8 @@ statements.
   refused rather than read as an absent `stationCount`. Defining it
   non-enumerably does not hide it (§1).
 
-`mappingFunction` and `mappingDeclaration` are the two records read
-presence-aware, so each has its own presence test and read against the supplied
-object. Both re-raise what the caller threw, unchanged (§1): a getter that
-throws, and a `Proxy` `has` trap that throws, both surface the caller's own
-value. A record that is read and is then rejected — `{ kind: "COSZ", code: "MOD" }`,
+Both properties propagate exceptions from a getter or a `Proxy` presence check
+unchanged (§1). A record that is read and then rejected — `{ kind: "COSZ", code: "MOD" }`,
 a value that does not deserialize, a contradiction between the two records — is
 a `TypeError` written here. A getter returning `undefined` is an absence, and
 records supplied on a prototype are read through the chain.

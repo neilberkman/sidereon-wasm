@@ -2,6 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 
 import {
+  EphemerisSource,
   TimeScale,
   Tle,
   fitPiecewiseReducedOrbitSp3,
@@ -99,6 +100,29 @@ test("source-backed reduced-orbit fit and drift sample SP3 and TLE sources", () 
   finiteDrift(tlePiecewiseFit.orbit.driftTle(tle, { ...tleWindow, thresholdM: 1.0e9 }), 7);
 });
 
+test("drift can reuse the orbit after a refused option or a failed property read", () => {
+  const { sp3, satellite } = sp3Source();
+  using product = sp3;
+  using fit = fitReducedOrbitSp3(product, satellite, sp3Options());
+  using orbit = fit.orbit;
+  const cause = new RangeError("cadence unavailable");
+  const options = {
+    get cadenceS() {
+      throw cause;
+    },
+  };
+  assert.throws(() => orbit.driftSp3(product, satellite, []), /options must be an object/);
+  assert.throws(
+    () => orbit.driftSp3(product, satellite, { ...sp3DriftOptions(), t1: [] }),
+    /t1 must be an object, got an array/,
+  );
+  assert.throws(
+    () => orbit.driftSp3(product, satellite, options),
+    (e) => e === cause,
+  );
+  finiteDrift(orbit.driftSp3(product, satellite, sp3DriftOptions()), COUNT);
+});
+
 test("sample-backed reduced-orbit fits report plane, node and UT1 failures", () => {
   const model = "circular_secular";
   const zeroSamples = Array.from({ length: 4 }, (_, index) => ({
@@ -172,3 +196,50 @@ function reducedError(detail) {
     return true;
   };
 }
+
+test("a failed source conversion releases both kinds of orbit", () => {
+  using tle = new Tle(TLE_L1, TLE_L2, "afspc");
+  const options = { ...tleWindow, model: "circular_secular" };
+  using whole = fitReducedOrbitTle(tle, options);
+  using parts = fitPiecewiseReducedOrbitTle(tle, { ...options, segmentSeconds: 1800 });
+  const cause = new Error("source unavailable");
+  const drift = { ...tleWindow, thresholdM: 1e8 };
+  for (const fit of [whole, parts]) {
+    using orbit = fit.orbit;
+    const source = {
+      asEphemerisSource: () =>
+        new Proxy(
+          {},
+          {
+            getPrototypeOf() {
+              throw cause;
+            },
+          },
+        ),
+    };
+    assert.throws(
+      () => orbit.driftSource(source, drift),
+      (err) => err === cause,
+    );
+    assert.throws(
+      () => orbit.driftSourceWithValidity(source, drift),
+      (err) => err === cause,
+    );
+    const fail = () => {
+      throw cause;
+    };
+    const broken = Object.create(EphemerisSource.prototype, {
+      __destroy_into_raw: { value: fail },
+    });
+    const call = () => orbit.driftSource({ asEphemerisSource: () => broken }, drift);
+    assert.throws(call, (err) => err === cause);
+    const unwrap = EphemerisSource.__unwrap;
+    try {
+      EphemerisSource.__unwrap = fail;
+      assert.throws(call, (err) => err === cause);
+    } finally {
+      EphemerisSource.__unwrap = unwrap;
+    }
+    finiteDrift(orbit.driftTle(tle, drift), 7);
+  }
+});

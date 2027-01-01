@@ -223,7 +223,7 @@ pub(crate) fn nequick_input<'de, D: serde::Deserializer<'de>>(
         Word(Word),
         Coefficients(Coefficients),
     }
-    crate::decode::decode_by_type!(Stated, "three coefficients or \"gpsKlobuchar\"", is_text => Word, is_list => Coefficients);
+    crate::decode::decode_by_type!(Stated, "three coefficients or \"gpsKlobuchar\"", Text => Word, List => Coefficients);
 
     Ok(
         Option::<Stated>::deserialize(deserializer)?.map(|stated| match stated {
@@ -443,7 +443,7 @@ const SBAS_IGP_KEYS: &[&str] = &[
 pub(crate) fn parse_sbas_iono_from_request(
     request: &JsValue,
 ) -> Result<Option<SbasIonoGrid>, JsValue> {
-    if !request.is_object() || request.is_null() || js_sys::Array::is_array(request) {
+    if !request.is_object() || request.is_null() || crate::decode::is_array(request)? {
         return Ok(None);
     }
     let raw = js_sys::Reflect::get(request, &JsValue::from_str("sbasIono"))?;
@@ -456,10 +456,9 @@ pub(crate) fn parse_sbas_iono_from_request(
     reject_unknown_keys(&raw, "SbasIonoGridInput", SBAS_IONO_PLAIN_KEYS)?;
     let unavailable = js_sys::Reflect::get(&raw, &JsValue::from_str("unavailableIgps"))?;
     if !unavailable.is_undefined() && !unavailable.is_null() {
-        if !js_sys::Array::is_array(&unavailable) {
-            return Err(type_error("sbasIono.unavailableIgps must be an array"));
-        }
-        if unavailable.unchecked_ref::<js_sys::Array>().length() > 0 {
+        let unavailable =
+            crate::decode::array(&unavailable, "sbasIono.unavailableIgps must be an array")?;
+        if unavailable.length()? > 0 {
             return Err(type_error(
                 "sbasIono plain object with non-empty unavailableIgps cannot preserve band tables and unavailable IGPs; pass the SbasIonoGrid handle directly",
             ));
@@ -475,13 +474,10 @@ pub(crate) fn parse_sbas_iono_from_request(
         u8_arg(num, "sbasIono.iodi")?
     };
     let igps_val = js_sys::Reflect::get(&raw, &JsValue::from_str("igps"))?;
-    if !js_sys::Array::is_array(&igps_val) {
-        return Err(type_error("sbasIono.igps must be an array of SbasIgpInput"));
-    }
-    let arr = igps_val.unchecked_into::<js_sys::Array>();
-    let mut igps = Vec::with_capacity(arr.length() as usize);
-    for i in 0..arr.length() {
-        let item = arr.get(i);
+    let arr = crate::decode::array(&igps_val, "sbasIono.igps must be an array of SbasIgpInput")?;
+    let mut igps = Vec::new();
+    for i in 0..arr.length()? {
+        let item = arr.get(i)?;
         reject_unknown_keys(&item, &format!("sbasIono.igps[{i}]"), SBAS_IGP_KEYS)?;
         let p: SbasIgpInput = crate::decode::part_from_value(item)
             .map_err(|e| type_error(&format!("invalid sbasIono.igps[{i}]: {e}")))?;
@@ -1160,10 +1156,10 @@ const SPP_REQUEST_KEYS: &[&str] = &[
 fn reject_unknown_spp_request_keys(request: &JsValue) -> Result<(), JsValue> {
     reject_unknown_keys(request, "SppRequest", SPP_REQUEST_KEYS)?;
     let obs = js_sys::Reflect::get(request, &JsValue::from_str("observations"))?;
-    if js_sys::Array::is_array(&obs) {
-        let arr = obs.unchecked_ref::<js_sys::Array>();
-        for i in 0..arr.length() {
-            let item = arr.get(i);
+    if crate::decode::is_array(&obs)? {
+        let arr = obs.unchecked_ref::<crate::decode::InputArray>();
+        for i in 0..arr.length()? {
+            let item = arr.get(i)?;
             reject_unknown_keys(
                 &item,
                 &format!("SppRequest.observations[{i}]"),
@@ -1524,14 +1520,9 @@ pub(crate) fn build_doppler_observations(
     strict_keys: bool,
 ) -> Result<Vec<DopplerObservation>, JsValue> {
     if strict_keys {
-        if !js_sys::Array::is_array(&value) {
-            return Err(type_error(
-                "invalid Doppler observations: expected an array",
-            ));
-        }
-        let arr = value.unchecked_ref::<js_sys::Array>();
-        for i in 0..arr.length() {
-            let item = arr.get(i);
+        let arr = crate::decode::array(&value, "invalid Doppler observations: expected an array")?;
+        for i in 0..arr.length()? {
+            let item = arr.get(i)?;
             reject_unknown_keys(
                 &item,
                 &format!("dopplerObservations[{i}]"),
@@ -2670,8 +2661,8 @@ pub(crate) fn solve_batch(
     options: JsValue,
 ) -> Result<SppBatchSolution, JsValue> {
     let mut sbas_ionos = Vec::new();
-    if js_sys::Array::is_array(&epochs) {
-        for epoch in js_sys::Array::from(&epochs).iter() {
+    if crate::decode::is_array(&epochs)? {
+        for epoch in crate::decode::array_from(&epochs)?.iter() {
             validate_nested_validation_keys(&epoch)?;
             sbas_ionos.push(parse_sbas_iono_from_request(&epoch)?);
         }

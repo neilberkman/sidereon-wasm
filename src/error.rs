@@ -107,8 +107,7 @@ pub fn require_finite(value: f64, field: &str) -> Result<f64, JsValue> {
 
 /// Describe a value JavaScript threw or returned, for an error message.
 ///
-/// A thrown value need not be an `Error`; a string, a number and a plain object
-/// all reach here, so the text falls back through the shapes in turn.
+/// Reading an exception can itself throw, even when formatting the value.
 pub fn describe_js(value: &JsValue) -> String {
     if let Some(text) = value.as_string() {
         return text;
@@ -118,7 +117,7 @@ pub fn describe_js(value: &JsValue) -> String {
             return text;
         }
     }
-    format!("{value:?}")
+    crate::decode::describe(value).unwrap_or_else(|_| "unreadable exception".into())
 }
 
 /// Serialize to plain JavaScript objects and arrays, never `Map`s, with
@@ -412,10 +411,10 @@ pub fn reject_unknown_keys(
     container: &str,
     known: &[&str],
 ) -> Result<(), JsValue> {
-    if !object.is_object() || object.is_null() || js_sys::Array::is_array(object) {
+    if !object.is_object() || object.is_null() || crate::decode::is_array(object)? {
         return Err(type_error(&format!("{container} must be an object")));
     }
-    if let Some(key) = crate::decode::unknown_key(object, known) {
+    if let Some(key) = crate::decode::unknown_key(object, container, known)? {
         return Err(type_error(&format!(
             "unknown {container} property '{key}'; expected one of {}",
             known.join(", ")

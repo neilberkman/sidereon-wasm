@@ -1952,8 +1952,7 @@ pub(crate) fn parse_clock_poly_js(
 }
 
 fn parse_modern_parameters_js(val: &JsValue) -> Result<CoreModernNavParameters, JsValue> {
-    use wasm_bindgen::JsCast;
-    if !val.is_object() || val.is_null() || js_sys::Array::is_array(val) {
+    if !val.is_object() || val.is_null() || crate::decode::is_array(val)? {
         return Err(type_error("parameters must be a tagged object"));
     }
     let kind = js_sys::Reflect::get(val, &JsValue::from_str("kind"))?
@@ -1970,18 +1969,16 @@ fn parse_modern_parameters_js(val: &JsValue) -> Result<CoreModernNavParameters, 
             f.top_sow = opt_f64_prop(val, "topSow", "parameters")?;
             let sisai_val = js_sys::Reflect::get(val, &JsValue::from_str("sisai"))?;
             if !sisai_val.is_undefined() && !sisai_val.is_null() {
-                if !js_sys::Array::is_array(&sisai_val) {
-                    return Err(type_error("parameters.sisai must be a 4-element array"));
-                }
-                let arr = sisai_val.unchecked_ref::<js_sys::Array>();
-                if arr.length() != 4 {
+                let arr =
+                    crate::decode::array(&sisai_val, "parameters.sisai must be a 4-element array")?;
+                let length = arr.length()?;
+                if length != 4 {
                     return Err(type_error(&format!(
-                        "parameters.sisai must have length 4, got {}",
-                        arr.length()
+                        "parameters.sisai must have length 4, got {length}"
                     )));
                 }
                 for i in 0..4 {
-                    let elem = arr.get(i);
+                    let elem = arr.get(i)?;
                     if !elem.is_undefined() && !elem.is_null() {
                         let num = elem.as_f64().ok_or_else(|| {
                             type_error(&format!("parameters.sisai[{i}] must be a number or null"))

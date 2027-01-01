@@ -39,7 +39,9 @@ use sidereon_core::atmosphere::{
 };
 use sidereon_core::Wgs84Geodetic;
 
-use crate::error::{engine_error, range_error, reject_unknown_keys, require_finite, type_error};
+use crate::error::{
+    describe_js, engine_error, range_error, reject_unknown_keys, require_finite, type_error,
+};
 use crate::marshal::instant_to_j2000_seconds;
 
 /// pi/180 as a single rounded constant, so boundary conversion is `deg * DEG_TO_RAD`
@@ -50,22 +52,6 @@ const DEG_TO_RAD: f64 = PI / 180.0;
 const JS_MIN_SAFE_INTEGER: f64 = -9_007_199_254_740_991.0;
 /// `Number.MAX_SAFE_INTEGER` in IEEE-754 double precision (2^53 - 1).
 const JS_MAX_SAFE_INTEGER: f64 = 9_007_199_254_740_991.0;
-
-/// Describe a value JavaScript threw or returned, for an error message.
-///
-/// A thrown value need not be an `Error`; a string, a number and a plain object
-/// all reach here, so the text falls back through the shapes in turn.
-fn describe_js(value: &JsValue) -> String {
-    if let Some(text) = value.as_string() {
-        return text;
-    }
-    if let Ok(message) = js_sys::Reflect::get(value, &JsValue::from_str("message")) {
-        if let Some(text) = message.as_string() {
-            return text;
-        }
-    }
-    format!("{value:?}")
-}
 
 // --- Mapping function and declaration representations -----------------------
 
@@ -246,7 +232,7 @@ pub struct IonexHeaderJs {
 }
 
 /// Every header record except the two mapping ones, which are read
-/// presence-aware from the JavaScript object rather than through serde.
+/// separately from the JavaScript object rather than through serde.
 #[derive(Deserialize, Clone, Debug)]
 #[serde(rename_all = "camelCase")]
 struct IonexHeaderScalarsJs {
@@ -269,7 +255,7 @@ struct IonexHeaderScalarsJs {
 }
 
 /// Every property an `IonexHeaderInput` may carry, including the two mapping
-/// records that are read presence-aware rather than through serde. An emitted
+/// records that are read separately rather than through serde. An emitted
 /// `IonexHeader` carries all fifteen, so a header read back out of a product
 /// feeds straight back into a constructor.
 const IONEX_HEADER_KEYS: &[&str] = &[
@@ -320,95 +306,42 @@ fn header_to_js(header: &CoreIonexHeader) -> IonexHeaderJs {
     }
 }
 
-/// What a JavaScript object says about one optional property.
-///
-/// A property the object does not carry, a property explicitly set to `null`,
-/// and a property carrying a value are three distinct statements, and the
-/// mapping records need all three told apart: `null` beside a `DECLARED`
-/// declaration contradicts it, while an absent property says nothing at all.
-/// An ordinary `Option`, and an `Option<Option<_>>` behind serde's `default`,
-/// collapse the first two into one.
-#[derive(Clone, Debug)]
-enum Supplied<T> {
-    Absent,
-    Null,
-    Value(T),
-}
-
-/// Read one optional property, telling absent from `null` and propagating a
-/// throwing accessor rather than reading it as an absence.
-///
-/// Both reads re-raise what JavaScript threw, unchanged: the presence test
-/// (a `Proxy` `has` trap can throw) and the read itself (a getter can throw).
-/// The caller's own error class, `message` and custom properties survive, so a
-/// `catch` matching on `instanceof` or on a field still matches. Restating the
-/// text as a fresh `TypeError` would leave it nothing to match on. A value that
-/// is read but does not deserialize, or contradicts another record, is this
-/// module's own judgement and stays a `TypeError` written here.
+/// Read mapping fields directly to propagate exceptions from both the presence
+/// check and the accessor.
 fn supplied_property<T: serde::de::DeserializeOwned>(
     object: &JsValue,
     key: &str,
-) -> Result<Supplied<T>, JsValue> {
+) -> Result<Option<T>, JsValue> {
     let key_js = JsValue::from_str(key);
     if !js_sys::Reflect::has(object, &key_js)? {
-        return Ok(Supplied::Absent);
+        return Ok(None);
     }
     let value = js_sys::Reflect::get(object, &key_js)?;
-    if value.is_null() {
-        return Ok(Supplied::Null);
-    }
-    if value.is_undefined() {
-        return Ok(Supplied::Absent);
+    if value.is_null_or_undefined() {
+        return Ok(None);
     }
     let parsed = crate::decode::from_value(value)
         .map_err(|err| type_error(&format!("invalid '{key}': {err}")))?;
-    Ok(Supplied::Value(parsed))
+    Ok(Some(parsed))
 }
 
 /// Which mapping function a supplied header states, refusing a `mappingFunction`
 /// and a `mappingDeclaration` that contradict each other.
 fn header_mapping_from_js(object: &JsValue) -> Result<Option<CoreIonexMappingFunction>, JsValue> {
-    let function: Supplied<IonexMappingFunctionJs> = supplied_property(object, "mappingFunction")?;
-    let declaration: Supplied<IonexMappingDeclarationJs> =
-        supplied_property(object, "mappingDeclaration")?;
-
+    let function: Option<IonexMappingFunctionJs> = supplied_property(object, "mappingFunction")?;
+    let declaration = supplied_property(object, "mappingDeclaration")?;
     match (function, declaration) {
-        // Neither record states anything.
-        (Supplied::Absent, Supplied::Absent)
-        | (Supplied::Null, Supplied::Absent)
-        | (Supplied::Absent, Supplied::Null)
-        | (Supplied::Null, Supplied::Null) => Ok(None),
-
-        // One record states it and the other says nothing.
-        (Supplied::Value(function), Supplied::Absent) => Ok(Some(function.to_core()?)),
-        (Supplied::Absent, Supplied::Value(IonexMappingDeclarationJs::Declared { function })) => {
+        (None, None | Some(IonexMappingDeclarationJs::Absent {})) => Ok(None),
+        (Some(function), None) | (None, Some(IonexMappingDeclarationJs::Declared { function })) => {
             Ok(Some(function.to_core()?))
         }
-        (Supplied::Absent, Supplied::Value(IonexMappingDeclarationJs::Absent {})) => Ok(None),
-
-        // Both records agree that there is no declaration.
-        (Supplied::Null, Supplied::Value(IonexMappingDeclarationJs::Absent {})) => Ok(None),
-
-        // Both records are supplied and contradict each other.
-        (Supplied::Null, Supplied::Value(IonexMappingDeclarationJs::Declared { function })) => {
-            Err(type_error(&format!(
-                "mappingFunction is null but mappingDeclaration declares {}",
-                function.to_core()?.code()
-            )))
-        }
-        (Supplied::Value(function), Supplied::Value(IonexMappingDeclarationJs::Absent {})) => {
-            Err(type_error(&format!(
-                "mappingFunction declares {} but mappingDeclaration is ABSENT",
-                function.to_core()?.code()
-            )))
-        }
-        (Supplied::Value(function), Supplied::Null) => Err(type_error(&format!(
-            "mappingFunction declares {} but mappingDeclaration is null",
+        (Some(function), Some(IonexMappingDeclarationJs::Absent {})) => Err(type_error(&format!(
+            "mappingFunction declares {} but mappingDeclaration is ABSENT",
             function.to_core()?.code()
         ))),
         (
-            Supplied::Value(function),
-            Supplied::Value(IonexMappingDeclarationJs::Declared {
+            Some(function),
+            Some(IonexMappingDeclarationJs::Declared {
                 function: declared_function,
             }),
         ) => {
@@ -473,8 +406,7 @@ struct TecGridSamplesJs {
     header: IonexHeaderJs,
 }
 
-/// Grid samples as supplied from JavaScript. The header is read separately,
-/// presence-aware, so its two mapping records can be told apart.
+/// Grid samples as supplied from JavaScript. The header is read separately.
 #[derive(Deserialize, Clone, Debug)]
 #[serde(rename_all = "camelCase")]
 struct TecGridSamplesInputJs {
@@ -493,9 +425,7 @@ struct TecGridSamplesInputJs {
     height_maps: Option<Vec<Vec<Vec<Option<f64>>>>>,
 }
 
-/// Every property a `TecGridSamplesInput` may carry. `header` is not one of the
-/// struct's own fields — it is lifted off the object separately, presence-aware
-/// — so it is named here rather than derived from the struct.
+/// Grid fields including the separately decoded header.
 const TEC_GRID_SAMPLES_KEYS: &[&str] = &[
     "mapEpochsJ2000S",
     "latNodesDeg",
@@ -759,38 +689,16 @@ pub(crate) fn parse_slant_policy(policy: JsValue) -> Result<CoreIonexSlantPolicy
     if policy.is_undefined() || policy.is_null() {
         return Ok(CoreIonexSlantPolicy::default());
     }
-    if !policy.is_object() {
+    if !policy.is_object() || crate::decode::is_array(&policy)? {
         return Err(type_error(
             "policy must be an object or an IonexSlantPolicy",
         ));
     }
 
-    // Own string property names, enumerable or not, so an unknown axis on a
-    // plain object is refused rather than ignored. Enumerability does not
-    // decide whether a name is a typo: `missingNode` defined non-enumerably
-    // drops as silently as an enumerable one, and `Object::keys` would not see
-    // it. Reading the names does not invoke an accessor, so a throwing getter
-    // on a known axis still surfaces from the read below. Own symbol keys are
-    // not string field names and are not walked. An inherited property is not
-    // refused — a wasm-bindgen class instance carries its pointer under the
-    // exact own name `__wbg_ptr` and exposes its axes on the prototype. That
-    // generated property alone is skipped; lookalike names remain unknown.
-    let keys = js_sys::Object::get_own_property_names(policy.unchecked_ref::<js_sys::Object>());
-    for index in 0..keys.length() {
-        let Some(key) = keys.get(index).as_string() else {
-            continue;
-        };
-        if key == "__wbg_ptr" {
-            continue;
-        }
-        if !matches!(
-            key.as_str(),
-            "coverage" | "missingNodes" | "missing_nodes" | "mapping"
-        ) {
-            return Err(type_error(&format!("unknown policy property '{key}'")));
-        }
+    let known = &["coverage", "missingNodes", "missing_nodes", "mapping"];
+    if let Some(key) = crate::decode::unknown_key(&policy, "policy", known)? {
+        return Err(type_error(&format!("unknown policy property '{key}'")));
     }
-
     let mut parsed = CoreIonexSlantPolicy::default();
 
     if let Some(coverage) = policy_property(&policy, "coverage")? {
@@ -2031,22 +1939,26 @@ impl Ionex {
         #[wasm_bindgen(unchecked_param_type = "IonexSlantRequest[]")] requests: JsValue,
         #[wasm_bindgen(unchecked_optional_param_type = "IonexSlantPolicyLike")] policy: JsValue,
     ) -> Result<JsValue, JsValue> {
-        if !js_sys::Array::is_array(&requests) {
-            return Err(type_error(
-                "IONEX slant requests must be an array of request objects",
-            ));
-        }
-        let requests = requests.unchecked_into::<js_sys::Array>();
+        let requests = crate::decode::array(
+            &requests,
+            "IONEX slant requests must be an array of request objects",
+        )?;
         let policy = parse_slant_policy(policy)?;
 
-        let count = requests.length() as usize;
-        let mut rows: Vec<Option<IonexSlantBatchResultJs>> = vec![None; count];
-        let mut valid_requests = Vec::with_capacity(count);
-        let mut valid_indices = Vec::with_capacity(count);
+        let count = requests.length()? as usize;
+        // Each request needs a result, even a missing or malformed row.
+        if count > isize::MAX as usize / std::mem::size_of::<Option<IonexSlantBatchResultJs>>() {
+            return Err(range_error("too many IONEX slant requests"));
+        }
+        let mut rows = Vec::new();
+        let mut valid_requests = Vec::new();
+        let mut valid_indices = Vec::new();
 
-        for (index, slot) in rows.iter_mut().enumerate() {
-            let row = requests.get(index as u32);
-            if !row.is_object() || row.is_null() || js_sys::Array::is_array(&row) {
+        for index in 0..count {
+            let row = requests.get(index as u32)?;
+            rows.push(None);
+            let slot = &mut rows[index];
+            if !row.is_object() || row.is_null() || crate::decode::is_array(&row)? {
                 *slot = Some(IonexSlantBatchResultJs::refused(
                     index,
                     IonexSlantRefusalJs::invalid_input(
@@ -2241,12 +2153,10 @@ pub fn ionex_from_node_samples(
     // Each row is checked and converted on its own, so an unknown property can
     // name the sample it is on. `rmsTecu` and `heightOffsetKm` are optional, and
     // a typo of either would otherwise read as a node carrying neither.
-    if !js_sys::Array::is_array(&samples) {
-        return Err(type_error(
-            "IONEX TEC node samples must be an array of sample objects",
-        ));
-    }
-    let samples = samples.unchecked_into::<js_sys::Array>();
+    let samples = crate::decode::array(
+        &samples,
+        "IONEX TEC node samples must be an array of sample objects",
+    )?;
     // The length is caller-controlled and need not describe any real rows:
     // `new Array(100_000_000)` states a hundred million and holds nothing. A
     // reservation made from it would ask the allocator for gigabytes before the
@@ -2255,8 +2165,8 @@ pub fn ionex_from_node_samples(
     // malformed row's `TypeError` reachable, and imposes no ceiling on a long
     // array that really does carry that many samples.
     let mut core_samples = Vec::new();
-    for index in 0..samples.length() {
-        let row = samples.get(index);
+    for index in 0..samples.length()? {
+        let row = samples.get(index)?;
         if !row.is_object() {
             return Err(type_error(&format!(
                 "IONEX TEC node sample {index} must be an object"
@@ -2868,53 +2778,34 @@ pub(crate) fn make_ecef_callback(
                 for component in xyz {
                     arguments.push(&JsValue::from_f64(*component));
                 }
-                let returned = match func.call1(&JsValue::NULL, &arguments) {
-                    Ok(value) => value,
-                    Err(thrown) => {
-                        // The thrown value itself, not a description of it, so a
-                        // caller can match on the very error it threw.
-                        record_failure(&slot, thrown);
-                        return NAN3;
-                    }
-                };
-                let Some(array) = returned.dyn_ref::<js_sys::Array>() else {
-                    record_failure(
-                        &slot,
-                        type_error(
-                            "ecefToLla must return an array of three numbers \
+                let read = || {
+                    let returned = func.call1(&JsValue::NULL, &arguments)?;
+                    let array = crate::decode::array(
+                        &returned,
+                        "ecefToLla must return an array of three numbers \
                              [longitudeDeg, latitudeDeg, altitudeM]",
-                        ),
-                    );
-                    return NAN3;
-                };
-                if array.length() != 3 {
-                    record_failure(
-                        &slot,
-                        type_error(&format!(
-                            "ecefToLla must return exactly 3 numbers, got {}",
-                            array.length()
-                        )),
-                    );
-                    return NAN3;
-                }
-                let mut out = [0.0f64; 3];
-                for (index, slot_out) in out.iter_mut().enumerate() {
-                    // `as_f64` accepts NaN, which the engine reads as the
-                    // deliberate "no pierce point" marker it documents.
-                    match array.get(index as u32).as_f64() {
-                        Some(value) => *slot_out = value,
-                        None => {
-                            record_failure(
-                                &slot,
-                                type_error(&format!(
-                                    "ecefToLla returned a non-numeric component at index {index}"
-                                )),
-                            );
-                            return NAN3;
-                        }
+                    )?;
+                    let length = array.length()?;
+                    if length != 3 {
+                        return Err(type_error(&format!(
+                            "ecefToLla must return exactly 3 numbers, got {length}"
+                        )));
                     }
-                }
-                out
+                    let mut out = [0.0f64; 3];
+                    for (index, component) in out.iter_mut().enumerate() {
+                        // NaN is the documented marker for no pierce point.
+                        *component = array.get(index as u32)?.as_f64().ok_or_else(|| {
+                            type_error(&format!(
+                                "ecefToLla returned a non-numeric component at index {index}"
+                            ))
+                        })?;
+                    }
+                    Ok(out)
+                };
+                read().unwrap_or_else(|error| {
+                    record_failure(&slot, error);
+                    NAN3
+                })
             });
             (callback, failure)
         }
@@ -3244,10 +3135,8 @@ export interface IonexHeader {
 }
 
 /**
- * A header as supplied to a constructor. `mappingFunction` and
- * `mappingDeclaration` are read presence-aware: omitting both states nothing,
- * and supplying both means they must agree, `null` beside a `DECLARED`
- * declaration included.
+ * A constructor ignores null or undefined mapping fields. When both
+ * mappingFunction and mappingDeclaration have values they must agree.
  *
  * A property named here that the object does not carry is an absence. Any other
  * own property, enumerable or not, is a `TypeError` naming it, so `stationCounts` is

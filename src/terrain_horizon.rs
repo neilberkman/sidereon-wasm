@@ -375,7 +375,7 @@ fn parse_station(value: JsValue) -> Result<CoreHorizonStation, JsValue> {
     match kind.as_str() {
         "itrf" => {
             let has_position_m =
-                js_sys::Reflect::has(&value, &JsValue::from_str("positionM")).unwrap_or(false);
+                js_sys::Reflect::has(&value, &JsValue::from_str("positionM"))?;
             if has_position_m {
                 reject_unknown_keys(&value, "itrf station", &["kind", "positionM"])?;
             } else {

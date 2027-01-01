@@ -10,7 +10,6 @@
 //! run the per-row loop inside Rust.
 
 use serde::Serialize;
-use wasm_bindgen::convert::TryFromJsValue;
 use wasm_bindgen::prelude::*;
 use wasm_bindgen::JsCast;
 
@@ -246,12 +245,12 @@ impl ExactEpochValue {
         if value.is_null() || value.is_undefined() {
             return Ok(None);
         }
+        let refused = || type_error(&format!("{field} must be an ExactEpoch instance or null"));
         let clone = js_sys::Reflect::get(value, &JsValue::from_str("clone"))?
             .dyn_into::<js_sys::Function>()
-            .map_err(|_| type_error(&format!("{field} must be an ExactEpoch instance or null")))?
+            .map_err(|_| refused())?
             .call0(value)?;
-        let epoch = ExactEpochValue::try_from_js_value(clone)
-            .map_err(|_| type_error(&format!("{field} must be an ExactEpoch instance or null")))?;
+        let epoch: Self = crate::handles::take(clone, refused)?;
         Ok(Some(epoch.inner))
     }
 
@@ -1893,12 +1892,11 @@ pub(crate) fn epoch_arg(value: &JsValue, name: &str) -> Result<CoreTimeScales, J
         return utc_time_scales(name, crate::error::i64_arg(unix_us.clone(), name)?);
     }
     let expected = "a bigint of unix microseconds, an Instant or a TimeScales";
-    let resolve = js_sys::Reflect::get(value, &JsValue::from_str("timeScales"))
-        .ok()
-        .and_then(|member| member.dyn_into::<js_sys::Function>().ok());
-    let scales = match resolve {
-        Some(resolve) => TimeScales::try_from_js_value(resolve.call0(value)?)
-            .map_err(|_| type_error(&format!("{name} must be {expected}")))?,
+    let resolve = crate::decode::member(value, "timeScales")?;
+    let scales = match resolve.dyn_ref::<js_sys::Function>() {
+        Some(resolve) => crate::handles::take(resolve.call0(value)?, || {
+            type_error(&format!("{name} must be {expected}"))
+        })?,
         None => crate::handles::copy_of::<TimeScales>(value, name, expected, "timeScales")?,
     };
     Ok(scales.inner)
@@ -1938,7 +1936,7 @@ pub(crate) fn polar_motions(
     value: JsValue,
     epochs: usize,
 ) -> Result<Vec<Option<PolarMotion>>, JsValue> {
-    if !js_sys::Array::is_array(&value) {
+    if !crate::decode::is_array(&value)? {
         return Ok(vec![polar_motion(value)?; epochs]);
     }
     let list: Vec<PolarMotionInput> = crate::decode::from_value(value)

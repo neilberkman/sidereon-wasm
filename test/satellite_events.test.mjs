@@ -413,6 +413,12 @@ test("postEventBroadcastSeed matches RTKLIB ephpos oracle and engine bit-for-bit
       const epochS = c[0] + oracleBits(c[1]);
       const requested = i > 0 ? epochS : undefined;
       using seed = postEventBroadcastSeed(nav005, maneuver, requested);
+      using omitted = postEventBroadcastSeed(nav005, maneuver, requested, {
+        orbitStepBoundM: null,
+        clockStepBoundS: null,
+        maxExtrapolationS: null,
+      });
+      assert.ok(omitted.equals(seed));
       assertSeedMatches(
         seed,
         ref.postEventSeedsOracle[i],
@@ -853,4 +859,42 @@ test("option overrides and SP3 flag detectors cover every option field and untes
   } finally {
     for (const e of g03OutageEvents) e.free();
   }
+});
+
+test("null event options use the same limits as omitted fields", () => {
+  const clocks = { thresholdSigmas: null, minStepS: null, minDifferences: null, gapFactor: null };
+  const samples = Array.from({ length: 30 }, (_, i) => ({
+    epochJ2000S: i * 30,
+    clockS: i > 20 ? 5e-9 : 0,
+  }));
+  using series = clockSeriesJumps("G01", samples, clocks);
+  using defaultSeries = clockSeriesJumps("G01", samples);
+  assert.ok(series.equals(defaultSeries));
+  using day4 = loadSp3(fixture("sp3/IGS0OPSFIN_20240040000_01D_15M_ORB_G03_G04_G05.SP3"));
+  using day5 = loadSp3(fixture("sp3/IGS0OPSFIN_20240050000_01D_15M_ORB_G03_G04_G05.SP3"));
+  using day6 = loadSp3(fixture("sp3/IGS0OPSFIN_20240060000_01D_15M_ORB_G03_G04_G05.SP3"));
+  const products = [day4, day5, day6];
+  using clock = sp3ClockEvents(products, clocks);
+  using defaultClock = sp3ClockEvents(products);
+  assert.ok(clock.equals(defaultClock));
+  using orbit = sp3OrbitEvents(products);
+  using nullFields = sp3OrbitEvents(products, {
+    gapFit: { sideS: null, minSideSamples: null, maxGapS: null, boundM: null, validity: null },
+  });
+  assert.ok(nullFields.equals(orbit));
+  // null itself leaves the fit out, so the events across the gap are missing.
+  using noGapFit = sp3OrbitEvents(products, { gapFit: null });
+  assert.ok(!noGapFit.equals(orbit));
+  for (const value of [false, true]) {
+    assert.throws(() => sp3OrbitEvents(products, { gapFit: value }), TypeError);
+    assert.throws(() => sp3OrbitEvents(products, { productDisagreementBoundM: value }), TypeError);
+  }
+  using nav = loadRinexNav(fixture("nav/BRDC00IGS_R_20240050000_01D_MN_G03_G04_G05.rnx"));
+  using broadcast = broadcastEvents(nav, {
+    orbitStepBoundM: null,
+    clockStepBoundS: null,
+    maxExtrapolationS: null,
+  });
+  using defaultBroadcast = broadcastEvents(nav);
+  assert.ok(broadcast.equals(defaultBroadcast));
 });

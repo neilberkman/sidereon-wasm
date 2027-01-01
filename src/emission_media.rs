@@ -110,13 +110,13 @@ fn check_lengths(satellites: &[GnssSatelliteId], epochs_j2000_s: &[f64]) -> Resu
 
 fn parse_vec4_finite(value: JsValue, name: &str) -> Result<[f64; 4], JsValue> {
     let values: Vec<f64> = if let Some(arr) = value.dyn_ref::<js_sys::Float64Array>() {
-        arr.to_vec()
-    } else if js_sys::Array::is_array(&value) {
-        let arr: js_sys::Array = value.unchecked_into();
-        let mut out = Vec::with_capacity(arr.length() as usize);
-        for index in 0..arr.length() {
+        crate::decode::numbers(arr)?
+    } else if crate::decode::is_array(&value)? {
+        let arr: crate::decode::InputArray = value.unchecked_into();
+        let mut out = Vec::new();
+        for index in 0..arr.length()? {
             let elem = arr
-                .get(index)
+                .get(index)?
                 .as_f64()
                 .ok_or_else(|| type_error(&format!("{name}[{index}] must be a number")))?;
             out.push(elem);
@@ -202,7 +202,7 @@ pub(crate) fn parse_ionosphere_option_with_hint<'a>(
             ))),
         };
     }
-    if !value.is_object() || js_sys::Array::is_array(&value) {
+    if !value.is_object() || crate::decode::is_array(&value)? {
         return Err(type_error(
             "options.ionosphere must be a boolean, null, or a tagged ionosphere model object",
         ));

@@ -270,37 +270,37 @@ impl ObservationEpochInput {
     }
 }
 
-fn observation_epochs(epochs: JsValue) -> Result<Vec<CycleSlipEpoch>, JsValue> {
-    let input: Vec<ObservationEpochInput> = crate::decode::from_value(epochs)
+fn observation_epochs(epochs: JsValue) -> Result<(js_sys::Array, Vec<CycleSlipEpoch>), JsValue> {
+    let (rows, input) = crate::decode::rows::<ObservationEpochInput>(epochs)
         .map_err(|e| type_error(&format!("invalid RTK epochs: {e}")))?;
     refuse_empty("epochs", input.is_empty(), "no epochs")?;
-    input
+    let epochs = input
         .iter()
         .enumerate()
         .map(|(index, epoch)| {
             epoch.check(Some(index))?;
             Ok(epoch.to_core())
         })
-        .collect()
+        .collect::<Result<_, JsValue>>()?;
+    Ok((rows, epochs))
 }
 
 /// The epochs of the caller as new objects with `members` in place of their own.
 fn replaced_epochs(
-    epochs: &JsValue,
+    rows: &js_sys::Array,
     members: Vec<Vec<(&str, JsValue)>>,
 ) -> Result<js_sys::Array, JsValue> {
-    let rows = js_sys::Array::from(epochs);
     if rows.length() as usize != members.len() {
         return Err(engine_error("the step gave another number of epochs"));
     }
     rows.iter()
         .zip(members)
         .map(|(row, members)| {
-            let copy = js_sys::Object::assign(&js_sys::Object::new(), row.unchecked_ref());
+            let copy = crate::decode::assign(&js_sys::Object::new(), &row)?;
             for (name, value) in members {
                 js_sys::Reflect::set(&copy, &JsValue::from_str(name), &value)?;
             }
-            Ok(JsValue::from(copy))
+            Ok(copy)
         })
         .collect()
 }
@@ -345,7 +345,7 @@ fn preparation(
         dropped_sats,
         split_arcs: split_arcs.iter().map(Into::into).collect(),
     })?;
-    Ok(js_sys::Object::assign(&out, rest.unchecked_ref()).into())
+    crate::decode::assign(&out, &rest)
 }
 
 // --- cycle slips and smoothing ------------------------------------------------
@@ -367,7 +367,7 @@ pub fn prepare_rtk_cycle_slips(
         .map_err(|e| type_error(&format!("invalid cycle slip policy: {e}")))?;
     let policy = CycleSlipPolicyInput::of(policy.as_ref())
         .ok_or_else(|| type_error("the policy \"none\" leaves nothing to do"))?;
-    let input = observation_epochs(epochs.clone())?;
+    let (rows, input) = observation_epochs(epochs)?;
     let prepared =
         prepare_cycle_slip_baseline_epochs(&input, policy).map_err(|e| cycle_slip_error(&e))?;
     let members = prepared
@@ -376,7 +376,7 @@ pub fn prepare_rtk_cycle_slips(
         .map(observation_members)
         .collect::<Result<_, _>>()?;
     preparation(
-        replaced_epochs(&epochs, members)?,
+        replaced_epochs(&rows, members)?,
         prepared.dropped_sats,
         &prepared.split_arcs,
     )
@@ -489,7 +489,7 @@ pub fn prepare_dual_frequency_rtk_cycle_slips(
         .unwrap_or_default()
         .to_core()?
         .ok_or_else(|| type_error("the policy \"none\" leaves nothing to do"))?;
-    let input: Vec<DualEpochInput> = crate::decode::from_value(epochs.clone())
+    let (rows, input) = crate::decode::rows::<DualEpochInput>(epochs)
         .map_err(|e| type_error(&format!("invalid dual-frequency RTK epochs: {e}")))?;
     refuse_empty("epochs", input.is_empty(), "no epochs")?;
     let keyed = input
@@ -501,7 +501,6 @@ pub fn prepare_dual_frequency_rtk_cycle_slips(
             "epochSortKey is stated for some epochs only; state it for all or for none",
         ));
     }
-    let rows = js_sys::Array::from(&epochs);
     let core = input
         .iter()
         .enumerate()
@@ -525,7 +524,7 @@ pub fn prepare_dual_frequency_rtk_cycle_slips(
         .map(dual_members)
         .collect::<Result<_, _>>()?;
     preparation(
-        replaced_epochs(&epochs, members)?,
+        replaced_epochs(&rows, members)?,
         prepared.dropped_sats,
         &prepared.split_arcs,
     )
@@ -543,7 +542,7 @@ pub fn smooth_rtk_code(
     hatch_window_cap: f64,
 ) -> Result<JsValue, JsValue> {
     let cap = crate::error::index_arg(hatch_window_cap, "hatchWindowCap")?;
-    let input = observation_epochs(epochs.clone())?;
+    let (rows, input) = observation_epochs(epochs)?;
     let smoothed = hatch_smooth_baseline_code_epochs(&input, cap).map_err(|error| match error {
         CodeSmoothingError::InvalidWindowCap => range_error("hatchWindowCap must be at least 1"),
     })?;
@@ -551,7 +550,7 @@ pub fn smooth_rtk_code(
         .into_iter()
         .map(observation_members)
         .collect::<Result<_, _>>()?;
-    Ok(replaced_epochs(&epochs, members)?.into())
+    Ok(replaced_epochs(&rows, members)?.into())
 }
 
 // --- satellites -------------------------------------------------------------

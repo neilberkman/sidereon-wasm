@@ -2516,13 +2516,13 @@ fn read_vec3_prop(obj: &JsValue, key: &str, container: &str) -> Result<[f64; 3],
     let val = js_sys::Reflect::get(obj, &JsValue::from_str(key))?;
     let label = format!("{container}.{key}");
     let values: Vec<f64> = if let Some(arr) = val.dyn_ref::<js_sys::Float64Array>() {
-        arr.to_vec()
-    } else if js_sys::Array::is_array(&val) {
-        let arr: js_sys::Array = val.unchecked_into();
-        let mut out = Vec::with_capacity(arr.length() as usize);
-        for i in 0..arr.length() {
+        crate::decode::numbers(arr)?
+    } else if crate::decode::is_array(&val)? {
+        let arr: crate::decode::InputArray = val.unchecked_into();
+        let mut out = Vec::new();
+        for i in 0..arr.length()? {
             let elem = arr
-                .get(i)
+                .get(i)?
                 .as_f64()
                 .ok_or_else(|| type_error(&format!("{label}[{i}] must be a number")))?;
             out.push(elem);
@@ -2605,7 +2605,7 @@ pub fn observe_from_body_surface(
         SpkKernels,
     >,
 ) -> Result<BodySurfaceObservation, JsValue> {
-    if !target.is_object() || target.is_null() || js_sys::Array::is_array(&target) {
+    if !target.is_object() || target.is_null() || crate::decode::is_array(&target)? {
         return Err(type_error("target must be a tagged BodyTarget object"));
     }
     let kind = js_sys::Reflect::get(&target, &JsValue::from_str("kind"))?

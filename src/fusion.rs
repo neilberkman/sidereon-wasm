@@ -1214,7 +1214,7 @@ pub(crate) enum ImuSpecInput {
     Object(ImuSpecObjectInput),
 }
 
-crate::decode::decode_by_type!(ImuSpecInput, "a string or an object", is_text => Preset, is_object => Object);
+crate::decode::decode_by_type!(ImuSpecInput, "a string or an object", Text => Preset, Object => Object);
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]

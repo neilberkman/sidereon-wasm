@@ -121,7 +121,8 @@ function ownerRevision(inFlight, heartbeat) {
 /** The stated options. Refuses a property that is not in `known` by name. */
 function statedOptions(options, known, OptionsError) {
   if (options === undefined || options === null) return {};
-  if (typeof options !== "object" || Array.isArray(options)) throw new OptionsError();
+  if (Array.isArray(options)) throw new OptionsError("options must be an object, got an array");
+  if (typeof options !== "object") throw new OptionsError();
   for (const key of Object.getOwnPropertyNames(options)) {
     if (!known.includes(key)) {
       throw new OptionsError(`unknown property '${key}'; expected one of ${known.join(", ")}`);

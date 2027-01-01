@@ -822,7 +822,7 @@ fn integer_property(
 /// The fields' ranges are checked here; whether they name an epoch is the
 /// engine's to decide in the relevant time scale.
 fn civil_epoch_from_js(value: &JsValue, path: &str) -> Result<CoreClockEpoch, JsValue> {
-    if !value.is_object() {
+    if !value.is_object() || crate::decode::is_array(value)? {
         return Err(type_error(&format!(
             "{path} must be a ClockEpoch or an object with year, month, day, hour, minute and second"
         )));
@@ -849,14 +849,14 @@ fn civil_epoch_from_js(value: &JsValue, path: &str) -> Result<CoreClockEpoch, Js
 /// Read an array or `Float64Array` of numbers.
 fn numbers_from_js(value: &JsValue, path: &str) -> Result<Vec<f64>, JsValue> {
     if let Some(array) = value.dyn_ref::<js_sys::Float64Array>() {
-        return Ok(array.to_vec());
+        return crate::decode::numbers(array);
     }
-    if !js_sys::Array::is_array(value) {
+    if !crate::decode::is_array(value)? {
         return Err(type_error(&format!(
             "{path} must be an array or Float64Array of numbers"
         )));
     }
-    js_sys::Array::from(value)
+    crate::decode::array_from(value)?
         .iter()
         .enumerate()
         .map(|(index, item)| {
@@ -867,10 +867,10 @@ fn numbers_from_js(value: &JsValue, path: &str) -> Result<Vec<f64>, JsValue> {
 }
 
 fn array_from_js(value: &JsValue, path: &str) -> Result<js_sys::Array, JsValue> {
-    if !js_sys::Array::is_array(value) {
+    if !crate::decode::is_array(value)? {
         return Err(type_error(&format!("{path} must be an array")));
     }
-    Ok(js_sys::Array::from(value))
+    crate::decode::array_from(value)
 }
 
 fn string_property(object: &JsValue, path: &str, key: &str) -> Result<String, JsValue> {

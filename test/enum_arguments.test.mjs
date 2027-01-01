@@ -147,3 +147,12 @@ test("a value in a list of pairs is named by its place", () => {
     message: /^terms\[0\] must be an array/,
   });
 });
+
+test("repeated pairs enable each empirical term once", () => {
+  const pairs = s
+    .rtnAxisAll()
+    .flatMap((axis) => s.empiricalHarmonicAll().map((harmonic) => [axis, harmonic]));
+  using selected = s.EmpiricalRtnAcceleration.withZeroTerms([[-0, -0], ...pairs, ...pairs]);
+  using all = s.EmpiricalRtnAcceleration.allTerms();
+  assert.deepEqual(selected.terms(), all.terms());
+});

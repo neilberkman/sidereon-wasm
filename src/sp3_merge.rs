@@ -429,9 +429,9 @@ fn reject_unknown_object_fields(
 ) -> Result<(), JsValue> {
     let object = value
         .dyn_ref::<js_sys::Object>()
-        .filter(|_| !js_sys::Array::is_array(value))
+        .filter(|_| matches!(crate::decode::is_array(value), Ok(false)))
         .ok_or_else(|| type_error(&format!("{context} must be an object")))?;
-    for key in js_sys::Object::keys(object).iter() {
+    for key in crate::decode::keys(object)?.iter() {
         let key = key
             .as_string()
             .ok_or_else(|| type_error(&format!("{context} has a non-string field")))?;
@@ -443,10 +443,10 @@ fn reject_unknown_object_fields(
 }
 
 fn validate_artifact_object_fields(contributors: &JsValue) -> Result<(), JsValue> {
-    if !js_sys::Array::is_array(contributors) {
+    if !crate::decode::is_array(contributors)? {
         return Err(type_error("SP3 artifact identities must be an array"));
     }
-    let contributors = js_sys::Array::from(contributors);
+    let contributors = crate::decode::array_from(contributors)?;
     for (index, artifact) in contributors.iter().enumerate() {
         let context = format!("contributors[{index}]");
         reject_unknown_object_fields(&artifact, ARTIFACT_FIELDS, &context)?;
@@ -662,7 +662,7 @@ fn merge_options_from_js(options: JsValue) -> Result<MergeOptions, JsValue> {
     let input: MergeOptionsInput = if options.is_undefined() || options.is_null() {
         MergeOptionsInput::default()
     } else {
-        let verify_val = if options.is_object() && !js_sys::Array::is_array(&options) {
+        let verify_val = if options.is_object() && !crate::decode::is_array(&options)? {
             js_sys::Reflect::get(&options, &JsValue::from_str("verifyContinuity"))?
         } else {
             JsValue::UNDEFINED

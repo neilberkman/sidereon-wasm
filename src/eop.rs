@@ -646,13 +646,10 @@ struct LeapSecondEntryInput {
 }
 
 pub(crate) fn parse_ut1_entries_js(value: JsValue) -> Result<Vec<Ut1Entry>, JsValue> {
-    if !js_sys::Array::is_array(&value) {
-        return Err(type_error("ut1Entries must be an array of { mjd, ut1Utc }"));
-    }
-    let array = value.unchecked_into::<js_sys::Array>();
-    let mut out = Vec::with_capacity(array.length() as usize);
-    for i in 0..array.length() {
-        let item = array.get(i);
+    let array = crate::decode::array(&value, "ut1Entries must be an array of { mjd, ut1Utc }")?;
+    let mut out = Vec::new();
+    for i in 0..array.length()? {
+        let item = array.get(i)?;
         reject_unknown_keys(&item, "Ut1Entry", &["mjd", "ut1Utc"])?;
         let parsed: Ut1EntryInput = crate::decode::part_from_value(item)
             .map_err(|e| type_error(&format!("invalid Ut1Entry at index {i}: {e}")))?;
@@ -682,15 +679,13 @@ pub(crate) fn parse_leap_second_entries_js(
             }
         }
     }
-    if !js_sys::Array::is_array(&value) {
-        return Err(type_error(
-            "leapSeconds must be a LeapSecondFile or an array of { mjd, taiUtc }",
-        ));
-    }
-    let array = value.unchecked_into::<js_sys::Array>();
-    let mut out = Vec::with_capacity(array.length() as usize);
-    for i in 0..array.length() {
-        let item = array.get(i);
+    let array = crate::decode::array(
+        &value,
+        "leapSeconds must be a LeapSecondFile or an array of { mjd, taiUtc }",
+    )?;
+    let mut out = Vec::new();
+    for i in 0..array.length()? {
+        let item = array.get(i)?;
         reject_unknown_keys(&item, "LeapSecondEntry", &["mjd", "taiUtc"])?;
         let parsed: LeapSecondEntryInput = crate::decode::part_from_value(item)
             .map_err(|e| type_error(&format!("invalid LeapSecondEntry at index {i}: {e}")))?;

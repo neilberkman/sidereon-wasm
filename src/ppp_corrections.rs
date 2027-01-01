@@ -460,10 +460,10 @@ fn validate_object_array_keys(
     if val.is_undefined() || val.is_null() {
         return Ok(());
     }
-    if !js_sys::Array::is_array(&val) {
+    if !crate::decode::is_array(&val)? {
         return Err(type_error(&format!("{prop} must be an array")));
     }
-    let arr = js_sys::Array::from(&val);
+    let arr = crate::decode::array_from(&val)?;
     for i in 0..arr.length() {
         reject_unknown_keys(&arr.get(i), entry_label, known)?;
     }
@@ -526,8 +526,8 @@ fn validate_ppp_nested_option_keys(options: &JsValue) -> Result<(), JsValue> {
         &["freq1Label", "freq1Hz", "freq2Label", "freq2Hz", "antennas"],
     )? {
         let antennas = js_sys::Reflect::get(&ant_opts, &JsValue::from_str("antennas"))?;
-        if !antennas.is_undefined() && !antennas.is_null() && js_sys::Array::is_array(&antennas) {
-            let arr = js_sys::Array::from(&antennas);
+        if !antennas.is_undefined() && !antennas.is_null() && crate::decode::is_array(&antennas)? {
+            let arr = crate::decode::array_from(&antennas)?;
             for i in 0..arr.length() {
                 let ant = arr.get(i);
                 reject_unknown_keys(

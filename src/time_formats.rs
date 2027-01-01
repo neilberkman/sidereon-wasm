@@ -648,7 +648,7 @@ fn parse_iso8601_precision(value: JsValue) -> Result<CoreIso8601Precision, JsVal
         let digits = u8_arg(num, "precision")?;
         return Ok(CoreIso8601Precision::Fixed(digits));
     }
-    if value.is_object() && !value.is_null() && !js_sys::Array::is_array(&value) {
+    if value.is_object() && !value.is_null() && !crate::decode::is_array(&value)? {
         let kind = js_sys::Reflect::get(&value, &JsValue::from_str("kind"))?
             .as_string()
             .ok_or_else(|| type_error("precision.kind must be \"full\" or \"fixed\""))?;
@@ -1088,7 +1088,7 @@ pub(crate) fn parse_cds_epoch(value: JsValue) -> Result<CoreCdsEpoch, JsValue> {
             ))),
         };
     }
-    if !value.is_object() || value.is_null() || js_sys::Array::is_array(&value) {
+    if !value.is_object() || value.is_null() || crate::decode::is_array(&value)? {
         return Err(type_error(
             "CdsEpoch must be \"standard1958\" or a tagged object",
         ));
@@ -1128,7 +1128,7 @@ fn parse_cds_submillis(value: JsValue) -> Result<CoreCdsSubmillis, JsValue> {
             ))),
         };
     }
-    if !value.is_object() || js_sys::Array::is_array(&value) {
+    if !value.is_object() || crate::decode::is_array(&value)? {
         return Err(type_error(
             "CdsSubmillis must be \"none\", null, or a tagged object",
         ));
@@ -1178,7 +1178,7 @@ pub(crate) fn parse_cuc_epoch(value: JsValue) -> Result<CoreCucEpoch, JsValue> {
             ))),
         };
     }
-    if !value.is_object() || value.is_null() || js_sys::Array::is_array(&value) {
+    if !value.is_object() || value.is_null() || crate::decode::is_array(&value)? {
         return Err(type_error(
             "CucEpoch must be \"standard1958Tai\" or a tagged object",
         ));
@@ -1626,7 +1626,7 @@ fn parse_cuc_p_field_input(value: JsValue) -> Result<Option<CoreCcsdsCucPField>,
     if value.is_undefined() || value.is_null() {
         return Ok(None);
     }
-    if !value.is_object() || js_sys::Array::is_array(&value) {
+    if !value.is_object() || crate::decode::is_array(&value)? {
         return Err(type_error(
             "implicitPField must be a CcsdsCucPField or an object",
         ));

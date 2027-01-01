@@ -254,7 +254,7 @@ fn parse_tropo_model(value: JsValue) -> Result<TropoModel, JsValue> {
             ))),
         };
     }
-    if !value.is_object() || js_sys::Array::is_array(&value) {
+    if !value.is_object() || crate::decode::is_array(&value)? {
         return Err(type_error(
             "TropoModel must be \"saastamoinen\", \"zwdAltitudeScaled\", or a tagged object",
         ));
@@ -293,7 +293,7 @@ pub(crate) fn parse_mapping_model(value: JsValue) -> Result<MappingModel, JsValu
             ))),
         };
     }
-    if !value.is_object() || js_sys::Array::is_array(&value) {
+    if !value.is_object() || crate::decode::is_array(&value)? {
         return Err(type_error(
             "MappingModel must be \"niell\" or a tagged object",
         ));

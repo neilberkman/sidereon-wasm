@@ -774,8 +774,7 @@ impl ArcEpochInput {
 }
 
 fn parse_arc_epochs(value: JsValue) -> Result<Vec<ArcEpochInput>, JsValue> {
-    let rows = js_sys::Array::from(&value);
-    let mut epochs: Vec<ArcEpochInput> = crate::decode::from_value(value)
+    let (rows, mut epochs) = crate::decode::rows::<ArcEpochInput>(value)
         .map_err(|error| type_error(&format!("invalid RTK arc epochs: {error}")))?;
     for (index, epoch) in epochs.iter_mut().enumerate() {
         let row = rows.get(index as u32);
@@ -850,7 +849,7 @@ enum NoAziPcvSampleInput {
     Object(NoAziPcvSampleObject),
 }
 
-crate::decode::decode_by_type!(NoAziPcvSampleInput, "a pair or an object", is_list => Tuple, is_object => Object);
+crate::decode::decode_by_type!(NoAziPcvSampleInput, "a pair or an object", List => Tuple, Object => Object);
 
 #[derive(Deserialize)]
 #[serde(rename(deserialize = "record"))]
@@ -877,7 +876,7 @@ enum AziPcvSampleInput {
     Object(AziPcvSampleObject),
 }
 
-crate::decode::decode_by_type!(AziPcvSampleInput, "a triple or an object", is_list => Tuple, is_object => Object);
+crate::decode::decode_by_type!(AziPcvSampleInput, "a triple or an object", List => Tuple, Object => Object);
 
 #[derive(Deserialize)]
 #[serde(rename(deserialize = "record"))]
@@ -1288,8 +1287,7 @@ impl DualFrequencyArcEpochInput {
 fn parse_dual_frequency_arc_epochs(
     value: JsValue,
 ) -> Result<Vec<DualFrequencyArcEpochInput>, JsValue> {
-    let rows = js_sys::Array::from(&value);
-    let mut epochs: Vec<DualFrequencyArcEpochInput> = crate::decode::from_value(value)
+    let (rows, mut epochs) = crate::decode::rows::<DualFrequencyArcEpochInput>(value)
         .map_err(|error| type_error(&format!("invalid dual-frequency RTK arc epochs: {error}")))?;
     for (index, epoch) in epochs.iter_mut().enumerate() {
         let row = rows.get(index as u32);
@@ -1311,7 +1309,7 @@ fn attach_exact_epoch_rows(
     prediction_key: Option<&str>,
 ) -> Result<JsValue, JsValue> {
     let rows = js_sys::Reflect::get(&output, &JsValue::from_str("epochs"))?;
-    let rows = js_sys::Array::from(&rows);
+    let rows = crate::decode::array_from(&rows)?;
     for (index, (gap_epoch, prediction_epoch)) in epochs.enumerate() {
         let row = rows.get(index as u32);
         if let Some(key) = gap_key {
@@ -2993,24 +2991,24 @@ enum WideLaneFixedArcRequestInput {
     Flat(Box<RinexWideLaneFixedBaselineConfigInput>),
 }
 
-impl<'de> Deserialize<'de> for WideLaneFixedArcRequestInput {
-    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
-        let value = crate::decode::kept(deserializer)?;
+impl WideLaneFixedArcRequestInput {
+    fn read(value: JsValue) -> Result<Self, JsValue> {
         // Only the structured form has these properties.
-        let structured = ["wideLane", "ionosphereFree", "solve"].iter().any(|key| {
-            js_sys::Reflect::get(&value, &JsValue::from_str(key))
-                .is_ok_and(|part| !part.is_undefined() && !part.is_null())
-        });
+        let mut structured = false;
+        for key in ["wideLane", "ionosphereFree", "solve"] {
+            if !crate::decode::member(&value, key)?.is_null_or_undefined() {
+                structured = true;
+                break;
+            }
+        }
         if structured {
             crate::decode::from_value(value).map(Self::Structured)
         } else {
             crate::decode::from_value(value).map(Self::Flat)
         }
-        .map_err(serde::de::Error::custom)
+        .map_err(|e| type_error(&format!("invalid wide-lane fixed RTK config: {e}")))
     }
-}
 
-impl WideLaneFixedArcRequestInput {
     fn to_core(&self) -> Result<RtkWideLaneFixedArcConfig, JsValue> {
         match self {
             Self::Structured(cfg) => cfg.to_core(),
@@ -3031,8 +3029,7 @@ pub fn solve_wide_lane_fixed_rtk_arc_js(
     config: JsValue,
 ) -> Result<JsValue, JsValue> {
     let epochs = parse_dual_frequency_arc_epochs(epochs)?;
-    let cfg: WideLaneFixedArcRequestInput = crate::decode::from_value(config)
-        .map_err(|e| type_error(&format!("invalid wide-lane fixed RTK config: {e}")))?;
+    let cfg = WideLaneFixedArcRequestInput::read(config)?;
     let core_epochs: Vec<_> = epochs
         .iter()
         .map(DualFrequencyArcEpochInput::to_core)

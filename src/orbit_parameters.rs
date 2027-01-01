@@ -315,24 +315,14 @@ impl OrbitParameterCovariance {
 }
 
 fn parse_force_parameter_scales_js(value: &JsValue) -> Result<BTreeMap<String, f64>, JsValue> {
-    if !is_plain_js_object(value) {
-        return Err(type_error("forceParameterScales must be an object"));
-    }
-    let obj = js_sys::Object::from(value.clone());
-    let keys = js_sys::Object::keys(&obj);
     let mut out = BTreeMap::new();
-    for idx in 0..keys.length() {
-        let key_js = keys.get(idx);
-        let key = key_js
-            .as_string()
-            .ok_or_else(|| type_error("forceParameterScales keys must be strings"))?;
-        let val = js_sys::Reflect::get(value, &key_js)
-            .map_err(|_| type_error(&format!("could not read forceParameterScales.{key}")))?;
+    crate::decode::properties(value, "forceParameterScales", |key, val| {
         let scale = val
             .as_f64()
             .ok_or_else(|| type_error(&format!("forceParameterScales.{key} must be a number")))?;
         out.insert(key, scale);
-    }
+        Ok(())
+    })?;
     Ok(out)
 }
 
@@ -644,12 +634,12 @@ fn parse_estimated_parameters_js(value: &JsValue) -> Result<Vec<String>, JsValue
     if value.is_undefined() || value.is_null() {
         return Ok(Vec::new());
     }
-    if !js_sys::Array::is_array(value) {
+    if !crate::decode::is_array(value)? {
         return Err(type_error(
             "estimatedParameters must be an array of strings",
         ));
     }
-    let array = js_sys::Array::from(value);
+    let array = crate::decode::array_from(value)?;
     let mut out = Vec::with_capacity(array.length() as usize);
     for idx in 0..array.length() {
         let token = array
@@ -1145,13 +1135,13 @@ export interface NormalizedQrOptionsInput {
     qrThreshold?: number | null;
     covarianceThreshold?: number | null;
     maxEvaluations?: number | null;
-    forceParameterScales?: Record<string, number> | null;
+    forceParameterScales?: NamedValues<number> | null;
 }
 
 /** Controls for a force-parameter fit. */
 export interface OrbitParameterFitInput {
     forceModel?: NumericalForceModel | null;
-    additionalForces?: readonly ForceModel[];
+    additionalForces?: readonly ForceModel[] | null;
     drag?: NumericalDragOptions | null;
     spaceWeather?: SpaceWeatherSourceInput | null;
     estimatedParameters?: string[] | null;

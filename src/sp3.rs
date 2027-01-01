@@ -733,7 +733,7 @@ pub(crate) fn residual_tolerance_from_js(
         )));
     }
     // None of these has the properties, so each would count as "all defaults".
-    if js_sys::Array::is_array(&orbit_residual_tolerance)
+    if crate::decode::is_array(&orbit_residual_tolerance)?
         || orbit_residual_tolerance.is_instance_of::<js_sys::Map>()
         || orbit_residual_tolerance.is_instance_of::<js_sys::Set>()
         || orbit_residual_tolerance.is_instance_of::<js_sys::Date>()
@@ -793,7 +793,7 @@ fn parse_speed_bound_js(value: JsValue) -> Result<Option<Option<SpeedBound>>, Js
             &label,
         )?))));
     }
-    if value.is_object() && !js_sys::Array::is_array(&value) {
+    if value.is_object() && !crate::decode::is_array(&value)? {
         crate::error::reject_unknown_keys(&value, "speedBound", &["explicitMaxSpeedMS"])?;
         let speed_val = js_sys::Reflect::get(&value, &JsValue::from_str("explicitMaxSpeedMS"))?;
         let speed = speed_val

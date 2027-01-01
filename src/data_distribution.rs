@@ -347,27 +347,35 @@ pub(crate) fn product_datetime_before(value: &js_sys::Date) -> Result<ProductDat
     product_datetime(value, f64::floor)
 }
 
+#[wasm_bindgen]
+extern "C" {
+    #[wasm_bindgen(catch, js_name = __dateNumber)]
+    fn date_number(date: &js_sys::Date, method: &str) -> Result<f64, JsValue>;
+}
+
 fn product_datetime(
     value: &js_sys::Date,
     round: fn(f64) -> f64,
 ) -> Result<ProductDateTime, JsValue> {
-    let milliseconds = value.get_time();
+    let milliseconds = date_number(value, "getTime")?;
     if !milliseconds.is_finite() {
         return Err(type_error("the time must be a valid Date"));
     }
     let rounded = js_sys::Date::new(&JsValue::from_f64(round(milliseconds / 1_000.0) * 1_000.0));
-    let year = i32::try_from(rounded.get_utc_full_year())
+    let part = |method| date_number(&rounded, method).map(|n| n as u32);
+    let year = i32::try_from(part("getUTCFullYear")?)
         .map_err(|_| type_error("the time has an unsupported UTC year"))?;
-    let month = u8::try_from(rounded.get_utc_month() + 1)
-        .map_err(|_| type_error("the time has an unsupported UTC month"))?;
-    let day = u8::try_from(rounded.get_utc_date())
-        .map_err(|_| type_error("the time has an unsupported UTC day"))?;
-    let hour = u8::try_from(rounded.get_utc_hours())
-        .map_err(|_| type_error("the time has an unsupported UTC hour"))?;
-    let minute = u8::try_from(rounded.get_utc_minutes())
-        .map_err(|_| type_error("the time has an unsupported UTC minute"))?;
-    let second = u8::try_from(rounded.get_utc_seconds())
-        .map_err(|_| type_error("the time has an unsupported UTC second"))?;
+    let field = |method, name| {
+        u8::try_from(part(method)?)
+            .map_err(|_| type_error(&format!("the time has an unsupported UTC {name}")))
+    };
+    let month = field("getUTCMonth", "month")?
+        .checked_add(1)
+        .ok_or_else(|| type_error("the time has an unsupported UTC month"))?;
+    let day = field("getUTCDate", "day")?;
+    let hour = field("getUTCHours", "hour")?;
+    let minute = field("getUTCMinutes", "minute")?;
+    let second = field("getUTCSeconds", "second")?;
     let date = ProductDate::new(year, month, day).map_err(engine_error)?;
     ProductDateTime::new(date, hour, minute, second).map_err(engine_error)
 }

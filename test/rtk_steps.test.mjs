@@ -35,6 +35,21 @@ const ids = (prepared, side, satellite) =>
     found[side].filter((row) => row.satelliteId === satellite).map((row) => row.ambiguityId),
   );
 
+test("preparing and smoothing epochs reuse each row of a single-use iterable", () => {
+  const epochs = [epoch(["G01"], { name: "one" }), epoch(["G01"], { name: "two" })];
+  for (const run of [s.prepareRtkCycleSlips, (rows) => s.smoothRtkCode(rows, 10)]) {
+    let reads = 0;
+    class Rows {
+      get [Symbol.iterator]() {
+        assert.equal(++reads, 1);
+        return epochs.values.bind(epochs);
+      }
+    }
+    assert.deepEqual(run(new Rows()), run(epochs));
+    assert.equal(reads, 1);
+  }
+});
+
 test("the policies at a cycle slip", () => {
   const sats = ["G01", "G02"];
   const epochs = [epoch(sats, { name: "a" }), epoch(sats, { slip: "G02" }), epoch(sats)];

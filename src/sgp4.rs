@@ -3473,17 +3473,14 @@ impl FleetExactPass {
 fn parse_element_set_list(
     elements_list: JsValue,
 ) -> Result<Vec<sidereon_core::astro::sgp4::ElementSet>, JsValue> {
-    use wasm_bindgen::JsCast;
-    if !js_sys::Array::is_array(&elements_list) {
-        return Err(type_error(
-            "elementsList must be an array of ElementSet objects",
-        ));
-    }
-    let array = elements_list.unchecked_ref::<js_sys::Array>();
-    let mut out = Vec::with_capacity(array.length() as usize);
-    for i in 0..array.length() {
+    let array = crate::decode::array(
+        &elements_list,
+        "elementsList must be an array of ElementSet objects",
+    )?;
+    let mut out = Vec::new();
+    for i in 0..array.length()? {
         out.push(crate::tca::parse_element_set(
-            array.get(i),
+            array.get(i)?,
             &format!("elementsList[{i}]"),
         )?);
     }

@@ -707,7 +707,7 @@ interface SampledPropagationRequest extends IntegratorOptions {
      */
     muKm3S2?: number | null;
     /** Forces summed after the configured gravity and drag, in array order. */
-    additionalForces?: readonly ForceModel[];
+    additionalForces?: readonly ForceModel[] | null;
 }
 
 /** Cartesian trajectory input with optional gravity, drag, context and additional forces. */
@@ -753,7 +753,7 @@ export interface StatePropagationOptions {
      */
     denseOutput?: boolean | null;
     /** Forces summed after the configured gravity and drag, in array order. */
-    additionalForces?: readonly ForceModel[];
+    additionalForces?: readonly ForceModel[] | null;
 }
 
 /** Force and integration configuration for a numerical propagator. */

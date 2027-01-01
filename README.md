@@ -564,10 +564,38 @@ configured drag with a weather table (optionally paired with a lookup policy or
 fixed indices). The engine evaluates additional forces in array order after
 built-in forces and drag.
 
-Options objects refuse an unknown, misspelled or misplaced name with a
-`TypeError` that names it, at every depth, and `null` counts as not stated. Data
-records such as observations, samples, stations and messages may have further
-properties; a misspelled optional field of a record has no effect.
+Use an object with named fields for options. Unknown options raise a
+`TypeError` naming the property, including in nested options. Data records
+such as observations, samples, stations and messages may have extra fields.
+A misspelled optional field on a data record has no effect.
+
+An option or named entry set to `null` or `undefined` normally counts as omitted.
+The exceptions for `null` are disabling SP3 speed or residual checks
+(`orbitClass`/`speedBound`, `residualToleranceM`, `holdOutToleranceM` or
+`orbitResidualTolerance` without another limit), leaving out the gap fit
+(`gapFit`) or the product comparison (`productDisagreementBoundM`) of
+`sp3OrbitEvents`, disabling media ionosphere corrections, deleting RINEX header
+fields and retaining explicit scenario data.
+
+SP3 limits by system or satellite, force parameter scales and satellite clock
+series accept a plain object, a `Map` or a `Set` of pairs. Each pair needs both
+slots, even when its value is `null` or `undefined`. Here `product` is a loaded
+SP3 product and `s` is the package namespace.
+
+```js
+const limits = { minSemiMajorAxisM: 2.6e7, maxEccentricity: 0.03 };
+product.checkContinuity(undefined, undefined, undefined, {
+  systems: new Map([["G", limits]]),
+  satellites: new Set([["G02", limits], ["G03", null]]),
+});
+using qr = new s.NormalizedQrOptions({
+  forceParameterScales: new Set([["srp.cr", 0.5]]),
+});
+using clocks = new s.PppSatelliteClockCorrections(
+  new Map([["G01", [[0, 0], [1, 0.05]]]]),
+);
+```
+
 A known option that the chosen mode does not use is refused as well: `fScale` with
 the linear loss, `zonal` with `kind: "two_body"`, `relTol` with Dormand–Prince
 8(5,3), other ionosphere coefficients beside `sbasIono`, `met` with

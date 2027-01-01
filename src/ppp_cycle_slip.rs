@@ -1,7 +1,7 @@
 //! Precise-positioning cycle-slip detection and dual-frequency preparation.
 
 use serde::{Deserialize, Serialize};
-use wasm_bindgen::{prelude::*, JsCast};
+use wasm_bindgen::prelude::*;
 
 use sidereon_core::carrier_phase::{CarrierPhaseError, CycleSlipOptions, SlipReason};
 use sidereon_core::combinations::IonosphereFreeError;
@@ -71,13 +71,10 @@ fn observation(value: JsValue) -> Result<DualFrequencyObservation, JsValue> {
 }
 
 fn epochs(value: JsValue) -> Result<Vec<DualFrequencyEpoch>, JsValue> {
-    let array = value
-        .dyn_into::<js_sys::Array>()
-        .map_err(|_| type_error("PPP dual-frequency epochs must be an array"))?;
-    array
-        .iter()
-        .enumerate()
-        .map(|(index, value)| {
+    let array = crate::decode::array(&value, "PPP dual-frequency epochs must be an array")?;
+    (0..array.length()?)
+        .map(|index| {
+            let value = array.get(index)?;
             let input: EpochInput =
                 from_js(value.clone(), &format!("PPP dual-frequency epoch {index}"))?;
             let exact = js_sys::Reflect::get(&value, &JsValue::from_str("gapEpoch"))?;
@@ -687,13 +684,10 @@ struct FloatEpochInput {
     observations: Vec<FloatObsInput>,
 }
 fn float_epochs(value: JsValue) -> Result<Vec<FloatCycleSlipEpoch>, JsValue> {
-    let array = value
-        .dyn_into::<js_sys::Array>()
-        .map_err(|_| type_error("PPP float cycle-slip epochs must be an array"))?;
-    array
-        .iter()
-        .enumerate()
-        .map(|(i, v)| {
+    let array = crate::decode::array(&value, "PPP float cycle-slip epochs must be an array")?;
+    (0..array.length()?)
+        .map(|i| {
+            let v = array.get(i)?;
             let input: FloatEpochInput =
                 from_js(v.clone(), &format!("PPP float cycle-slip epoch {i}"))?;
             let exact = js_sys::Reflect::get(&v, &JsValue::from_str("gapEpoch"))?;

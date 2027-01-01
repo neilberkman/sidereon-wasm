@@ -100,6 +100,28 @@ copied_by_calls!(
     VariationalEpoch
 );
 
+#[wasm_bindgen]
+extern "C" {
+    #[wasm_bindgen(js_name = __catchNextHandle)]
+    fn catch_next_handle();
+}
+
+/// Only an individual conversion can take an exception from the loader.
+/// Array elements share the same class conversion but have no such caller.
+pub(crate) fn take<T: TryFromJsValue>(
+    value: JsValue,
+    refused: impl FnOnce() -> JsValue,
+) -> Result<T, JsValue> {
+    catch_next_handle();
+    match T::try_from_js_value(value) {
+        Ok(handle) => Ok(handle),
+        Err(_) => {
+            wasm_bindgen::__rt::take_last_exception()?;
+            Err(refused())
+        }
+    }
+}
+
 /// The value of a handle that stays with the caller: the class gives it as `clone()`, or
 /// another class as the property `member`.
 pub(crate) fn copy_of<T: TryFromJsValue>(
@@ -122,5 +144,5 @@ pub(crate) fn copy_of<T: TryFromJsValue>(
         Ok(clone) => clone.call0(value)?,
         Err(_) => read(member)?,
     };
-    T::try_from_js_value(copy).map_err(|_| refused())
+    take(copy, refused)
 }

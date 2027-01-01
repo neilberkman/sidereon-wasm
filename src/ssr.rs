@@ -1400,7 +1400,7 @@ fn source_option(options: &JsValue, key: &str) -> Result<JsValue, JsValue> {
     if options.is_undefined() || options.is_null() {
         return Ok(JsValue::UNDEFINED);
     }
-    if !options.is_object() || Array::is_array(options) {
+    if !options.is_object() || crate::decode::is_array(options)? {
         return Err(type_error("options must be an object"));
     }
     Reflect::get(options, &JsValue::from_str(key))
@@ -1421,12 +1421,12 @@ fn regional_providers(options: &JsValue) -> Result<Vec<u16>, JsValue> {
     if value.is_undefined() || value.is_null() {
         return Ok(Vec::new());
     }
-    if !Array::is_array(&value) {
+    if !crate::decode::is_array(&value)? {
         return Err(type_error(
             "options.allowRegionalProviders must be an array",
         ));
     }
-    Array::from(&value).iter().enumerate().map(|(index, item)| {
+    crate::decode::array_from(&value)?.iter().enumerate().map(|(index, item)| {
         let Some(provider) = item.as_f64() else { return Err(type_error(&format!("options.allowRegionalProviders[{index}] must be a number"))); };
         if !provider.is_finite() || provider.fract() != 0.0 || !(0.0..=f64::from(u16::MAX)).contains(&provider) {
             return Err(type_error(&format!("options.allowRegionalProviders[{index}] must be an integer from 0 through 65535")));
