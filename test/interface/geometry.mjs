@@ -1,5 +1,5 @@
 // The adapters for time, frames, geodesy and the geometry of orbits.
-import * as s from "../../pkg-node/sidereon.js";
+import * as s from "@neilberkman/sidereon";
 import {
   SCALES,
   calendar,

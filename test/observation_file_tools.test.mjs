@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import * as s from "../pkg-node/sidereon.js";
+import * as s from "@neilberkman/sidereon";
 import { fixture, fixtureText, splitlines } from "./helpers.mjs";
 
 const V3 = "obs/ESBC00DNK_R_20201770000_01D_30S_MO_trim";

@@ -4,7 +4,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
-import { fspl, eirp, cn0, wavelength, dishGain, LinkBudget } from "../pkg-node/sidereon.js";
+import { fspl, eirp, cn0, wavelength, dishGain, LinkBudget } from "@neilberkman/sidereon";
 import { fixtureJson, f64Bits } from "./helpers.mjs";
 
 const FX = fixtureJson("rf_link_budget.json");

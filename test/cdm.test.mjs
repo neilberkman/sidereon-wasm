@@ -4,7 +4,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
-import { Cdm, CdmObject, parseCdmKvn, parseCdmXml } from "../pkg-node/sidereon.js";
+import { Cdm, CdmObject, parseCdmKvn, parseCdmXml } from "@neilberkman/sidereon";
 import { fixtureText, fixtureJson, hexToF64, f64Bits } from "./helpers.mjs";
 
 const FX = fixtureJson("cdm.json");

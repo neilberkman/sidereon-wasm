@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
-import { fitSp3EcefPreciseOrbit, fitSp3EcefPreciseOrbits, loadSp3 } from "../pkg-node/sidereon.js";
+import { fitSp3EcefPreciseOrbit, fitSp3EcefPreciseOrbits, loadSp3 } from "@neilberkman/sidereon";
 import { fixture } from "./helpers.mjs";
 
 test("precise-orbit fit refusals preserve typed core variants and fields", () => {

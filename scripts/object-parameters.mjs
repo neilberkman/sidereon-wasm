@@ -3,7 +3,7 @@
 import { fileURLToPath } from "node:url";
 import ts from "typescript";
 
-const declarations = fileURLToPath(new URL("../pkg-node/sidereon.d.ts", import.meta.url));
+const declarations = fileURLToPath(new URL("../pkg/sidereon.d.cts", import.meta.url));
 
 /** `"object"`, `"any"` or `undefined` for a parameter that takes no plain object. */
 function kindOf(checker, type) {

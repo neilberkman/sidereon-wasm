@@ -1,7 +1,7 @@
 // The ionosphere of a navigation message, numbers of satellites and crossings of a fence.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import * as s from "../pkg-node/sidereon.js";
+import * as s from "@neilberkman/sidereon";
 
 const ALPHA = [1.1176e-8, 1.4901e-8, -5.9605e-8, -1.1921e-7];
 const BETA = [90112, 0, -196610, -65536];

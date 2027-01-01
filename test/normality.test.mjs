@@ -8,7 +8,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
-import { skewness, kurtosis, moments, jarqueBera, shapiroWilk } from "../pkg-node/sidereon.js";
+import { skewness, kurtosis, moments, jarqueBera, shapiroWilk } from "@neilberkman/sidereon";
 
 const close = (a, b, tol) => assert.ok(Math.abs(a - b) <= tol, `${a} != ${b}`);
 

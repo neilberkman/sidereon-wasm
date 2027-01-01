@@ -3,7 +3,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
-import { Tle, fitTle } from "../pkg-node/sidereon.js";
+import { Tle, fitTle } from "@neilberkman/sidereon";
 
 import { coreGoldens, f64Bits, hexToF64 } from "./helpers.mjs";
 

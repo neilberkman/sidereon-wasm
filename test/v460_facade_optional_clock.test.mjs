@@ -83,7 +83,7 @@ import {
   preciseEphemerisSamplesFromSamples,
   selectSp3,
   sp3PreciseEphemerisSamples,
-} from "../pkg-node/sidereon.js";
+} from "@neilberkman/sidereon";
 import { f64Bits, fixture, fixtureJson, fixtureText, hexToF64 } from "./helpers.mjs";
 
 const enc = new TextEncoder();

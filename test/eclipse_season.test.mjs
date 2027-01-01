@@ -17,7 +17,7 @@ import {
   gnssTurnSeasons,
   seasonGeometry,
   yawRateBetaLimitRad,
-} from "../pkg-node/sidereon.js";
+} from "@neilberkman/sidereon";
 import { f64Bits, fixtureJson, hexToF64 } from "./helpers.mjs";
 
 const goldens = fixtureJson("v460_goldens.json");

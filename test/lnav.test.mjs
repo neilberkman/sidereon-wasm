@@ -14,7 +14,7 @@ import {
   lnavSubframeId,
   lnavParity,
   lnavParityValid,
-} from "../pkg-node/sidereon.js";
+} from "@neilberkman/sidereon";
 
 // Integer fields plus scaled fields snapped to (or left at) the LSB grid so the
 // round trip is exact: toc/toe are exact multiples of the 16 s LSB.

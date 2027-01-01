@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
-import { loadSp3 } from "../pkg-node/sidereon.js";
+import { loadSp3 } from "@neilberkman/sidereon";
 import { coreGoldens, fixture, f64Bits, hexToF64, synthSp3Pseudoranges } from "./helpers.mjs";
 
 // Inputs and expected values of the fused solve, reproduced natively by

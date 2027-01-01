@@ -8,7 +8,7 @@ import {
   NtripState,
   ntripRequestBytes,
   parseNtripSourcetable,
-} from "../pkg-node/sidereon.js";
+} from "@neilberkman/sidereon";
 
 const decoder = new TextDecoder();
 const encoder = new TextEncoder();

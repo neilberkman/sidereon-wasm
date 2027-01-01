@@ -14,7 +14,7 @@ import {
   solvePppFloat,
   solvePppFixed,
   pppFdeFloatEpoch,
-} from "../pkg-node/sidereon.js";
+} from "@neilberkman/sidereon";
 import { coreGoldens, f64Bits, fixture, fixtureJson } from "./helpers.mjs";
 
 // Bit patterns ("0x...") the golden generator (test/golden-gen) computed

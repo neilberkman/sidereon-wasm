@@ -6,7 +6,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
-import { klobucharDelay, galileoNequickDelay, TimeScale } from "../pkg-node/sidereon.js";
+import { klobucharDelay, galileoNequickDelay, TimeScale } from "@neilberkman/sidereon";
 
 const L1_HZ = 1575.42e6;
 // Representative broadcast Klobuchar coefficient set.

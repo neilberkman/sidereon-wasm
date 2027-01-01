@@ -14,7 +14,7 @@ import {
   observeSpkBody,
   observeSpkBodyWithValidity,
   sunAzElWithValidity,
-} from "../pkg-node/sidereon.js";
+} from "@neilberkman/sidereon";
 
 const here = (rel) => fileURLToPath(new URL(rel, import.meta.url));
 const LAT = 51.4769;

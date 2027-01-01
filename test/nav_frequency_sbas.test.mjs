@@ -18,7 +18,7 @@ import {
   parseSbasRtklibLog,
   rinexObservationFrequencyHz,
   rinexObservationWavelengthM,
-} from "../pkg-node/sidereon.js";
+} from "@neilberkman/sidereon";
 
 import { fixture, fixtureText, f64Bits, splitlines } from "./helpers.mjs";
 

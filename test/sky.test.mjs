@@ -13,7 +13,7 @@ import {
   moonElevationDeg,
   findMoonElevationCrossings,
   findMoonTransits,
-} from "../pkg-node/sidereon.js";
+} from "@neilberkman/sidereon";
 
 // Royal Observatory, Greenwich.
 const LAT = 51.4769;

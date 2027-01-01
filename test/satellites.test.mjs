@@ -3,7 +3,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import * as s from "../pkg-node/sidereon.js";
+import * as s from "@neilberkman/sidereon";
 
 const L1 = "1 25544U 98067A   18184.80969102  .00001614  00000-0  31745-4 0  9993";
 const L2 = "2 25544  51.6414 295.8524 0003435 262.6267 204.2868 15.54005638121106";

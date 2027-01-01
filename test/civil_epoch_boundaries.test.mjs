@@ -16,7 +16,7 @@ import {
   sunAzEl,
   sunMoonEci,
   temeToGcrs,
-} from "../pkg-node/sidereon.js";
+} from "@neilberkman/sidereon";
 
 const BELOW_CIVIL_UTC = -62_167_219_200_000_001n;
 const ABOVE_CIVIL_UTC = 253_402_300_800_000_000n;

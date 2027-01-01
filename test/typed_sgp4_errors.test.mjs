@@ -10,7 +10,7 @@ import {
   fitTle,
   parseTleFile,
   propagateBatch,
-} from "../pkg-node/sidereon.js";
+} from "@neilberkman/sidereon";
 import { coreGoldens, fixtureJson, hexToF64 } from "./helpers.mjs";
 
 const FX = fixtureJson("tle_roundtrip.json");

@@ -4,7 +4,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
-import { Tle } from "../pkg-node/sidereon.js";
+import { Tle } from "@neilberkman/sidereon";
 import { fixtureJson } from "./helpers.mjs";
 
 const FX = fixtureJson("tle_roundtrip.json");

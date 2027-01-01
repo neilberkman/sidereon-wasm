@@ -22,7 +22,7 @@ import {
   solveStaticRtkArc,
   solveWideLaneFixedRinexRtkBaseline,
   solveWideLaneFixedRtkArc,
-} from "../pkg-node/sidereon.js";
+} from "@neilberkman/sidereon";
 import { coreGoldens, f64Bits, fixture, fixtureJson, norm } from "./helpers.mjs";
 
 // GPS L1 wavelength (metres) the fixture's ambiguities use.

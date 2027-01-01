@@ -35,7 +35,7 @@ import {
   ssrSourceLabel,
   ssrStoreFromRtcm,
   ssrStoreFromRtcmStrict,
-} from "../pkg-node/sidereon.js";
+} from "@neilberkman/sidereon";
 import { coreGoldens, fixture, fixtureJson } from "./helpers.mjs";
 
 const CORE_FIXTURES = fileURLToPath(new URL("./fixtures", import.meta.url));

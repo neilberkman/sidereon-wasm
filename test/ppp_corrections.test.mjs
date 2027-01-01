@@ -13,7 +13,7 @@ import {
   pppCorrections,
   pppCorrectionsWithCodeBias,
   StationTideConstants,
-} from "../pkg-node/sidereon.js";
+} from "@neilberkman/sidereon";
 import { fixture } from "./helpers.mjs";
 
 const SP3_FILE = "GRG0MGXFIN_20201760000_01D_15M_ORB.SP3";

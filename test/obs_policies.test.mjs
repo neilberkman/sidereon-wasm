@@ -12,7 +12,7 @@ import {
   parseRinexObs,
   repairRinexObs,
   rinexObsCycleSlipFlag,
-} from "../pkg-node/sidereon.js";
+} from "@neilberkman/sidereon";
 
 import { fixture } from "./helpers.mjs";
 

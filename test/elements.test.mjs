@@ -6,7 +6,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
-import { rv2coe, coe2rv } from "../pkg-node/sidereon.js";
+import { rv2coe, coe2rv } from "@neilberkman/sidereon";
 
 const MU = 398600.4418; // km^3/s^2
 

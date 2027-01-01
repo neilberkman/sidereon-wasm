@@ -10,7 +10,7 @@ import {
   estimateDecayWithSpaceWeather,
   parseSpaceWeather,
   parseSpaceWeatherTxt,
-} from "../pkg-node/sidereon.js";
+} from "@neilberkman/sidereon";
 
 import { f64Bits, fixture, fixtureJson, fixtureText, hexToF64 } from "./helpers.mjs";
 

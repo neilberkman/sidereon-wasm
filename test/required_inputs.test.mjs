@@ -2,7 +2,7 @@
 // place would change the result without a word.
 import test from "node:test";
 import assert from "node:assert/strict";
-import * as s from "../pkg-node/sidereon.js";
+import * as s from "@neilberkman/sidereon";
 import { fixture } from "./helpers.mjs";
 
 const missing = (name) => (error) => {

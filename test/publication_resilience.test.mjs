@@ -15,7 +15,7 @@ import {
   publicationListingUrls,
   publishedIssueAgeMinutes,
   resolveFirstPublishedPredictedIonex,
-} from "../pkg-node/sidereon.js";
+} from "@neilberkman/sidereon";
 import { fixtureText } from "./helpers.mjs";
 
 const listing = (name) => fixtureText(`listings/${name}`);

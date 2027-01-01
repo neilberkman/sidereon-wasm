@@ -1,7 +1,7 @@
 // The product catalog, the candidates of a request, and terrain, space weather and stations.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import * as s from "../pkg-node/sidereon.js";
+import * as s from "@neilberkman/sidereon";
 
 const NOON = new Date(Date.UTC(2026, 6, 12, 13, 30));
 const DAY = [2026, 7, 12];

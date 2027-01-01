@@ -17,7 +17,7 @@ import {
   sp3ClockEvents,
   sp3OrbitEvents,
   timeScaleAbbrev,
-} from "../pkg-node/sidereon.js";
+} from "@neilberkman/sidereon";
 import { f64Bits, fixture, fixtureJson } from "./helpers.mjs";
 
 const goldens = fixtureJson("v460_goldens.json");

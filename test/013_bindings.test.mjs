@@ -35,7 +35,7 @@ import {
   sourceSolveModeTdoa,
   sourceSolveModeToa,
   sp3PreciseEphemerisSamples,
-} from "../pkg-node/sidereon.js";
+} from "@neilberkman/sidereon";
 import { f64Bits, fixture } from "./helpers.mjs";
 
 const close = (actual, expected, tol, label) =>

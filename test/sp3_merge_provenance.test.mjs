@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 
-import { productIdentity, sp3MergeInputIdentity } from "../pkg-node/sidereon.js";
+import { productIdentity, sp3MergeInputIdentity } from "@neilberkman/sidereon";
 
 const golden = JSON.parse(
   readFileSync(new URL("./fixtures/sp3-merge-input-v1.json", import.meta.url), "utf8"),

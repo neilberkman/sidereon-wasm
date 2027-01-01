@@ -4,7 +4,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
-import { sunMoonEci, sunMoonEcef } from "../pkg-node/sidereon.js";
+import { sunMoonEci, sunMoonEcef } from "@neilberkman/sidereon";
 import { fixtureJson, f64Bits, bigints } from "./helpers.mjs";
 
 const FX = fixtureJson("sp3_bodies.json");

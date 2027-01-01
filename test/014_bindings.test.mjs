@@ -13,7 +13,7 @@ import {
   ObservabilityTier,
   observabilityTierLabel,
   sourceDop,
-} from "../pkg-node/sidereon.js";
+} from "@neilberkman/sidereon";
 import { fixture, fixtureJson, hexToF64 } from "./helpers.mjs";
 
 function l0Request() {

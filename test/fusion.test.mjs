@@ -11,7 +11,7 @@ import {
   loadSp3,
   smoothFusionRts,
   velocityMatchOutage,
-} from "../pkg-node/sidereon.js";
+} from "@neilberkman/sidereon";
 import { coreGoldens, fixture, f64Bits } from "./helpers.mjs";
 
 const WGS84_A_M = 6378137.0;

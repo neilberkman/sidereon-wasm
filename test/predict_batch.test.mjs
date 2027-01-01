@@ -6,7 +6,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
-import { loadSp3, observablesSp3, predictBatchSp3 } from "../pkg-node/sidereon.js";
+import { loadSp3, observablesSp3, predictBatchSp3 } from "@neilberkman/sidereon";
 import { fixture } from "./helpers.mjs";
 
 const setup = () => loadSp3(fixture("GRG0MGXFIN_20201760000_01D_15M_ORB.SP3"));

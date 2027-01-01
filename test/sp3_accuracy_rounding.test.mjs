@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { Sp3AccuracyRoundingPolicy, loadSp3, mergeSp3 } from "../pkg-node/sidereon.js";
+import { Sp3AccuracyRoundingPolicy, loadSp3, mergeSp3 } from "@neilberkman/sidereon";
 import { fixture } from "./helpers.mjs";
 
 const encoder = new TextEncoder();

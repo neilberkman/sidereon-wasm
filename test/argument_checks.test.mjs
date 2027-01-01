@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 
-import * as s from "../pkg-node/sidereon.js";
+import * as s from "@neilberkman/sidereon";
 
 const fixture = (name) => readFileSync(new URL(`fixtures/${name}`, import.meta.url));
 const observations = [1, 2, 3, 4, 5].map((prn) => ({

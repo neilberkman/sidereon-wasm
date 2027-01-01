@@ -26,7 +26,7 @@ import {
   solveStaticRtkArc,
   solveWideLaneFixedRtkArc,
   sppInputsFromRinexObs,
-} from "../pkg-node/sidereon.js";
+} from "@neilberkman/sidereon";
 import { fixture, fixtureJson } from "./helpers.mjs";
 
 const goldens = fixtureJson("v460_goldens.json").gaps;

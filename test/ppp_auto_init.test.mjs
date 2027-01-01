@@ -9,7 +9,7 @@ import {
   solvePppAutoInitFixed,
   solvePppAutoInitFixedWithStrategy,
   solvePppAutoInitFloatWithStrategy,
-} from "../pkg-node/sidereon.js";
+} from "@neilberkman/sidereon";
 import { fixture, fixtureJson } from "./helpers.mjs";
 
 const fx = fixtureJson("ppp_esbc.json");

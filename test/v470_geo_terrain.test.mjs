@@ -4,7 +4,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 
-import * as s from "../pkg-node/sidereon.js";
+import * as s from "@neilberkman/sidereon";
 import { f64Bits, fixtureJson } from "./helpers.mjs";
 
 const f64Hex = (x) => f64Bits(x).toString(16).padStart(16, "0");

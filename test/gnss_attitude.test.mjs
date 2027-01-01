@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
-import * as orbit from "../pkg-node/sidereon.js";
+import * as orbit from "@neilberkman/sidereon";
 import { fixture, fixtureJson } from "./helpers.mjs";
 
 const golden = fixtureJson("astrodynamics.json").attitudeTrajectories;

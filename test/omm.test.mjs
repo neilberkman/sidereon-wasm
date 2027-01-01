@@ -16,7 +16,7 @@ import {
   parseOmmKvn,
   parseOmmXml,
   parseOmmXmlAll,
-} from "../pkg-node/sidereon.js";
+} from "@neilberkman/sidereon";
 import { fixtureText, fixtureJson, hexToF64, f64Bits } from "./helpers.mjs";
 
 const FX = fixtureJson("omm.json");

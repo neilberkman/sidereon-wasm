@@ -7,12 +7,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
-import {
-  fromCelestrakJson,
-  glonassFdmaChannel,
-  gnssSp3Id,
-  validate,
-} from "../pkg-node/sidereon.js";
+import { fromCelestrakJson, glonassFdmaChannel, gnssSp3Id, validate } from "@neilberkman/sidereon";
 import { fixtureText } from "./helpers.mjs";
 
 const GLO_OPS = fixtureText("constellation/glonass_ops_sample.json");

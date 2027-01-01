@@ -1,6 +1,6 @@
 // What the adapters of the shared cases have in common: names, times, stations
 // and the refusals that the package has no error for.
-import * as s from "../../pkg-node/sidereon.js";
+import * as s from "@neilberkman/sidereon";
 
 /** What an adapter refuses itself, because the package has no error for it. */
 export class Refusal extends Error {

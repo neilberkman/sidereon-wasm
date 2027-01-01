@@ -7,7 +7,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 
-import { Dop, Wgs84Geodetic, loadSp3 } from "../pkg-node/sidereon.js";
+import { Dop, Wgs84Geodetic, loadSp3 } from "@neilberkman/sidereon";
 import { hexToF64 } from "./helpers.mjs";
 
 const here = (rel) => fileURLToPath(new URL(rel, import.meta.url));

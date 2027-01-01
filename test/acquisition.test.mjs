@@ -21,7 +21,7 @@ import {
   productRequestTarget,
   resolveProductRedirect,
   summarizeCatalogSources,
-} from "../pkg-node/sidereon.js";
+} from "@neilberkman/sidereon";
 import { fixtureJson } from "./helpers.mjs";
 
 const table = fixtureJson("acquisition/product_redirect_cases.json");

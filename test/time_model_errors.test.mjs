@@ -7,7 +7,7 @@ import {
   TimeScale,
   galileoNequickDelay,
   siderealFilter,
-} from "../pkg-node/sidereon.js";
+} from "@neilberkman/sidereon";
 
 function assertTimeModelDetail(error, { name, message, field, reason }) {
   assert.equal(error.name, name);

@@ -13,7 +13,7 @@ import {
   egm96EllipsoidalHeightM,
   coarseGeoidUndulation,
   geoidUndulation,
-} from "../pkg-node/sidereon.js";
+} from "@neilberkman/sidereon";
 
 const DEG = Math.PI / 180;
 const lat = 45 * DEG;

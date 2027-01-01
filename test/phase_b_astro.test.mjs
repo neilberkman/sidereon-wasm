@@ -47,7 +47,7 @@ import {
   trueToMean,
   DragForce,
   SpaceWeather,
-} from "../pkg-node/sidereon.js";
+} from "@neilberkman/sidereon";
 
 const MU = 398600.4418;
 const CORE_FIXTURES = fileURLToPath(new URL("./fixtures", import.meta.url));

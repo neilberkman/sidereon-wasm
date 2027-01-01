@@ -1,4 +1,4 @@
-import * as NodeBindings from "../pkg-node/sidereon.js";
+import * as NodeBindings from "../pkg/sidereon.cjs";
 import * as WebBindings from "../pkg/sidereon.js";
 import {
   type BrowserExactProductCache,
@@ -88,7 +88,7 @@ import type {
   TecGridEvaluation as NodeTecGridEvaluation,
   TecGridSamples as NodeTecGridSamples,
   TecSample as NodeTecSample,
-} from "../pkg-node/sidereon.js";
+} from "../pkg/sidereon.cjs";
 
 type Equal<Left, Right> =
   (<Value>() => Value extends Left ? 1 : 2) extends <Value>() => Value extends Right ? 1 : 2
@@ -1595,10 +1595,10 @@ type TdmPolicyLike = import("../types/sidereon-extra.js").TdmPolicyLike;
 type TdmWarning = import("../types/sidereon-extra.js").TdmWarning;
 type TdmWritePolicyLike = import("../types/sidereon-extra.js").TdmWritePolicyLike;
 type TdmWriteResult = import("../types/sidereon-extra.js").TdmWriteResult;
-type NodeRinexObsDowngrade = import("../pkg-node/sidereon.js").RinexObsDowngrade;
-type NodeTdmComment = import("../pkg-node/sidereon.js").TdmComment;
-type NodeTdmParseResult = import("../pkg-node/sidereon.js").TdmParseResult;
-type NodeCarrierPhaseShift = import("../pkg-node/sidereon.js").CarrierPhaseShift;
+type NodeRinexObsDowngrade = import("../pkg/sidereon.cjs").RinexObsDowngrade;
+type NodeTdmComment = import("../pkg/sidereon.cjs").TdmComment;
+type NodeTdmParseResult = import("../pkg/sidereon.cjs").TdmParseResult;
+type NodeCarrierPhaseShift = import("../pkg/sidereon.cjs").CarrierPhaseShift;
 
 function compileOnlyObservationContracts(
   obs: WebBindings.RinexObs,
@@ -2060,7 +2060,7 @@ type SppRejectedSatellite = import("../types/sidereon-extra.js").SppRejectedSate
 type SppRejectionReason = import("../types/sidereon-extra.js").SppRejectionReason;
 type TerrainHeightBatchEntry = import("../types/sidereon-extra.js").TerrainHeightBatchEntry;
 type TerrainLookupErrorDetail = import("../types/sidereon-extra.js").TerrainLookupErrorDetail;
-type NodeRinexClockRecord = import("../pkg-node/sidereon.js").RinexClockRecord;
+type NodeRinexClockRecord = import("../pkg/sidereon.cjs").RinexClockRecord;
 
 function compileOnlyRinexClockContracts(
   clock: WebBindings.RinexClock,

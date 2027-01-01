@@ -10,7 +10,7 @@ import {
   PreciseInterpolantArtifact,
   loadSp3,
   terrainStoreChecksum64,
-} from "../pkg-node/sidereon.js";
+} from "@neilberkman/sidereon";
 import { fixture, f64Bits } from "./helpers.mjs";
 
 const HEADER_INDEX_OFFSET_OFFSET = 16;

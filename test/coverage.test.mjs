@@ -5,7 +5,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
-import { Tle, GroundStation, coverageLookAngles } from "../pkg-node/sidereon.js";
+import { Tle, GroundStation, coverageLookAngles } from "@neilberkman/sidereon";
 
 const ISS_L1 = "1 25544U 98067A   24001.50000000  .00016717  00000-0  10270-3 0  9009";
 const ISS_L2 = "2 25544  51.6400 208.8657 0002644 250.3037 109.7782 15.49560812999990";

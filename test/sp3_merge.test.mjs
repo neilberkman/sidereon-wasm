@@ -6,7 +6,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
-import { loadSp3, mergeSp3 } from "../pkg-node/sidereon.js";
+import { loadSp3, mergeSp3 } from "@neilberkman/sidereon";
 import { fixture, partOfTheDay } from "./helpers.mjs";
 
 const load = (name) => loadSp3(fixture(`sp3/${name}`));

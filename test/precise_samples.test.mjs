@@ -11,7 +11,7 @@ import {
   preciseEphemerisSamplesFromSamples,
   PreciseEphemerisInterpolant,
   sampleSp3Ephemeris,
-} from "../pkg-node/sidereon.js";
+} from "@neilberkman/sidereon";
 import { f64Bits, fixture, fixtureJson, hexToF64 } from "./helpers.mjs";
 
 const clocks = fixtureJson("sp3_bodies.json").predictionClocks;

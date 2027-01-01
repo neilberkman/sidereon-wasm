@@ -9,7 +9,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
-import { MmapTerrain, TerrainGeoidModel } from "../pkg-node/sidereon.js";
+import { MmapTerrain, TerrainGeoidModel } from "@neilberkman/sidereon";
 
 const NULL_POSTING = -32767;
 const LAT_INDEX = 36;

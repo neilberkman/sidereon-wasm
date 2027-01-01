@@ -15,7 +15,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 
-import { loadSp3, loadRinexNav } from "../pkg-node/sidereon.js";
+import { loadSp3, loadRinexNav } from "@neilberkman/sidereon";
 
 const here = (rel) => fileURLToPath(new URL(rel, import.meta.url));
 

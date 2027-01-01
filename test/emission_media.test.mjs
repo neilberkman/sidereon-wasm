@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
-import { EmissionMediaStatus, emissionMediaStatusLabel, loadSp3 } from "../pkg-node/sidereon.js";
+import { EmissionMediaStatus, emissionMediaStatusLabel, loadSp3 } from "@neilberkman/sidereon";
 import { coreGoldens, fixture, f64Bits, geodeticToEcef, hexToF64 } from "./helpers.mjs";
 
 // Expected values are the core's own batch for the same inputs

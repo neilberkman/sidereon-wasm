@@ -1,9 +1,3 @@
-// The root package.json declares "type": "module" for the ESM (web) build under
-// pkg/. The nodejs build under pkg-node/ is CommonJS (it uses __dirname and
-// require('fs') to load the wasm), so it must be marked accordingly or Node
-// loads it as ESM and the wasm path resolution breaks. Emit a package.json that
-// scopes pkg-node/ to commonjs.
-//
 // wasm-bindgen cannot infer TypeScript record types from serde_wasm_bindgen
 // JsValue arguments/results. Patch the generated declarations with the public
 // object contracts for the audited high-level APIs.
@@ -3351,7 +3345,12 @@ function patchDeclarations(path) {
 }
 
 function patchNodePathAdapters(path) {
-  const text = readFileSync(path, "utf8");
+  const text = replaceExactly(
+    readFileSync(path, "utf8"),
+    '@ts-self-types="./sidereon.d.ts"',
+    '@ts-self-types="./sidereon.d.cts"',
+    path,
+  );
   const markerCount = occurrenceCount(text, NODE_PATH_ADAPTER_MARKER);
   if (markerCount === 1) {
     return text;
@@ -4819,8 +4818,16 @@ function patchArgumentChecks(text, path) {
   return checked + ARGUMENT_CHECKS;
 }
 
-const declarationPaths = ["pkg/sidereon.d.ts", "pkg-node/sidereon.d.ts"];
-const patchedDeclarations = declarationPaths.map((path) => [path, patchDeclarations(path)]);
+// Both loaders look for sidereon_bg.wasm in their own directory. Only the
+// CommonJS loader and its declarations need to move out of the Node build.
+const webWasm = "pkg/sidereon_bg.wasm";
+const nodeWasm = "pkg-node/sidereon_bg.wasm";
+if (!readFileSync(webWasm).equals(readFileSync(nodeWasm))) {
+  throw new Error(`${webWasm} and ${nodeWasm} differ, cannot share one WebAssembly file`);
+}
+
+const webDeclarations = patchDeclarations("pkg/sidereon.d.ts");
+const nodeDeclarations = patchDeclarations("pkg-node/sidereon.d.ts");
 const nodePath = "pkg-node/sidereon.js";
 const webPath = "pkg/sidereon.js";
 const patchedNodeJs = patchArgumentChecks(
@@ -4832,9 +4839,7 @@ const patchedWebJs = patchArgumentChecks(
   webPath,
 );
 
-writeFileSync("pkg-node/package.json", JSON.stringify({ type: "commonjs" }, null, 2) + "\n");
-for (const [path, text] of patchedDeclarations) {
-  writeFileSync(path, text);
-}
-writeFileSync(nodePath, patchedNodeJs);
+writeFileSync("pkg/sidereon.d.ts", webDeclarations);
+writeFileSync("pkg/sidereon.d.cts", nodeDeclarations);
+writeFileSync("pkg/sidereon.cjs", patchedNodeJs);
 writeFileSync(webPath, patchedWebJs);

@@ -23,7 +23,7 @@ import {
   TecGridShellGeometry,
   tecXyz,
   tecXyzWithPolicy,
-} from "../pkg-node/sidereon.js";
+} from "@neilberkman/sidereon";
 
 function ionexRecord(content, label) {
   return `${content.padEnd(60, " ")}${label.padEnd(20, " ")}\n`;

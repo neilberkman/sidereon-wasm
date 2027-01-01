@@ -150,7 +150,7 @@ test("an expected error is compared by kind, and by field where one is stated", 
 
 test("a crash and an error without a known text are no refusal", () => {
   const thrown = (error) => {
-    error.stack = `${error.message}\n    at call (/package/pkg-node/sidereon.js:1:1)`;
+    error.stack = `${error.message}\n    at call (/package/pkg/sidereon.cjs:1:1)`;
     return error;
   };
   for (const error of [

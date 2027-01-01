@@ -21,7 +21,7 @@ import {
   parseOemXml,
   parseOpmKvn,
   parseOpmXml,
-} from "../pkg-node/sidereon.js";
+} from "@neilberkman/sidereon";
 
 const OPM_KVN = `CCSDS_OPM_VERS = 2.0
 CREATION_DATE = 2026-06-28T00:00:00

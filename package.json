@@ -18,9 +18,9 @@
         "default": "./pkg/sidereon.js"
       },
       "node": {
-        "types": "./pkg-node/sidereon.d.ts",
-        "import": "./pkg-node/sidereon.js",
-        "require": "./pkg-node/sidereon.js"
+        "types": "./pkg/sidereon.d.cts",
+        "import": "./pkg/sidereon.cjs",
+        "require": "./pkg/sidereon.cjs"
       },
       "types": "./pkg/sidereon.d.ts",
       "import": "./pkg/sidereon.js",
@@ -61,11 +61,8 @@
     "pkg/sidereon.d.ts",
     "pkg/sidereon_bg.wasm",
     "pkg/sidereon_bg.wasm.d.ts",
-    "pkg-node/package.json",
-    "pkg-node/sidereon.js",
-    "pkg-node/sidereon.d.ts",
-    "pkg-node/sidereon_bg.wasm",
-    "pkg-node/sidereon_bg.wasm.d.ts",
+    "pkg/sidereon.cjs",
+    "pkg/sidereon.d.cts",
     "exact-cache.js",
     "types/exact-cache.d.ts",
     "types/sidereon-extra.js",

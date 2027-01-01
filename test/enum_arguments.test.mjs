@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import * as s from "../pkg-node/sidereon.js";
+import * as s from "@neilberkman/sidereon";
 
 const position = Float64Array.of(7000, 0, 0);
 const velocity = Float64Array.of(0, 7.5, 1);

@@ -12,7 +12,7 @@ import {
   TdmUnit,
   parseTdmKvn,
   parseTdmKvnWithPolicy,
-} from "../pkg-node/sidereon.js";
+} from "@neilberkman/sidereon";
 
 import { fixtureText } from "./helpers.mjs";
 

@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
-import { loadSp3 } from "../pkg-node/sidereon.js";
+import { loadSp3 } from "@neilberkman/sidereon";
 import { fixture } from "./helpers.mjs";
 
 const shiftClockUs = (line, deltaUs) => {

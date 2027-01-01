@@ -8,7 +8,7 @@ import {
   IcgemNormalization,
   IcgemSigmas,
   IcgemTermKind,
-} from "../pkg-node/sidereon.js";
+} from "@neilberkman/sidereon";
 
 const header = [
   "product_type gravity_field",

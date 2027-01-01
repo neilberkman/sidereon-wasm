@@ -5,7 +5,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
-import { ionexFromSamples, loadIonex } from "../pkg-node/sidereon.js";
+import { ionexFromSamples, loadIonex } from "@neilberkman/sidereon";
 import { fixture } from "./helpers.mjs";
 
 const INX = "synthetic_2map_7x7.20i";

@@ -90,7 +90,7 @@ export function coverageProblems(features, coverage, names) {
 /** Names of both builds, and of the exact cache, which is a module of its own. */
 function packageNames() {
   const read = (path) => declaredNames(readFileSync(join(root, path), "utf8"));
-  const node = read("pkg-node/sidereon.d.ts");
+  const node = read("pkg/sidereon.d.cts");
   const names = new Set([...read("pkg/sidereon.d.ts")].filter((name) => node.has(name)));
   for (const name of read("types/exact-cache.d.ts")) names.add(name);
   return names;

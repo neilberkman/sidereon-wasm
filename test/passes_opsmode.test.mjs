@@ -17,7 +17,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
-import { Tle, GroundStation } from "../pkg-node/sidereon.js";
+import { Tle, GroundStation } from "@neilberkman/sidereon";
 
 const station = () => new GroundStation(40.0, -75.0, 0.0);
 const MASK = 5.0;

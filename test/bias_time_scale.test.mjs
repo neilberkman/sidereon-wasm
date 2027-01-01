@@ -1,7 +1,7 @@
 // The time scale of the epoch of a bias lookup, and the target of a record.
 import test from "node:test";
 import assert from "node:assert/strict";
-import * as s from "../pkg-node/sidereon.js";
+import * as s from "@neilberkman/sidereon";
 import { fixtureText } from "./helpers.mjs";
 
 const CODE_BIAS = fixtureText("bias/CODE.BIA");

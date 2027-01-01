@@ -8,7 +8,7 @@ import {
   parseExactSp3,
   productIdentity,
   validateExactSp3,
-} from "../pkg-node/sidereon.js";
+} from "@neilberkman/sidereon";
 
 const encoder = new TextEncoder();
 const P_G01 = "PG01  15000.000000 -20000.000000   5000.000000    123.456789\n";

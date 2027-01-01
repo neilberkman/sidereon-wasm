@@ -33,7 +33,7 @@ import {
   sp3PreciseEphemerisSamples,
   sppInputsFromRinexObs,
   timeScaleAbbrev,
-} from "../pkg-node/sidereon.js";
+} from "@neilberkman/sidereon";
 import { coreGoldens, f64Bits, fixture, fixtureText, hexToF64 } from "./helpers.mjs";
 
 const enc = new TextEncoder();

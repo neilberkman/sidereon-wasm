@@ -10,7 +10,7 @@ import {
   interpolateCovariance6,
   rtnToEciCovariance6,
   secondOfDay,
-} from "../pkg-node/sidereon.js";
+} from "@neilberkman/sidereon";
 
 import { f64Bits, fixtureJson } from "./helpers.mjs";
 

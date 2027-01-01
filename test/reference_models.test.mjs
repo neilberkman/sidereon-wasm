@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
-import * as s from "../pkg-node/sidereon.js";
+import * as s from "@neilberkman/sidereon";
 import { f64Bits, fixture, fixtureJson, hexToF64, partOfTheDay } from "./helpers.mjs";
 
 const goldens = fixtureJson("reference_models.json");

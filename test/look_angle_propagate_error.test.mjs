@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
-import { GroundStation, Tle } from "../pkg-node/sidereon.js";
+import { GroundStation, Tle } from "@neilberkman/sidereon";
 
 test("Tle.lookAngles retains SGP4 propagation details", () => {
   const line1 = "1 28872U 05037B   05333.02012661  .25992681  00000-0  24476-3 0  1534";

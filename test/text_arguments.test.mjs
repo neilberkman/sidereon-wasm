@@ -10,7 +10,7 @@ import {
   predictBatch,
   rinexObservationFrequencyHz,
   Tle,
-} from "../pkg-node/sidereon.js";
+} from "@neilberkman/sidereon";
 import { fixture } from "./helpers.mjs";
 
 const wrong = [5, true, 10n, Symbol("a"), null, undefined, {}, ["G03"], () => "G03"];

@@ -13,7 +13,7 @@ import {
   sp3ContentStartOffsetSeconds,
   supportedSamples,
   verifyExactCacheCommit,
-} from "../pkg-node/sidereon.js";
+} from "@neilberkman/sidereon";
 
 test("product-aware classification distinguishes IGS final orbit and broadcast navigation", () => {
   assert.equal(productSolutionClass("igs", "sp3"), "final");

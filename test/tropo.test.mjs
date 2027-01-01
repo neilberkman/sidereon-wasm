@@ -5,7 +5,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
-import { tropoZenithDelay, tropoMappingFactors, tropoSlantDelay } from "../pkg-node/sidereon.js";
+import { tropoZenithDelay, tropoMappingFactors, tropoSlantDelay } from "@neilberkman/sidereon";
 
 // Standard sea-level surface meteorology used by the troposphere reference
 // fixtures: 1013.25 hPa, 288.15 K, 50% relative humidity.

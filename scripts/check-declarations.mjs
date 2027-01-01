@@ -9,7 +9,7 @@ import ts from "typescript";
 
 const PATHS = [
   "pkg/sidereon.d.ts",
-  "pkg-node/sidereon.d.ts",
+  "pkg/sidereon.d.cts",
   "types/exact-cache.d.ts",
   "types/sidereon-extra.d.ts",
 ];

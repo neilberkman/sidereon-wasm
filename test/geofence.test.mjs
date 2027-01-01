@@ -11,7 +11,7 @@ import {
   geofenceErrorLabel,
   geofenceFromVertices3d,
   geofenceProbabilityMethodLabel,
-} from "../pkg-node/sidereon.js";
+} from "@neilberkman/sidereon";
 import { f64FromBits, assertCloseRel, assertCloseAbs } from "./helpers.mjs";
 
 const deg = (value) => (value * Math.PI) / 180;

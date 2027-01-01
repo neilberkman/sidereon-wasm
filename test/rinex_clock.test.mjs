@@ -15,7 +15,7 @@ import {
   ClockInstant,
   RinexClock,
   TimeScale,
-} from "../pkg-node/sidereon.js";
+} from "@neilberkman/sidereon";
 
 import { coreGoldens, fixture, fixtureJson, f64Bits } from "./helpers.mjs";
 

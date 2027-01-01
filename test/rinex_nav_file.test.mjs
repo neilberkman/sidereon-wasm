@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import * as s from "../pkg-node/sidereon.js";
+import * as s from "@neilberkman/sidereon";
 import { fixture } from "./helpers.mjs";
 
 const V4 = fixture("nav/KMS300DNK_R_20221591000_01H_MN.rnx");

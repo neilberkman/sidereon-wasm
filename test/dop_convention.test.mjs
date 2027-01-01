@@ -6,7 +6,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
-import { gnssDop, dopWithConvention, Wgs84Geodetic } from "../pkg-node/sidereon.js";
+import { gnssDop, dopWithConvention, Wgs84Geodetic } from "@neilberkman/sidereon";
 
 const DEG = Math.PI / 180;
 const s = Math.SQRT1_2; // sqrt(1/2)

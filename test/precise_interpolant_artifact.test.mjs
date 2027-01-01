@@ -5,7 +5,7 @@ import {
   loadSp3,
   openPreciseInterpolantArtifact,
   preciseInterpolantArtifactChecksum64,
-} from "../pkg-node/sidereon.js";
+} from "@neilberkman/sidereon";
 import { coreGoldens, fixture, f64Bits, hexToF64 } from "./helpers.mjs";
 
 const STORE_ALIGNMENT = 4096n;

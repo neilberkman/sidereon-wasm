@@ -6,7 +6,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
-import { lambdaIlsSearch, boundedIlsSearch } from "../pkg-node/sidereon.js";
+import { lambdaIlsSearch, boundedIlsSearch } from "@neilberkman/sidereon";
 
 // Build an n x n nested array from a flat row-major list.
 const full = (flat, n) => Array.from({ length: n }, (_, i) => flat.slice(i * n, i * n + n));

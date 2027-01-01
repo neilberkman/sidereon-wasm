@@ -15,7 +15,7 @@ import {
   parseRinexNav,
   sppInputsFromRinexObs,
   solveSppFromRinexObs,
-} from "../pkg-node/sidereon.js";
+} from "@neilberkman/sidereon";
 
 import { fixture, fixtureText } from "./helpers.mjs";
 

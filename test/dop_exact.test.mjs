@@ -6,12 +6,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
-import {
-  gnssDopSeries,
-  gnssDopAtEpoch,
-  gnssDopSeriesWindow,
-  loadSp3,
-} from "../pkg-node/sidereon.js";
+import { gnssDopSeries, gnssDopAtEpoch, gnssDopSeriesWindow, loadSp3 } from "@neilberkman/sidereon";
 import { fixture, fixtureJson, hexToF64, f64Bits } from "./helpers.mjs";
 
 const STEP = 300.0;

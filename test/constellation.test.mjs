@@ -17,7 +17,7 @@ import {
   isValid,
   diff,
   changed,
-} from "../pkg-node/sidereon.js";
+} from "@neilberkman/sidereon";
 import { fixtureText } from "./helpers.mjs";
 
 const GPS_OPS = fixtureText("constellation/gps_ops_sample.json");
