@@ -1,6 +1,6 @@
 # Positioning, RTCM and SBAS
 
-Sidereon 4.17.0 provides satellite rejection details, RINEX arc inputs, RTCM
+Sidereon 4.18.0 provides satellite rejection details, RINEX arc inputs, RTCM
 encoding, SBAS corrections, transmission-epoch placement, scale-aware RINEX SPP
 receive times and UT1 coverage.
 
