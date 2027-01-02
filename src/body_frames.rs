@@ -2471,7 +2471,7 @@ impl BodySurfaceObserver {
     }
 }
 
-/// Result of [`observeFromBodySurface`].
+/// Result of `observeFromBodySurface`.
 #[wasm_bindgen]
 #[derive(Clone, Copy, PartialEq)]
 pub struct BodySurfaceObservation {

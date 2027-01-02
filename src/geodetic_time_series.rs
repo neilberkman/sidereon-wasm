@@ -313,14 +313,14 @@ struct TrajectoryFitOptionsInput {
     loss: Option<String>,
     f_scale_m: Option<f64>,
     max_nfev: Option<usize>,
-    subproblem: Option<crate::trls::EnumOrLabel>,
+    subproblem: Option<crate::fit_options::EnumOrLabel>,
 }
 
 fn loss(label: Option<String>) -> Result<Loss, JsValue> {
     let Some(label) = label else {
         return Ok(Loss::default());
     };
-    crate::trls::loss_from_label(&label).ok_or_else(|| {
+    crate::fit_options::loss_from_label(&label).ok_or_else(|| {
         type_error(&format!("invalid trajectory loss {label:?}: expected \"linear\", \"softL1\", \"huber\", \"cauchy\", or \"arctan\""))
     })
 }
@@ -343,7 +343,7 @@ fn trajectory_options(input: TrajectoryFitOptionsInput) -> Result<TrajectoryFitO
         .with_f_scale_m(input.f_scale_m.unwrap_or(defaults.f_scale_m))
         .with_max_nfev(input.max_nfev)
         .with_subproblem(
-            crate::trls::parse_subproblem(input.subproblem)?.unwrap_or(defaults.subproblem),
+            crate::fit_options::parse_subproblem(input.subproblem)?.unwrap_or(defaults.subproblem),
         );
     Ok(options)
 }

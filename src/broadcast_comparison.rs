@@ -224,7 +224,7 @@ impl BroadcastEphemeris {
     /// Compare this broadcast product against a precise SP3 product over a regular
     /// sampling window, letting the core window driver build the per-epoch grid.
     ///
-    /// The window-form sibling of [`compareToSp3`]: instead of building the
+    /// The window-form sibling of `compareToSp3`: instead of building the
     /// per-epoch keys here, this hands the core
     /// `sidereon_core::broadcast_comparison::compare_window_with_limit` a `CompareWindow`
     /// (the inclusive `[fromJ2000S, toJ2000S]` broadcast span, the precise split
@@ -232,7 +232,7 @@ impl BroadcastEphemeris {
     /// velocity finite-difference half step) so the grid sampling, the final snap
     /// to the window end, and the lockstep precise-date advance all run in core.
     /// The precise anchor is derived from `fromJ2000S` (both products share GPS
-    /// system time, as in [`compareToSp3`]), and `velocityHalfS` defaults to
+    /// system time, as in `compareToSp3`), and `velocityHalfS` defaults to
     /// `round(stepS / 2)`. Returns the same `{ overall, perSatellite, missing }`
     /// report shape. Throws for a window of more than `maxEpochs` epochs.
     #[wasm_bindgen(js_name = compareWindowToSp3, unchecked_return_type = "BroadcastComparisonReport")]

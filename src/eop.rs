@@ -665,18 +665,16 @@ pub(crate) fn parse_leap_second_entries_js(
     value: JsValue,
 ) -> Result<Vec<LeapSecondEntry>, JsValue> {
     if value.is_object() && !value.is_null() {
-        if let Ok(ptr) = js_sys::Reflect::get(&value, &JsValue::from_str("__wbg_ptr")) {
-            if let Some(raw_ptr) = ptr.as_f64() {
-                if raw_ptr == 0.0 {
-                    return Err(type_error("LeapSecondFile handle has been freed"));
-                }
-                let func = js_sys::Reflect::get(&value, &JsValue::from_str("toLeapSecondEntries"))
-                    .map_err(|_| type_error("expected a LeapSecondFile or LeapSecondEntry[]"))?
-                    .dyn_into::<js_sys::Function>()
-                    .map_err(|_| type_error("expected a LeapSecondFile or LeapSecondEntry[]"))?;
-                let entries = func.call0(&value)?;
-                return parse_leap_second_entries_js(entries);
+        if let Some(raw_ptr) = crate::handles::pointer(&value)?.as_f64() {
+            if raw_ptr == 0.0 {
+                return Err(type_error("LeapSecondFile handle has been freed"));
             }
+            let func = js_sys::Reflect::get(&value, &JsValue::from_str("toLeapSecondEntries"))
+                .map_err(|_| type_error("expected a LeapSecondFile or LeapSecondEntry[]"))?
+                .dyn_into::<js_sys::Function>()
+                .map_err(|_| type_error("expected a LeapSecondFile or LeapSecondEntry[]"))?;
+            let entries = func.call0(&value)?;
+            return parse_leap_second_entries_js(entries);
         }
     }
     let array = crate::decode::array(

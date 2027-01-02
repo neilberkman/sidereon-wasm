@@ -194,7 +194,7 @@ impl LnavOptionsInput {
     }
 }
 
-/// The three 300-bit LNAV subframes produced by [`lnavEncode`].
+/// The three 300-bit LNAV subframes produced by `lnavEncode`.
 #[wasm_bindgen]
 pub struct LnavSubframes {
     subframe1: Vec<u8>,

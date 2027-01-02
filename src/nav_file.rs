@@ -14,8 +14,8 @@ use wasm_bindgen::prelude::*;
 
 use crate::ephemeris_source::parse_satellite;
 use crate::error::{engine_error, range_error, to_plain_js, type_error};
+use crate::gnss::parse_gnss_system;
 use crate::rinex_nav::{BroadcastRecordJs, GlonassRecordJs, RinexNavFile, SbasRecordJs};
-use crate::spp::parse_gnss_system;
 
 #[wasm_bindgen(typescript_custom_section)]
 const TYPES: &str = r#"

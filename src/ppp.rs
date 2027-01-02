@@ -830,7 +830,7 @@ pub fn solve_ppp_auto_init_float_js(
 /// Solve auto-initialized float PPP with an explicit engine strategy.
 ///
 /// `strategy` is `"reference"` (the default path used by
-/// [`solvePppAutoInitFloat`]) or `"canonical"`. Accepts any exposed ephemeris
+/// `solvePppAutoInitFloat`) or `"canonical"`. Accepts any exposed ephemeris
 /// source and optional `PppRangeCorrections` on `config.rangeCorrections`.
 #[wasm_bindgen(js_name = solvePppAutoInitFloatWithStrategy)]
 pub fn solve_ppp_auto_init_float_with_strategy_js(
@@ -959,7 +959,7 @@ pub fn solve_ppp_auto_init_fixed_with_strategy_js(
 /// `PppEpoch`, `PppFloatState`, and `PppFloatConfig` TypeScript types. Throws a
 /// `TypeError` for malformed input and an `Error` if the solve fails.
 ///
-/// `strategy` solves in another operation order, see [`describeEstimationStrategy`].
+/// `strategy` solves in another operation order, see `describeEstimationStrategy`.
 #[wasm_bindgen(js_name = solvePppFloat)]
 pub fn solve_ppp_float(
     source: &JsEphemerisSource,
@@ -1115,7 +1115,7 @@ pub fn solve_ppp_float_with_ssr(
     let inner = result.map_err(|error| match error {
         sidereon::Error::PppFloat(
             sidereon_core::precise_positioning::FloatSolveError::Ut1OutsideCoverage(reason),
-        ) => crate::positioning_error::ut1_refusal_error(
+        ) => crate::core_error::ut1_refusal_error(
             reason,
             format!("the ephemeris source refused a PPP satellite state: {reason}"),
         ),
@@ -1127,10 +1127,10 @@ pub fn solve_ppp_float_with_ssr(
 /// Search integer ambiguities from a float PPP solution and re-solve fixed.
 ///
 /// `epochs` and `config` are plain objects (`PppEpoch`, `PppFixedConfig`);
-/// `floatSolution` is the result of [`solvePppFloat`] over the same arc. Throws
+/// `floatSolution` is the result of `solvePppFloat` over the same arc. Throws
 /// a `TypeError` for malformed input and an `Error` if the solve fails.
 ///
-/// `strategy` solves in another operation order, see [`describeEstimationStrategy`].
+/// `strategy` solves in another operation order, see `describeEstimationStrategy`.
 #[wasm_bindgen(js_name = solvePppFixed)]
 pub fn solve_ppp_fixed(
     source: &JsEphemerisSource,
@@ -1251,7 +1251,7 @@ pub fn solve_ppp_fixed_with_ssr(
     let inner = result.map_err(|error| match error {
         sidereon::Error::PppFixed(sidereon_core::precise_positioning::FixedSolveError::Float(
             sidereon_core::precise_positioning::FloatSolveError::Ut1OutsideCoverage(reason),
-        )) => crate::positioning_error::ut1_refusal_error(
+        )) => crate::core_error::ut1_refusal_error(
             reason,
             format!("the ephemeris source refused a PPP satellite state: {reason}"),
         ),

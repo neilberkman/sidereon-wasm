@@ -19,6 +19,7 @@ use sidereon_core::{GnssSatelliteId, GnssSystem};
 
 use crate::error::{engine_error, error_with_detail, to_plain_js, type_error};
 use crate::label::{lower_camel_variant, Label};
+pub(crate) use crate::time_labels::time_scale_label;
 
 #[wasm_bindgen(typescript_custom_section)]
 const BIAS_RECORD_TYPES: &str = r#"
@@ -75,22 +76,6 @@ fn read_policy(label: Option<String>) -> Result<BiasReadPolicy, JsValue> {
         Some(other) => Err(type_error(&format!(
             "invalid bias read policy {other:?}: expected \"strict\" or \"lenient\""
         ))),
-    }
-}
-
-pub(crate) fn time_scale_label(scale: TimeScale) -> &'static str {
-    match scale {
-        TimeScale::Utc => "utc",
-        TimeScale::Tai => "tai",
-        TimeScale::Tt => "tt",
-        TimeScale::Tdb => "tdb",
-        TimeScale::Gpst => "gpst",
-        TimeScale::Gst => "gst",
-        TimeScale::Bdt => "bdt",
-        TimeScale::Glonasst => "glonasst",
-        TimeScale::Qzsst => "qzsst",
-        TimeScale::Tcg => "tcg",
-        TimeScale::Tcb => "tcb",
     }
 }
 
@@ -223,7 +208,7 @@ pub(crate) fn epoch_from_j2000(epoch_j2000_s: f64, scale: TimeScale) -> Result<I
     instant_from_j2000_seconds(scale, epoch_j2000_s).map_err(|error| {
         let error = crate::marshal::time_input_error(error);
         let message = error.to_string();
-        crate::tropo::time_model_error_with(error, "Error", &message)
+        crate::core_error::time_model_error_with(error, "Error", &message)
     })
 }
 
@@ -528,18 +513,14 @@ pub(crate) fn clone_bias_set_from_js(value: &JsValue) -> Result<CoreBiasSet, JsV
     if !value.is_object() || value.is_null() {
         return Err(type_error("expected a BiasSet handle"));
     }
-    let ptr = js_sys::Reflect::get(value, &JsValue::from_str("__wbg_ptr"))?;
+    let ptr = crate::handles::pointer(value)?;
     let Some(raw_ptr) = ptr.as_f64() else {
         return Err(type_error("expected a BiasSet handle"));
     };
     if raw_ptr == 0.0 {
         return Err(type_error("BiasSet handle has been freed"));
     }
-    let token_fn = js_sys::Reflect::get(value, &JsValue::from_str("__biasSetToken"))?;
-    let func = token_fn
-        .dyn_into::<js_sys::Function>()
-        .map_err(|_| type_error("biasSet wasm handle is not a BiasSet"))?;
-    let token_val = func.call0(value)?;
+    let token_val = crate::handles::token(value, "BiasSet")?;
     let Some(token_num) = token_val.as_f64() else {
         return Err(type_error("biasSet wasm handle is not a BiasSet"));
     };

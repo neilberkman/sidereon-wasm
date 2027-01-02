@@ -18,7 +18,7 @@ use crate::astro_error::spk_error;
 use crate::error::range_error;
 
 /// A descriptor for one SPK segment as recorded in the DAF summary, in summary
-/// order. Read via [`Spk.segments`].
+/// order. Read via `Spk.segments`.
 #[wasm_bindgen]
 pub struct SpkSegment(SpkSegmentDescriptor);
 
@@ -69,7 +69,7 @@ impl SpkSegment {
 }
 
 /// The state of a target relative to a center, resolved from an SPK query.
-/// Returned by [`Spk.state`].
+/// Returned by `Spk.state`.
 #[wasm_bindgen]
 pub struct SpkState {
     target: i32,
@@ -135,7 +135,7 @@ impl SpkState {
 /// A parsed in-memory JPL/NAIF SPK kernel.
 ///
 /// Construct from the raw `.bsp` bytes (a `Uint8Array`), then query states with
-/// [`Spk.state`] or inspect the segment table with [`Spk.segments`].
+/// `Spk.state` or inspect the segment table with `Spk.segments`.
 ///
 /// ```js
 /// import init, { Spk } from "@neilberkman/sidereon";

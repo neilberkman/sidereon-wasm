@@ -1,3 +1,4 @@
+import { patchHandles } from "../scripts/entry-handles.mjs";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
@@ -97,4 +98,34 @@ test("memory declarations have one checked order in each output", () => {
       }
     }
   }
+});
+
+test("the build replaces pointer access in every class and argument", () => {
+  const loader = `class Source {
+    __destroy_into_raw() {
+        return this.__wbg_ptr;
+    }
+    free() {
+        this.__destroy_into_raw();
+    }
+}
+function read(source) {
+    _assertClass(source, Source);
+    return source.__wbg_ptr;
+}`;
+  const guard = (code) => patchHandles(code, "loader");
+  for (const code of [
+    loader,
+    loader.replace("class Source {", "class Source  {"),
+    loader.replace("_assertClass(source, Source)", "_assertClass(source,Source)"),
+    loader.replace("_assertClass(source, Source);", ""),
+  ]) {
+    const result = guard(code);
+    assert.match(result, /if \(this\[__ptr\] === undefined\)/);
+    assert.match(result, /return source\[__ptr\]/);
+    assert.doesNotMatch(result, /\.__wbg_ptr/);
+  }
+  assert.throws(() => guard(loader.replace("source.__wbg_ptr", 'source["__wbg_ptr"]')), /loader/);
+  assert.throws(() => guard(loader.replace("this.__wbg_ptr", 'this["__wbg_ptr"]')), /loader/);
+  assert.throws(() => guard(loader + "\nclass Other {\n}"), /no pointer in Other/);
 });

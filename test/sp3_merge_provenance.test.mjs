@@ -109,7 +109,7 @@ function artifact(center, day, digestByte) {
   };
 }
 
-test("mean merged-SP3 identity is canonical across contributor and object ordering", () => {
+test("SP3 mean merge identity is canonical across contributor and object ordering", () => {
   const first = artifact("esa", 12, "1");
   const second = artifact("cod", 13, "2");
   const forward = sp3MergeInputIdentity([first, second], {
@@ -129,7 +129,7 @@ test("mean merged-SP3 identity is canonical across contributor and object orderi
   assert.equal(forward.precedenceContributors, undefined);
 });
 
-test("precedence merged-SP3 identity binds contributor priority order", () => {
+test("SP3 precedence merge identity binds contributor priority order", () => {
   const first = artifact("esa", 12, "1");
   const second = artifact("cod", 13, "2");
   const forward = sp3MergeInputIdentity([first, second], { combine: "precedence" });

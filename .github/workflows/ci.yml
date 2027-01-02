@@ -68,10 +68,10 @@ jobs:
       - name: Verify published core source
         run: npm run check:core
 
-      - name: Build (web + node targets)
+      - name: Build all entries for browser and Node
         run: npm run build
 
-      - name: Test
+      - name: Test all entries
         run: npm test
 
       - name: Typecheck
@@ -81,13 +81,30 @@ jobs:
         run: npm run check:interface
 
       - name: Check npm package
+        env:
+          SIDEREON_TARBALL: ${{ runner.temp }}/sidereon.tgz
         run: npm run check:package
+
+      - uses: actions/upload-artifact@v4
+        if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+        with:
+          name: npm-package
+          path: ${{ runner.temp }}/sidereon.tgz
+          if-no-files-found: error
 
       - name: Lint
         run: npm run lint
 
       - name: Clippy
-        run: cargo clippy --locked --all-targets -- -D warnings
+        run: |
+          for entry in full orbits positioning; do
+            features=()
+            if [[ "$entry" != full ]]; then
+              features=(--no-default-features --features "$entry")
+            fi
+            cargo clippy --locked --all-targets "${features[@]}" -- -D warnings
+            cargo clippy --locked --lib --target wasm32-unknown-unknown "${features[@]}" -- -D warnings
+          done
 
       - name: Rust tests
         run: cargo test --locked --lib --tests

@@ -11,6 +11,12 @@ publish = false
 [lib]
 crate-type = ["cdylib", "rlib"]
 
+[features]
+default = ["full"]
+full = ["orbits", "positioning"]
+orbits = []
+positioning = []
+
 [dependencies]
 # The thin ergonomic engine surface this binding marshals to. The default
 # features (gnss + serde + json) carry the SP3/SPP/IONEX/SGP4 API. No modeling

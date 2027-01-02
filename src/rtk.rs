@@ -399,7 +399,7 @@ pub fn solve_rtk_float(
 /// `config` is a plain object; see the `RtkFixedConfig` TypeScript type. Throws
 /// a `TypeError` for malformed input and an `Error` if the solve fails.
 ///
-/// `strategy` solves in another operation order, see [`describeEstimationStrategy`].
+/// `strategy` solves in another operation order, see `describeEstimationStrategy`.
 #[wasm_bindgen(js_name = solveRtkFixed)]
 pub fn solve_rtk_fixed(
     #[wasm_bindgen(unchecked_param_type = "RtkFixedConfig")] config: JsValue,

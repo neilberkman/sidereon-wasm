@@ -99,7 +99,7 @@ export type OpsMode = "improved" | "afspc";
 "#;
 
 /// A geodetic ground station: WGS84 latitude/longitude in degrees, altitude in
-/// metres. Pass to [`Tle.lookAngles`] / [`Tle.findPasses`].
+/// metres. Pass to `Tle.lookAngles` / `Tle.findPasses`.
 #[wasm_bindgen]
 #[derive(Clone)]
 pub struct GroundStation {
@@ -191,7 +191,7 @@ fn look_angle_arc_value(looks: &[CoreLookAngle]) -> Result<JsValue, JsValue> {
 
 fn degraded_js(reason: Option<sidereon_core::astro::time::DegradeReason>) -> JsValue {
     match reason {
-        Some(r) => JsValue::from_str(crate::spp::degrade_reason_label(r)),
+        Some(r) => JsValue::from_str(crate::time_labels::degrade_reason_label(r)),
         None => JsValue::NULL,
     }
 }
@@ -664,7 +664,7 @@ impl Sgp4Satellite {
         Ok(LookAngle::from(looks[0]))
     }
 
-    /// [`lookAngleAtInstant`] under a UT1 validity policy (`"strict"` or `"permissive"`).
+    /// `lookAngleAtInstant` under a UT1 validity policy (`"strict"` or `"permissive"`).
     #[wasm_bindgen(
         js_name = lookAngleAtInstantWithValidity,
         unchecked_return_type = "Ut1Validated<LookAngle>"
@@ -702,7 +702,7 @@ impl Sgp4Satellite {
         Ok(look_angles_js(&looks))
     }
 
-    /// [`lookAngleArcAtInstants`] under a UT1 validity policy (`"strict"` or `"permissive"`).
+    /// `lookAngleArcAtInstants` under a UT1 validity policy (`"strict"` or `"permissive"`).
     #[wasm_bindgen(
         js_name = lookAngleArcAtInstantsWithValidity,
         unchecked_return_type = "Ut1Validated<LookAngles>"
@@ -751,7 +751,7 @@ impl Sgp4Satellite {
         Ok(passes.iter().map(SatellitePass::from).collect())
     }
 
-    /// [`findPasses`] under a UT1 validity policy (`"strict"` or `"permissive"`).
+    /// `findPasses` under a UT1 validity policy (`"strict"` or `"permissive"`).
     /// A search takes at most `1e8` sampling steps, a century at one step a minute.
     /// Without a positive `timeToleranceS`, dips below the mask and passes of at most
     /// 0.5 s can be missed; with one, those between two samples, which a smaller
@@ -815,7 +815,7 @@ impl Sgp4Satellite {
         Ok(passes.into_iter().map(ExactSatellitePass::from).collect())
     }
 
-    /// [`findExactPasses`] under a UT1 validity policy (`"strict"` or `"permissive"`).
+    /// `findExactPasses` under a UT1 validity policy (`"strict"` or `"permissive"`).
     /// A search takes at most `1e8` sampling steps, a century at one step a minute.
     /// Without a positive `timeToleranceS`, dips below the mask and passes of at most
     /// 0.5 s can be missed; with one, those between two samples, which a smaller
@@ -978,7 +978,7 @@ impl $class {
         Ok(look_angles_js(&looks))
     }
 
-    /// [`lookAngles`] under a UT1 validity policy: `"strict"` (the default)
+    /// `lookAngles` under a UT1 validity policy: `"strict"` (the default)
     /// refuses an epoch outside the UT1 table, `"permissive"` accepts it.
     /// Returns `{ value, ut1Degraded }` with `value` the `LookAngles`.
     #[wasm_bindgen(js_name = lookAnglesWithValidity, unchecked_return_type = "Ut1Validated<LookAngles>")]
@@ -1004,7 +1004,7 @@ impl $class {
     /// Topocentric visibility arrays and a dense pass list over an epoch grid.
     ///
     /// `epochsUnixUs` must be a strictly increasing `BigInt64Array` with at least
-    /// two samples. The az/el geometry is the same path as [`lookAngles`]; the
+    /// two samples. The az/el geometry is the same path as `lookAngles`; the
     /// pass list is the dense finder over `[first, last]`.
     #[wasm_bindgen(js_name = visibilitySeries)]
     pub fn visibility_series(
@@ -1059,8 +1059,8 @@ impl $class {
         Ok(ground_track_js(&points))
     }
 
-    /// [`groundTrack`] under a UT1 validity policy, as
-    /// [`lookAnglesWithValidity`]. Returns `{ value, ut1Degraded }` with
+    /// `groundTrack` under a UT1 validity policy, as
+    /// `lookAnglesWithValidity`. Returns `{ value, ut1Degraded }` with
     /// `value` the `GroundTrack`.
     #[wasm_bindgen(js_name = groundTrackWithValidity, unchecked_return_type = "Ut1Validated<GroundTrack>")]
     pub fn ground_track_with_validity(
@@ -1106,7 +1106,7 @@ fn split_dates<'a>(
 
 /// Stateful opt-in latch for SGP4 decay-like failures.
 ///
-/// Pass one latch per satellite to [`Tle.propagateWithDecayLatch`]. The first
+/// Pass one latch per satellite to `Tle.propagateWithDecayLatch`. The first
 /// decay-like SGP4 failure records the requested epoch in minutes since the TLE
 /// epoch; later requests at the same or a later epoch throw immediately through
 /// the core latch instead of returning a raw post-decay state.
@@ -1261,7 +1261,7 @@ fn loss(label: Option<&str>) -> Result<Loss, JsValue> {
     let Some(label) = label else {
         return Ok(Loss::default());
     };
-    crate::trls::loss_from_label(label).ok_or_else(|| {
+    crate::fit_options::loss_from_label(label).ok_or_else(|| {
         type_error(&format!("invalid loss {label:?}: expected \"linear\", \"softL1\", \"huber\", \"cauchy\", or \"arctan\""))
     })
 }
@@ -1286,7 +1286,7 @@ struct FitConfigInput {
     x_scale: Option<XScaleInput>,
     loss: Option<String>,
     f_scale: Option<f64>,
-    subproblem: Option<crate::trls::EnumOrLabel>,
+    subproblem: Option<crate::fit_options::EnumOrLabel>,
     metadata: Option<FitMetadataInput>,
 }
 
@@ -1396,7 +1396,7 @@ fn fit_config(value: JsValue, samples: &[FitSample]) -> Result<FitConfig, JsValu
         .with_loss(loss)
         .with_f_scale(input.f_scale.unwrap_or(defaults.f_scale))
         .with_subproblem(
-            crate::trls::parse_subproblem(input.subproblem)?.unwrap_or(defaults.subproblem),
+            crate::fit_options::parse_subproblem(input.subproblem)?.unwrap_or(defaults.subproblem),
         )
         .with_omm_header(input.omm_header.map(|header| {
             sidereon_core::astro::sgp4::fit::FitOmmHeader {
@@ -1567,7 +1567,7 @@ impl Tle {
         Ok(passes.iter().map(SatellitePass::from).collect())
     }
 
-    /// [`findPasses`] under a UT1 validity policy. The search checks every
+    /// `findPasses` under a UT1 validity policy. The search checks every
     /// instant it evaluates, so under `"strict"` (the default) a window
     /// reaching past the UT1 table is refused rather than cut short. Returns
     /// `{ value, ut1Degraded }` with `value` the `SatellitePass[]`.
@@ -1620,7 +1620,7 @@ impl Tle {
         Ok(LookAngle::from(looks[0]))
     }
 
-    /// [`lookAngleAtInstant`] under a UT1 validity policy (`"strict"` or `"permissive"`).
+    /// `lookAngleAtInstant` under a UT1 validity policy (`"strict"` or `"permissive"`).
     #[wasm_bindgen(
         js_name = lookAngleAtInstantWithValidity,
         unchecked_return_type = "Ut1Validated<LookAngle>"
@@ -1658,7 +1658,7 @@ impl Tle {
         Ok(look_angles_js(&looks))
     }
 
-    /// [`lookAngleArcAtInstants`] under a UT1 validity policy (`"strict"` or `"permissive"`).
+    /// `lookAngleArcAtInstants` under a UT1 validity policy (`"strict"` or `"permissive"`).
     #[wasm_bindgen(
         js_name = lookAngleArcAtInstantsWithValidity,
         unchecked_return_type = "Ut1Validated<LookAngles>"
@@ -1710,7 +1710,7 @@ impl Tle {
         Ok(passes.into_iter().map(ExactSatellitePass::from).collect())
     }
 
-    /// [`findExactPasses`] under a UT1 validity policy (`"strict"` or `"permissive"`).
+    /// `findExactPasses` under a UT1 validity policy (`"strict"` or `"permissive"`).
     /// A search takes at most `1e8` sampling steps, a century at one step a minute.
     /// Without a positive `timeToleranceS`, dips below the mask and passes of at most
     /// 0.5 s can be missed; with one, those between two samples, which a smaller
@@ -1941,7 +1941,7 @@ impl From<&RejectedTleRecord> for RejectedTleRecordJs {
     }
 }
 
-/// The result of [`parseTleFile`]: the satellites that parsed, and every
+/// The result of `parseTleFile`: the satellites that parsed, and every
 /// other non-blank stretch of the file with the reason it did not.
 #[wasm_bindgen]
 pub struct ParsedTleFile {
@@ -2260,7 +2260,7 @@ impl VisibilitySeries {
     }
 }
 
-/// Sub-satellite ground-track points from a batched [`Tle.groundTrack`] call.
+/// Sub-satellite ground-track points from a batched `Tle.groundTrack` call.
 /// Each array is a `Float64Array` of length `epochCount`, aligned to the input
 /// epoch grid. WGS84 geodetic: latitude/longitude in degrees, ellipsoidal height
 /// in kilometres.
@@ -2299,7 +2299,7 @@ impl GroundTrack {
 }
 
 /// One satellite visible above the elevation mask at a single instant, from
-/// [`visibleFromSatellites`].
+/// `visibleFromSatellites`.
 #[wasm_bindgen]
 #[derive(Clone)]
 pub struct VisibleSatellite {
@@ -2370,7 +2370,7 @@ impl VisibleSatellite {
 /// `minElevationDeg` and sorted by elevation descending. Throws an `Error` for a
 /// satellite without a state at that time, on an invalid station or elevation
 /// threshold, and for `ids` and `satellites` of different length.
-/// [`visibleFromSatellitesOutcomes`] keeps the other satellites.
+/// `visibleFromSatellitesOutcomes` keeps the other satellites.
 #[wasm_bindgen(js_name = visibleFromSatellites)]
 pub fn visible_from_satellites_js(
     #[wasm_bindgen(unchecked_param_type = "readonly Sgp4SatelliteInput[]")] satellites: Vec<
@@ -2395,7 +2395,7 @@ pub fn visible_from_satellites_js(
     Ok(visible.iter().map(VisibleSatellite::from).collect())
 }
 
-/// [`visibleFromSatellites`] under a UT1 validity policy: `"strict"` (the
+/// `visibleFromSatellites` under a UT1 validity policy: `"strict"` (the
 /// default) refuses an epoch outside the UT1 table, `"permissive"` accepts it.
 /// Returns `{ value, ut1Degraded }` with `value` the `VisibleSatellite[]`.
 #[wasm_bindgen(
@@ -2491,7 +2491,7 @@ fn visible_outcomes(
 }
 
 /// Propagate a fleet of `Tle` and `Sgp4Satellite` satellites over a shared epoch grid
-/// in a single call: the batched form of [`Tle.propagate`].
+/// in a single call: the batched form of `Tle.propagate`.
 ///
 /// Element `(i, j)` of the result is `satellites[i]` propagated to
 /// `epochsUnixUs[j]`, bit-for-bit identical to `satellites[i].propagate([
@@ -2671,12 +2671,12 @@ impl FleetPropagation {
 /// batch operations.
 ///
 /// Build it once from `Tle` and `Sgp4Satellite` satellites, then call
-/// [`Constellation.propagate`] (and `visible` / `lookAngleArcs` / `groundTracks` /
+/// `Constellation.propagate` (and `visible` / `lookAngleArcs` / `groundTracks` /
 /// `passes`) as often as you like: it has its own copy of the satellites, so that the
 /// same `Constellation` drives a live scene across frames with no re-parse. This is the JS form of Elixir's `Sidereon.Constellation`.
 ///
 /// It does no parsing or I/O: TLE text becomes satellites at the interface
-/// boundary ([`Tle`] / [`parseTleFile`]); the constellation only batches the core
+/// boundary ([`Tle`] / `parseTleFile`); the constellation only batches the core
 /// geometry over the satellites it was handed.
 #[wasm_bindgen]
 pub struct Constellation {
@@ -2729,7 +2729,7 @@ impl Constellation {
     /// `epochsUnixUs` is a `BigInt64Array` of unix-microsecond UTC epochs shared
     /// by every satellite. Element `(i, j)` of the result is satellite `i`
     /// propagated to epoch `j`, bit-for-bit identical to the per-satellite
-    /// [`Tle.propagate`] path. A satellite that fails to propagate yields `NaN`
+    /// `Tle.propagate` path. A satellite that fails to propagate yields `NaN`
     /// for all of its epochs, keeping the result index-aligned (mirroring Elixir's
     /// `propagate_all`, which surfaces per-satellite outcomes rather than failing
     /// the whole batch). An empty constellation or empty epoch grid yields empty
@@ -2821,7 +2821,7 @@ impl Constellation {
     /// Topocentric az/el/range arcs from `station` for every satellite over a
     /// shared epoch grid, in fleet order (element `i` is satellite `i`'s arc). A
     /// satellite that fails to propagate yields an empty arc, so the result stays
-    /// index-aligned with the constellation. The batched form of [`Tle.lookAngles`].
+    /// index-aligned with the constellation. The batched form of `Tle.lookAngles`.
     #[wasm_bindgen(js_name = lookAngleArcs)]
     pub fn look_angle_arcs(
         &self,
@@ -2946,7 +2946,7 @@ impl Constellation {
     /// grid, in fleet order (element `i` is satellite `i`'s track), each reduced
     /// TEME->GCRS->ITRS->geodetic by the engine's validated transforms. A satellite
     /// that fails yields an empty track, keeping the result index-aligned. The
-    /// batched form of [`Tle.groundTrack`].
+    /// batched form of `Tle.groundTrack`.
     #[wasm_bindgen(js_name = groundTracks)]
     pub fn ground_tracks(&self, epochs_unix_us: &[i64]) -> Result<Vec<GroundTrack>, JsValue> {
         let datetimes = utc_instants("epochsUnixUs", epochs_unix_us)?;
@@ -3022,7 +3022,7 @@ impl Constellation {
     /// flattened across the constellation: each [`FleetPass`] carries the
     /// `satelliteIndex` (fleet-order) it belongs to. `elevationMaskDeg` defaults to
     /// 0, `stepSeconds` to 4320, `timeToleranceS` to 0, with the limits of
-    /// [`Tle.findPasses`]. Throws a `RangeError` on a non-positive step or an end
+    /// `Tle.findPasses`. Throws a `RangeError` on a non-positive step or an end
     /// before the start, and an `Error` that names the satellite if the search of one
     /// fails: `detail.cause` has its `satelliteIndex` and, as `cause`, what
     /// `passOutcomes` gives for it. `passOutcomes` keeps the passes of the others.
@@ -3161,7 +3161,7 @@ impl Constellation {
         Ok(out)
     }
 
-    /// Per-satellite detailed outcomes for [`exactPasses`].
+    /// Per-satellite detailed outcomes for `exactPasses`.
     #[wasm_bindgen(
         js_name = exactPassOutcomes,
         unchecked_return_type = "FleetExactPassOutcome[]"
@@ -3210,7 +3210,7 @@ impl Constellation {
         Ok(outcomes)
     }
 
-    /// Per-satellite detailed outcomes for [`exactPasses`] under an explicit UT1
+    /// Per-satellite detailed outcomes for `exactPasses` under an explicit UT1
     /// validity policy (`"strict"` or `"permissive"`).
     #[wasm_bindgen(
         js_name = exactPassOutcomesWithValidity,
@@ -3304,7 +3304,7 @@ impl Constellation {
             .collect())
     }
 
-    /// Per-satellite detailed outcomes for [`lookAngleArcsAtInstants`].
+    /// Per-satellite detailed outcomes for `lookAngleArcsAtInstants`.
     #[wasm_bindgen(
         js_name = lookAngleArcOutcomesAtInstants,
         unchecked_return_type = "FleetLookAngleOutcome[]"
@@ -3322,7 +3322,7 @@ impl Constellation {
         ))
     }
 
-    /// Per-satellite detailed outcomes for [`lookAngleArcsAtInstants`] under a
+    /// Per-satellite detailed outcomes for `lookAngleArcsAtInstants` under a
     /// UT1 validity policy (`"strict"` or `"permissive"`).
     #[wasm_bindgen(
         js_name = lookAngleArcOutcomesAtInstantsWithValidity,
@@ -3424,7 +3424,7 @@ fn look_angle_validated_outcomes_array(
     Ok(outcomes)
 }
 
-/// One full-precision pass in a [`Constellation.exactPasses`] result.
+/// One full-precision pass in a `Constellation.exactPasses` result.
 #[wasm_bindgen]
 pub struct FleetExactPass {
     satellite_index: u32,
@@ -3516,7 +3516,7 @@ pub fn find_exact_passes(
     Ok(passes.into_iter().map(ExactSatellitePass::from).collect())
 }
 
-/// [`findExactPasses`] under an explicit UT1 validity policy (`"strict"` or `"permissive"`).
+/// `findExactPasses` under an explicit UT1 validity policy (`"strict"` or `"permissive"`).
 /// A search takes at most `1e8` sampling steps, a century at one step a minute.
 /// Without a positive `timeToleranceS`, dips below the mask and passes of at most
 /// 0.5 s can be missed; with one, those between two samples, which a smaller
@@ -3620,7 +3620,7 @@ pub fn find_exact_passes_batch(
     Ok(outcomes)
 }
 
-/// [`findExactPassesBatch`] under an explicit UT1 validity policy (`"strict"` or `"permissive"`).
+/// `findExactPassesBatch` under an explicit UT1 validity policy (`"strict"` or `"permissive"`).
 /// A search takes at most `1e8` sampling steps, a century at one step a minute.
 /// Without a positive `timeToleranceS`, dips below the mask and passes of at most
 /// 0.5 s can be missed; with one, those between two samples, which a smaller
@@ -3703,7 +3703,7 @@ pub fn look_angle_at_instant_js(
     Ok(LookAngle::from(look))
 }
 
-/// [`lookAngleAtInstant`] under an explicit UT1 validity policy (`"strict"` or `"permissive"`).
+/// `lookAngleAtInstant` under an explicit UT1 validity policy (`"strict"` or `"permissive"`).
 #[wasm_bindgen(
     js_name = lookAngleAtInstantWithValidity,
     unchecked_return_type = "Ut1Validated<LookAngle>"
@@ -3750,7 +3750,7 @@ pub fn look_angle_batch_at_instants_js(
     ))
 }
 
-/// [`lookAngleBatchAtInstants`] under an explicit UT1 validity policy (`"strict"` or `"permissive"`).
+/// `lookAngleBatchAtInstants` under an explicit UT1 validity policy (`"strict"` or `"permissive"`).
 #[wasm_bindgen(
     js_name = lookAngleBatchAtInstantsWithValidity,
     unchecked_return_type = "FleetLookAngleValidatedOutcome[]"
@@ -3774,7 +3774,7 @@ pub fn look_angle_batch_at_instants_with_validity_js(
     ))
 }
 
-/// One pass in a [`Constellation.passes`] result: the pass geometry plus the
+/// One pass in a `Constellation.passes` result: the pass geometry plus the
 /// fleet-order `satelliteIndex` of the satellite it belongs to (map that index to
 /// your own per-satellite metadata).
 #[wasm_bindgen]

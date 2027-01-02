@@ -10,7 +10,8 @@ use std::rc::Rc;
 use std::str::FromStr;
 use std::sync::Arc;
 
-use serde::Deserialize;
+use serde::de::{Error as _, IgnoredAny};
+use serde::{Deserialize, Deserializer, Serialize};
 use sidereon_core::astro::time::{
     ExactEpoch, ExactEpochQuery, TimeScale as CoreTimeScale, Validated,
 };
@@ -25,9 +26,13 @@ use sidereon_core::observables::{ObservableEphemerisSource, ObservableState, Obs
 use sidereon_core::positioning::{
     BroadcastIonosphere, ClockRelativity, EphemerisSource as CoreEphemerisSource,
     GalileoNequickCoeffs, KlobucharArea, KlobucharCoeffs, NavicL1Klobuchar,
-    NequickGArithmeticSource, RinexSppAssemblySource, RinexSppSource,
+    NequickGArithmeticSource,
 };
+#[cfg(feature = "positioning")]
+use sidereon_core::positioning::{RinexSppAssemblySource, RinexSppSource};
+#[cfg(feature = "positioning")]
 use sidereon_core::sbas::source::SbasCorrectedEphemerisOwned;
+#[cfg(feature = "positioning")]
 use sidereon_core::ssr::SsrCorrectedEphemerisOwned;
 use sidereon_core::GnssSatelliteId;
 use wasm_bindgen::prelude::*;
@@ -36,17 +41,18 @@ use wasm_bindgen::JsCast;
 use crate::error::{range_error, refuse_empty, type_error};
 use crate::frames::TimeScale;
 use crate::sp3::position_optional_clock_selected_at_j2000_s;
-use crate::spp::KlobucharInput;
 
 /// The interfaces of the engine that every source has.
 pub(crate) trait AnySource: CoreEphemerisSource + ObservableEphemerisSource {}
 impl<S: CoreEphemerisSource + ObservableEphemerisSource> AnySource for S {}
 
+#[cfg(feature = "positioning")]
 /// `source` for the calls of the engine that take no trait object.
 pub(crate) fn sized(source: &dyn AnySource) -> NequickGArithmeticSource<'_, dyn AnySource + '_> {
     NequickGArithmeticSource::new(source, NequickGArithmetic::default())
 }
 
+#[cfg(feature = "positioning")]
 /// A call of the engine that is generic over the source of an assembly of observation
 /// files.
 pub(crate) trait AssemblyCall {
@@ -64,7 +70,9 @@ pub(crate) enum EphemerisSourceInner {
         interpolant: Arc<CorePreciseEphemerisInterpolant>,
     },
     PreciseArtifact(Arc<CorePreciseInterpolantArtifact<'static>>),
+    #[cfg(feature = "positioning")]
     Ssr(Arc<SsrCorrectedEphemerisOwned>, Arc<CoreBroadcastStore>),
+    #[cfg(feature = "positioning")]
     Sbas(Arc<SbasCorrectedEphemerisOwned>, Arc<CoreBroadcastStore>),
     Function(Rc<FunctionSource>),
     /// Never inside another one.
@@ -83,7 +91,9 @@ impl EphemerisSourceInner {
             Self::PreciseInterpolant(inner) => inner.as_ref(),
             Self::PreciseSamples { interpolant, .. } => interpolant.as_ref(),
             Self::PreciseArtifact(inner) => inner.as_ref(),
+            #[cfg(feature = "positioning")]
             Self::Ssr(inner, _) => inner.as_ref(),
+            #[cfg(feature = "positioning")]
             Self::Sbas(inner, _) => inner.as_ref(),
             Self::Function(inner) => inner.as_ref(),
             Self::WithSets { source, .. } => source.plain(),
@@ -114,6 +124,7 @@ impl EphemerisSourceInner {
         }
     }
 
+    #[cfg(feature = "positioning")]
     /// The navigation product that is the source itself.
     fn navigation(&self) -> Option<&CoreBroadcastStore> {
         match self {
@@ -130,6 +141,7 @@ impl EphemerisSourceInner {
             Self::PreciseInterpolant(interpolant) => interpolant.satellites().collect(),
             Self::PreciseSamples { samples, .. } => samples.satellites().collect(),
             Self::PreciseArtifact(artifact) => artifact.satellites().to_vec(),
+            #[cfg(feature = "positioning")]
             Self::Ssr(_, broadcast) | Self::Sbas(_, broadcast) => {
                 satellites_of_broadcast(broadcast)
             }
@@ -178,6 +190,7 @@ impl EphemerisSource {
         }
     }
 
+    #[cfg(feature = "orbits")]
     /// The product, if the source is one.
     pub(crate) fn sp3(&self) -> Option<Arc<CoreSp3>> {
         match &self.inner {
@@ -214,6 +227,7 @@ impl EphemerisSource {
         }
     }
 
+    #[cfg(feature = "positioning")]
     pub(crate) fn from_ssr(
         ssr: SsrCorrectedEphemerisOwned,
         broadcast: Arc<CoreBroadcastStore>,
@@ -223,6 +237,7 @@ impl EphemerisSource {
         }
     }
 
+    #[cfg(feature = "positioning")]
     pub(crate) fn from_sbas(
         sbas: Arc<SbasCorrectedEphemerisOwned>,
         broadcast: Arc<CoreBroadcastStore>,
@@ -256,6 +271,7 @@ impl EphemerisSource {
         self.guarded(|| f(self.inner.observable()))
     }
 
+    #[cfg(feature = "positioning")]
     /// Run `call` with the source as the assembly of observation files takes it, with
     /// `context` for what a source without a navigation product does not have.
     pub(crate) fn assemble<C, R>(
@@ -283,6 +299,7 @@ impl EphemerisSource {
         })
     }
 
+    #[cfg(feature = "positioning")]
     /// Whether the source is a navigation product itself.
     pub(crate) fn is_navigation(&self) -> bool {
         self.inner.navigation().is_some()
@@ -755,7 +772,7 @@ struct NavicL1Input {
 struct IonosphereSetsInput {
     gps: Option<KlobucharInput>,
     beidou: Option<KlobucharInput>,
-    #[serde(default, deserialize_with = "crate::spp::nequick_input")]
+    #[serde(default, deserialize_with = "nequick_input")]
     galileo: Option<GalileoNequickCoeffs>,
     qzss_wide_area: Option<KlobucharInput>,
     qzss_japan_area: Option<KlobucharInput>,
@@ -933,3 +950,80 @@ export interface BroadcastIonosphere {
     navicL1?: NavicL1Klobuchar | null;
 }
 "#;
+
+/// GPS or BeiDou Klobuchar ionosphere coefficients.
+#[derive(Deserialize, Serialize, Clone, Copy)]
+pub(crate) struct KlobucharInput {
+    #[serde(deserialize_with = "crate::exact::vec4")]
+    alpha: [f64; 4],
+    #[serde(deserialize_with = "crate::exact::vec4")]
+    beta: [f64; 4],
+    #[serde(default, rename = "nequickGArithmetic", skip_serializing)]
+    _nequick_g_arithmetic: MisplacedNequickGArithmetic,
+}
+
+impl From<KlobucharInput> for KlobucharCoeffs {
+    fn from(value: KlobucharInput) -> Self {
+        Self {
+            alpha: value.alpha,
+            beta: value.beta,
+        }
+    }
+}
+
+impl From<KlobucharCoeffs> for KlobucharInput {
+    fn from(value: KlobucharCoeffs) -> Self {
+        Self {
+            alpha: value.alpha,
+            beta: value.beta,
+            _nequick_g_arithmetic: Default::default(),
+        }
+    }
+}
+
+pub(crate) fn nequick_input<'de, D: serde::Deserializer<'de>>(
+    deserializer: D,
+) -> Result<Option<GalileoNequickCoeffs>, D::Error> {
+    struct Coefficients([f64; 3]);
+    impl<'de> Deserialize<'de> for Coefficients {
+        fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+            crate::exact::vec3(deserializer).map(Self)
+        }
+    }
+    #[derive(Deserialize)]
+    #[serde(rename_all = "camelCase")]
+    enum Word {
+        GpsKlobuchar,
+    }
+    enum Stated {
+        Word(Word),
+        Coefficients(Coefficients),
+    }
+    crate::decode::decode_by_type!(Stated, "three coefficients or \"gpsKlobuchar\"", Text => Word, List => Coefficients);
+
+    Ok(
+        Option::<Stated>::deserialize(deserializer)?.map(|stated| match stated {
+            Stated::Word(Word::GpsKlobuchar) => GalileoNequickCoeffs::USE_GPS_KLOBUCHAR,
+            Stated::Coefficients(Coefficients([ai0, ai1, ai2])) => {
+                GalileoNequickCoeffs { ai0, ai1, ai2 }
+            }
+        }),
+    )
+}
+
+/// The field of an options object that has no use for `nequickGArithmetic`:
+/// the name is refused there, so that the choice is never dropped unseen.
+#[derive(Clone, Copy, Default)]
+pub(crate) struct MisplacedNequickGArithmetic;
+
+pub(crate) const MISPLACED_NEQUICK_G_ARITHMETIC: &str =
+    "nequickGArithmetic has no effect here; set it on the request of a solve that evaluates NeQuick-G";
+
+impl<'de> Deserialize<'de> for MisplacedNequickGArithmetic {
+    fn deserialize<D: Deserializer<'de>>(value: D) -> Result<Self, D::Error> {
+        match Option::<IgnoredAny>::deserialize(value)? {
+            None => Ok(Self),
+            Some(_) => Err(D::Error::custom(MISPLACED_NEQUICK_G_ARITHMETIC)),
+        }
+    }
+}

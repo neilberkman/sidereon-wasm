@@ -150,14 +150,14 @@ pub fn lambda_ils_search_js(
     result_to_js(result)
 }
 
-/// Maximum iteration limit accepted by [`lambdaIlsSearchWithOptions`].
+/// Maximum iteration limit accepted by `lambdaIlsSearchWithOptions`.
 #[wasm_bindgen(js_name = maxLambdaSearchIterations)]
 pub fn max_lambda_search_iterations() -> usize {
     MAX_LAMBDA_SEARCH_ITERATIONS
 }
 
 /// Resolve integer ambiguities with the LAMBDA method under caller-supplied
-/// [`LambdaSearchOptions`] (`{ iterationLimit? }`).
+/// `LambdaSearchOptions` (`{ iterationLimit? }`).
 ///
 /// Throws a `LambdaSearchError` (`detail.kind === "ITERATION_LIMIT_EXCEEDED"`,
 /// `detail.limit`) when the iteration budget is exhausted.
@@ -187,7 +187,7 @@ pub fn lambda_ils_search_with_options_js(
 
 /// Resolve integer ambiguities with a bounded lattice search.
 ///
-/// `floatCycles` and `covariance` match [`lambdaIlsSearch`]. `radius` is the
+/// `floatCycles` and `covariance` match `lambdaIlsSearch`. `radius` is the
 /// per-ambiguity integer search half-width (the lattice spans `radius` integers
 /// either side of each rounded float), `candidateLimit` caps the number of
 /// lattice points evaluated before the search aborts, and `ratioThreshold` is the

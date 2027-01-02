@@ -355,7 +355,7 @@ fn preparation(
 /// A slip is an observation whose `lli` has bit 0 set. `policy` is `"splitArc"`, the
 /// default, which starts a new ambiguity there, `"dropSatellite"`, which leaves the
 /// satellite out of every epoch, or `"error"`, which throws with an
-/// [`RtkStepErrorDetail`]. A satellite that comes back after an epoch without it starts a
+/// `RtkStepErrorDetail`. A satellite that comes back after an epoch without it starts a
 /// new ambiguity under every policy.
 #[wasm_bindgen(js_name = prepareRtkCycleSlips, unchecked_return_type = "RtkCycleSlipPreparation<RtkObservationEpoch>")]
 pub fn prepare_rtk_cycle_slips(
@@ -475,7 +475,7 @@ fn dual_members(epoch: DualCycleSlipEpoch) -> Result<Vec<(&'static str, JsValue)
 ///
 /// Slips are found from the loss-of-lock indicators, from gaps in the data and from steps
 /// of the geometry-free and the Melbourne-Wübbena combination. `config` states the policy,
-/// as in [`prepareRtkCycleSlips`], and the thresholds.
+/// as in `prepareRtkCycleSlips`, and the thresholds.
 #[wasm_bindgen(js_name = prepareDualFrequencyRtkCycleSlips, unchecked_return_type = "RtkCycleSlipPreparation<RtkDualFrequencyObservationEpoch>")]
 pub fn prepare_dual_frequency_rtk_cycle_slips(
     #[wasm_bindgen(unchecked_param_type = "readonly RtkDualFrequencyObservationEpoch[]")]
@@ -534,7 +534,7 @@ pub fn prepare_dual_frequency_rtk_cycle_slips(
 /// most `hatchWindowCap` epochs.
 ///
 /// The filter of an ambiguity id starts again at an observation whose `lli` has bit 0 set.
-/// Handle the slips first with [`prepareRtkCycleSlips`]. The other properties of the epochs
+/// Handle the slips first with `prepareRtkCycleSlips`. The other properties of the epochs
 /// are those of the argument.
 #[wasm_bindgen(js_name = smoothRtkCode, unchecked_return_type = "RtkObservationEpoch[]")]
 pub fn smooth_rtk_code(
@@ -774,7 +774,7 @@ struct FilterStartInput {
     ambiguity_prior_sigma_m: f64,
 }
 
-/// The state of the sequential filter before its first epoch, for [`updateRtkEpoch`].
+/// The state of the sequential filter before its first epoch, for `updateRtkEpoch`.
 ///
 /// `references` has the single-difference ambiguity id of the reference satellite of each
 /// system, by the letter of the system.
@@ -825,10 +825,10 @@ struct EpochUpdateObject {
     geometry_quality: GeometryQualityJs,
 }
 
-/// One update of the sequential filter that [`solveRtkArc`] runs over an arc.
+/// One update of the sequential filter that `solveRtkArc` runs over an arc.
 ///
-/// `state` is that of [`startRtkFilter`], of the update before, or the `finalState` of an
-/// arc, and stays as it is. A failed update throws with an [`RtkUpdateErrorDetail`].
+/// `state` is that of `startRtkFilter`, of the update before, or the `finalState` of an
+/// arc, and stays as it is. A failed update throws with an `RtkUpdateErrorDetail`.
 #[wasm_bindgen(js_name = updateRtkEpoch, unchecked_return_type = "RtkEpochUpdate")]
 pub fn update_rtk_epoch(
     #[wasm_bindgen(unchecked_param_type = "RtkArcFilterState")] state: JsValue,

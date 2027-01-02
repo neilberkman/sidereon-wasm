@@ -231,8 +231,12 @@ test("a failed source conversion releases both kinds of orbit", () => {
     const broken = Object.create(EphemerisSource.prototype, {
       __destroy_into_raw: { value: fail },
     });
-    const call = () => orbit.driftSource({ asEphemerisSource: () => broken }, drift);
-    assert.throws(call, (err) => err === cause);
+    const call = (value = broken) => orbit.driftSource({ asEphemerisSource: () => value }, drift);
+    assert.throws(call, { name: "TypeError", message: /source must be/ });
+    assert.throws(
+      () => call(new Proxy(broken, { get: fail })),
+      (err) => err === cause,
+    );
     const unwrap = EphemerisSource.__unwrap;
     try {
       EphemerisSource.__unwrap = fail;

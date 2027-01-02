@@ -30,11 +30,11 @@ use crate::error::{
     enum_arg, index_arg, range_error, reject_unknown_keys, to_plain_js, type_error, typed_error,
     u16_arg, u32_arg, u8_arg,
 };
+use crate::gnss::parse_gnss_system;
 use crate::gnss::GnssSystem;
 use crate::label::upper_snake_variant;
 use crate::marshal::time_input_error;
 use crate::precise_samples::{instant_from_js, instant_to_js, InstantJs};
-use crate::spp::parse_gnss_system;
 
 /// Microseconds from the Unix epoch (1970-01-01T00:00:00Z) to J2000 (2000-01-01T12:00:00Z).
 
@@ -289,7 +289,7 @@ fn almanac_error_detail(error: &CoreAlmanacError) -> serde_json::Value {
             "line": line,
             "field": error.field(),
             "reason": error.reason(),
-            "cause": crate::nmea::field_error_js(error),
+            "cause": crate::core_error::field_error_js(error),
         }),
         CoreAlmanacError::RecordCountMismatch { declared, actual } => json!({
             "kind": "RECORD_COUNT_MISMATCH",
@@ -350,7 +350,7 @@ pub(crate) fn parse_scale_instant(value: JsValue, field: &str) -> Result<CoreIns
             "{field} must be an Instant, a scale-tagged instant object, or a UTC civil date object"
         )));
     }
-    if let Some(raw_ptr) = js_sys::Reflect::get(&value, &JsValue::from_str("__wbg_ptr"))?.as_f64() {
+    if let Some(raw_ptr) = crate::handles::pointer(&value)?.as_f64() {
         if raw_ptr == 0.0 {
             return Err(type_error(&format!("{field} handle has been freed")));
         }
@@ -363,7 +363,7 @@ pub(crate) fn parse_scale_instant(value: JsValue, field: &str) -> Result<CoreIns
         let us: i64 = crate::decode::from_value(unix_micros)
             .map_err(|_| range_error(&format!("{field}.unixMicros exceeds i64 range")))?;
         return instant_from_unix_microseconds(CoreTimeScale::Utc, us)
-            .map_err(|error| crate::tropo::time_model_error(time_input_error(error)));
+            .map_err(|error| crate::core_error::time_model_error(time_input_error(error)));
     }
 
     let has_scale = js_sys::Reflect::has(&value, &JsValue::from_str("scale"))?;
@@ -428,7 +428,7 @@ pub(crate) fn parse_scale_instant(value: JsValue, field: &str) -> Result<CoreIns
             .unwrap_or(0);
         let second = civil.second.unwrap_or(0.0);
         return CoreInstant::from_utc_civil(year, month, day, hour, minute, second)
-            .map_err(crate::tropo::time_model_error);
+            .map_err(crate::core_error::time_model_error);
     }
 
     Err(type_error(&format!(
@@ -752,19 +752,17 @@ fn record_from_js_value(value: JsValue) -> Result<CoreAlmanacRecord, JsValue> {
             "almanac record must be an AlmanacRecord or plain object",
         ));
     }
-    if let Ok(ptr) = js_sys::Reflect::get(&value, &JsValue::from_str("__wbg_ptr")) {
-        if let Some(raw_ptr) = ptr.as_f64() {
-            if raw_ptr == 0.0 {
-                return Err(type_error("AlmanacRecord handle has been freed"));
-            }
-            let to_object = js_sys::Reflect::get(&value, &JsValue::from_str("toObject"))
-                .map_err(|_| type_error("expected an AlmanacRecord handle"))?;
-            let func = to_object
-                .dyn_into::<js_sys::Function>()
-                .map_err(|_| type_error("expected an AlmanacRecord handle"))?;
-            let plain = func.call0(&value)?;
-            return record_from_plain_object(plain);
+    if let Some(raw_ptr) = crate::handles::pointer(&value)?.as_f64() {
+        if raw_ptr == 0.0 {
+            return Err(type_error("AlmanacRecord handle has been freed"));
         }
+        let to_object = js_sys::Reflect::get(&value, &JsValue::from_str("toObject"))
+            .map_err(|_| type_error("expected an AlmanacRecord handle"))?;
+        let func = to_object
+            .dyn_into::<js_sys::Function>()
+            .map_err(|_| type_error("expected an AlmanacRecord handle"))?;
+        let plain = func.call0(&value)?;
+        return record_from_plain_object(plain);
     }
     record_from_plain_object(value)
 }

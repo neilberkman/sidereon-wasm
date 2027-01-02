@@ -195,7 +195,7 @@ fn static_options(
     let ionosphere = inputs.iter().any(|epoch| epoch.corrections.ionosphere);
 
     let mut options = CoreStaticSolveOptions::default();
-    if let Some(subproblem) = crate::trls::parse_subproblem(input.subproblem.take())? {
+    if let Some(subproblem) = crate::fit_options::parse_subproblem(input.subproblem.take())? {
         options.subproblem = subproblem;
     }
     options.initial_position_m = input.initial_position_m.unwrap_or_default();
@@ -307,7 +307,7 @@ struct StaticSolveOptionsInput {
     max_converged_residual_rms_m: Option<f64>,
     coarse_search_seeds: Option<usize>,
     validation: Option<spp::SolutionValidationInput>,
-    subproblem: Option<crate::trls::EnumOrLabel>,
+    subproblem: Option<crate::fit_options::EnumOrLabel>,
 }
 
 impl StaticSolveOptionsInput {

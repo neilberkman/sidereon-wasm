@@ -456,7 +456,7 @@ pub fn rinex_observation_frequency_hz_js(
 /// RINEX observation-code wavelength in metres for a system and full code.
 ///
 /// This uses the same version-aware observation-code policy as
-/// [`rinexObservationFrequencyHz`]. Returns `undefined` when no core mapping
+/// `rinexObservationFrequencyHz`. Returns `undefined` when no core mapping
 /// exists.
 #[wasm_bindgen(js_name = rinexObservationWavelengthM)]
 pub fn rinex_observation_wavelength_m_js(
@@ -1537,7 +1537,7 @@ pub fn solve_velocity(
     })
 }
 
-/// [`solveVelocity`] over a broadcast ephemeris store.
+/// `solveVelocity` over a broadcast ephemeris store.
 #[wasm_bindgen(js_name = solveVelocityBroadcast)]
 pub fn solve_velocity_broadcast(
     broadcast: &BroadcastEphemeris,
@@ -1721,7 +1721,7 @@ fn predict_from_source(
 }
 
 /// Predict observables for one satellite from an SP3 precise product. See
-/// [`observablesBroadcast`] for the broadcast-ephemeris counterpart. Delegates
+/// `observablesBroadcast` for the broadcast-ephemeris counterpart. Delegates
 /// to `sidereon_core::observables::predict`.
 #[wasm_bindgen(js_name = observablesSp3)]
 pub fn observables_sp3(
@@ -1761,8 +1761,8 @@ pub fn observables_broadcast(
 
 /// The per-request results of a batch observable prediction, index-aligned to
 /// the input requests. Each request independently either produced observables or
-/// failed; query a request with [`PredictBatch.isOk`] /
-/// [`PredictBatch.observables`] / [`PredictBatch.error`].
+/// failed; query a request with `PredictBatch.isOk` /
+/// `PredictBatch.observables` / `PredictBatch.error`.
 #[wasm_bindgen]
 pub struct PredictBatch {
     results: Vec<Result<CorePredicted, crate::core_error::ObservablesErrorDetail>>,
@@ -1789,7 +1789,7 @@ impl PredictBatch {
 
     /// The observables for request `index`. Throws a `RangeError` for an
     /// out-of-range index and an `Error` carrying that request's failure message
-    /// and typed cause when the prediction failed (check [`PredictBatch.isOk`] first).
+    /// and typed cause when the prediction failed (check `PredictBatch.isOk` first).
     pub fn observables(&self, index: f64) -> Result<PredictedObservables, JsValue> {
         let idx = crate::error::index_arg(index, "index")?;
         match self
@@ -1831,7 +1831,7 @@ impl PredictBatch {
         }
     }
 
-    /// Alias for [`PredictBatch.errorDetail`].
+    /// Alias for `PredictBatch.errorDetail`.
     #[wasm_bindgen(js_name = detail, unchecked_return_type = "ObservablesErrorDetail | undefined")]
     pub fn detail(&self, index: f64) -> Result<JsValue, JsValue> {
         self.error_detail(index)
@@ -1928,7 +1928,7 @@ pub fn predict_batch_sp3(
 }
 
 /// Predict observables for many `(satellite, receiver, epoch)` requests from a
-/// broadcast ephemeris store, serially. See [`predictBatchSp3`] for the argument
+/// broadcast ephemeris store, serially. See `predictBatchSp3` for the argument
 /// shapes. Delegates to the serial `sidereon_core::observables::predict_batch`.
 #[wasm_bindgen(js_name = predictBatchBroadcast)]
 pub fn predict_batch_broadcast(
@@ -2497,7 +2497,7 @@ impl PredictMediaBatch {
         }
     }
 
-    /// Alias for [`PredictMediaBatch.errorDetail`].
+    /// Alias for `PredictMediaBatch.errorDetail`.
     #[wasm_bindgen(js_name = detail, unchecked_return_type = "ObservablesErrorDetail | undefined")]
     pub fn detail(&self, index: f64) -> Result<JsValue, JsValue> {
         self.error_detail(index)

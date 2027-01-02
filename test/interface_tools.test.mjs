@@ -1,8 +1,13 @@
 // The check of interface/coverage.tsv and the comparison of the shared cases.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { coverageProblems, declaredNames } from "../scripts/check-interface.mjs";
-import { parseTable } from "../scripts/interface-files.mjs";
+import {
+  coverageProblems,
+  declaredNames,
+  entryProblems,
+  subjectProblems,
+} from "../scripts/check-interface.mjs";
+import { featuresFor, parseTable } from "../scripts/interface-files.mjs";
 import { errorOutcome } from "./interface/adapters.mjs";
 import { decodeInput, differences, judge, numberToBits, tracked } from "./interface/runner.mjs";
 import { writtenOutParameters } from "../scripts/check-declarations.mjs";
@@ -201,5 +206,28 @@ test("a parameter that takes undefined and ends the required ones is written out
     "middle(a)",
     "Handle.new(a)",
     "Handle.method(b)",
+  ]);
+});
+
+test("a subject names each feature once and checks the declarations in both directions", () => {
+  const coverage = [
+    { feature: "read", names: "Sp3 Sp3.epochCount" },
+    { feature: "orbit", names: "Tle Tle.constructor" },
+  ];
+  const rows = [
+    { feature: "read", subject: "both" },
+    { feature: "orbit", subject: "orbits" },
+  ];
+  assert.deepEqual(subjectProblems(rows, coverage), []);
+  assert.ok(subjectProblems(rows.slice(1), coverage).length);
+  assert.ok(subjectProblems([...rows, rows[0]], coverage).length);
+  assert.ok(subjectProblems([rows[0], { ...rows[1], subject: "other" }], coverage).length);
+  const all = featuresFor(rows, "orbits");
+  assert.deepEqual(entryProblems(coverage, all, names), []);
+  assert.deepEqual(entryProblems(coverage, featuresFor(rows, "positioning"), names), [
+    "orbit: offered outside its subject: Tle Tle.constructor",
+  ]);
+  assert.deepEqual(entryProblems(coverage, all, new Set(["Sp3", "Tle", "Tle.constructor"])), [
+    "read: missing Sp3.epochCount",
   ]);
 });

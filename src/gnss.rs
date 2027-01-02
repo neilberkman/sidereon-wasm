@@ -159,3 +159,18 @@ impl From<CoreCarrierBand> for CarrierBand {
 pub fn carrier_band_name(band: CarrierBand) -> String {
     CoreCarrierBand::from(band).as_str().to_string()
 }
+
+pub(crate) fn parse_gnss_system(label: &str) -> Result<CoreGnssSystem, JsValue> {
+    match label {
+        "G" | "GPS" | "gps" | "Gps" => Ok(CoreGnssSystem::Gps),
+        "R" | "GLO" | "GLONASS" | "glonass" | "Glonass" => Ok(CoreGnssSystem::Glonass),
+        "E" | "GAL" | "GALILEO" | "galileo" | "Galileo" => Ok(CoreGnssSystem::Galileo),
+        "C" | "BDS" | "BEIDOU" | "beidou" | "BeiDou" => Ok(CoreGnssSystem::BeiDou),
+        "J" | "QZSS" | "qzss" | "Qzss" => Ok(CoreGnssSystem::Qzss),
+        "I" | "IRNSS" | "NAVIC" | "navic" | "NavIC" | "Navic" => Ok(CoreGnssSystem::Navic),
+        "S" | "SBAS" | "sbas" | "Sbas" => Ok(CoreGnssSystem::Sbas),
+        other => Err(crate::error::type_error(&format!(
+            "invalid GNSS system {other:?}: expected a RINEX system letter or label"
+        ))),
+    }
+}

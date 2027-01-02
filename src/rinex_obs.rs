@@ -1915,11 +1915,11 @@ pub fn parse_rinex_obs(bytes: &[u8]) -> Result<RinexObs, JsValue> {
     let text = utf8_text(bytes, "RINEX OBS source")?;
     Ok(RinexObs {
         inner: CoreRinexObs::parse(&text)
-            .map_err(|error| crate::positioning_error::core_source_error(&error))?,
+            .map_err(|error| crate::core_error::core_source_error(&error))?,
     })
 }
 
-/// Alias of [`parseRinexObs`] for callers that read a file as bytes.
+/// Alias of `parseRinexObs` for callers that read a file as bytes.
 #[wasm_bindgen(js_name = loadRinexObs)]
 pub fn load_rinex_obs(bytes: &[u8]) -> Result<RinexObs, JsValue> {
     parse_rinex_obs(bytes)

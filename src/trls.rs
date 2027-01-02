@@ -33,14 +33,10 @@ use trust_region_least_squares::trf::{
 use crate::error::{
     engine_error, enum_arg, index_arg, range_error, reject_unknown_keys, stated, type_error,
 };
+use crate::fit_options::{parse_subproblem, EnumOrLabel};
 
 #[wasm_bindgen(typescript_custom_section)]
 const TS_TRLS_V47: &str = r#"
-export type TrustRegionSubproblemLike =
-  | TrustRegionSubproblem
-  | "scipy"
-  | "minpackLmpar";
-
 export type FiniteDiffScalingLike =
   | FiniteDiffScaling
   | "unscaled"
@@ -71,57 +67,6 @@ export interface LeastSquaresRequest {
   diffStepScaling?: FiniteDiffScalingLike | null;
 }
 "#;
-
-/// Method of the trust-region step in [`leastSquares`], [`leastSquaresDropOne`]
-/// and every fit with a `subproblem` option. `MinpackLmpar` is the default.
-#[wasm_bindgen]
-#[non_exhaustive]
-#[derive(Clone, Copy, PartialEq, Eq)]
-pub enum TrustRegionSubproblem {
-    /// The step of SciPy's `solve_lsq_trust_region`. With the option
-    /// `"scipy"`, a solve has the iterates of SciPy's `least_squares`.
-    SciPy = 0,
-    /// Moré (1977) / MINPACK `lmpar` safeguarded subproblem solver.
-    MinpackLmpar = 1,
-}
-
-impl From<TrustRegionSubproblem> for CoreTrustRegionSubproblem {
-    fn from(v: TrustRegionSubproblem) -> Self {
-        match v {
-            TrustRegionSubproblem::SciPy => Self::SciPy,
-            TrustRegionSubproblem::MinpackLmpar => Self::MinpackLmpar,
-        }
-    }
-}
-
-const TRUST_REGION_SUBPROBLEMS: &[CoreTrustRegionSubproblem] = &[
-    CoreTrustRegionSubproblem::SciPy,
-    CoreTrustRegionSubproblem::MinpackLmpar,
-];
-
-/// Stable camelCase label for a [`TrustRegionSubproblem`] value.
-#[wasm_bindgen(js_name = trustRegionSubproblemLabel)]
-pub fn trust_region_subproblem_label(
-    #[wasm_bindgen(unchecked_param_type = "TrustRegionSubproblem")] subproblem: f64,
-) -> Result<String, JsValue> {
-    let subproblem = enum_arg(
-        subproblem,
-        "subproblem",
-        "TrustRegionSubproblem",
-        TRUST_REGION_SUBPROBLEMS,
-    )?;
-    Ok(subproblem_label(subproblem)?.to_owned())
-}
-
-pub(crate) fn subproblem_label(
-    subproblem: CoreTrustRegionSubproblem,
-) -> Result<&'static str, JsValue> {
-    match subproblem {
-        CoreTrustRegionSubproblem::SciPy => Ok("scipy"),
-        CoreTrustRegionSubproblem::MinpackLmpar => Ok("minpackLmpar"),
-        other => Err(type_error(&format!("unknown subproblem {other:?}"))),
-    }
-}
 
 /// Finite-difference step scaling mode for two-point Jacobians.
 #[wasm_bindgen]
@@ -206,13 +151,6 @@ fn trf_err(err: TrfError) -> JsValue {
 /// `maxNfev = 100 * n`). `xScale` is `"unit"` or `"jac"`; for per-parameter
 /// scales pass a positive `xScaleValues` `Float64Array` of length `n` instead
 /// of `xScale`; both together throw.
-#[derive(Deserialize)]
-#[serde(untagged)]
-pub(crate) enum EnumOrLabel {
-    Enum(f64),
-    Label(String),
-}
-
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct DataProblemInput {
@@ -303,14 +241,6 @@ fn parse_loss(value: Option<&str>) -> Result<Loss, JsValue> {
             "unknown loss {label:?}; expected one of linear, soft_l1, huber, cauchy, arctan"
         ))
     })
-}
-
-/// The loss with this label. `softL1` is a second spelling of `soft_l1`.
-pub(crate) fn loss_from_label(label: &str) -> Option<Loss> {
-    match label {
-        "softL1" => Some(Loss::SoftL1),
-        other => Loss::from_label(other),
-    }
 }
 
 fn parse_x_scale(input: &DataProblemInput) -> Result<XScale, JsValue> {
@@ -408,28 +338,6 @@ impl BuiltProblem {
             opts = opts.with_diff_step_scaling(scaling);
         }
         opts
-    }
-}
-
-/// The stated trust-region step, or `None` for the default of the engine.
-pub(crate) fn parse_subproblem(
-    input: Option<EnumOrLabel>,
-) -> Result<Option<CoreTrustRegionSubproblem>, JsValue> {
-    match input {
-        None => Ok(None),
-        Some(EnumOrLabel::Enum(num)) => Ok(Some(enum_arg(
-            num,
-            "subproblem",
-            "TrustRegionSubproblem",
-            TRUST_REGION_SUBPROBLEMS,
-        )?)),
-        Some(EnumOrLabel::Label(label)) => match label.as_str() {
-            "scipy" | "sciPy" | "SciPy" => Ok(Some(CoreTrustRegionSubproblem::SciPy)),
-            "minpackLmpar" | "minpack_lmpar" => Ok(Some(CoreTrustRegionSubproblem::MinpackLmpar)),
-            other => Err(type_error(&format!(
-                "unknown subproblem {other:?}; expected \"scipy\" or \"minpackLmpar\""
-            ))),
-        },
     }
 }
 

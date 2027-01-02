@@ -288,6 +288,7 @@ enum Source {
 
 impl Source {
     fn read(value: &JsValue) -> Result<Self, JsValue> {
+        crate::handles::check_entry(value)?;
         let product = if value.is_object() {
             js_sys::Reflect::get(value, &JsValue::from_str("asEphemerisSource"))?
                 .dyn_into::<js_sys::Function>()
@@ -993,7 +994,7 @@ fn reduced_orbit_error(error: ReducedOrbitError) -> JsValue {
             json!({"kind":"invalidInput","field":field,"reason":reason})
         }
         E::Ut1OutsideCoverage(reason) => {
-            json!({"kind":"ut1OutsideCoverage","reason":crate::spp::degrade_reason_label(*reason)})
+            json!({"kind":"ut1OutsideCoverage","reason":crate::time_labels::degrade_reason_label(*reason)})
         }
     };
     typed_error("ReducedOrbitError", &error.to_string(), detail)

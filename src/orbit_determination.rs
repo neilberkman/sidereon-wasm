@@ -3,7 +3,7 @@
 //! The functions in this module decode existing SP3 handles or precise-sample
 //! arrays, call `sidereon_core::orbit_determination`, and serialize the report.
 
-use serde::{Deserialize, Serialize};
+use serde::Serialize;
 use wasm_bindgen::prelude::*;
 
 use sidereon_core::astro::frames::orientation::TdbEarthOrientationProvider;
@@ -17,7 +17,6 @@ use sidereon_core::ephemeris::{
     fit_sp3_precise_orbit as core_fit_sp3_precise_orbit, OrbitArcSpan, OrbitFitCovariance,
     OrbitFitOptions, OrbitFitReport, OrbitFitSolution, OrbitResidualLedger, OrbitResidualStats,
     OrientedPreciseEphemerisStateSample as CoreOrientedStateSample,
-    PreciseEphemerisStateSample as CoreStateSample,
 };
 use sidereon_core::geometry_quality::GeometryQualityThresholds;
 use sidereon_core::orbit_determination::{
@@ -36,9 +35,8 @@ use crate::force_model_input::{
     parse_integrator_options_js, IntegrationSelector,
 };
 use crate::geometry_quality::GeometryQualityJs;
-use crate::marshal::instant_to_j2000_seconds;
 use crate::orbit_state::CartesianState;
-use crate::precise_samples::{decode_core_samples, instant_to_js, sample_epoch, InstantJs};
+use crate::precise_samples::{decode_core_samples, state_sample, StateSampleInputJs};
 use crate::sp3::Sp3;
 
 /// Least-squares estimator for a state-only precise-orbit fit.
@@ -276,10 +274,8 @@ fn parse_geometry_thresholds(
     if value.is_undefined() || value.is_null() {
         return Ok(defaults);
     }
-    if let Ok(ptr) = js_sys::Reflect::get(value, &JsValue::from_str("__wbg_ptr")) {
-        if ptr.as_f64() == Some(0.0) {
-            return Err(type_error("geometryThresholds handle has been freed"));
-        }
+    if crate::handles::pointer(value)?.as_f64() == Some(0.0) {
+        return Err(type_error("geometryThresholds handle has been freed"));
     }
     reject_unknown_keys(value, "geometryThresholds", &["condCutoff", "gdopCutoff"])?;
     let cond_val = js_sys::Reflect::get(value, &JsValue::from_str("condCutoff"))?;
@@ -729,63 +725,6 @@ pub fn fit_precise_ephemeris_sample_orbit(
     let report = core_fit_precise_ephemeris_sample_orbit(&samples, sat, &options)
         .map_err(crate::orbit_fit_error::js)?;
     to_js(&OrbitFitReportJs::from(report))
-}
-
-#[derive(Serialize, Deserialize)]
-#[serde(rename(deserialize = "record"))]
-#[serde(rename_all = "camelCase")]
-struct StateSampleInputJs {
-    sat: String,
-    #[serde(default)]
-    epoch: Option<f64>,
-    #[serde(default)]
-    instant: Option<InstantJs>,
-    #[serde(deserialize_with = "crate::exact::vec3")]
-    position_ecef_m: [f64; 3],
-    #[serde(deserialize_with = "crate::exact::vec3")]
-    velocity_ecef_m_s: [f64; 3],
-    #[serde(default)]
-    clock_s: Option<f64>,
-    #[serde(default)]
-    clock_rate_s_s: Option<f64>,
-    #[serde(default)]
-    clock_event: bool,
-}
-
-impl StateSampleInputJs {
-    fn to_core(&self) -> Result<CoreStateSample, JsValue> {
-        let sat = parse_satellite(&self.sat)?;
-        let epoch = sample_epoch(self.epoch, self.instant.clone(), "state sample")?;
-        let mut sample = CoreStateSample::new(
-            sat,
-            epoch,
-            self.position_ecef_m,
-            self.velocity_ecef_m_s,
-            self.clock_s,
-            self.clock_rate_s_s,
-        );
-        sample.clock_event = self.clock_event;
-        Ok(sample)
-    }
-
-    fn from_core(sample: &CoreStateSample) -> Self {
-        Self {
-            sat: sample.sat.to_string(),
-            epoch: Some(instant_to_j2000_seconds(&sample.epoch)),
-            instant: Some(instant_to_js(&sample.epoch)),
-            position_ecef_m: sample.position_ecef_m,
-            velocity_ecef_m_s: sample.velocity_ecef_m_s,
-            clock_s: sample.clock_s,
-            clock_rate_s_s: sample.clock_rate_s_s,
-            clock_event: sample.clock_event,
-        }
-    }
-}
-
-pub(crate) fn state_sample(sample: JsValue) -> Result<CoreStateSample, JsValue> {
-    let sample: StateSampleInputJs = crate::decode::from_value(sample)
-        .map_err(|e| type_error(&format!("invalid state sample: {e}")))?;
-    sample.to_core()
 }
 
 /// ECEF SP3 position and velocity sample paired with its evaluated Earth orientation.

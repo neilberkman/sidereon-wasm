@@ -802,7 +802,7 @@ void nodePredicted;
 void mergeOptions;
 
 const webExactEpoch = WebBindings.ExactEpoch.fromCivil(2000, 1, 1, 12, 0, 0.1);
-const nodeExactEpoch = WebBindings.ExactEpoch.fromCivil(2000, 1, 1, 12, 0, 0.1);
+const nodeExactEpoch = NodeBindings.ExactEpoch.fromCivil(2000, 1, 1, 12, 0, 0.1);
 const webExactQuery = WebBindings.ExactEpochQuery.fromEpoch(webExactEpoch).addBinarySeconds(0.25);
 const nodeExactQuery =
   NodeBindings.ExactEpochQuery.fromEpoch(nodeExactEpoch).subtractBinarySeconds(0.25);
@@ -813,7 +813,7 @@ const webExactParts: [bigint, bigint, bigint, number] = [
   webExactEpoch.subAttosecondPlaces,
 ];
 const nodeExactElapsed: number = nodeExactQuery.secondsSince(nodeExactEpoch.asQuery());
-const webEpochCompare: number = webExactEpoch.compare(nodeExactEpoch);
+const webEpochCompare: number = webExactEpoch.compare(WebBindings.ExactEpoch.j2000());
 const webEpochFromJ2000: WebBindings.ExactEpoch = WebBindings.ExactEpoch.j2000();
 const webDecimalOffset: WebBindings.ExactEpoch = webEpochFromJ2000.checkedAddSeconds(0.125);
 const nodeEpochElapsed: number = nodeExactQuery.secondsSinceEpoch(nodeExactEpoch);
@@ -4467,7 +4467,12 @@ function checkRinexInputs(nav: NodeBindings.BroadcastEphemeris, obs: NodeBinding
   };
   const [row] = NodeBindings.sppInputsFromRinexObs(nav, obs);
   const coefficients: [number, number, number] | "gpsKlobuchar" | null = row.galileoNequick;
-  const request: WebBindings.SppRequest = { ...legacy, galileoNequick: coefficients };
+  const plain = { ...legacy, galileoNequick: coefficients };
+  const browserRequest: WebBindings.SppRequest = plain;
+  const request: NodeBindings.SppRequest = plain;
+  // @ts-expect-error A browser request may contain a browser SBAS grid.
+  nav.solveBroadcast(browserRequest);
+  nav.solveBroadcast(plain);
   return [nav.solveBroadcast(legacy), nav.solveBroadcast(row), nav.solveBroadcast(request)];
 }
 void checkRinexInputs;
@@ -4561,7 +4566,7 @@ function assembleMsm(
   observations: NodeBindings.RtcmMsmMessage[],
   resolve: WebBindings.RtcmSppEpochMapper,
 ) {
-  const rows: WebBindings.RtcmSppEpochInputs[] = NodeBindings.sppInputsFromRtcmMsm(
+  const rows: NodeBindings.RtcmSppEpochInputs[] = NodeBindings.sppInputsFromRtcmMsm(
     source,
     observations,
     resolve,

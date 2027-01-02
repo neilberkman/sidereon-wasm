@@ -1637,7 +1637,7 @@ pub fn parse_rinex_clock(bytes: &[u8]) -> Result<RinexClock, JsValue> {
     })
 }
 
-/// Alias of [`parseRinexClock`] for callers that read a file as bytes.
+/// Alias of `parseRinexClock` for callers that read a file as bytes.
 #[wasm_bindgen(js_name = loadRinexClock)]
 pub fn load_rinex_clock(bytes: &[u8]) -> Result<RinexClock, JsValue> {
     parse_rinex_clock(bytes)
@@ -1655,7 +1655,7 @@ pub fn parse_rinex_clock_lossy(bytes: &[u8]) -> Result<RinexClock, JsValue> {
     })
 }
 
-/// Alias of [`parseRinexClockLossy`] for callers that read a file as bytes.
+/// Alias of `parseRinexClockLossy` for callers that read a file as bytes.
 #[wasm_bindgen(js_name = loadRinexClockLossy)]
 pub fn load_rinex_clock_lossy(bytes: &[u8]) -> Result<RinexClock, JsValue> {
     parse_rinex_clock_lossy(bytes)
@@ -1937,7 +1937,7 @@ impl ClockInstant {
         sidereon_core::astro::time::instant_from_julian_date_split(scale, jd_whole, fraction)
             .map(Self)
             .map_err(|error| {
-                crate::tropo::time_model_error(crate::marshal::time_input_error(error))
+                crate::core_error::time_model_error(crate::marshal::time_input_error(error))
             })
     }
 
@@ -2057,7 +2057,7 @@ impl ClockInstant {
         crate::time_formats::clock_instant_gps_coord_seconds(self.0)
     }
 
-    /// Construct from split [`GpsCoordSeconds`].
+    /// Construct from split `GpsCoordSeconds`.
     #[wasm_bindgen(js_name = fromGpsCoordSecondsSplit)]
     pub fn from_gps_coord_seconds_split(
         coord: &crate::time_formats::GpsCoordSeconds,
@@ -2065,13 +2065,13 @@ impl ClockInstant {
         coord.to_instant()
     }
 
-    /// Extract scale-dependent split [`GpsCoordSeconds`].
+    /// Extract scale-dependent split `GpsCoordSeconds`.
     #[wasm_bindgen(js_name = gpsCoordSecondsSplit)]
     pub fn gps_coord_seconds_split(&self) -> Result<crate::time_formats::GpsCoordSeconds, JsValue> {
         crate::time_formats::GpsCoordSeconds::from_instant(self)
     }
 
-    /// Construct from split [`GpsCoordDays`].
+    /// Construct from split `GpsCoordDays`.
     #[wasm_bindgen(js_name = fromGpsCoordDays)]
     pub fn from_gps_coord_days(
         gps_days: &crate::time_formats::GpsCoordDays,
@@ -2079,13 +2079,13 @@ impl ClockInstant {
         gps_days.to_instant()
     }
 
-    /// Extract scale-dependent split [`GpsCoordDays`].
+    /// Extract scale-dependent split `GpsCoordDays`.
     #[wasm_bindgen(js_name = gpsCoordDays)]
     pub fn gps_coord_days(&self) -> Result<crate::time_formats::GpsCoordDays, JsValue> {
         crate::time_formats::GpsCoordDays::from_instant(self)
     }
 
-    /// Construct from a two-part [`ModifiedJulianDateSplit`].
+    /// Construct from a two-part `ModifiedJulianDateSplit`.
     #[wasm_bindgen(js_name = fromMjdSplit)]
     pub fn from_mjd_split(
         mjd: &crate::time_formats::ModifiedJulianDateSplit,
@@ -2093,13 +2093,13 @@ impl ClockInstant {
         mjd.to_instant()
     }
 
-    /// Extract a two-part [`ModifiedJulianDateSplit`].
+    /// Extract a two-part `ModifiedJulianDateSplit`.
     #[wasm_bindgen(js_name = mjdSplit)]
     pub fn mjd_split(&self) -> Result<crate::time_formats::ModifiedJulianDateSplit, JsValue> {
         crate::time_formats::ModifiedJulianDateSplit::from_instant(self)
     }
 
-    /// Construct a UTC instant from a CCSDS Day Segmented ([`CcsdsCdsTime`]) value.
+    /// Construct a UTC instant from a CCSDS Day Segmented (`CcsdsCdsTime`) value.
     #[wasm_bindgen(js_name = fromCcsdsCds)]
     pub fn from_ccsds_cds(
         cds: &crate::time_formats::CcsdsCdsTime,
@@ -2107,7 +2107,7 @@ impl ClockInstant {
         cds.to_instant()
     }
 
-    /// Convert a UTC instant into a CCSDS Day Segmented ([`CcsdsCdsTime`]) value.
+    /// Convert a UTC instant into a CCSDS Day Segmented (`CcsdsCdsTime`) value.
     #[wasm_bindgen(js_name = toCcsdsCds)]
     pub fn to_ccsds_cds(
         &self,
@@ -2118,7 +2118,7 @@ impl ClockInstant {
         crate::time_formats::clock_instant_to_ccsds_cds(self.0, epoch, day_width, resolution)
     }
 
-    /// Construct a continuous-scale instant from a CCSDS Unsegmented ([`CcsdsCucTime`]) value.
+    /// Construct a continuous-scale instant from a CCSDS Unsegmented (`CcsdsCucTime`) value.
     #[wasm_bindgen(js_name = fromCcsdsCuc)]
     pub fn from_ccsds_cuc(
         cuc: &crate::time_formats::CcsdsCucTime,
@@ -2126,7 +2126,7 @@ impl ClockInstant {
         cuc.to_instant()
     }
 
-    /// Convert a continuous-scale instant into a CCSDS Unsegmented ([`CcsdsCucTime`]) value.
+    /// Convert a continuous-scale instant into a CCSDS Unsegmented (`CcsdsCucTime`) value.
     #[wasm_bindgen(js_name = toCcsdsCuc)]
     pub fn to_ccsds_cuc(
         &self,

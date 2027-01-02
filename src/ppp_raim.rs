@@ -521,7 +521,7 @@ pub fn fde_float_epoch(
 ) -> Result<PppRaimFdeResult, JsValue> {
     fde(source, epoch, initial_state, solve_config, raim_config)
 }
-/// As [`pppFdeFloatEpoch`].
+/// As `pppFdeFloatEpoch`.
 #[wasm_bindgen(js_name = solvePppFloatEpochWithRaim)]
 pub fn solve_float_epoch_with_raim(
     source: &EphemerisSource,

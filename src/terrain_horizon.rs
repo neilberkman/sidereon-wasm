@@ -27,7 +27,7 @@ use crate::marshal::vec3;
 use crate::terrain::TerrainLookupErrorDetailJs;
 use crate::terrain_store::{Egm96FifteenMinuteGeoid, MmapTerrain, TerrainGeoidModel};
 
-/// How [`HorizonMask.compute`] handles samples hitting missing terrain tiles or
+/// How `HorizonMask.compute` handles samples hitting missing terrain tiles or
 /// geoid no-data cells.
 #[wasm_bindgen]
 #[non_exhaustive]

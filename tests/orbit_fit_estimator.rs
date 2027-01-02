@@ -1,3 +1,4 @@
+#![cfg(feature = "orbits")]
 #![deny(unreachable_patterns)]
 
 use sidereon_wasm::OrbitFitEstimator;

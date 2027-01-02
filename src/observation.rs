@@ -404,7 +404,7 @@ pub fn observe_spk_body(
     )?)
 }
 
-/// [`observeSpkBody`] under a UT1 validity policy, as [`observeWithValidity`].
+/// `observeSpkBody` under a UT1 validity policy, as `observeWithValidity`.
 #[wasm_bindgen(js_name = observeSpkBodyWithValidity, unchecked_return_type = "Ut1Validated<ObserveResult>")]
 pub fn observe_spk_body_with_validity(
     #[wasm_bindgen(unchecked_param_type = "ObserveStation")] station: JsValue,
@@ -444,7 +444,7 @@ pub fn observe_barycentric_state(
     )?)
 }
 
-/// [`observeBarycentricState`] under a UT1 validity policy, as [`observeWithValidity`].
+/// `observeBarycentricState` under a UT1 validity policy, as `observeWithValidity`.
 #[wasm_bindgen(js_name = observeBarycentricStateWithValidity, unchecked_return_type = "Ut1Validated<ObserveResult>")]
 pub fn observe_barycentric_state_with_validity(
     #[wasm_bindgen(unchecked_param_type = "ObserveStation")] station: JsValue,

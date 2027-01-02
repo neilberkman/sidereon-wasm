@@ -988,7 +988,7 @@ pub fn nis_gate(
     })
 }
 
-/// Gaussian consistency factor applied by [`madSpread`].
+/// Gaussian consistency factor applied by `madSpread`.
 #[wasm_bindgen(js_name = madGaussianConsistency)]
 pub fn mad_gaussian_consistency() -> f64 {
     MAD_GAUSSIAN_CONSISTENCY

@@ -711,8 +711,8 @@ impl TerrainStoreTileIndex {
 
 /// Convert a DTED tile tree into canonical memory-mappable terrain store bytes.
 ///
-/// The returned `Uint8Array` can be passed to [`MmapTerrain.fromBytes`] or
-/// [`MmapTerrain.fromVec`]. Posting payloads are decoded orthometric metres,
+/// The returned `Uint8Array` can be passed to `MmapTerrain.fromBytes` or
+/// `MmapTerrain.fromVec`. Posting payloads are decoded orthometric metres,
 /// with a DTED null stored as `-32767`. A tile whose DSI states a horizontal
 /// datum other than WGS84 is refused with a `NonWgs84Tile` error, since the
 /// store records no datum.
@@ -760,7 +760,7 @@ impl MmapTerrain {
 
     /// Read a terrain store file from host I/O and parse it into memory.
     ///
-    /// Browser runtimes should use [`MmapTerrain.fromBytes`] with fetched bytes.
+    /// Browser runtimes should use `MmapTerrain.fromBytes` with fetched bytes.
     #[wasm_bindgen(js_name = fromPath)]
     pub fn from_path(path: &str) -> Result<MmapTerrain, JsValue> {
         let inner = CoreMmapTerrain::from_path(path).map_err(terrain_store_error)?;
@@ -811,7 +811,7 @@ impl MmapTerrain {
     /// Build a canonical terrain store directly from a DTED tile directory tree
     /// and open it without re-hashing the tile payloads that were just built.
     ///
-    /// Produces store bytes identical to [`dtedTreeToMmapStore`] with
+    /// Produces store bytes identical to `dtedTreeToMmapStore` with
     /// `digestProvenance === "verified"`. Under WebAssembly targets without
     /// host filesystem I/O, throws a typed `Io` error.
     #[wasm_bindgen(js_name = fromDtedTree)]
@@ -823,8 +823,8 @@ impl MmapTerrain {
     /// Read a terrain store file using a caller-attested full-store checksum.
     ///
     /// `claimedChecksum64` is an exact JavaScript `bigint` in the unsigned
-    /// 64-bit range. The claim is returned by [`MmapTerrain.checksum64`] until
-    /// [`MmapTerrain.verify`] succeeds. Browser runtimes should use an
+    /// 64-bit range. The claim is returned by `MmapTerrain.checksum64` until
+    /// `MmapTerrain.verify` succeeds. Browser runtimes should use an
     /// application-provided host-I/O bridge.
     #[wasm_bindgen(js_name = fromPathAttested)]
     pub fn from_path_attested(
@@ -1076,7 +1076,7 @@ impl MmapTerrain {
 
     /// Recompute and verify the store checksums.
     ///
-    /// Success changes [`MmapTerrain.digestProvenance`] to `"verified"`.
+    /// Success changes `MmapTerrain.digestProvenance` to `"verified"`.
     pub fn verify(&mut self) -> Result<(), JsValue> {
         self.inner.verify().map_err(terrain_store_error)
     }

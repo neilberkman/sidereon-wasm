@@ -302,11 +302,13 @@ pub fn stated<'a, T: PartialEq>(name: &'a str, value: Option<T>, happens: &[T]) 
     }
 }
 
+#[cfg(feature = "orbits")]
 /// A number that comes from a division or a product, equal to another one that
 /// differs by rounding only.
 #[derive(Clone, Copy)]
 pub struct Rounded(pub f64);
 
+#[cfg(feature = "orbits")]
 impl PartialEq for Rounded {
     fn eq(&self, other: &Self) -> bool {
         (self.0 - other.0).abs() <= 4.0 * f64::EPSILON * self.0.abs().max(other.0.abs())
@@ -321,6 +323,7 @@ pub fn reject_unused(mode: &str, options: &[Stated]) -> Result<(), JsValue> {
     }
 }
 
+#[cfg(feature = "positioning")]
 /// Refuse the data and the model of a correction that is off although the caller
 /// does not say so. One who states `switch` as false may leave them in place.
 pub fn reject_correction_data(
@@ -401,11 +404,9 @@ pub fn enum_arg<T: Copy>(
 /// reads is checked there.
 ///
 /// `Object::getOwnPropertyNames` lists every own string property name,
-/// enumerable or not, and does not invoke an accessor. A wasm-bindgen class
-/// instance carries its pointer as the own property `__wbg_ptr`; that name is
-/// not a field and is skipped, so an instance whose getters sit on its
-/// prototype is read like a plain object. An inherited
-/// property is not refused: serde reads fields through the prototype chain.
+/// enumerable or not, and does not invoke an accessor. The loader checks
+/// the handle marker `__wbg_ptr` separately. Serde reads fields through the
+/// prototype chain, including the getters on a live handle.
 pub fn reject_unknown_keys(
     object: &JsValue,
     container: &str,
@@ -455,7 +456,7 @@ pub fn validated_object(
     degraded: Option<sidereon_core::astro::time::DegradeReason>,
 ) -> Result<JsValue, JsValue> {
     let degraded = match degraded {
-        Some(reason) => JsValue::from_str(crate::spp::degrade_reason_label(reason)),
+        Some(reason) => JsValue::from_str(crate::time_labels::degrade_reason_label(reason)),
         None => JsValue::NULL,
     };
     result_object(

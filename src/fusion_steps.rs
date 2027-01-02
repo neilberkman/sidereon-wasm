@@ -110,7 +110,7 @@ fn square(value: JsValue, name: &str, dimension: Option<usize>) -> Result<Matrix
 }
 
 /// Whether a filter covariance of any size is symmetric and positive semidefinite up to
-/// rounding errors, as [`GnssInsFilter`] requires it.
+/// rounding errors, as `GnssInsFilter` requires it.
 #[wasm_bindgen(js_name = fusionCovarianceIsPositiveSemidefinite)]
 pub fn fusion_covariance_is_positive_semidefinite(
     #[wasm_bindgen(unchecked_param_type = "MatrixRows")] covariance: JsValue,
@@ -280,8 +280,8 @@ struct NavStateJs {
 
 /// The navigation state without the estimated errors `dx`.
 ///
-/// `dx` has 15 or 21 errors in the order of [`linearizeErrorState`]. A navigation state has
-/// no scale factors, so errors of them that are not zero throw; [`correctFusionStateEkf`]
+/// `dx` has 15 or 21 errors in the order of `linearizeErrorState`. A navigation state has
+/// no scale factors, so errors of them that are not zero throw; `correctFusionStateEkf`
 /// applies them.
 #[wasm_bindgen(js_name = applyErrorState, unchecked_return_type = "FusionNavStateResult")]
 pub fn apply_error_state(
@@ -417,7 +417,7 @@ pub fn correct_fusion_state_ekf(
 
 /// Correct a state with rows of the caller, by an unscented Kalman update.
 ///
-/// As [`correctFusionStateEkf`]; the design is the linear measurement function at each
+/// As `correctFusionStateEkf`; the design is the linear measurement function at each
 /// sigma point.
 #[wasm_bindgen(js_name = correctFusionStateUkf, unchecked_return_type = "FusionCorrection")]
 pub fn correct_fusion_state_ukf(

@@ -81,7 +81,7 @@ pub fn shadow_fraction(
 ///
 /// `satellitePositionKm` and `sunPositionKm` are flat row-major `(n, 3)`
 /// `Float64Array`s. `EarthShadowModel.Spherical` is bit-identical to
-/// [`shadowFraction`].
+/// `shadowFraction`.
 #[wasm_bindgen(js_name = shadowFractionWithModel)]
 pub fn shadow_fraction_with_model(
     satellite_position_km: &[f64],

@@ -19,13 +19,74 @@ npm install @neilberkman/sidereon@4.18.0
 ```
 
 The package is dual ESM/CJS and ships prebuilt wasm with bundled TypeScript
-declarations. Browser and Node entry points initialize differently:
+declarations. Use a browser with ES2020 modules, BigInt, and WebAssembly
+support for BigInt and reference types. Target ES2020 or later when bundling
+the loaders. The examples with top-level `await` need an ES2022 target or
+an enclosing async function.
+
+Browser and Node entry points initialize differently:
 
 - **Browser / bundler (ESM):** import the default `init`, `await` it once, then
-  call the API. `init()` fetches the `.wasm` for you.
+  call the API. `init()` fetches the `.wasm` relative to the loader. Bundlers
+  that move assets may need an explicit URL, as in the esbuild example below.
 - **Node (ESM or CommonJS):** `import` and `require` both resolve to the Node
   build, which loads the packaged `.wasm` locally and is ready synchronously.
   There is no `init()` call and no network fetch.
+
+## Choose an entry
+
+npm downloads all three entries together, about 23 MB packed compared with
+11 MB for the previous single-entry package. A browser using one entry loads
+only that entry's WebAssembly file. The sizes below use gzip at level 9.
+
+| Import path | Use it for | Size |
+| --- | --- | ---: |
+| `@neilberkman/sidereon/orbits` | SGP4, forces, passes, CCSDS, SPK, attitude, conjunctions and orbit scoring | 4.42 MB |
+| `@neilberkman/sidereon/positioning` | GNSS formats and corrections, SPP, velocity, RTK, PPP, integrity, tides and geodesy | 5.56 MB |
+| `@neilberkman/sidereon` | The complete API, including simulation and work that combines both subjects | 8.54 MB |
+
+Both smaller entries include time, frames, SP3, RINEX navigation, GNSS
+almanacs and broadcast orbit fitting. The same paths work with Node's
+`require`. In a browser, initialize each entry you use.
+
+```js
+import initOrbits, { ClockInstant, TimeScale } from "@neilberkman/sidereon/orbits";
+
+await initOrbits();
+const epoch = ClockInstant.fromUnixSeconds(TimeScale.Utc, 0n);
+console.log(epoch.toUnixSeconds());
+epoch.free();
+```
+
+A handle belongs to the loader instance that created it. Another entry,
+a second copy of the package or a worker has its own instance. A copy made
+with `structuredClone` or sent by `postMessage` also loses its connection
+to WebAssembly. Pass ordinary data or bytes instead. For example, call
+`loadSp3` or `parseRinexNav` on the same bytes in each entry. Use a single
+full instance when calls need to share handles.
+
+### Bundling two entries with esbuild
+
+Both binaries have the same filename. From an `app.js` beside
+`node_modules`, import each binary with the file loader and pass its own URL
+to the matching initializer.
+
+```js
+import initOrbits from "@neilberkman/sidereon/orbits";
+import initPositioning from "@neilberkman/sidereon/positioning";
+import orbitFile from "./node_modules/@neilberkman/sidereon/pkg/orbits/sidereon_bg.wasm";
+import positionFile from "./node_modules/@neilberkman/sidereon/pkg/positioning/sidereon_bg.wasm";
+
+await initOrbits({ module_or_path: new URL(orbitFile, import.meta.url) });
+await initPositioning({ module_or_path: new URL(positionFile, import.meta.url) });
+```
+
+```sh
+esbuild app.js --bundle --format=esm --loader:.wasm=file --asset-names='[name]-[hash]' --outdir=dist
+```
+
+Serve `dist/app.js` and both emitted files together. Use the MIME type
+`application/wasm` for the binaries.
 
 ## Example: propagate a TLE
 
@@ -350,13 +411,18 @@ while ((step = candidateWalkStep(candidates.length, sources.length, attempts)).k
 status is, and `acquisitionFailureIsOwnHost(kind)` tells a failure of the own cache,
 which ends the whole fetch, from one of a source.
 
-The browser cache validates commit records through WASM:
+The browser cache validates commit records with the full entry. If you
+started with a smaller entry, this loads the full binary too. Initialize it
+and create the product identity there before opening the cache.
 
 ```js
+import initFull, { productIdentity as fullProductIdentity } from "@neilberkman/sidereon";
 import { BrowserExactProductCache } from "@neilberkman/sidereon/exact-cache";
 
+await initFull();
+const cacheIdentity = fullProductIdentity("cod", "sp3", 2026, 7, 12);
 const cache = await BrowserExactProductCache.open();
-const opened = await cache.openSingleFlight(identity, "nasa_cddis");
+const opened = await cache.openSingleFlight(cacheIdentity, "nasa_cddis");
 let entry;
 if (opened.kind === "hit") {
   entry = opened.entry;

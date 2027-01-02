@@ -53,7 +53,7 @@ fn to_js<T: Serialize>(value: &T) -> Result<JsValue, JsValue> {
 fn duration_from_seconds(value: f64, field: &str) -> Result<Duration, JsValue> {
     Duration::from_seconds(value).map_err(|error| {
         let message = format!("{field}: {error}");
-        crate::tropo::time_model_error_with(error, "RangeError", &message)
+        crate::core_error::time_model_error_with(error, "RangeError", &message)
     })
 }
 

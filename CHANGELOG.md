@@ -2,9 +2,14 @@
 
 ## [Unreleased]
 
+### Added
+
+- Previously all imports loaded the complete WebAssembly file. Use `@neilberkman/sidereon/orbits` for orbit calculations or `@neilberkman/sidereon/positioning` for GNSS positioning to load a smaller file. The existing package import keeps the full API. The npm download grows because it includes all three entries.
+- TypeScript distinguishes handle classes from different entries, including in inputs that also accept records. Copies made with `structuredClone` or sent by `postMessage` could select unrelated data or empty defaults. Handle checks now reject these copies and handles from other loader instances with a `TypeError`. Load the same SP3 or RINEX navigation bytes in each entry, or make both calls through one full instance.
+
 ### Changed
 
-- The WebAssembly file shrinks from 23.0 MB to 22.1 MB.
+- The full WebAssembly file shrinks from 23.0 MB to 22.1 MB.
 - Use objects with named fields for records and options. Arrays, bare `Map` and `Set` inputs can now raise `TypeError` where they previously selected defaults. Documented lists and tuples still work.
 - SP3 system and satellite limits, force scales and satellite clock series accept objects, maps and sets of pairs. Both pair slots are required. Unknown options in entries now raise `TypeError`.
 - `null` and `undefined` normally omit options and named values, including satellite event thresholds, `additionalForces` and IONEX mapping fields. Null can still disable SP3 checks (`orbitClass`/`speedBound`, `residualToleranceM`, `holdOutToleranceM`, `orbitResidualTolerance`), the `gapFit` and `productDisagreementBoundM` tests of `sp3OrbitEvents` or media ionosphere corrections, delete RINEX header fields or supply scenario data.

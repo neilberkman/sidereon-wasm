@@ -122,7 +122,7 @@ struct BroadcastFitOptionsInput {
     xtol: Option<f64>,
     gtol: Option<f64>,
     max_nfev: Option<usize>,
-    subproblem: Option<crate::trls::EnumOrLabel>,
+    subproblem: Option<crate::fit_options::EnumOrLabel>,
 }
 
 fn parse_options(options: JsValue) -> Result<CoreBroadcastFitOptions, JsValue> {
@@ -153,7 +153,7 @@ fn parse_options(options: JsValue) -> Result<CoreBroadcastFitOptions, JsValue> {
     if let Some(v) = input.max_nfev {
         out = out.with_max_nfev(v);
     }
-    if let Some(v) = crate::trls::parse_subproblem(input.subproblem)? {
+    if let Some(v) = crate::fit_options::parse_subproblem(input.subproblem)? {
         out = out.with_subproblem(v);
     }
     Ok(out)
@@ -172,7 +172,7 @@ struct BroadcastFitOptionsJs {
     subproblem: &'static str,
 }
 
-/// Default [`BroadcastFitOptions`] for `message`, with its nominal curve-fit
+/// Default `BroadcastFitOptions` for `message`, with its nominal curve-fit
 /// interval.
 #[wasm_bindgen(
     js_name = broadcastFitOptionsForMessage,
@@ -188,7 +188,7 @@ pub fn broadcast_fit_options_for_message(message: BroadcastFitMessage) -> Result
         xtol: core.xtol,
         gtol: core.gtol,
         max_nfev: core.max_nfev,
-        subproblem: crate::trls::subproblem_label(core.subproblem)?,
+        subproblem: crate::fit_options::subproblem_label(core.subproblem)?,
     })
 }
 
@@ -249,7 +249,7 @@ impl BroadcastFitSolution {
     }
 }
 
-/// Result of [`fitBroadcastEphemeris`]: the binary64 solution, its quantized
+/// Result of `fitBroadcastEphemeris`: the binary64 solution, its quantized
 /// broadcast representation, and trust-region solver diagnostics.
 #[wasm_bindgen]
 #[derive(Clone, PartialEq)]

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -155,13 +155,18 @@ try {
     );
   }
 
+  const directories = ["pkg", "pkg/orbits", "pkg/positioning"];
   const paths = packed.files.map(({ path }) => path);
   assert.deepEqual(
-    paths.filter((path) => path.endsWith(".wasm")),
-    ["pkg/sidereon_bg.wasm"],
-    "the package must contain exactly one WebAssembly file",
+    paths.filter((path) => path.endsWith(".wasm")).sort(),
+    directories.map((dir) => dir + "/sidereon_bg.wasm").sort(),
+    "each entry must contain exactly one WebAssembly file",
   );
   assert.ok(!paths.some((path) => path.startsWith("pkg-node/")), "unexpected Node build directory");
+  assert.ok(
+    !paths.some((path) => path.endsWith(".wasm.d.ts")),
+    "unexpected raw WebAssembly declarations",
+  );
   const packedPaths = new Set(paths);
   const requiredPackedPaths = [
     "package.json",
@@ -184,11 +189,11 @@ try {
     "third_party_source/sidereon-core-4.18.0/tides/mod.rs",
     "third_party_source/sidereon-core-4.18.0/tides/ocean.rs",
     "third_party_source/sidereon-core-4.18.0/tides/ocean_rtklib.rs",
-    "pkg/sidereon.js",
-    "pkg/sidereon.d.ts",
-    "pkg/sidereon_bg.wasm.d.ts",
-    "pkg/sidereon.cjs",
-    "pkg/sidereon.d.cts",
+    ...directories.flatMap((dir) =>
+      ["sidereon.js", "sidereon.d.ts", "sidereon.cjs", "sidereon.d.cts"].map(
+        (name) => dir + "/" + name,
+      ),
+    ),
     "exact-cache.js",
     "types/exact-cache.d.ts",
     "types/sidereon-extra.js",
@@ -389,20 +394,33 @@ try {
   const tarball = join(packDirectory, packed.filename);
   run(
     "npm",
-    ["install", "--ignore-scripts", "--no-audit", "--no-fund", "--package-lock=false", tarball],
+    [
+      "--prefix",
+      consumerDirectory,
+      "install",
+      "--ignore-scripts",
+      "--no-audit",
+      "--no-fund",
+      "--package-lock=false",
+      tarball,
+    ],
     consumerDirectory,
   );
 
   const installedPackage = join(consumerDirectory, "node_modules", "@neilberkman", "sidereon");
-  for (const path of ["pkg/sidereon.d.ts", "pkg/sidereon.d.cts"]) {
+  for (const path of directories.flatMap((dir) => [
+    dir + "/sidereon.d.ts",
+    dir + "/sidereon.d.cts",
+  ])) {
+    const full = dirname(path) === "pkg";
     const file = join(installedPackage, path);
     const declarations = readFileSync(file, "utf8");
-    for (const declaration of requiredDeclarations) {
+    for (const declaration of full ? requiredDeclarations : []) {
       if (!declarations.includes(declaration)) {
         throw new Error(`${path} is missing declaration ${declaration}`);
       }
     }
-    for (const [documentation, field] of requiredLnavUnitDeclarations) {
+    for (const [documentation, field] of full ? requiredLnavUnitDeclarations : []) {
       const declaration = `* ${documentation}\n     */\n    readonly ${field}: number;`;
       if (!declarations.includes(declaration)) {
         throw new Error(`${path} is missing LNAV unit declaration for ${field}`);
@@ -420,7 +438,7 @@ try {
       );
     }
     const stale = [...refusedNull].filter((property) => !withoutNull.has(property));
-    if (stale.length > 0) {
+    if (full && stale.length > 0) {
       throw new Error(`${path} takes null for the listed exceptions ${stale.join(", ")}`);
     }
   }
@@ -430,6 +448,14 @@ try {
   if (cacheWithoutNull.size > 0) {
     throw new Error(
       `types/exact-cache.d.ts has optional inputs that do not take null: ${[...cacheWithoutNull].join(", ")}`,
+    );
+  }
+
+  const notices = readFileSync(join(installedPackage, "THIRD-PARTY-NOTICES.md"), "utf8");
+  for (const directory of directories) {
+    assert.ok(
+      notices.includes(directory + "/sidereon_bg.wasm"),
+      "missing notices for " + directory,
     );
   }
 
@@ -631,6 +657,18 @@ assert.ok(Array.from(browserOmmState.positionKm).every(Number.isFinite));
 assert.ok(Array.from(browserOmmState.velocityKmS).every(Number.isFinite));
 `,
   );
+  writeConsumer(
+    "entries.mjs",
+    readFileSync(join(packageRoot, "scripts/check-entries.mjs"), "utf8"),
+  );
+  writeConsumer("entries.ts", readFileSync(join(packageRoot, "type-test/entries.ts"), "utf8"));
+  for (const flags of [[], ["--conditions=browser"]]) {
+    run(
+      process.execPath,
+      [...flags, "entries.mjs", join(packageRoot, "test/fixtures")],
+      consumerDirectory,
+    );
+  }
   run(process.execPath, ["node-esm.mjs"], consumerDirectory);
   run(process.execPath, ["node-cjs.cjs"], consumerDirectory);
   // Each mode must initialize a fresh instance, even when the loader caches it.
@@ -706,7 +744,7 @@ void contentStartOffset;
           skipLibCheck: false,
           types: [],
         },
-        files: ["node-consumer.ts", "node-consumer.cts"],
+        files: ["entries.ts", "node-consumer.ts", "node-consumer.cts"],
       },
       null,
       2,
@@ -763,7 +801,7 @@ void cache;
           skipLibCheck: false,
           types: [],
         },
-        files: ["browser-consumer.ts"],
+        files: ["entries.ts", "browser-consumer.ts"],
       },
       null,
       2,
@@ -773,6 +811,7 @@ void cache;
   const typeScript = join(packageRoot, "node_modules", "typescript", "bin", "tsc");
   run(process.execPath, [typeScript, "--project", "tsconfig.node.json"], consumerDirectory);
   run(process.execPath, [typeScript, "--project", "tsconfig.browser.json"], consumerDirectory);
+  if (process.env.SIDEREON_TARBALL) copyFileSync(tarball, process.env.SIDEREON_TARBALL);
 } finally {
   rmSync(scratch, { recursive: true, force: true });
 }

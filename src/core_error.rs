@@ -5,13 +5,123 @@
 //! and `sidereon_core::velocity::VelocityError`.
 
 use serde::Serialize;
+use sidereon_core::nmea::FieldError;
 use wasm_bindgen::JsValue;
 
+use sidereon_core::astro::time::TimeModelError;
 use sidereon_core::observables::{ObservablesError, ObservablesInputErrorKind};
+#[cfg(feature = "positioning")]
 use sidereon_core::velocity::VelocityError;
 use sidereon_core::Error as CoreError;
 
 use crate::label::upper_snake_variant;
+
+#[derive(Serialize)]
+#[serde(
+    tag = "kind",
+    rename_all = "camelCase",
+    rename_all_fields = "camelCase"
+)]
+pub(crate) enum FieldErrorJs {
+    Missing {
+        field: &'static str,
+    },
+    NonFinite {
+        field: &'static str,
+    },
+    NotPositive {
+        field: &'static str,
+    },
+    Negative {
+        field: &'static str,
+    },
+    OutOfRange {
+        field: &'static str,
+        min: f64,
+        max: f64,
+        upper_inclusive: bool,
+    },
+    FloatParse {
+        field: &'static str,
+        value: String,
+    },
+    IntParse {
+        field: &'static str,
+        value: String,
+    },
+    InvalidCivilDate {
+        field: &'static str,
+        year: String,
+        month: String,
+        day: String,
+    },
+    InvalidCivilTime {
+        field: &'static str,
+        hour: String,
+        minute: String,
+        second: f64,
+    },
+}
+
+pub(crate) fn field_error_js(error: &FieldError) -> FieldErrorJs {
+    match error {
+        FieldError::Missing { field } => FieldErrorJs::Missing { field },
+        FieldError::NonFinite { field } => FieldErrorJs::NonFinite { field },
+        FieldError::NotPositive { field } => FieldErrorJs::NotPositive { field },
+        FieldError::Negative { field } => FieldErrorJs::Negative { field },
+        FieldError::OutOfRange {
+            field,
+            min,
+            max,
+            upper_inclusive,
+        } => FieldErrorJs::OutOfRange {
+            field,
+            min: *min,
+            max: *max,
+            upper_inclusive: *upper_inclusive,
+        },
+        FieldError::FloatParse { field, value } => FieldErrorJs::FloatParse {
+            field,
+            value: value.clone(),
+        },
+        FieldError::IntParse { field, value } => FieldErrorJs::IntParse {
+            field,
+            value: value.clone(),
+        },
+        FieldError::InvalidCivilDate {
+            field,
+            year,
+            month,
+            day,
+        } => FieldErrorJs::InvalidCivilDate {
+            field,
+            year: year.to_string(),
+            month: month.to_string(),
+            day: day.to_string(),
+        },
+        FieldError::InvalidCivilTime {
+            field,
+            hour,
+            minute,
+            second,
+        } => FieldErrorJs::InvalidCivilTime {
+            field,
+            hour: hour.to_string(),
+            minute: minute.to_string(),
+            second: *second,
+        },
+    }
+}
+
+#[wasm_bindgen::prelude::wasm_bindgen(typescript_custom_section)]
+const FIELD_ERROR_TYPES: &str = r#"
+export type NmeaFieldError =
+  | { kind: "missing" | "nonFinite" | "notPositive" | "negative"; field: string }
+  | { kind: "outOfRange"; field: string; min: number; max: number; upperInclusive: boolean }
+  | { kind: "floatParse" | "intParse"; field: string; value: string }
+  | { kind: "invalidCivilDate"; field: string; year: string; month: string; day: string }
+  | { kind: "invalidCivilTime"; field: string; hour: string; minute: string; second: number };
+"#;
 
 /// Exact JSON-safe representation for an IEEE-754 binary64 value.
 #[derive(Serialize, Debug, Clone, PartialEq, Eq)]
@@ -44,8 +154,10 @@ pub enum CoreErrorDetail {
     UnknownSatellite { satellite_id: String },
     #[serde(rename = "MISSING_GLONASS_CHANNEL", rename_all = "camelCase")]
     MissingGlonassChannel,
+    #[cfg(feature = "positioning")]
     #[serde(rename = "MISSING_TERRAIN_TILE", rename_all = "camelCase")]
     MissingTerrainTile { lat_index: i32, lon_index: i32 },
+    #[cfg(feature = "positioning")]
     #[serde(rename = "UNKNOWN_TERRAIN_ELEVATION", rename_all = "camelCase")]
     UnknownTerrainElevation {
         lat_index: i32,
@@ -53,18 +165,21 @@ pub enum CoreErrorDetail {
         latitude_posting: usize,
         longitude_posting: usize,
     },
+    #[cfg(feature = "positioning")]
     #[serde(rename = "NON_WGS84_TERRAIN_TILE", rename_all = "camelCase")]
     NonWgs84TerrainTile {
         lat_index: i32,
         lon_index: i32,
         datum: String,
     },
+    #[cfg(feature = "positioning")]
     #[serde(rename = "TERRAIN_TILE", rename_all = "camelCase")]
     TerrainTile {
         lat_index: i32,
         lon_index: i32,
         cause: serde_json::Value,
     },
+    #[cfg(feature = "positioning")]
     #[serde(rename = "TERRAIN_TILE_ORIGIN", rename_all = "camelCase")]
     TerrainTileOrigin {
         path: String,
@@ -73,16 +188,20 @@ pub enum CoreErrorDetail {
         origin_latitude: i32,
         origin_longitude: i32,
     },
+    #[cfg(feature = "positioning")]
     #[serde(rename = "IONEX_OUT_OF_COVERAGE", rename_all = "camelCase")]
     IonexOutOfCoverage {
         cause: crate::ionex::IonexCoverageErrorJs,
     },
+    #[cfg(feature = "positioning")]
     #[serde(rename = "IONEX_NODES_NOT_AVAILABLE", rename_all = "camelCase")]
     IonexNodesNotAvailable { cause: crate::ionex::IonexNodeGapJs },
+    #[cfg(feature = "positioning")]
     #[serde(rename = "IONEX_SLANT_UNAVAILABLE", rename_all = "camelCase")]
     IonexSlantUnavailable {
         cause: crate::ionex::IonexSlantRefusalJs,
     },
+    #[cfg(feature = "positioning")]
     #[serde(rename = "IONEX_EPOCH", rename_all = "camelCase")]
     IonexEpoch { cause: serde_json::Value },
     #[serde(rename = "EPOCH_OUT_OF_RANGE", rename_all = "camelCase")]
@@ -113,10 +232,13 @@ pub enum CoreErrorDetail {
         value: ExactFloat,
         reason: &'static str,
     },
+    #[cfg(feature = "positioning")]
     #[serde(rename = "SBAS_ENCODE", rename_all = "camelCase")]
     SbasEncode { cause: serde_json::Value },
+    #[cfg(feature = "positioning")]
     #[serde(rename = "RTCM_ENCODE", rename_all = "camelCase")]
     RtcmEncode { cause: serde_json::Value },
+    #[cfg(feature = "positioning")]
     #[serde(rename = "RTCM_CONVERSION", rename_all = "camelCase")]
     RtcmConversion { cause: serde_json::Value },
     #[serde(rename = "UT1_OUTSIDE_COVERAGE", rename_all = "camelCase")]
@@ -131,6 +253,7 @@ pub enum CoreErrorDetail {
     },
 }
 
+#[cfg(feature = "positioning")]
 pub(crate) fn dted_tile_error_payload(
     error: &sidereon_core::terrain::DtedTileError,
 ) -> serde_json::Value {
@@ -282,6 +405,7 @@ pub(crate) fn dted_tile_error_payload(
     }
 }
 
+#[cfg(feature = "positioning")]
 fn ionex_epoch_error_payload(
     error: &sidereon_core::atmosphere::IonexEpochError,
 ) -> serde_json::Value {
@@ -323,6 +447,7 @@ fn ionex_epoch_error_payload(
     }
 }
 
+#[cfg(feature = "positioning")]
 fn sbas_encode_error_payload(error: &sidereon_core::sbas::SbasEncodeError) -> serde_json::Value {
     use sidereon_core::sbas::SbasEncodeError as E;
     match error {
@@ -419,6 +544,7 @@ fn sbas_encode_error_payload(error: &sidereon_core::sbas::SbasEncodeError) -> se
     }
 }
 
+#[cfg(feature = "positioning")]
 fn msm_kind_label(kind: sidereon_core::rtcm::MsmKind) -> &'static str {
     use sidereon_core::rtcm::MsmKind as M;
     match kind {
@@ -432,6 +558,7 @@ fn msm_kind_label(kind: sidereon_core::rtcm::MsmKind) -> &'static str {
     }
 }
 
+#[cfg(feature = "positioning")]
 fn ssr_kind_label(kind: sidereon_core::rtcm::SsrKind) -> &'static str {
     use sidereon_core::rtcm::SsrKind as S;
     match kind {
@@ -445,6 +572,7 @@ fn ssr_kind_label(kind: sidereon_core::rtcm::SsrKind) -> &'static str {
     }
 }
 
+#[cfg(feature = "positioning")]
 fn rtcm_record_kind_value(record: sidereon_core::rtcm::RtcmRecordKind) -> serde_json::Value {
     use sidereon_core::rtcm::RtcmRecordKind as Record;
     match record {
@@ -475,6 +603,7 @@ fn rtcm_record_kind_value(record: sidereon_core::rtcm::RtcmRecordKind) -> serde_
     }
 }
 
+#[cfg(feature = "positioning")]
 fn rtcm_encode_error_payload(error: &sidereon_core::rtcm::RtcmEncodeError) -> serde_json::Value {
     use sidereon_core::rtcm::{MsmMaskProblem, RtcmEncodeError as Encode};
     match error {
@@ -730,6 +859,7 @@ fn rtcm_encode_error_payload(error: &sidereon_core::rtcm::RtcmEncodeError) -> se
     }
 }
 
+#[cfg(feature = "positioning")]
 fn rtcm_conversion_error_payload(
     error: &sidereon_core::rtcm::RtcmConversionError,
 ) -> serde_json::Value {
@@ -839,6 +969,7 @@ fn rtcm_conversion_error_payload(
     }
 }
 
+#[cfg(feature = "positioning")]
 fn rtcm_departure_payload(departure: &sidereon_core::rtcm::RtcmDeparture) -> serde_json::Value {
     use sidereon_core::rtcm::RtcmDeparture as D;
     match departure {
@@ -883,6 +1014,7 @@ fn rtcm_departure_payload(departure: &sidereon_core::rtcm::RtcmDeparture) -> ser
     }
 }
 
+#[cfg(feature = "positioning")]
 fn vtec_problem_payload(problem: &sidereon_core::rtcm::VtecEvaluationProblem) -> serde_json::Value {
     use sidereon_core::rtcm::VtecEvaluationProblem as P;
     match problem {
@@ -944,6 +1076,7 @@ impl From<&CoreError> for CoreErrorDetail {
                 satellite_id: sat.to_string(),
             },
             CoreError::MissingGlonassChannel => Self::MissingGlonassChannel,
+            #[cfg(feature = "positioning")]
             CoreError::MissingTerrainTile {
                 lat_index,
                 lon_index,
@@ -951,6 +1084,7 @@ impl From<&CoreError> for CoreErrorDetail {
                 lat_index: *lat_index,
                 lon_index: *lon_index,
             },
+            #[cfg(feature = "positioning")]
             CoreError::UnknownTerrainElevation {
                 lat_index,
                 lon_index,
@@ -962,6 +1096,7 @@ impl From<&CoreError> for CoreErrorDetail {
                 latitude_posting: *latitude_posting,
                 longitude_posting: *longitude_posting,
             },
+            #[cfg(feature = "positioning")]
             CoreError::NonWgs84TerrainTile {
                 lat_index,
                 lon_index,
@@ -971,6 +1106,7 @@ impl From<&CoreError> for CoreErrorDetail {
                 lon_index: *lon_index,
                 datum: datum.to_string(),
             },
+            #[cfg(feature = "positioning")]
             CoreError::TerrainTile {
                 lat_index,
                 lon_index,
@@ -980,6 +1116,7 @@ impl From<&CoreError> for CoreErrorDetail {
                 lon_index: *lon_index,
                 cause: dted_tile_error_payload(error),
             },
+            #[cfg(feature = "positioning")]
             CoreError::TerrainTileOrigin {
                 path,
                 lat_index,
@@ -993,15 +1130,19 @@ impl From<&CoreError> for CoreErrorDetail {
                 origin_latitude: *origin_latitude,
                 origin_longitude: *origin_longitude,
             },
+            #[cfg(feature = "positioning")]
             CoreError::IonexOutOfCoverage(err) => Self::IonexOutOfCoverage {
                 cause: crate::ionex::IonexCoverageErrorJs::from_core(*err),
             },
+            #[cfg(feature = "positioning")]
             CoreError::IonexNodesNotAvailable(err) => Self::IonexNodesNotAvailable {
                 cause: crate::ionex::IonexNodeGapJs::from_core(**err),
             },
+            #[cfg(feature = "positioning")]
             CoreError::IonexSlantUnavailable(_) => Self::IonexSlantUnavailable {
                 cause: crate::ionex::IonexSlantRefusalJs::from_core_error(error),
             },
+            #[cfg(feature = "positioning")]
             CoreError::IonexEpoch(err) => Self::IonexEpoch {
                 cause: ionex_epoch_error_payload(err),
             },
@@ -1065,20 +1206,20 @@ impl From<&CoreError> for CoreErrorDetail {
                     reason,
                 }
             }
+            #[cfg(feature = "positioning")]
             CoreError::SbasEncode(err) => Self::SbasEncode {
                 cause: sbas_encode_error_payload(err),
             },
+            #[cfg(feature = "positioning")]
             CoreError::RtcmEncode(err) => Self::RtcmEncode {
                 cause: rtcm_encode_error_payload(err),
             },
+            #[cfg(feature = "positioning")]
             CoreError::RtcmConversion(err) => Self::RtcmConversion {
                 cause: rtcm_conversion_error_payload(err),
             },
             CoreError::Ut1OutsideCoverage(reason) => Self::Ut1OutsideCoverage {
-                reason: match reason {
-                    sidereon_core::astro::time::DegradeReason::BeforeCoverage => "beforeCoverage",
-                    sidereon_core::astro::time::DegradeReason::AfterCoverage => "afterCoverage",
-                },
+                reason: crate::time_labels::degrade_reason_label(*reason),
             },
             CoreError::MissingBroadcastGroupDelay(message) => Self::MissingBroadcastGroupDelay {
                 message: message.clone(),
@@ -1164,6 +1305,7 @@ impl From<&ObservablesError> for ObservablesErrorDetail {
     }
 }
 
+#[cfg(feature = "positioning")]
 /// The structured detail of a [`VelocityError`].
 #[derive(Serialize, Debug, Clone, PartialEq)]
 #[serde(tag = "kind")]
@@ -1203,6 +1345,7 @@ pub enum VelocityErrorDetail {
     InvalidReceiverState { message: String },
 }
 
+#[cfg(feature = "positioning")]
 impl VelocityErrorDetail {
     /// Return the error message text.
     pub fn message(&self) -> &str {
@@ -1219,6 +1362,7 @@ impl VelocityErrorDetail {
     }
 }
 
+#[cfg(feature = "positioning")]
 impl From<&VelocityError> for VelocityErrorDetail {
     fn from(error: &VelocityError) -> Self {
         let message = error.to_string();
@@ -1257,10 +1401,36 @@ pub fn observables_error_js(detail: &ObservablesErrorDetail) -> JsValue {
     error_with_typed_cause(detail.message(), detail, "observables error detail")
 }
 
+#[cfg(feature = "positioning")]
 /// Create a JavaScript `Error` with `name = "Error"`, carrying message, `.detail`, and `.cause`.
 pub fn velocity_error_js(error: &VelocityError) -> JsValue {
     let detail = VelocityErrorDetail::from(error);
     error_with_typed_cause(detail.message(), &detail, "velocity error detail")
+}
+
+pub(crate) fn core_source_error(error: &CoreError) -> JsValue {
+    match error {
+        CoreError::Ut1OutsideCoverage(reason) => ut1_refusal_error(*reason, error.to_string()),
+        other => core_error_js(other),
+    }
+}
+
+pub(crate) fn ut1_refusal_error(
+    reason: sidereon_core::astro::time::DegradeReason,
+    message: String,
+) -> JsValue {
+    #[derive(Serialize)]
+    struct Detail<'a> {
+        kind: &'static str,
+        message: &'a str,
+        reason: &'static str,
+    }
+    let detail = Detail {
+        kind: "UT1_OUTSIDE_COVERAGE",
+        message: &message,
+        reason: crate::time_labels::degrade_reason_label(reason),
+    };
+    crate::error::error_with_detail("PositioningError", &message, &detail)
 }
 
 /// Create an `Error` carrying a core error's typed detail as both `.detail`
@@ -1299,8 +1469,169 @@ fn error_with_typed_cause<T: Serialize>(message: &str, detail: &T, what: &str) -
     }
 }
 
+#[derive(serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+struct ModelInputErrorDetail<'a> {
+    family: &'static str,
+    kind: &'static str,
+    message: String,
+    field: &'a str,
+    reason: &'a str,
+}
+
+#[cfg(feature = "positioning")]
+pub(crate) fn frame_value_error(error: sidereon_core::FrameValueError) -> JsValue {
+    let message = error.to_string();
+    match error {
+        sidereon_core::FrameValueError::InvalidInput { field, reason } => {
+            crate::error::error_with_detail(
+                "RangeError",
+                &message,
+                &ModelInputErrorDetail {
+                    family: "FrameValueError",
+                    kind: "FRAME_VALUE_INVALID_INPUT",
+                    message: message.clone(),
+                    field,
+                    reason,
+                },
+            )
+        }
+    }
+}
+
+pub(crate) fn time_model_error(error: TimeModelError) -> JsValue {
+    let message = error.to_string();
+    time_model_error_with(error, "RangeError", &message)
+}
+
+pub(crate) fn time_model_error_with(
+    error: TimeModelError,
+    js_error_name: &str,
+    message: &str,
+) -> JsValue {
+    match error {
+        TimeModelError::InvalidInput { field, reason } => crate::error::error_with_detail(
+            js_error_name,
+            message,
+            &ModelInputErrorDetail {
+                family: "TimeModelError",
+                kind: "TIME_MODEL_INVALID_INPUT",
+                message: error.to_string(),
+                field,
+                reason,
+            },
+        ),
+    }
+}
+
 #[wasm_bindgen::prelude::wasm_bindgen(typescript_custom_section)]
 const TS_CORE_ERROR: &str = r#"
+/** Structured core error details from sidereon-core. */
+export interface CoreErrorExactFloat {
+  decimal: string;
+  bitsHex: string;
+}
+
+export type CoreDtedTileErrorDetail =
+  | { kind: "io"; path: string; message: string }
+  | { kind: "tooShort" | "missingUhl1"; path: string }
+  | { kind: "invalidEncoding" | "invalidField"; message: string }
+  | { kind: "invalidDimensions"; path: string; lonCount: number; latCount: number }
+  | { kind: "truncated"; path: string; actual: number; expected: number }
+  | {
+      kind: "outside";
+      longitude: CoreErrorExactFloat;
+      latitude: CoreErrorExactFloat;
+      originLongitude: CoreErrorExactFloat;
+      originLatitude: CoreErrorExactFloat;
+    }
+  | { kind: "postingIndexOutOfBounds"; longitudeIndex: number; latitudeIndex: number }
+  | { kind: "missingDataSentinel"; longitudeIndex: number }
+  | { kind: "checksum"; longitudeIndex: number; checksum: number; sum: number }
+  | { kind: "emptyCoordinate" }
+  | { kind: "invalidHemisphere"; hemisphere: string }
+  | { kind: "negativePostingIndex"; index: string }
+  | { kind: "coordinateOutOfRange" | "originNotWholeDegree"; field: string; text: string }
+  | { kind: "wrongHemisphere"; field: string; hemisphere: string; expected: string }
+  | { kind: "intervalCountMismatch"; field: string; intervalTenthsArcsec: number; count: number }
+  | { kind: "profileLongitudeCountMismatch"; longitudeIndex: number; declared: number }
+  | { kind: "unsupportedPartialProfile"; longitudeIndex: number; firstLatitudeIndex: number }
+  | { kind: "nullPosting"; longitudeIndex: number; latitudeIndex: number }
+  | { kind: "other"; message: string; debug: string };
+
+export type CoreIonexEpochErrorDetail =
+  | { kind: "notWholeSecond" | "fractionalUtcSecond" | "noExactUtcOffset" | "insertedLeapSecond" | "beforeIntegerLeapSeconds" | "outOfRange"; scale: string }
+  | { kind: "yearOutOfField"; utcJ2000S: string }
+  | { kind: "other"; message: string; debug: string };
+
+export type CoreSbasEncodeCause =
+  | Exclude<SbasEncodeCoreDetail, { kind: "unrecognizedSbasEncodeError" }>
+  | { kind: "other"; message: string; debug: string };
+
+export type CoreRtcmMsmOptionalProblem =
+  | Exclude<RtcmMsmOptionalProblem, { kind: "invalidValue" }>
+  | { kind: "invalidValue"; value: string };
+
+export type CoreRtcmDepartureDetail =
+  | { kind: "frameReservedBits"; reserved: number; message: string }
+  | { kind: "trailingBits"; messageNumber: number; bits: boolean[]; message: string }
+  | { kind: "msmCellMaskOver64"; messageNumber: number; cells: number; message: string }
+  | { kind: "orderExceedsDegree"; messageNumber: number; layerIndex: number; degree: number; order: number; message: string }
+  | { kind: "ssrRecordsShort"; messageNumber: number; declared: number; read: number; message: string }
+  | { kind: "recordsShort"; messageNumber: number; declared: number; read: number; message: string }
+  | { kind: "unrecognizedDeparture"; message: string };
+
+export type CoreRtcmEncodeCause =
+  | Exclude<RtcmEncodeCoreDetail, { kind: "negativeZeroWithValue" | "msmOptional" | "strictDeparture" }>
+  | { kind: "negativeZeroWithValue"; messageNumber: number; field: string; value: string }
+  | (Omit<Extract<RtcmEncodeCoreDetail, { kind: "msmOptional" }>, "problem"> & { problem: CoreRtcmMsmOptionalProblem })
+  | { kind: "strictDeparture"; departure: CoreRtcmDepartureDetail };
+
+export type CoreRtcmLnavRecordError =
+  | { kind: "notGps"; satellite: string }
+  | { kind: "invalidEpoch"; field: string }
+  | { kind: "weekMismatch"; fullWeek: number; decodedWeek: string }
+  | { kind: "noUraPrediction"; index: string }
+  | { kind: "fitIntervalUnsupported"; fitIntervalFlag: string; iode: string; iodc: string };
+
+export type CoreRtcmConversionCause =
+  | Exclude<RtcmConversionCoreDetail, { kind: "fitInterval" }>
+  | { kind: "fitInterval"; error: CoreRtcmLnavRecordError };
+
+export type CoreErrorDetail =
+  | { kind: "PARSE"; message: string }
+  | { kind: "UNKNOWN_SATELLITE"; satelliteId: string }
+  | { kind: "MISSING_GLONASS_CHANNEL" }
+  | { kind: "MISSING_TERRAIN_TILE"; latIndex: number; lonIndex: number }
+  | { kind: "UNKNOWN_TERRAIN_ELEVATION"; latIndex: number; lonIndex: number; latitudePosting: number; longitudePosting: number }
+  | { kind: "NON_WGS84_TERRAIN_TILE"; latIndex: number; lonIndex: number; datum: string }
+  | { kind: "TERRAIN_TILE"; latIndex: number; lonIndex: number; cause: CoreDtedTileErrorDetail }
+  | { kind: "TERRAIN_TILE_ORIGIN"; path: string; latIndex: number; lonIndex: number; originLatitude: number; originLongitude: number }
+  | { kind: "IONEX_OUT_OF_COVERAGE"; cause: IonexCoverageError }
+  | { kind: "IONEX_NODES_NOT_AVAILABLE"; cause: IonexNodeGap }
+  | { kind: "IONEX_SLANT_UNAVAILABLE"; cause: IonexSlantRefusal }
+  | { kind: "IONEX_EPOCH"; cause: CoreIonexEpochErrorDetail }
+  | { kind: "EPOCH_OUT_OF_RANGE" }
+  | { kind: "INSUFFICIENT_PRECISE_NODES"; satelliteId: string; nodes: number; required: number }
+  | { kind: "INVALID_INPUT"; message: string }
+  | { kind: "SP3_EPOCH_INTERVAL"; field: string; value: CoreErrorExactFloat; reason: string }
+  | { kind: "SP3_MERGE_TOLERANCE"; field: string; value: CoreErrorExactFloat; reason: string }
+  | { kind: "CONTINUITY_OPTIONS"; field: string; value: CoreErrorExactFloat; reason: string }
+  | { kind: "SBAS_ENCODE"; cause: CoreSbasEncodeCause }
+  | { kind: "RTCM_ENCODE"; cause: CoreRtcmEncodeCause }
+  | { kind: "RTCM_CONVERSION"; cause: CoreRtcmConversionCause }
+  | { kind: "UT1_OUTSIDE_COVERAGE"; reason: "beforeCoverage" | "afterCoverage" }
+  | { kind: "MISSING_BROADCAST_GROUP_DELAY"; message: string }
+  | { kind: "OTHER"; message: string; variant: string; debug: string };
+
+export interface TimeModelCoreErrorDetail {
+  readonly family: "TimeModelError";
+  readonly kind: "TIME_MODEL_INVALID_INPUT";
+  readonly message: string;
+  readonly field: string;
+  readonly reason: string;
+}
+
 export type ObservablesErrorDetail =
   | { kind: "INVALID_INPUT"; message: string; field: string; reason: string }
   | { kind: "NO_EPHEMERIS"; message: string }
@@ -1332,16 +1663,21 @@ export type VelocityRangeErrorDetail = VelocityErrorDetail & { family: "Velocity
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[cfg(feature = "positioning")]
     use sidereon_core::astro::time::TimeScale;
+    #[cfg(feature = "positioning")]
     use sidereon_core::atmosphere::{IonexCoverageError, IonexEpochError};
     use sidereon_core::ephemeris::{
         ContinuityOptionRejection, ContinuityOptionsError, MergeToleranceError,
         MergeToleranceField, Sp3EpochIntervalError, Sp3EpochIntervalRejection,
     };
+    #[cfg(feature = "positioning")]
     use sidereon_core::terrain::DtedHorizontalDatum;
+    #[cfg(feature = "positioning")]
     use sidereon_core::GnssSatelliteId;
 
     #[test]
+    #[cfg(feature = "positioning")]
     fn dted_payload_table_preserves_every_current_variant_field() {
         use sidereon_core::terrain::DtedTileError as E;
         let cases = [
@@ -1486,6 +1822,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg(feature = "positioning")]
     fn sbas_payload_table_preserves_every_current_variant_field() {
         use sidereon_core::sbas::SbasEncodeError as E;
         let cases = [
@@ -1565,6 +1902,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg(feature = "positioning")]
     fn rtcm_encode_payload_table_preserves_every_current_variant_field() {
         use sidereon_core::rtcm::{
             MsmKind, MsmMaskProblem, MsmOptionalField, MsmOptionalProblem, RtcmDeparture,
@@ -1849,6 +2187,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg(feature = "positioning")]
     fn rtcm_departure_payload_table_preserves_every_current_field() {
         use sidereon_core::rtcm::RtcmDeparture as D;
         let departures = [
@@ -1913,6 +2252,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg(feature = "positioning")]
     fn rtcm_record_kind_payload_table_preserves_current_variants() {
         use sidereon_core::rtcm::{MsmKind, RtcmRecordKind as R, SsrKind};
         use sidereon_core::GnssSystem;
@@ -1975,6 +2315,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg(feature = "positioning")]
     fn ionex_epoch_payload_table_preserves_every_current_field() {
         use sidereon_core::atmosphere::IonexEpochError as E;
         let cases = [
@@ -2027,6 +2368,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg(feature = "positioning")]
     fn rtcm_conversion_payload_table_preserves_current_variants_and_causes() {
         use sidereon_core::ephemeris::LnavRecordError;
         use sidereon_core::rtcm::{RtcmConversionError as E, VtecEvaluationProblem as P};
@@ -2226,6 +2568,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg(feature = "positioning")]
     fn test_core_error_all_variants_mapped() {
         use sidereon_core::atmosphere::ionosphere::{
             IonexMappingDeclaration, IonexNodeGap, IonexSlantRefusal,
@@ -2603,6 +2946,7 @@ mod tests {
         );
     }
 
+    #[cfg(feature = "positioning")]
     #[test]
     fn test_velocity_error_mapping() {
         let sat = "G02".parse::<GnssSatelliteId>().expect("valid sat");

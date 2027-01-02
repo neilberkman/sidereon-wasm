@@ -53,6 +53,7 @@ use sidereon_core::DigestProvenance as CoreDigestProvenance;
 use sidereon_core::Error as CoreError;
 use sidereon_core::GnssSatelliteId;
 
+#[cfg(feature = "positioning")]
 use crate::data_distribution::GnssProductIdentity;
 use crate::error::{
     engine_error, error_with_detail, range_error, safe_integer_number, type_error, u64_bigint,
@@ -60,6 +61,7 @@ use crate::error::{
 use crate::frames::{ExactEpochQueryValue, RtklibEpoch};
 use crate::marshal::instant_to_j2000_seconds;
 use crate::sp3_merge::parse_system;
+#[cfg(feature = "positioning")]
 use crate::spp::{self, SppSolution};
 
 #[wasm_bindgen(typescript_custom_section)]
@@ -131,7 +133,7 @@ pub(crate) fn position_optional_clock_selected_at_j2000_s(
 ) -> Result<JsValue, JsValue> {
     let checked = source
         .try_position_optional_clock_selected_at_j2000_s(satellite, t_j2000_s, selection_j2000_s)
-        .map_err(|error| crate::positioning_error::core_source_error(&error))?;
+        .map_err(|error| crate::core_error::core_source_error(&error))?;
     let Some(checked) = checked else {
         return Ok(JsValue::NULL);
     };
@@ -157,7 +159,7 @@ pub(crate) fn selected_position_clock_at_queries(
             &state_epoch.core(),
             &selection_epoch.core(),
         )
-        .map_err(|error| crate::positioning_error::core_source_error(&error))?;
+        .map_err(|error| crate::core_error::core_source_error(&error))?;
     let Some(checked) = checked else {
         return Ok(JsValue::NULL);
     };
@@ -183,7 +185,7 @@ pub(crate) fn transmit_epoch_clock_at_queries(
             &state_epoch.core(),
             &selection_epoch.core(),
         )
-        .map_err(|error| crate::positioning_error::core_source_error(&error))?;
+        .map_err(|error| crate::core_error::core_source_error(&error))?;
     let Some(checked) = checked else {
         return Ok(JsValue::NULL);
     };
@@ -898,7 +900,7 @@ impl From<&CoreSp3Header> for Sp3HeaderJs {
             mjd_fraction: header.mjd_fraction,
             file_type: header.file_type.clone(),
             time_system: header.time_system.label().to_string(),
-            time_scale: crate::bias::time_scale_label(header.time_scale).to_string(),
+            time_scale: crate::time_labels::time_scale_label(header.time_scale).to_string(),
             pos_vel_base: header.pos_vel_base,
             clock_rate_base: header.clock_rate_base,
             satellites: header.satellites.iter().map(ToString::to_string).collect(),
@@ -1218,6 +1220,7 @@ impl ExactSp3Request {
     }
 
     /// Construct an exact request from a complete catalog product identity.
+    #[cfg(feature = "positioning")]
     #[wasm_bindgen(js_name = fromIdentity)]
     pub fn from_identity(identity: &GnssProductIdentity) -> Result<ExactSp3Request, JsValue> {
         CoreExactSp3Request::from_identity(&identity.inner)
@@ -1341,10 +1344,10 @@ export interface RtklibTransmitState {
 /// A parsed SP3-c or SP3-d precise-ephemeris product.
 ///
 /// Create with [`load_sp3`]. Query interpolated states with
-/// [`Sp3.interpolate`], the exact parsed records with [`Sp3.state`], the node
-/// epoch axis with [`Sp3.epochsJ2000Seconds`], run positioning with
-/// [`Sp3.solveSpp`], and serialize back with [`Sp3.toSp3String`] or explicitly
-/// quantize record values with [`Sp3.toSp3StringWithRounding`].
+/// `Sp3.interpolate`, the exact parsed records with `Sp3.state`, the node
+/// epoch axis with `Sp3.epochsJ2000Seconds`, run positioning with
+/// `Sp3.solveSpp`, and serialize back with `Sp3.toSp3String` or explicitly
+/// quantize record values with `Sp3.toSp3StringWithRounding`.
 #[wasm_bindgen]
 #[derive(Clone)]
 pub struct Sp3 {
@@ -1379,7 +1382,7 @@ impl Sp3 {
     }
 
     /// Epoch count declared by SP3 header line 1, independent of the parsed
-    /// body count used by [`Sp3::epochCount`].
+    /// body count used by `Sp3::epochCount`.
     #[wasm_bindgen(getter, js_name = declaredEpochCount)]
     pub fn declared_epoch_count(&self) -> usize {
         usize::try_from(self.inner.declared_epoch_count()).unwrap_or(usize::MAX)
@@ -1475,7 +1478,7 @@ impl Sp3 {
     }
 
     /// The product's parsed epochs as seconds since J2000 (the product's own
-    /// time scale), ascending. This is the exact axis [`Sp3.interpolate`]
+    /// time scale), ascending. This is the exact axis `Sp3.interpolate`
     /// consumes.
     #[wasm_bindgen(js_name = epochsJ2000Seconds)]
     pub fn epochs_j2000_seconds(&self) -> Vec<f64> {
@@ -1919,6 +1922,7 @@ impl Sp3 {
     /// a `TypeError` for malformed input and an `Error` if the solve fails.
     ///
     /// The call is synchronous and blocks its thread; see `SppRequest`.
+    #[cfg(feature = "positioning")]
     #[wasm_bindgen(js_name = solveSpp)]
     pub fn solve_spp(&self, request: JsValue) -> Result<SppSolution, JsValue> {
         spp::solve(&self.inner, request)
@@ -1931,6 +1935,7 @@ impl Sp3 {
     /// returned receiver solution carries `rxClockDriftSS` when velocity solved.
     ///
     /// The call is synchronous and blocks its thread; see `SppRequest`.
+    #[cfg(feature = "positioning")]
     #[wasm_bindgen(js_name = solveSppWithDopplerVelocity)]
     pub fn solve_spp_with_doppler_velocity(
         &self,
@@ -1945,6 +1950,7 @@ impl Sp3 {
     /// (`SppPlacementOptions`).
     ///
     /// The call is synchronous and blocks its thread; see `SppRequest`.
+    #[cfg(feature = "positioning")]
     #[wasm_bindgen(js_name = solveSppWithPlacementPseudoranges)]
     pub fn solve_spp_with_placement_pseudoranges(
         &self,
@@ -1954,9 +1960,10 @@ impl Sp3 {
         spp::solve_with_placement_pseudoranges_for_eph(&self.inner, request, placement)
     }
 
-    /// Run SPP and Doppler velocity with explicit [`DopplerVelocityOptions`].
+    /// Run SPP and Doppler velocity with explicit `DopplerVelocityOptions`.
     ///
     /// The call is synchronous and blocks its thread; see `SppRequest`.
+    #[cfg(feature = "positioning")]
     #[wasm_bindgen(js_name = solveSppWithDopplerVelocityWithOptions)]
     pub fn solve_spp_with_doppler_velocity_with_options(
         &self,
@@ -1982,6 +1989,7 @@ impl Sp3 {
     /// or failed. Delegates to the serial reference batch kernel.
     ///
     /// The call is synchronous and blocks its thread; see `SppBatchOptions`.
+    #[cfg(feature = "positioning")]
     #[wasm_bindgen(js_name = solveSppBatch)]
     pub fn solve_spp_batch(
         &self,
@@ -1999,6 +2007,7 @@ impl Sp3 {
     /// position, per-epoch clocks, covariance, residual, and influence surfaces.
     ///
     /// The call is synchronous and blocks its thread; see `StaticSolveOptions`.
+    #[cfg(feature = "positioning")]
     #[wasm_bindgen(js_name = solveStatic)]
     pub fn solve_static(
         &self,
@@ -2012,6 +2021,7 @@ impl Sp3 {
     ///
     /// `request` is `{ basePositionM, baseObservations, tRxJ2000S }`; returns a
     /// `{ satelliteId, correctionM }[]` array sorted by satellite token.
+    #[cfg(feature = "positioning")]
     #[wasm_bindgen(js_name = dgnssCorrections, unchecked_return_type = "DgnssCorrection[]")]
     pub fn dgnss_corrections(
         &self,
@@ -2024,6 +2034,7 @@ impl Sp3 {
     /// rover, and run the corrected SPP. `request` carries the base + rover
     /// observations and the receive-time scalars; see the `DgnssSolveRequest`
     /// TypeScript type. Returns the corrected solution and the base baseline.
+    #[cfg(feature = "positioning")]
     #[wasm_bindgen(js_name = dgnssSolve)]
     pub fn dgnss_solve(
         &self,
@@ -2043,6 +2054,7 @@ impl Sp3 {
     /// result.
     ///
     /// The call is synchronous and blocks its thread; see `SppRequest`.
+    #[cfg(feature = "positioning")]
     #[wasm_bindgen(js_name = fde)]
     pub fn fde(&self, request: JsValue) -> Result<crate::qc::FdeSolution, JsValue> {
         crate::qc::fde(&self.inner, request)
@@ -2054,6 +2066,7 @@ impl Sp3 {
     /// delegates to `sidereon_core::quality::spp_robust_fde_driver`.
     ///
     /// The call is synchronous and blocks its thread; see `SppRequest`.
+    #[cfg(feature = "positioning")]
     #[wasm_bindgen(js_name = sppRobustFdeDriver)]
     pub fn spp_robust_fde_driver(
         &self,
@@ -2204,6 +2217,7 @@ impl Sp3 {
     /// index-aligned to `requests`. The same call shape works on a
     /// `PreciseEphemerisSampleSource`. Delegates to the serial reference kernel
     /// `sidereon_core::observables::predict_ranges`.
+    #[cfg(feature = "positioning")]
     #[wasm_bindgen(js_name = predictRanges, unchecked_return_type = "RangePrediction[]")]
     pub fn predict_ranges(
         &self,
@@ -2219,6 +2233,7 @@ impl Sp3 {
     /// `satellites` and `emissionEpochsJ2000S` share a row count. `receiverEcefM`
     /// is `[x, y, z]` metres. Without an IONEX product this can still request
     /// troposphere corrections by passing `{ troposphere: true }`.
+    #[cfg(feature = "positioning")]
     #[wasm_bindgen(js_name = emissionMediaBatch)]
     pub fn emission_media_batch(
         &self,
@@ -2242,6 +2257,7 @@ impl Sp3 {
     ///
     /// `options.ionosphere` defaults to `true` on this IONEX-bearing path.
     /// `options.troposphere` defaults to `false`.
+    #[cfg(feature = "positioning")]
     #[wasm_bindgen(js_name = emissionMediaBatchIonex)]
     pub fn emission_media_batch_ionex(
         &self,
@@ -2905,7 +2921,7 @@ pub struct PreciseInterpolantArtifact {
 impl PreciseInterpolantArtifact {
     /// Read a precise-interpolant artifact from host I/O and open it in memory.
     ///
-    /// Browser runtimes should use [`openPreciseInterpolantArtifact`] with
+    /// Browser runtimes should use `openPreciseInterpolantArtifact` with
     /// fetched bytes.
     #[wasm_bindgen(js_name = fromPath)]
     pub fn from_path(path: &str) -> Result<PreciseInterpolantArtifact, JsValue> {
@@ -3004,7 +3020,7 @@ impl PreciseInterpolantArtifact {
 
     /// Recompute and verify the file-level and per-satellite checksums.
     ///
-    /// Success changes [`PreciseInterpolantArtifact.digestProvenance`] to
+    /// Success changes `PreciseInterpolantArtifact.digestProvenance` to
     /// `"verified"`.
     pub fn verify(&mut self) -> Result<(), JsValue> {
         self.inner.verify().map_err(precise_artifact_error)

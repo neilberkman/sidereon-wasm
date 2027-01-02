@@ -2534,7 +2534,7 @@ pub fn decode_rtcm(bytes: &[u8]) -> Result<JsValue, JsValue> {
 
 /// Decode an RTCM 3 byte stream into messages plus stream diagnostics.
 ///
-/// The `messages` array has the same object form as [`decodeRtcm`].
+/// The `messages` array has the same object form as `decodeRtcm`.
 /// `diagnostics.resyncBytes` counts skipped bytes while finding valid frames,
 /// `diagnostics.crcFailures` the preambles whose declared frame failed its
 /// CRC-24Q, `diagnostics.skippedFrames` reports CRC-valid frames whose bodies
@@ -4476,7 +4476,7 @@ fn vtec_problem_payload(problem: &sidereon_core::rtcm::VtecEvaluationProblem) ->
 /// Encode a constructed RTCM message into a message body (without the transport
 /// frame).
 ///
-/// `message` is a `type`-tagged plain object of the same shape [`decodeRtcm`]
+/// `message` is a `type`-tagged plain object of the same shape `decodeRtcm`
 /// returns (`"stationCoordinates"`, `"antennaDescriptor"`, `"gpsEphemeris"`,
 /// `"glonassEphemeris"`, `"beidouEphemeris"`, `"qzssEphemeris"`,
 /// `"galileoFnavEphemeris"`, `"galileoInavEphemeris"`, `"msm"`,
@@ -4512,14 +4512,14 @@ pub fn encode_rtcm(
 /// Encode a constructed RTCM message and wrap it in a fresh RTCM transport frame
 /// (preamble, length word, body, CRC).
 ///
-/// `message` has the same shape [`encodeRtcm`] takes. Returns the framed bytes as
-/// a `Uint8Array`, ready to feed back to [`decodeRtcmFrame`] / [`decodeRtcm`].
+/// `message` has the same shape `encodeRtcm` takes. Returns the framed bytes as
+/// a `Uint8Array`, ready to feed back to `decodeRtcmFrame` / `decodeRtcm`.
 /// Delegates to `sidereon_core::rtcm::Message::encode_with_policy` and
-/// `encode_frame_with_reserved`. `policy` is as for [`encodeRtcm`];
+/// `encode_frame_with_reserved`. `policy` is as for `encodeRtcm`;
 /// `reserved` (default 0) is the six reserved header bits, so a frame read
 /// with nonzero reserved bits is written back as read. Throws a `TypeError`
 /// for a malformed object, and an `RtcmEncodeError` for a message
-/// [`encodeRtcm`] refuses, a body past the frame length limit, or `reserved`
+/// `encodeRtcm` refuses, a body past the frame length limit, or `reserved`
 /// wider than six bits.
 #[wasm_bindgen(js_name = encodeRtcmFrame)]
 pub fn encode_rtcm_frame(

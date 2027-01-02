@@ -35,6 +35,36 @@
       "import": "./types/sidereon-extra.js",
       "require": "./types/sidereon-extra.cjs",
       "default": "./types/sidereon-extra.js"
+    },
+    "./orbits": {
+      "browser": {
+        "types": "./pkg/orbits/sidereon.d.ts",
+        "import": "./pkg/orbits/sidereon.js",
+        "default": "./pkg/orbits/sidereon.js"
+      },
+      "node": {
+        "types": "./pkg/orbits/sidereon.d.cts",
+        "import": "./pkg/orbits/sidereon.cjs",
+        "require": "./pkg/orbits/sidereon.cjs"
+      },
+      "types": "./pkg/orbits/sidereon.d.ts",
+      "import": "./pkg/orbits/sidereon.js",
+      "default": "./pkg/orbits/sidereon.js"
+    },
+    "./positioning": {
+      "browser": {
+        "types": "./pkg/positioning/sidereon.d.ts",
+        "import": "./pkg/positioning/sidereon.js",
+        "default": "./pkg/positioning/sidereon.js"
+      },
+      "node": {
+        "types": "./pkg/positioning/sidereon.d.cts",
+        "import": "./pkg/positioning/sidereon.cjs",
+        "require": "./pkg/positioning/sidereon.cjs"
+      },
+      "types": "./pkg/positioning/sidereon.d.ts",
+      "import": "./pkg/positioning/sidereon.js",
+      "default": "./pkg/positioning/sidereon.js"
     }
   },
   "types": "./pkg/sidereon.d.ts",
@@ -60,7 +90,6 @@
     "pkg/sidereon.js",
     "pkg/sidereon.d.ts",
     "pkg/sidereon_bg.wasm",
-    "pkg/sidereon_bg.wasm.d.ts",
     "pkg/sidereon.cjs",
     "pkg/sidereon.d.cts",
     "exact-cache.js",
@@ -68,11 +97,21 @@
     "types/sidereon-extra.js",
     "types/sidereon-extra.cjs",
     "types/sidereon-extra.d.ts",
-    "README.md"
+    "README.md",
+    "pkg/orbits/sidereon.js",
+    "pkg/orbits/sidereon.d.ts",
+    "pkg/orbits/sidereon_bg.wasm",
+    "pkg/orbits/sidereon.cjs",
+    "pkg/orbits/sidereon.d.cts",
+    "pkg/positioning/sidereon.js",
+    "pkg/positioning/sidereon.d.ts",
+    "pkg/positioning/sidereon_bg.wasm",
+    "pkg/positioning/sidereon.cjs",
+    "pkg/positioning/sidereon.d.cts"
   ],
   "scripts": {
-    "build": "wasm-pack build --target web --out-dir pkg --out-name sidereon -- --locked && wasm-pack build --target nodejs --out-dir pkg-node --out-name sidereon -- --locked && node scripts/postbuild.mjs",
-    "test": "node --test",
+    "build": "node scripts/build.mjs",
+    "test": "node scripts/entry-tests.mjs",
     "typecheck": "node scripts/check-declarations.mjs && tsc --noEmit && tsc --noEmit --exactOptionalPropertyTypes",
     "check:package": "node scripts/check-package.mjs",
     "lint": "eslint . && prettier --check \"test/**/*.mjs\" \"type-test/**/*.ts\" \"scripts/**/*.mjs\" \"*.json\" \"eslint.config.js\"",

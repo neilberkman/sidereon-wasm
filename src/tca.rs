@@ -308,8 +308,7 @@ enum Stated {
 
 impl Stated {
     fn read(value: &JsValue, label: &str) -> Result<Self, JsValue> {
-        let is_handle = value.is_object()
-            && !js_sys::Reflect::get(value, &JsValue::from_str("__wbg_ptr"))?.is_undefined();
+        let is_handle = value.is_object() && !crate::handles::pointer(value)?.is_undefined();
         if is_handle {
             return satellite_of(value, label)
                 .map(|satellite| Self::Satellite(Box::new(satellite)));
@@ -758,7 +757,7 @@ pub fn find_tca_candidates(
 /// hard-body radius, Pc method, and optional per-object **GCRS** position
 /// covariances in km^2). Caller-supplied covariances must be in **GCRS**, not
 /// TEME; rotate TEME position covariances with
-/// [`temeToGcrsPositionCovariance`] before passing them here. Returns an array
+/// `temeToGcrsPositionCovariance` before passing them here. Returns an array
 /// of `TcaConjunction` objects.
 #[wasm_bindgen(
     js_name = findTcaConjunctions,
@@ -869,7 +868,7 @@ pub fn screen_tca_candidates(
 /// Like `screenTcaCandidates`, plus `pcOptions`. Caller-supplied covariances in
 /// `pcOptions` (`primaryCovarianceKm2`, `secondaryCovarianceKm2`) must be in
 /// **GCRS** (km^2), not TEME; rotate TEME position covariances with
-/// [`temeToGcrsPositionCovariance`] before passing them here. Returns an array
+/// `temeToGcrsPositionCovariance` before passing them here. Returns an array
 /// of `TcaScreeningConjunctionHit` (`{ secondaryIndex, conjunction }`). Throws as
 /// `screenTcaCandidates`.
 #[wasm_bindgen(
@@ -1174,7 +1173,7 @@ struct CandidateInput {
 /// **GCRS** position covariances in km^2, matching the frame to which the
 /// candidate's TEME relative state is rotated. Rotate TEME position covariances
 /// at `(candidate.tcaJdWhole, candidate.tcaJdFraction)` with
-/// [`temeToGcrsPositionCovariance`] before calling this function.
+/// `temeToGcrsPositionCovariance` before calling this function.
 #[wasm_bindgen(
     js_name = tcaCollisionProbability,
     unchecked_return_type = "TcaConjunction"
@@ -1229,7 +1228,7 @@ pub fn tca_collision_probability_with_propagated_covariance(
 }
 
 /// Default memory budget in bytes for the shared per-satellite grid in
-/// [`screenTcaCatalog`] (64 MiB).
+/// `screenTcaCatalog` (64 MiB).
 #[wasm_bindgen(js_name = defaultCatalogGridMemoryBytes)]
 pub fn default_catalog_grid_memory_bytes() -> usize {
     DEFAULT_CATALOG_GRID_MEMORY_BYTES
@@ -1315,7 +1314,7 @@ fn read_handle_elements_and_mode(
     handle: &JsValue,
     label: &str,
 ) -> Result<(ElementSet, OpsMode), JsValue> {
-    let ptr = js_sys::Reflect::get(handle, &JsValue::from_str("__wbg_ptr"))?;
+    let ptr = crate::handles::pointer(handle)?;
     match ptr.as_f64() {
         Some(raw) if raw != 0.0 => {}
         Some(_) => return Err(type_error(&format!("{label} handle has been freed"))),
@@ -1383,7 +1382,7 @@ fn parse_catalog_entries(value: JsValue) -> Result<CatalogInput, JsValue> {
                 "catalog[{i}] must be a TcaCatalogEntryInput object or handle"
             )));
         }
-        if let Some(raw) = js_sys::Reflect::get(&item, &JsValue::from_str("__wbg_ptr"))?.as_f64() {
+        if let Some(raw) = crate::handles::pointer(&item)?.as_f64() {
             if raw == 0.0 {
                 return Err(type_error(&format!("catalog[{i}] handle has been freed")));
             }

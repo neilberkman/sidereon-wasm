@@ -17,6 +17,11 @@
     "types/exact-cache.d.ts",
     "types/sidereon-extra.d.ts",
     "type-test/declaration-contracts.ts",
-    "type-test/optional-arguments.ts"
+    "type-test/optional-arguments.ts",
+    "pkg/orbits/sidereon.d.ts",
+    "pkg/orbits/sidereon.d.cts",
+    "pkg/positioning/sidereon.d.ts",
+    "pkg/positioning/sidereon.d.cts",
+    "type-test/entries.ts"
   ]
 }

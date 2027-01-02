@@ -14,15 +14,17 @@ use wasm_bindgen::prelude::*;
 use sidereon_core::geometry::{
     azimuth_elevation_rtklib as core_azimuth_elevation_rtklib, dop as core_dop, dop_at_epoch,
     dop_rtklib as core_dop_rtklib, dop_series_with_limit as core_dop_series, dop_with_convention,
-    error_ellipse_2x2, line_of_sight_from_az_el_deg, passes_with_limit as core_passes,
+    line_of_sight_from_az_el_deg, passes_with_limit as core_passes,
     try_azimuth_elevation_rtklib as core_try_azimuth_elevation_rtklib,
     visibility_series_with_limit as core_visibility_series, visible as core_visible,
     Dop as CoreDop, DopAtEpoch as CoreDopAtEpoch, DopError, DopOptions,
-    DopWeighting as CoreDopWeighting, EnuConvention, ErrorEllipse2 as CoreErrorEllipse2,
-    LineOfSight, VisibilityOptions, VisibilityPass as CoreVisibilityPass,
-    VisibilitySeriesPoint as CoreVisibilitySeriesPoint, VisibleSatellite as CoreVisibleSatellite,
-    Wgs84Geodetic as CoreWgs84, DEFAULT_MAX_SERIES_SAMPLES,
+    DopWeighting as CoreDopWeighting, EnuConvention, LineOfSight, VisibilityOptions,
+    VisibilityPass as CoreVisibilityPass, VisibilitySeriesPoint as CoreVisibilitySeriesPoint,
+    VisibleSatellite as CoreVisibleSatellite, Wgs84Geodetic as CoreWgs84,
+    DEFAULT_MAX_SERIES_SAMPLES,
 };
+#[cfg(feature = "positioning")]
+use sidereon_core::geometry::{error_ellipse_2x2, ErrorEllipse2 as CoreErrorEllipse2};
 use sidereon_core::{GnssSatelliteId, GnssSystem};
 
 use crate::ephemeris_source::{parse_satellite, EphemerisSource};
@@ -374,7 +376,7 @@ pub(crate) fn parse_convention(value: &str) -> Result<EnuConvention, JsValue> {
 ///
 /// `lineOfSight` is a flat row-major `(n, 3)` `Float64Array` of ECEF unit
 /// vectors, `weights` a positive `Float64Array` of length `n`, and `convention`
-/// is `"geodeticNormal"` (the GNSS-standard default, matching [`gnssDop`]) or
+/// is `"geodeticNormal"` (the GNSS-standard default, matching `gnssDop`) or
 /// `"geocentricRadial"` (radial up). Only HDOP/VDOP differ between conventions
 /// (by ~`1e-3` relative); GDOP/PDOP/TDOP are identical. Delegates to
 /// `sidereon_core::geometry::dop_with_convention`.
@@ -403,6 +405,7 @@ pub fn dop_with_convention_js(
 
 /// A confidence ellipse from a 2x2 covariance block: semi-axes scaled by the
 /// two-degree-of-freedom chi-square quantile `-2 ln(1 - confidence)`.
+#[cfg(feature = "positioning")]
 #[wasm_bindgen]
 pub struct ErrorEllipse2 {
     confidence: f64,
@@ -412,6 +415,7 @@ pub struct ErrorEllipse2 {
     orientation_rad: f64,
 }
 
+#[cfg(feature = "positioning")]
 impl From<CoreErrorEllipse2> for ErrorEllipse2 {
     fn from(e: CoreErrorEllipse2) -> Self {
         Self {
@@ -424,6 +428,7 @@ impl From<CoreErrorEllipse2> for ErrorEllipse2 {
     }
 }
 
+#[cfg(feature = "positioning")]
 #[wasm_bindgen]
 impl ErrorEllipse2 {
     /// Requested confidence probability in `(0, 1)`.
@@ -465,6 +470,7 @@ impl ErrorEllipse2 {
 /// symmetrized block scaled by the chi-square(2) quantile. Throws a `RangeError`
 /// for a non-positive-semidefinite block or an out-of-range confidence.
 /// Delegates to `sidereon_core::geometry::error_ellipse_2x2`.
+#[cfg(feature = "positioning")]
 #[wasm_bindgen(js_name = errorEllipse2)]
 pub fn error_ellipse_2(covariance: &[f64], confidence: f64) -> Result<ErrorEllipse2, JsValue> {
     if covariance.len() != 4 {
@@ -934,7 +940,7 @@ impl DopSeriesSample {
 
 /// Sample exact GNSS DOP over an inclusive uniform window `[startJ2000S,
 /// endJ2000S]` at `stepSeconds` spacing, skipping singular or underdetermined
-/// samples. `source` and `options` are those of [`gnssDopAtEpoch`].
+/// samples. `source` and `options` are those of `gnssDopAtEpoch`.
 #[wasm_bindgen(js_name = gnssDopSeriesWindow)]
 pub fn gnss_dop_series_window(
     source: &EphemerisSource,

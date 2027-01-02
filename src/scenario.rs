@@ -342,7 +342,7 @@ pub fn simulate_scenario_bytes(
 
 /// A simulated scenario held on the engine side, for the exports that work on
 /// the whole observation set: the RINEX observation product and text, and the
-/// SPP observations of one epoch. Built by [`simulateScenarioSet`].
+/// SPP observations of one epoch. Built by `simulateScenarioSet`.
 #[wasm_bindgen]
 pub struct ScenarioSimulation {
     inner: SyntheticObservationSet,

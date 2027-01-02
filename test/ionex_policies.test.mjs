@@ -1909,7 +1909,7 @@ test("a policy's own string names are checked whether or not they are enumerable
   assert.equal(inheritedHeld[0].isOk, true);
   assert.equal(inheritedHeld[0].evaluation.status.held.kind, "LATITUDE_OUT_OF_RANGE");
 
-  // A real `IonexSlantPolicy` carries its pointer as its own property and its
+  // A real `IonexSlantPolicy` carries its marker as its own property and its
   // axes on the prototype; the walk skips the one and the reads find the other.
   const instance = IonexSlantPolicy.coverageHold();
   const ownNames = Object.getOwnPropertyNames(instance);
@@ -1918,7 +1918,7 @@ test("a policy's own string names are checked whether or not they are enumerable
   assert.equal(instanceHeld[0].isOk, true);
   assert.equal(instanceHeld[0].evaluation.status.held.kind, "LATITUDE_OUT_OF_RANGE");
 
-  // Only the exact generated pointer name is ignored. Prefix lookalikes and
+  // Only the exact handle marker is ignored. Prefix lookalikes and
   // the former generic `ptr` exemption remain unknown fields.
   for (const [policy, key] of [
     [{ coverage: "hold", __wbg_typo: "renormalize" }, "__wbg_typo"],

@@ -223,17 +223,6 @@ export type CenterAbsenceReason =
     /** The name of `"unclassified_failure"` up to version 4.9.0. */
     | "unclassified";
 
-/**
- * An issue of a center whose catalog entry lists issues, the ultra-rapid centers
- * and `wum_nrt`: its UTC date and `HHMM` time.
- */
-export interface UltraIssue {
-    year: number;
-    month: number;
-    day: number;
-    issue: string;
-}
-
 /** Ask this center for this issue and record the outcome. */
 export interface CommonIssueProbe extends UltraIssue {
     kind: "probe";

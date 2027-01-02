@@ -10,6 +10,17 @@ non-endorsement terms are stated in its section below). Their attributions and
 applicable license and notice texts are included in this package. No copyleft
 (GPL/LGPL/AGPL/MPL/EUPL/CDDL) code or dependencies are included.
 
+The package license in `LICENSE`, these notices, the license texts in
+`licenses/` and the accompanying source in `third_party_source/` cover each
+of the three WebAssembly files and its browser and Node bindings.
+
+- `pkg/sidereon_bg.wasm` contains the full API.
+- `pkg/orbits/sidereon_bg.wasm` contains the orbit API.
+- `pkg/positioning/sidereon_bg.wasm` contains the positioning API.
+
+The following list covers all entries together. Individual entries use
+subsets of the components.
+
 --------------------------------------------------------------------------------
 ## Apache-2.0 Rust components
 

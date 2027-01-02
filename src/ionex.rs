@@ -541,7 +541,7 @@ fn instant_to_whole_seconds(epoch: Instant) -> Result<f64, JsValue> {
         .map_err(|error| {
             let error = crate::marshal::time_input_error(error);
             let message = error.to_string();
-            crate::tropo::time_model_error_with(error, "Error", &message)
+            crate::core_error::time_model_error_with(error, "Error", &message)
         })
 }
 
@@ -1859,7 +1859,7 @@ impl Ionex {
         to_js(&IonexSlantDelayEvaluationJs::from_core(evaluation))
     }
 
-    /// IONEX slant ionospheric group delay, positive metres, at a UTC [`RtklibEpoch`].
+    /// IONEX slant ionospheric group delay, positive metres, at a UTC `RtklibEpoch`.
     #[wasm_bindgen(js_name = slantDelayAtRtklibEpoch)]
     #[allow(clippy::too_many_arguments)]
     pub fn slant_delay_at_rtklib_epoch(
@@ -1884,7 +1884,7 @@ impl Ionex {
         )
     }
 
-    /// Policy-aware IONEX slant-delay query at a UTC [`RtklibEpoch`].
+    /// Policy-aware IONEX slant-delay query at a UTC `RtklibEpoch`.
     #[wasm_bindgen(
         js_name = slantDelayWithPolicyAtRtklibEpoch,
         unchecked_return_type = "IonexSlantDelayEvaluation"
@@ -2262,7 +2262,7 @@ pub fn ionex_slant_delay_results(
     ionex.slant_delays_batch_results(requests, policy)
 }
 
-/// Scalar IONEX slant-delay convenience at a UTC [`RtklibEpoch`].
+/// Scalar IONEX slant-delay convenience at a UTC `RtklibEpoch`.
 #[wasm_bindgen(js_name = ionexSlantDelayAtRtklibEpoch)]
 #[allow(clippy::too_many_arguments)]
 pub fn ionex_slant_delay_at_rtklib_epoch(
@@ -2286,7 +2286,7 @@ pub fn ionex_slant_delay_at_rtklib_epoch(
     )
 }
 
-/// Policy-aware IONEX slant-delay convenience at a UTC [`RtklibEpoch`].
+/// Policy-aware IONEX slant-delay convenience at a UTC `RtklibEpoch`.
 #[wasm_bindgen(
     js_name = ionexSlantDelayWithPolicyAtRtklibEpoch,
     unchecked_return_type = "IonexSlantDelayEvaluation"

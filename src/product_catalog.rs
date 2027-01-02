@@ -5,11 +5,11 @@ use serde::Serialize;
 use wasm_bindgen::prelude::*;
 
 use sidereon_core::data::{
-    self, AnalysisCenter, ArchiveCompression, ArchiveLayout, ArchiveProtocol, CenterCatalogEntry,
-    CenterProductConvention, ProductDate, ProductFilenameKind, ProductSpec, ProductTypeConvention,
-    SpaceWeatherProduct, UltraIssue,
+    self, AnalysisCenter, ArchiveLayout, CenterCatalogEntry, CenterProductConvention, ProductDate,
+    ProductFilenameKind, ProductSpec, ProductTypeConvention, UltraIssue,
 };
 
+use crate::archive::SourceJs;
 use crate::data_distribution::{
     analysis_center, product_datetime_before, product_type, GnssProductIdentity,
 };
@@ -17,6 +17,17 @@ use crate::error::{engine_error, i32_arg, to_plain_js, type_error, u32_arg, u8_a
 
 #[wasm_bindgen(typescript_custom_section)]
 const TS_PRODUCT_CATALOG: &str = r#"
+/**
+ * An issue of a center whose catalog entry lists issues, the ultra-rapid centers
+ * and `wum_nrt`: its UTC date and `HHMM` time.
+ */
+export interface UltraIssue {
+    year: number;
+    month: number;
+    day: number;
+    issue: string;
+}
+
 /** The family of a product: orbits, clocks, broadcast navigation or ionosphere maps. */
 export type ProductFamily = "sp3" | "clk" | "nav" | "ionex";
 
@@ -58,9 +69,6 @@ export interface CenterProductConvention {
   compression: ArchiveCompression;
 }
 
-export type ArchiveCompression = "gzip" | "unix_compress" | "none";
-export type ArchiveProtocol = "http" | "https" | "ftp";
-
 /** A center of the product catalog. */
 export interface CenterCatalogEntry {
   center: string;
@@ -81,14 +89,6 @@ export interface NoOpenMirrorProduct {
   family: string;
 }
 
-/** Where the files of a source are. */
-export interface ArchiveSource {
-  protocol: ArchiveProtocol;
-  host: string;
-  compression: ArchiveCompression;
-  rootUrl: string;
-}
-
 /** One address of an orbit product with several issues a day. */
 export interface UltraSp3Location {
   /** The rule that gave the name, such as `"primary_02D_15M"`. */
@@ -105,9 +105,6 @@ export interface TerrainTileIndex {
   latIndex: number;
   lonIndex: number;
 }
-
-/** `SW-All.csv` with the whole history and predictions, or `SW-Last5Years.csv`. */
-export type SpaceWeatherProduct = "sw_all" | "sw_last5";
 
 /** The daily observation file of a station. */
 export interface StationObservationFile {
@@ -203,31 +200,6 @@ impl From<&CenterCatalogEntry> for CenterJs {
             root_url: entry.root_url,
             products: entry.products.iter().map(Into::into).collect(),
             issues: entry.issues,
-        }
-    }
-}
-
-#[derive(Serialize)]
-#[serde(rename_all = "camelCase")]
-struct SourceJs {
-    protocol: &'static str,
-    host: &'static str,
-    compression: &'static str,
-    root_url: &'static str,
-}
-
-impl SourceJs {
-    fn new(
-        protocol: ArchiveProtocol,
-        host: &'static str,
-        compression: ArchiveCompression,
-        root_url: &'static str,
-    ) -> Self {
-        Self {
-            protocol: protocol.as_str(),
-            host,
-            compression: compression.as_str(),
-            root_url,
         }
     }
 }
@@ -595,51 +567,6 @@ pub fn station_observation_file(
     })
 }
 
-fn space_weather_product(code: &str) -> Result<SpaceWeatherProduct, JsValue> {
-    SpaceWeatherProduct::from_code(code)
-        .ok_or_else(|| type_error("product must be sw_all or sw_last5"))
-}
-
-/// The file name of a space weather product.
-#[wasm_bindgen(js_name = spaceWeatherFilename)]
-pub fn space_weather_filename(
-    #[wasm_bindgen(unchecked_param_type = "SpaceWeatherProduct")] product: &str,
-) -> Result<String, JsValue> {
-    Ok(data::space_weather_filename(space_weather_product(product)?).to_owned())
-}
-
-/// The address of a space weather product.
-#[wasm_bindgen(js_name = spaceWeatherArchiveUrl)]
-pub fn space_weather_archive_url(
-    #[wasm_bindgen(unchecked_param_type = "SpaceWeatherProduct")] product: &str,
-) -> Result<String, JsValue> {
-    Ok(data::space_weather_archive_url(space_weather_product(
-        product,
-    )?))
-}
-
-/// The path of a space weather product in the cache directory of the native packages.
-#[wasm_bindgen(js_name = spaceWeatherCacheRelpath)]
-pub fn space_weather_cache_relpath(
-    #[wasm_bindgen(unchecked_param_type = "SpaceWeatherProduct")] product: &str,
-) -> Result<String, JsValue> {
-    Ok(data::space_weather_cache_relpath(space_weather_product(
-        product,
-    )?))
-}
-
-/// The source of the space weather products.
-#[wasm_bindgen(js_name = spaceWeatherSource, unchecked_return_type = "ArchiveSource")]
-pub fn space_weather_source() -> Result<JsValue, JsValue> {
-    let entry = data::space_weather_source_entry();
-    plain(&SourceJs::new(
-        entry.protocol,
-        entry.host,
-        entry.compression,
-        entry.root_url,
-    ))
-}
-
 fn tile_arg(lat_index: f64, lon_index: f64) -> Result<(i32, i32), JsValue> {
     Ok((
         i32_arg(lat_index, "latIndex")?,
@@ -733,4 +660,10 @@ pub fn dted_cache_relpath(lat_index: f64, lon_index: f64) -> Result<String, JsVa
 pub fn hgt_to_dted(lat_index: f64, lon_index: f64, hgt: &[u8]) -> Result<Vec<u8>, JsValue> {
     let (lat, lon) = tile_arg(lat_index, lon_index)?;
     data::hgt_to_dted(lat, lon, hgt).map_err(engine_error)
+}
+
+/// Catalog host allow-list.
+#[wasm_bindgen(js_name = allowedHosts)]
+pub fn allowed_hosts() -> Vec<String> {
+    data::allowed_hosts().iter().map(|s| (*s).into()).collect()
 }

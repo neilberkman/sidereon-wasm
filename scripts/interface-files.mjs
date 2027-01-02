@@ -54,3 +54,19 @@ export function parseTable(text, columns, name) {
 export function readTable(path, columns, name) {
   return parseTable(readFileSync(path, "utf8"), columns, name);
 }
+
+export function subjects() {
+  return readTable(
+    join(root, "interface/subjects.tsv"),
+    ["feature", "subject"],
+    "interface/subjects.tsv",
+  );
+}
+
+export function featuresFor(rows, entry) {
+  return new Set(
+    rows
+      .filter(({ subject }) => subject === entry || subject === "both")
+      .map(({ feature }) => feature),
+  );
+}

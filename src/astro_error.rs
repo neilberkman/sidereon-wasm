@@ -3,15 +3,15 @@
 use serde::Serialize;
 use wasm_bindgen::prelude::*;
 
+use crate::domain_error::frame_transform_cause as frame_cause;
 use crate::error::error_with_detail;
+use crate::time_labels::degrade_reason_label;
 use sidereon::almanac::AlmanacError;
 use sidereon_core::astro::angles::AngleError;
 use sidereon_core::astro::bodies::observe::{BodyObservationError, ObserveError};
 use sidereon_core::astro::bodies::sun_moon::SunMoonError;
 use sidereon_core::astro::events::EventFinderError;
-use sidereon_core::astro::frames::transforms::FrameTransformError;
 use sidereon_core::astro::spk::SpkError;
-use sidereon_core::astro::time::DegradeReason;
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -24,35 +24,11 @@ fn detail(family: &'static str, message: &str, cause: serde_json::Value) -> JsVa
     error_with_detail("Error", message, &AstroErrorDetail { family, cause })
 }
 
-fn degrade_reason(reason: DegradeReason) -> &'static str {
-    match reason {
-        DegradeReason::BeforeCoverage => "beforeCoverage",
-        DegradeReason::AfterCoverage => "afterCoverage",
-    }
-}
-
 fn exact_float(value: f64) -> serde_json::Value {
     serde_json::json!({
         "decimal": value.to_string(),
         "bitsHex": format!("{:016x}", value.to_bits()),
     })
-}
-
-fn frame_cause(error: FrameTransformError) -> serde_json::Value {
-    use FrameTransformError as E;
-    match error {
-        E::InvalidInput { field, reason } => {
-            serde_json::json!({"kind":"invalidInput", "field":field, "reason":reason})
-        }
-        E::Ut1OutsideCoverage { reason } => serde_json::json!({
-            "kind":"ut1OutsideCoverage",
-            "reason":degrade_reason(reason),
-        }),
-    }
-}
-
-pub(crate) fn frame_transform_cause(error: FrameTransformError) -> serde_json::Value {
-    frame_cause(error)
 }
 
 fn sun_moon_cause(error: SunMoonError) -> serde_json::Value {
@@ -136,7 +112,7 @@ pub(crate) fn event_finder_cause(error: EventFinderError) -> serde_json::Value {
         }
         E::Ut1OutsideCoverage(reason) => serde_json::json!({
             "kind":"ut1OutsideCoverage",
-            "reason":degrade_reason(reason),
+            "reason":degrade_reason_label(reason),
         }),
     }
 }
@@ -232,7 +208,7 @@ fn almanac_cause(error: &AlmanacError) -> serde_json::Value {
         }
         E::Ut1OutsideCoverage(reason) => serde_json::json!({
             "kind":"ut1OutsideCoverage",
-            "reason":degrade_reason(*reason),
+            "reason":degrade_reason_label(*reason),
         }),
         other => serde_json::json!({"kind":"unknown", "message":other.to_string()}),
     }
@@ -261,9 +237,6 @@ export type SpkErrorCause =
   | { kind: "coverageGap"; target: number; center: number; et: AstroExactFloat }
   | { kind: "unsupportedStateSegmentType"; dataType: number }
   | { kind: "nonInertialFrameRotation"; from: number; to: number };
-export type FrameTransformCause =
-  | { kind: "invalidInput"; field: string; reason: string }
-  | { kind: "ut1OutsideCoverage"; reason: "beforeCoverage" | "afterCoverage" };
 export type SunMoonCause =
   | { kind: "invalidInput"; field: string; reason: string }
   | { kind: "frameTransform"; message: string; cause: FrameTransformCause };

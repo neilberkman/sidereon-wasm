@@ -4,6 +4,16 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { catchHandleReads, inlineInputReads, memoryDeclarations } from "./input-readers.mjs";
 
+import { patchHandles } from "./entry-handles.mjs";
+import { entryTypes } from "./entry-types.mjs";
+
+const entry = process.argv[2] ?? "full";
+const orbits = entry !== "positioning";
+const positioning = entry !== "orbits";
+const subdir = entry === "full" ? "" : `/${entry}`;
+const web = `pkg${subdir}`;
+const node = `pkg-node${subdir}`;
+
 const OVERLAY_MARKER = "/* sidereon typed JsValue overlay */";
 const NODE_PATH_ADAPTER_MARKER = "/* sidereon Node path-open adapters */";
 
@@ -584,6 +594,7 @@ export interface FdeRequest extends SppRequest {
     epoch?: RinexSppEpochTime | null;
     pFa?: number | null;
     weights?: RaimWeightsInput | RaimWeights | RaimWeightsMode | {
+        free?: never;
         mode: "solution" | "unit" | "bySatellite";
         satelliteIds?: string[] | null;
         weights?: number[] | Float64Array | null;
@@ -912,13 +923,13 @@ export interface RaimInput {
 }
 
 export type RaimWeightsInput =
-    | { isUnit: true }
-    | { satelliteIds: string[]; weights: number[] | Float64Array }
-    | { satelliteIds: string[]; values: number[] | Float64Array }
+    | { free?: never; isUnit: true }
+    | { free?: never; satelliteIds: string[]; weights: number[] | Float64Array }
+    | { free?: never; satelliteIds: string[]; values: number[] | Float64Array }
     | Array<{ satelliteId: string; weight: number }>
     | Record<string, number>
     | RaimWeightsMode
-    | { mode: RaimWeightsMode; satelliteIds?: string[] | null; weights?: number[] | Float64Array | null; values?: number[] | Float64Array | null };
+    | { free?: never; mode: RaimWeightsMode; satelliteIds?: string[] | null; weights?: number[] | Float64Array | null; values?: number[] | Float64Array | null };
 
 export interface RaimOptions {
     pFa?: number | null;
@@ -3330,11 +3341,21 @@ function patchDeclarations(path) {
   let text = insertOverlay(readFileSync(path, "utf8"), path);
   text = text.replaceAll(/, force_handles\??: ForceModel\[\](?: \| null)?/g, "");
   text = text.replaceAll(/, estimator_handle\??: OrbitParameterEstimator(?: \| null)?/g, "");
+  const functions = new Set([...text.matchAll(/^export function (\w+)\(/gm)].map((m) => m[1]));
   for (const [from, to] of topLevelReplacements) {
+    const [, name] = from.match(/^export function (\w+)/);
+    if (entry !== "full" && !functions.has(name)) continue;
     text = replaceExactly(text, from, to, `${path}: top-level declaration`);
   }
   for (const [className, replacements] of classMemberReplacements) {
+    if (entry !== "full" && !text.includes(`export class ${className} {`)) continue;
     for (const [from, to] of replacements) {
+      if (
+        !positioning &&
+        ["Sp3", "BroadcastEphemeris"].includes(className) &&
+        /^(?:fde|solveSpp|solveSppBatch|solveStatic|solveBroadcast|sppRobustFdeDriver)\(/.test(from)
+      )
+        continue;
       text = replaceClassMember(text, className, from, to, path);
     }
   }
@@ -3342,8 +3363,31 @@ function patchDeclarations(path) {
     /(\w+\??: )(?:EphemerisSource|RinexSppSource)(?=[,)])/g,
     "$1EphemerisSourceInput",
   );
+  if (!positioning) {
+    for (const source of ["SsrCorrectedEphemeris", "SbasCorrectedEphemeris"]) {
+      text = text.replace(`| ${source}\n`, "");
+    }
+    text = replaceExactly(
+      text,
+      "| IonosphereSetSource\n| RinexSppSource;",
+      "| IonosphereSetSource;",
+      path,
+    );
+  }
+  text = entryTypes(text, entry);
   // Only the browser declarations include the WebAssembly exports.
   return path.startsWith("pkg-node/") ? text : memoryDeclarations(text, path);
+}
+
+function classBody(code, name) {
+  const start = code.indexOf(`class ${name} {`);
+  return start < 0 ? "" : code.slice(start, code.indexOf("\n}", start));
+}
+
+function requireMethod(code, path, owner, method) {
+  if (!classBody(code, owner).includes(`    ${method}(`)) {
+    throw new Error(`${path}: missing ${owner}.${method}`);
+  }
 }
 
 function patchNodePathAdapters(path) {
@@ -3363,15 +3407,18 @@ function patchNodePathAdapters(path) {
     );
   }
   for (const className of ["MmapTerrain", "PreciseInterpolantArtifact"]) {
-    if (!text.includes(`class ${className} {`)) {
-      throw new Error(`${path}: missing ${className} for Node path adapters`);
-    }
+    if (!positioning && className === "MmapTerrain") continue;
+    requireMethod(text, path, className, "static __fromBytesAttested");
   }
   return `${text}
 ${NODE_PATH_ADAPTER_MARKER}
 const __sidereonMaxU64 = 0xffff_ffff_ffff_ffffn;
-const __mmapTerrainFromBytesAttested = MmapTerrain.__fromBytesAttested;
-const __preciseInterpolantFromBytesAttested = PreciseInterpolantArtifact.__fromBytesAttested;
+${
+  positioning
+    ? `const __mmapTerrainFromBytesAttested = MmapTerrain.__fromBytesAttested;
+`
+    : ""
+}const __preciseInterpolantFromBytesAttested = PreciseInterpolantArtifact.__fromBytesAttested;
 
 function __sidereonClaimedChecksum64(value) {
     if (typeof value !== 'bigint') {
@@ -3397,22 +3444,30 @@ function __sidereonReadArtifactPath(path) {
     }
 }
 
-MmapTerrain.fromPath = function(path) {
+${
+  positioning
+    ? `MmapTerrain.fromPath = function(path) {
     return MmapTerrain.fromBytes(__sidereonReadArtifactPath(path));
 };
 MmapTerrain.fromPathAttested = function(path, claimedChecksum64) {
     const claim = __sidereonClaimedChecksum64(claimedChecksum64);
     return __mmapTerrainFromBytesAttested(__sidereonReadArtifactPath(path), claim);
 };
-PreciseInterpolantArtifact.fromPath = function(path) {
+`
+    : ""
+}PreciseInterpolantArtifact.fromPath = function(path) {
     return openPreciseInterpolantArtifact(__sidereonReadArtifactPath(path));
 };
 PreciseInterpolantArtifact.fromPathAttested = function(path, claimedChecksum64) {
     const claim = __sidereonClaimedChecksum64(claimedChecksum64);
     return __preciseInterpolantFromBytesAttested(__sidereonReadArtifactPath(path), claim);
 };
-delete MmapTerrain.__fromBytesAttested;
-delete PreciseInterpolantArtifact.__fromBytesAttested;
+${
+  positioning
+    ? `delete MmapTerrain.__fromBytesAttested;
+`
+    : ""
+}delete PreciseInterpolantArtifact.__fromBytesAttested;
 `;
 }
 
@@ -3463,6 +3518,55 @@ function adaptSourceParameters(text, className, convert) {
 
 function patchOrbitAdapters(text, path) {
   if (text.includes("function __additionalForces(")) return text;
+  text = text.replace(/_assertClass\((\w+),\s*(\w+)\);/g, "_assertClass($1, $2);");
+  const classes = new Set([...text.matchAll(/^(?:export )?class (\w+)/gm)].map((m) => m[1]));
+  const functions = new Set([...text.matchAll(/^(?:export )?function (\w+)/gm)].map((m) => m[1]));
+  const included = (name) => entry === "full" || classes.has(name);
+  const instantMethods = [
+    ["Tle", "lookAngleArcAtInstants"],
+    ["Tle", "lookAngleArcAtInstantsWithValidity"],
+    ["Sgp4Satellite", "lookAngleArcAtInstants"],
+    ["Sgp4Satellite", "lookAngleArcAtInstantsWithValidity"],
+    ["Constellation", "lookAngleArcsAtInstants"],
+    ["Constellation", "lookAngleArcOutcomesAtInstants"],
+    ["Constellation", "lookAngleArcOutcomesAtInstantsWithValidity"],
+  ];
+  for (const [owner, method] of instantMethods) {
+    if (included(owner)) requireMethod(text, path, owner, method);
+  }
+  requireMethod(text, path, "BroadcastEphemeris", "extendModernRecords");
+  requireMethod(text, path, "RinexNavFile", "static fromModernEphemerides");
+  // Check the original signature whenever the owning class is present.
+  const methodOwners = {
+    propagateTo: "StatePropagator",
+    propagateToWithContext: "StatePropagator",
+    ephemerisWithContext: "StatePropagator",
+    normalizedQr: "OrbitParameterEstimator",
+    withBroadcastContext: "RinexSppSource",
+    fromSp3: "OrbitAttitudeTrajectory",
+    fromBroadcast: "OrbitAttitudeTrajectory",
+    fromOrbitSource: "OrbitAttitudeTrajectory",
+    compute: "HorizonMask",
+    verdictForTarget: "HorizonMask",
+  };
+  function adapter(code, signature, replacement, context) {
+    const [, prefix, name] = signature.match(/^(function |static )?(\w+)\(/);
+    if (prefix === "function ") {
+      if (entry !== "full" && !functions.has(name)) return code;
+    } else {
+      const owner =
+        name === "constructor"
+          ? signature.startsWith("constructor(input,")
+            ? "OrbitParameterFitOptions"
+            : "RinexSppSource"
+          : methodOwners[name];
+      if (!owner) throw new Error(`unknown adapter for ${signature}`);
+      if (!included(owner)) return code;
+      if (!classBody(code, owner).includes(signature))
+        throw new Error(`${context}: missing ${owner}.${signature}`);
+    }
+    return replaceExactly(code, signature, replacement, context);
+  }
   let patched = text;
   for (const [signature, replacement] of [
     [
@@ -3563,6 +3667,7 @@ function patchOrbitAdapters(text, path) {
     [
       "function classifyGeometryQuality(rank, n_params, redundancy, condition_number, gdop, has_valid_prior, thresholds_input, thresholds_handle) {",
       `function classifyGeometryQuality(rank, n_params, redundancy, condition_number, gdop, has_valid_prior, thresholds_input, thresholds_handle) {
+    __checkHandleEntry(thresholds_input, "GeometryQualityThresholds");
     if (thresholds_input instanceof GeometryQualityThresholds) {
         thresholds_handle = __cloneGeometryQualityThresholds(thresholds_input);
         thresholds_input = undefined;
@@ -3603,7 +3708,7 @@ function patchOrbitAdapters(text, path) {
     [
       "function solvePppFloat(source, epochs, initial_state, config, strategy) {",
       `function solvePppFloat(source, epochs, initial_state, config, strategy) {
-    if (config != null && typeof config === "object" && Object.hasOwn(__options(config, "config"), "rangeCorrections")) {
+    if (config != null && typeof config === "object" && Object.prototype.hasOwnProperty.call(__options(config, "config"), "rangeCorrections")) {
         const rc = config.rangeCorrections;
         const plain = __copyOptions(config, "rangeCorrections");
         if (rc != null) {
@@ -3616,7 +3721,7 @@ function patchOrbitAdapters(text, path) {
     [
       "function solvePppFixed(source, epochs, float_solution, config, strategy) {",
       `function solvePppFixed(source, epochs, float_solution, config, strategy) {
-    if (config != null && typeof config === "object" && Object.hasOwn(__options(config, "config"), "rangeCorrections")) {
+    if (config != null && typeof config === "object" && Object.prototype.hasOwnProperty.call(__options(config, "config"), "rangeCorrections")) {
         const rc = config.rangeCorrections;
         const plain = __copyOptions(config, "rangeCorrections");
         if (rc != null) {
@@ -3635,7 +3740,7 @@ function patchOrbitAdapters(text, path) {
       `${signature}\n        orientation = __cloneAttitudeOrientation(orientation);`,
     ]),
   ]) {
-    patched = replaceExactly(patched, signature, replacement, `${path}: ${signature}`);
+    patched = adapter(patched, signature, replacement, `${path}: ${signature}`);
   }
   patched += `
 function __dateNumber(date, method) {
@@ -3644,7 +3749,7 @@ function __dateNumber(date, method) {
 }
 
 function __fieldSet(names) {
-    names.push("__wbg_ptr");
+    names.push(__marker);
     return new Set(names);
 }
 
@@ -3655,6 +3760,7 @@ function __isCollection(value) {
 // An adapter must check the original input before extracting a handle.
 // Keep non-enumerable option names for the same validation as ordinary fields.
 function __options(value, label) {
+    __checkHandleEntry(value);
     if (Array.isArray(value) || __isCollection(value)) {
         throw new TypeError(label + " must be an object with named fields");
     }
@@ -3669,46 +3775,50 @@ function __copyOptions(value, omit) {
     return copy;
 }
 
+`;
+  if (orbits)
+    patched += `
 function __additionalForces(forces) {
     if (forces == null) return [];
     if (!Array.isArray(forces)) throw new TypeError("additionalForces must be an array of ForceModel handles");
     for (const force of forces) {
-        if (!(force instanceof ForceModel) || !force.__wbg_ptr) {
-            throw new TypeError("additionalForces must contain live ForceModel handles");
+        if (!(force instanceof ForceModel) || !force[__ptr]) {
+            throw new TypeError("additionalForces must contain live ForceModel handles" + __entryHint(force));
         }
     }
     return forces;
 }
 
-const __cloneContextHandle = PropagationContext.prototype.__cloneHandle;
-const __cloneOrientationHandle = Iers2010EarthOrientationProvider.prototype.__cloneHandle;
-const __cloneRtklibSppOptionsHandle = RtklibSppOptions.prototype.__cloneHandle;
-const __cloneNormalizedQrOptionsHandle = NormalizedQrOptions.prototype.__cloneHandle;
-const __cloneOrbitParameterEstimatorHandle = OrbitParameterEstimator.prototype.__cloneHandle;
-const __cloneHasMt1ContextHandle = HasMt1Context.prototype.__cloneHandle;
-const __cloneEphemerisSourceHandle = EphemerisSource.prototype.__cloneHandle;
-const __cloneReceiverGridHandle = ReceiverGrid.prototype.__cloneHandle;
-const __cloneGeometryQualityThresholdsHandle = GeometryQualityThresholds.prototype.__cloneHandle;
-const __cloneBroadcastEphemerisHandle = BroadcastEphemeris.prototype.__cloneHandle;
-const __clonePppRangeCorrectionsHandle = PppRangeCorrections.prototype.__cloneHandle;
-const __cloneHorizonEarthModelHandle = HorizonEarthModel.prototype.__cloneHandle;
-const __horizonStationToPlain = HorizonStation.prototype.__toPlain;
+`;
+  patched += `
 const __sidereonInternalCall = Symbol("sidereonInternalCall");
-delete PropagationContext.prototype.__cloneHandle;
-delete Iers2010EarthOrientationProvider.prototype.__cloneHandle;
-delete RtklibSppOptions.prototype.__cloneHandle;
-delete NormalizedQrOptions.prototype.__cloneHandle;
-delete OrbitParameterEstimator.prototype.__cloneHandle;
-delete HasMt1Context.prototype.__cloneHandle;
-delete EphemerisSource.prototype.__cloneHandle;
-delete ReceiverGrid.prototype.__cloneHandle;
-delete GeometryQualityThresholds.prototype.__cloneHandle;
-delete BroadcastEphemeris.prototype.__cloneHandle;
-delete PppRangeCorrections.prototype.__cloneHandle;
-delete HorizonEarthModel.prototype.__cloneHandle;
-delete HorizonStation.prototype.__toPlain;
-
+`;
+  for (const [local, owner, method] of [
+    ["__cloneIonexHandle", "Ionex", "__cloneIonexHandle"],
+    ["__cloneSpkHandle", "Spk", "__cloneSpkHandle"],
+    ["__cloneSpkKernelsHandle", "SpkKernels", "__cloneSpkKernelsHandle"],
+    ["__cloneContextHandle", "PropagationContext", "__cloneHandle"],
+    ["__cloneOrientationHandle", "Iers2010EarthOrientationProvider", "__cloneHandle"],
+    ["__cloneRtklibSppOptionsHandle", "RtklibSppOptions", "__cloneHandle"],
+    ["__cloneNormalizedQrOptionsHandle", "NormalizedQrOptions", "__cloneHandle"],
+    ["__cloneOrbitParameterEstimatorHandle", "OrbitParameterEstimator", "__cloneHandle"],
+    ["__cloneHasMt1ContextHandle", "HasMt1Context", "__cloneHandle"],
+    ["__cloneEphemerisSourceHandle", "EphemerisSource", "__cloneHandle"],
+    ["__cloneReceiverGridHandle", "ReceiverGrid", "__cloneHandle"],
+    ["__cloneGeometryQualityThresholdsHandle", "GeometryQualityThresholds", "__cloneHandle"],
+    ["__cloneBroadcastEphemerisHandle", "BroadcastEphemeris", "__cloneHandle"],
+    ["__clonePppRangeCorrectionsHandle", "PppRangeCorrections", "__cloneHandle"],
+    ["__cloneHorizonEarthModelHandle", "HorizonEarthModel", "__cloneHandle"],
+    ["__horizonStationToPlain", "HorizonStation", "__toPlain"],
+  ]) {
+    if (!included(owner)) continue;
+    requireMethod(text, path, owner, method);
+    patched += `const ${local} = ${owner}.prototype.${method};\ndelete ${owner}.prototype.${method};\n`;
+  }
+  if (positioning)
+    patched += `
 function __normalizeHorizonStation(station) {
+    __checkHandleEntry(station);
     if (station instanceof HorizonStation) {
         return __horizonStationToPlain.call(station);
     }
@@ -3722,6 +3832,7 @@ function __normalizeHorizonStation(station) {
 }
 
 function __toOwnedHorizonEarthModel(value) {
+    __checkHandleEntry(value);
     if (value == null) return undefined;
     if (value instanceof HorizonEarthModel) {
         return __cloneHorizonEarthModelHandle.call(value);
@@ -3741,7 +3852,7 @@ function __toOwnedHorizonEarthModel(value) {
 function __extractHorizonEarthModel(options, explicitModel) {
     let fromOptions;
     let plain = options;
-    if (options != null && typeof options === "object" && Object.hasOwn(__options(options, "options"), "earthModel")) {
+    if (options != null && typeof options === "object" && Object.prototype.hasOwnProperty.call(__options(options, "options"), "earthModel")) {
         fromOptions = options.earthModel;
         if (fromOptions != null && explicitModel != null) {
             throw new TypeError("pass earthModel either in options.earthModel or as an explicit argument, not both");
@@ -3772,6 +3883,9 @@ function __extractHorizonEarthModel(options, explicitModel) {
     return { plain, model: undefined };
 }
 
+`;
+  if (orbits)
+    patched += `
 function __clonePropagationContext(context) {
     if (context == null) return undefined;
     _assertClass(context, PropagationContext);
@@ -3784,12 +3898,18 @@ function __cloneAttitudeOrientation(orientation) {
     return __cloneOrientationHandle.call(orientation);
 }
 
+`;
+  if (positioning)
+    patched += `
 function __cloneRtklibSppOptions(options) {
     if (options == null) return undefined;
     _assertClass(options, RtklibSppOptions);
     return __cloneRtklibSppOptionsHandle.call(options);
 }
 
+`;
+  if (orbits)
+    patched += `
 function __cloneNormalizedQrOptions(options) {
     if (options == null) return undefined;
     _assertClass(options, NormalizedQrOptions);
@@ -3802,18 +3922,26 @@ function __cloneOrbitParameterEstimator(estimator) {
     return __cloneOrbitParameterEstimatorHandle.call(estimator);
 }
 
+`;
+  if (positioning)
+    patched += `
 function __cloneHasMt1Context(context) {
     if (context == null) return undefined;
     _assertClass(context, HasMt1Context);
     return __cloneHasMt1ContextHandle.call(context);
 }
 
+`;
+  patched += `
 function __cloneGeometryQualityThresholds(thresholds) {
     if (thresholds == null) return undefined;
     _assertClass(thresholds, GeometryQualityThresholds);
     return __cloneGeometryQualityThresholdsHandle.call(thresholds);
 }
 
+`;
+  if (positioning)
+    patched += `
 function __cloneBroadcastEphemeris(broadcast) {
     if (broadcast == null) return undefined;
     _assertClass(broadcast, BroadcastEphemeris);
@@ -3829,7 +3957,7 @@ function __clonePppRangeCorrections(corrections) {
 function __extractPppRangeCorrections(config, explicitCorrections, label) {
     let fromConfig;
     let plain = config;
-    if (config != null && typeof config === "object" && Object.hasOwn(__options(config, label), "rangeCorrections")) {
+    if (config != null && typeof config === "object" && Object.prototype.hasOwnProperty.call(__options(config, label), "rangeCorrections")) {
         fromConfig = config.rangeCorrections;
         plain = __copyOptions(config, "rangeCorrections");
     }
@@ -3853,25 +3981,31 @@ function __toOwnedRinexSppSource(source) {
     }
 }
 
+`;
+  if (orbits)
+    patched += `
 function __orientedStateSamples(samples) {
     if (!Array.isArray(samples)) {
         throw new TypeError("samples must be an array of OrientedPreciseEphemerisStateSample handles");
     }
     for (const sample of samples) {
-        if (!(sample instanceof OrientedPreciseEphemerisStateSample) || !sample.__wbg_ptr) {
-            throw new TypeError("samples must contain live OrientedPreciseEphemerisStateSample handles");
+        if (!(sample instanceof OrientedPreciseEphemerisStateSample) || !sample[__ptr]) {
+            throw new TypeError("samples must contain live OrientedPreciseEphemerisStateSample handles" + __entryHint(sample));
         }
     }
     return samples;
 }
 
+`;
+  patched += `
 function __liveHandles(values, name, handleClass) {
     if (!Array.isArray(values)) {
         throw new TypeError(name + " must be an array of " + handleClass.name + " handles");
     }
     for (let i = 0; i < values.length; i++) {
-        if (!(values[i] instanceof handleClass) || !values[i].__wbg_ptr) {
-            throw new TypeError(name + "[" + i + "] must be a live " + handleClass.name + " handle");
+        const value = values[i];
+        if (!(value instanceof handleClass) || !value[__ptr]) {
+            throw new TypeError(name + "[" + i + "] must be a live " + handleClass.name + " handle" + __entryHint(value));
         }
     }
     return values;
@@ -3879,7 +4013,7 @@ function __liveHandles(values, name, handleClass) {
 
 function __toOwnedEphemerisSource(source) {
     // A freed handle is refused by name where the call checks its arguments.
-    if (!source?.__wbg_ptr) return undefined;
+    if (source == null || !__handlePointer(source)) return undefined;
     if (source instanceof EphemerisSource) {
         return __cloneEphemerisSourceHandle.call(source);
     }
@@ -3889,11 +4023,15 @@ function __toOwnedEphemerisSource(source) {
         PreciseEphemerisInterpolant,
         PreciseInterpolantArtifact,
         PreciseEphemerisSampleSource,
-        SsrCorrectedEphemeris,
-        SbasCorrectedEphemeris,
         Sp3Selection,
+${
+  positioning
+    ? `        SsrCorrectedEphemeris,
+        SbasCorrectedEphemeris,
         RinexSppSource,
-        EphemerisFunctionSource,
+`
+    : ""
+}        EphemerisFunctionSource,
         IonosphereSetSource,
     ].find(type => source instanceof type);
     if (concrete !== undefined) {
@@ -3902,6 +4040,9 @@ function __toOwnedEphemerisSource(source) {
     return undefined;
 }
 
+`;
+  if (orbits)
+    patched += `
 function __packConstellationSeasonsInputs(lawsInput, trajectoriesInput) {
     if (!Array.isArray(lawsInput)) {
         throw new TypeError("laws must be an array of GnssAttitudeLaw handles or null/undefined");
@@ -3922,15 +4063,15 @@ function __packConstellationSeasonsInputs(lawsInput, trajectoriesInput) {
         if (law == null) {
             lawIndices[i] = -1;
         } else {
-            if (!(law instanceof GnssAttitudeLaw) || !law.__wbg_ptr) {
-                throw new TypeError("laws[" + i + "] must be a live GnssAttitudeLaw handle or null/undefined");
+            if (!(law instanceof GnssAttitudeLaw) || !law[__ptr]) {
+                throw new TypeError("laws[" + i + "] must be a live GnssAttitudeLaw handle or null/undefined" + __entryHint(law));
             }
             lawIndices[i] = laws.length;
             laws.push(law);
         }
         const traj = isFn ? trajectoriesInput(i) : trajectoriesInput[i];
-        if (!(traj instanceof OrbitAttitudeTrajectory) || !traj.__wbg_ptr) {
-            throw new TypeError("trajectories[" + i + "] must be a live OrbitAttitudeTrajectory handle");
+        if (!(traj instanceof OrbitAttitudeTrajectory) || !traj[__ptr]) {
+            throw new TypeError("trajectories[" + i + "] must be a live OrbitAttitudeTrajectory handle" + __entryHint(traj));
         }
         trajectories.push(traj);
     }
@@ -3981,7 +4122,7 @@ function __normalizePredictionQualityOptions(options, explicitGrid) {
         }
         return { plainOptions: plain, grid };
     } catch (error) {
-        if (grid?.__wbg_ptr) {
+        if (grid?.[__ptr]) {
             grid.free();
         }
         throw error;
@@ -4001,7 +4142,7 @@ function __normalizePredictionQualityOptions(options, explicitGrid) {
             return solvePppAutoInitFloat(owned ?? source, epochs, options, extracted.plain, clonedRc, __sidereonInternalCall);
         } finally {
             owned?.free();
-            if (clonedRc?.__wbg_ptr) clonedRc.free();
+            if (clonedRc?.[__ptr]) clonedRc.free();
         }
     }`,
     ],
@@ -4017,7 +4158,7 @@ function __normalizePredictionQualityOptions(options, explicitGrid) {
             return solvePppAutoInitFloatWithStrategy(owned ?? source, epochs, options, extracted.plain, strategy, clonedRc, __sidereonInternalCall);
         } finally {
             owned?.free();
-            if (clonedRc?.__wbg_ptr) clonedRc.free();
+            if (clonedRc?.[__ptr]) clonedRc.free();
         }
     }`,
     ],
@@ -4036,8 +4177,8 @@ function __normalizePredictionQualityOptions(options, explicitGrid) {
             return solvePppAutoInitFixed(owned ?? source, epochs, options, extractedFloat.plain, extractedFixed.plain, clonedFloatRc, clonedFixedRc, __sidereonInternalCall);
         } finally {
             owned?.free();
-            if (clonedFloatRc?.__wbg_ptr) clonedFloatRc.free();
-            if (clonedFixedRc?.__wbg_ptr) clonedFixedRc.free();
+            if (clonedFloatRc?.[__ptr]) clonedFloatRc.free();
+            if (clonedFixedRc?.[__ptr]) clonedFixedRc.free();
         }
     }`,
     ],
@@ -4056,13 +4197,13 @@ function __normalizePredictionQualityOptions(options, explicitGrid) {
             return solvePppAutoInitFixedWithStrategy(owned ?? source, epochs, options, extractedFloat.plain, extractedFixed.plain, strategy, clonedFloatRc, clonedFixedRc, __sidereonInternalCall);
         } finally {
             owned?.free();
-            if (clonedFloatRc?.__wbg_ptr) clonedFloatRc.free();
-            if (clonedFixedRc?.__wbg_ptr) clonedFixedRc.free();
+            if (clonedFloatRc?.[__ptr]) clonedFloatRc.free();
+            if (clonedFixedRc?.[__ptr]) clonedFixedRc.free();
         }
     }`,
     ],
   ]) {
-    patched = replaceExactly(patched, signature, replacement, `${path}: ${signature}`);
+    patched = adapter(patched, signature, replacement, `${path}: ${signature}`);
   }
   for (const [signature, fnName, operation] of [
     [
@@ -4078,7 +4219,7 @@ function __normalizePredictionQualityOptions(options, explicitGrid) {
   ]) {
     const p1 = fnName === "assessPrediction" ? "predicted" : "earlier";
     const p2 = fnName === "assessPrediction" ? "truth" : "later";
-    patched = replaceExactly(
+    patched = adapter(
       patched,
       signature,
       `${signature}
@@ -4093,7 +4234,7 @@ function __normalizePredictionQualityOptions(options, explicitGrid) {
         } finally {
             owned1?.free();
             owned2?.free();
-            if (normalized?.grid?.__wbg_ptr) {
+            if (normalized?.grid?.[__ptr]) {
                 normalized.grid.free();
             }
         }
@@ -4105,7 +4246,7 @@ function __normalizePredictionQualityOptions(options, explicitGrid) {
     "function sp3OrbitEvents(products, options) {",
     "function sp3ClockEvents(products, options) {",
   ]) {
-    patched = replaceExactly(
+    patched = adapter(
       patched,
       signature,
       `${signature}
@@ -4135,11 +4276,11 @@ function __normalizePredictionQualityOptions(options, explicitGrid) {
       "orbit source attitude",
     ],
   ]) {
-    patched = replaceExactly(
+    patched = adapter(
       patched,
       signature,
       `${signature}
-    const concrete = [PredictedSp3, BroadcastOrbit, OrbitTrajectory].find(type => source instanceof type && source.__wbg_ptr);
+    const concrete = [PredictedSp3, BroadcastOrbit, OrbitTrajectory].find(type => source instanceof type && source[__ptr]);
     if (concrete !== undefined) {
         const handle = concrete.prototype.asOrbitSource.call(source);
         try {
@@ -4167,7 +4308,7 @@ function __normalizePredictionQualityOptions(options, explicitGrid) {
       "horizonMask station and earthModel adapter",
     ],
   ]) {
-    patched = replaceExactly(
+    patched = adapter(
       patched,
       signature,
       `${signature}
@@ -4177,35 +4318,38 @@ function __normalizePredictionQualityOptions(options, explicitGrid) {
         try {
             return ${call};
         } finally {
-            if (extracted.model?.__wbg_ptr) extracted.model.free();
+            if (extracted.model?.[__ptr]) extracted.model.free();
         }
     }`,
       `${path}: ${operation}`,
     );
   }
-  patched = replaceExactly(
+  patched = adapter(
     patched,
     "verdictForTarget(target) {",
     `verdictForTarget(target) {
+        __checkHandleEntry(target);
         if (target instanceof ItrfPositionM) {
             target = Float64Array.of(target.xM, target.yM, target.zM);
         }`,
     `${path}: HorizonMask.verdictForTarget ItrfPositionM adapter`,
   );
-  patched = replaceExactly(
+  patched = adapter(
     patched,
     "function decodeCcsdsCds(bytes, implicit_p_field, agency_epoch_mjd) {",
     `function decodeCcsdsCds(bytes, implicit_p_field, agency_epoch_mjd) {
+    __checkHandleEntry(implicit_p_field);
     if (implicit_p_field instanceof CcsdsCdsPField) {
         _assertClass(implicit_p_field, CcsdsCdsPField);
         implicit_p_field = implicit_p_field.toByte();
     }`,
     `${path}: decodeCcsdsCds CcsdsCdsPField adapter`,
   );
-  patched = replaceExactly(
+  patched = adapter(
     patched,
     "function decodeCcsdsCuc(bytes, implicit_p_field, agency_epoch) {",
     `function decodeCcsdsCuc(bytes, implicit_p_field, agency_epoch) {
+    __checkHandleEntry(implicit_p_field);
     if (implicit_p_field instanceof CcsdsCucPField) {
         _assertClass(implicit_p_field, CcsdsCucPField);
         implicit_p_field = {
@@ -4221,7 +4365,7 @@ function __normalizePredictionQualityOptions(options, explicitGrid) {
     "function lookAngleBatchAtInstants(satellites, station, instants) {",
     "function lookAngleBatchAtInstantsWithValidity(satellites, station, instants, ut1) {",
   ]) {
-    patched = replaceExactly(
+    patched = adapter(
       patched,
       signature,
       `${signature}
@@ -4246,7 +4390,7 @@ function __normalizePredictionQualityOptions(options, explicitGrid) {
       ? "const ownedSource = source instanceof EphemerisSource ? null : __toOwnedEphemerisSource(source);"
       : "const ownedSource = null;";
     const passedFirst = polymorphic ? "ownedSource ?? source" : first;
-    patched = replaceExactly(
+    patched = adapter(
       patched,
       signature,
       `${signature}
@@ -4258,13 +4402,13 @@ function __normalizePredictionQualityOptions(options, explicitGrid) {
             return ${fnName}(${passedFirst}, ${middleArgs}, extracted.plain, extracted.ionex, __sidereonInternalCall);
         } finally {
             ownedSource?.free();
-            if (extracted?.ionex?.__wbg_ptr) extracted.ionex.free();
+            if (extracted?.ionex?.[__ptr]) extracted.ionex.free();
         }
     }`,
       `${path}: ${fnName} non-consuming media adapter`,
     );
   }
-  patched = replaceExactly(
+  patched = adapter(
     patched,
     "function observeFromBodySurface(observer, orientation, target, options, spk, spk_kernels) {",
     `function observeFromBodySurface(observer, orientation, target, options, spk, spk_kernels) {
@@ -4273,21 +4417,16 @@ function __normalizePredictionQualityOptions(options, explicitGrid) {
         try {
             return observeFromBodySurface(observer, orientation, extracted.plain, options, extracted.spk, extracted.spkKernels, __sidereonInternalCall);
         } finally {
-            if (extracted.spk?.__wbg_ptr) extracted.spk.free();
-            if (extracted.spkKernels?.__wbg_ptr) extracted.spkKernels.free();
+            if (extracted.spk?.[__ptr]) extracted.spk.free();
+            if (extracted.spkKernels?.[__ptr]) extracted.spkKernels.free();
         }
     }`,
     `${path}: observeFromBodySurface non-consuming kernel adapter`,
   );
-  patched += `
-const __cloneIonexHandle = Ionex.prototype.__cloneIonexHandle;
-const __cloneSpkHandle = Spk.prototype.__cloneSpkHandle;
-const __cloneSpkKernelsHandle = SpkKernels.prototype.__cloneSpkKernelsHandle;
-delete Ionex.prototype.__cloneIonexHandle;
-delete Spk.prototype.__cloneSpkHandle;
-delete SpkKernels.prototype.__cloneSpkKernelsHandle;
-
+  if (positioning)
+    patched += `
 function __extractIonosphereSlot(iono) {
+    __checkHandleEntry(iono);
     if (iono instanceof Ionex) {
         _assertClass(iono, Ionex);
         return { replaced: true, ionex: __cloneIonexHandle.call(iono), hadInline: true };
@@ -4312,10 +4451,13 @@ function __extractIonosphereSlot(iono) {
 }
 
 function __extractMediaPredictIonex(options, explicitIonex) {
+    __checkHandleEntry(options);
     let inlineIonex;
     let hadInline = false;
     let plain = options;
     if (options != null && typeof options === "object" && !Array.isArray(options)) {
+        const media = options.media;
+        __checkHandleEntry(media);
         if (Object.prototype.hasOwnProperty.call(options, "ionosphere")) {
             const res = __extractIonosphereSlot(options.ionosphere);
             if (res.replaced !== options.ionosphere) {
@@ -4325,19 +4467,19 @@ function __extractMediaPredictIonex(options, explicitIonex) {
             hadInline = res.hadInline;
         }
         if (
-            options.media != null &&
-            typeof options.media === "object" &&
-            !Array.isArray(options.media) &&
-            Object.prototype.hasOwnProperty.call(options.media, "ionosphere")
+            media != null &&
+            typeof media === "object" &&
+            !Array.isArray(media) &&
+            Object.prototype.hasOwnProperty.call(media, "ionosphere")
         ) {
-            const res = __extractIonosphereSlot(options.media.ionosphere);
+            const res = __extractIonosphereSlot(media.ionosphere);
             if (res.hadInline && hadInline) {
                 inlineIonex?.free();
                 res.ionex?.free();
                 throw new TypeError("MediaPredictOptions cannot specify ionex in both media.ionosphere and top-level ionosphere");
             }
-            if (res.replaced !== options.media.ionosphere) {
-                const mediaCopy = Object.assign({}, options.media, { ionosphere: res.replaced });
+            if (res.replaced !== media.ionosphere) {
+                const mediaCopy = Object.assign({}, media, { ionosphere: res.replaced });
                 plain = Object.assign({}, plain, { media: mediaCopy });
             }
             if (res.hadInline) {
@@ -4357,7 +4499,11 @@ function __extractMediaPredictIonex(options, explicitIonex) {
     return { plain, ionex: inlineIonex };
 }
 
+`;
+  if (orbits)
+    patched += `
 function __extractBodyTargetKernels(target, explicitSpk, explicitSpkKernels) {
+    __checkHandleEntry(target);
     let spk;
     let spkKernels;
     let plain = target;
@@ -4404,20 +4550,14 @@ function __extractBodyTargetKernels(target, explicitSpk, explicitSpkKernels) {
         }
         return { plain, spk, spkKernels };
     } catch (error) {
-        if (spk?.__wbg_ptr) spk.free();
-        if (spkKernels?.__wbg_ptr) spkKernels.free();
+        if (spk?.[__ptr]) spk.free();
+        if (spkKernels?.[__ptr]) spkKernels.free();
         throw error;
     }
 }
 
 for (const [proto, methodName, argIndex] of [
-    [Tle.prototype, "lookAngleArcAtInstants", 1],
-    [Tle.prototype, "lookAngleArcAtInstantsWithValidity", 1],
-    [Sgp4Satellite.prototype, "lookAngleArcAtInstants", 1],
-    [Sgp4Satellite.prototype, "lookAngleArcAtInstantsWithValidity", 1],
-    [Constellation.prototype, "lookAngleArcsAtInstants", 1],
-    [Constellation.prototype, "lookAngleArcOutcomesAtInstants", 1],
-    [Constellation.prototype, "lookAngleArcOutcomesAtInstantsWithValidity", 1],
+${instantMethods.map(([owner, method]) => `    [${owner}.prototype, "${method}", 1],`).join("\n")}
 ]) {
     const orig = proto[methodName];
     proto[methodName] = function(...args) {
@@ -4426,6 +4566,8 @@ for (const [proto, methodName, argIndex] of [
     };
 }
 
+`;
+  patched += `
 const __origExtendModernRecords = BroadcastEphemeris.prototype.extendModernRecords;
 BroadcastEphemeris.prototype.extendModernRecords = function(records) {
     return __origExtendModernRecords.call(this, __liveHandles(records, "records", ModernBroadcastRecord));
@@ -4463,15 +4605,20 @@ RinexNavFile.fromModernEphemerides = function(records) {
     "PppSatelliteClockCorrections",
     "PppTecConfig",
     "SignalPolicy",
-  ];
-  const taken = new RegExp(
-    `(_assertClass\\((\\w+), (${copied.join("|")})\\);(?:(?!_assertClass)[\\s\\S]){0,160}?)\\2\\.__destroy_into_raw\\(\\)`,
-    "g",
+  ].filter(
+    (name) =>
+      included(name) &&
+      (orbits || name !== "CartesianState") &&
+      (positioning || name !== "ExactEpoch"),
   );
+  const taken =
+    /(_assertClass\((\w+), (\w+)\);(?:(?!_assertClass)[\s\S]){0,160}?)\2\.__destroy_into_raw\(\)/g;
   const reached = new Set();
   patched = patched.replace(taken, (_, before, name, className) => {
-    reached.add(className);
-    return `${before}__copyHandles.get(${className}).call(${name}).__destroy_into_raw()`;
+    const copy = copied.includes(className);
+    if (copy) reached.add(className);
+    const value = copy ? `__copyHandles.get(${className}).call(${name})` : name;
+    return `${before}__destroy${className}.call(${value})`;
   });
   const unreached = copied.filter((className) => !reached.has(className));
   if (unreached.length > 0) {
@@ -4501,7 +4648,7 @@ RinexNavFile.fromModernEphemerides = function(records) {
     "Sp3",
     "TrajectorySample",
     "VariationalEpoch",
-  ];
+  ].filter((name) => included(name) && (orbits || name !== "ClockInstant"));
   for (const className of copiedInArrays) {
     const signature = `if (!(jsValue instanceof ${className})) {
             return 0;
@@ -4510,14 +4657,24 @@ RinexNavFile.fromModernEphemerides = function(records) {
     patched = replaceExactly(
       patched,
       signature,
-      `if (!(jsValue instanceof ${className}) || !jsValue.__wbg_ptr) {
+      `if (!(jsValue instanceof ${className}) || !jsValue[__ptr]) {
             return 0;
         }
-        return __copyHandles.get(${className}).call(jsValue).__destroy_into_raw();`,
+        return __destroy${className}.call(__copyHandles.get(${className}).call(jsValue));`,
       `${path}: ${className} in an array`,
     );
   }
-  const copiedClasses = [...new Set([...copied, ...copiedInArrays])];
+  // Shared classes can have consumers in only one subject. Hide their
+  // copy helpers even in the entry with no consuming call.
+  const copiedClasses = [
+    ...new Set([...copied, ...copiedInArrays, "ClockInstant", "CartesianState", "ExactEpoch"]),
+  ];
+  for (const name of copiedClasses) {
+    const body = classBody(text, name);
+    if (!body.includes("    __copyHandle(") && !body.includes("    clone(")) {
+      throw new Error(`${path}: missing copy operation on ${name}`);
+    }
+  }
   patched += `
 const __copyHandles = new Map([${copiedClasses.join(", ")}].map((handleClass) => {
     const copy = handleClass.prototype.__copyHandle ?? handleClass.prototype.clone;
@@ -4525,7 +4682,37 @@ const __copyHandles = new Map([${copiedClasses.join(", ")}].map((handleClass) =>
     return [handleClass, copy];
 }));
 `;
-  return patched;
+  const tokens = [
+    ["PropagationContext", "__propagationContextToken"],
+    ["BiasSet", "__biasSetToken"],
+    ["SpaceWeatherTable", "__spaceWeatherTableToken"],
+    ["SbasIonoGrid", "__sbasIonoGridToken"],
+  ].filter(([name]) => included(name));
+  for (const [name, method] of tokens) requireMethod(text, path, name, method);
+  const clones = ["ExactEpoch", "TimeScales", "ForceModel", "Omm", "Sgp4Satellite"].filter(
+    included,
+  );
+  for (const name of clones) requireMethod(text, path, name, "clone");
+  return (
+    patched +
+    `
+const __tokens = {
+    ${tokens.map(([name, method]) => `${name}: [${name}, ${name}.prototype.${method}]`).join(",\n    ")}
+};
+function __handleToken(value, name) {
+    const [type, read] = __tokens[name];
+    if (value instanceof type && value[__ptr]) return read.call(value);
+}
+
+const __clones = [${clones.join(", ")}].map(type => [type, type.prototype.clone]);
+function __cloneValue(value) {
+    if (!__handlePointer(value)) return undefined;
+    for (const [type, clone] of __clones) {
+        if (value instanceof type) return clone.call(value);
+    }
+}
+`
+  );
 }
 
 /** A parameter as the errors of the package name it: the glue has `epochs_unix_us`. */
@@ -4784,8 +4971,8 @@ function patchArgumentChecks(text, path) {
     .replace(
       definition,
       `function _assertClass(instance, klass, name = "the argument") {
-    if (!(instance instanceof klass) || !instance.__wbg_ptr) {
-        throw new TypeError(\`\${name} must be a live \${klass.name} handle\`);
+    if (!(instance instanceof klass) || !instance[__ptr]) {
+        throw new TypeError(\`\${name} must be a live \${klass.name} handle\` + __entryHint(instance));
     }
 }`,
     )
@@ -4839,21 +5026,30 @@ function patchArgumentChecks(text, path) {
       }
     }
   }
-  return catchHandleReads(inlineInputReads(checked, path), path) + ARGUMENT_CHECKS;
+  const guarded = replaceExactly(
+    checked,
+    "const ret = Object.getOwnPropertyNames(arg0);",
+    "const ret = __inputNames(arg0);",
+    path,
+  );
+  return patchHandles(
+    catchHandleReads(inlineInputReads(guarded, path), path) + ARGUMENT_CHECKS,
+    path,
+  );
 }
 
 // Both loaders look for sidereon_bg.wasm in their own directory. Only the
 // CommonJS loader and its declarations need to move out of the Node build.
-const webWasm = "pkg/sidereon_bg.wasm";
-const nodeWasm = "pkg-node/sidereon_bg.wasm";
+const webWasm = process.argv[2] ? `${node}/web/sidereon_bg.wasm` : `${web}/sidereon_bg.wasm`;
+const nodeWasm = `${node}/sidereon_bg.wasm`;
 if (!readFileSync(webWasm).equals(readFileSync(nodeWasm))) {
   throw new Error(`${webWasm} and ${nodeWasm} differ, cannot share one WebAssembly file`);
 }
 
-const webDeclarations = patchDeclarations("pkg/sidereon.d.ts");
-const nodeDeclarations = patchDeclarations("pkg-node/sidereon.d.ts");
-const nodePath = "pkg-node/sidereon.js";
-const webPath = "pkg/sidereon.js";
+const webDeclarations = patchDeclarations(`${web}/sidereon.d.ts`);
+const nodeDeclarations = patchDeclarations(`${node}/sidereon.d.ts`);
+const nodePath = `${node}/sidereon.js`;
+const webPath = `${web}/sidereon.js`;
 const patchedNodeJs = patchArgumentChecks(
   patchTextArguments(patchOrbitAdapters(patchNodePathAdapters(nodePath), nodePath), nodePath),
   nodePath,
@@ -4863,11 +5059,14 @@ const patchedWebJs = patchArgumentChecks(
   webPath,
 );
 
-const wasmDeclarations = ["pkg/sidereon_bg.wasm.d.ts", "pkg-node/sidereon_bg.wasm.d.ts"].map(
+const wasmDeclarations = [`${web}/sidereon_bg.wasm.d.ts`, `${node}/sidereon_bg.wasm.d.ts`].map(
   (path) => [path, memoryDeclarations(readFileSync(path, "utf8"), path)],
 );
-writeFileSync("pkg/sidereon.d.ts", webDeclarations);
-writeFileSync("pkg/sidereon.d.cts", nodeDeclarations);
+writeFileSync(`${web}/sidereon.d.ts`, webDeclarations);
+writeFileSync(`${web}/sidereon.d.cts`, nodeDeclarations);
 for (const [path, types] of wasmDeclarations) writeFileSync(path, types);
-writeFileSync("pkg/sidereon.cjs", patchedNodeJs);
+writeFileSync(`${web}/sidereon.cjs`, patchedNodeJs);
 writeFileSync(webPath, patchedWebJs);
+// The generated .gitignore excludes every file. Override it for npm so that
+// nested entries are packed, without extra copies of the package metadata.
+writeFileSync(`${web}/.npmignore`, "README.md\nLICENSE\npackage.json\n");

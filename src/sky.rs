@@ -131,7 +131,7 @@ pub fn sun_az_el(
 }
 
 /// Topocentric azimuth/elevation/range of the Moon from a ground site,
-/// including the diurnal parallax. See [`sunAzEl`] for the argument shapes.
+/// including the diurnal parallax. See `sunAzEl` for the argument shapes.
 /// Delegates to `sidereon_core::astro::bodies::moon_az_el`.
 #[wasm_bindgen(js_name = moonAzEl, unchecked_return_type = "BodyAzEl")]
 pub fn moon_az_el(
@@ -148,7 +148,7 @@ pub fn moon_az_el(
     to_object(&BodyAzElObject::from(az_el))
 }
 
-/// [`sunAzEl`] under a UT1 validity policy: `"strict"` (the default) refuses
+/// `sunAzEl` under a UT1 validity policy: `"strict"` (the default) refuses
 /// an instant outside the UT1 table, `"permissive"` accepts it. Returns
 /// `{ value, ut1Degraded }` with `value` the `sunAzEl` result.
 #[wasm_bindgen(js_name = sunAzElWithValidity, unchecked_return_type = "Ut1Validated<BodyAzEl>")]
@@ -171,7 +171,7 @@ pub fn sun_az_el_with_validity(
     )
 }
 
-/// [`moonAzEl`] under a UT1 validity policy, as [`sunAzElWithValidity`].
+/// `moonAzEl` under a UT1 validity policy, as `sunAzElWithValidity`.
 #[wasm_bindgen(js_name = moonAzElWithValidity, unchecked_return_type = "Ut1Validated<BodyAzEl>")]
 pub fn moon_az_el_with_validity(
     latitude_deg: f64,
@@ -192,8 +192,8 @@ pub fn moon_az_el_with_validity(
     )
 }
 
-/// [`moonIllumination`] under a UT1 validity policy, as
-/// [`sunAzElWithValidity`].
+/// `moonIllumination` under a UT1 validity policy, as
+/// `sunAzElWithValidity`.
 #[wasm_bindgen(
     js_name = moonIlluminationWithValidity,
     unchecked_return_type = "Ut1Validated<MoonIlluminationResult>"
@@ -218,7 +218,7 @@ pub fn moon_illumination_with_validity(
 }
 
 /// Illuminated fraction of the Moon as seen from a ground site. Returns
-/// `{ illuminatedFraction, phaseAngleDeg }` (0 = new, 1 = full). See [`sunAzEl`]
+/// `{ illuminatedFraction, phaseAngleDeg }` (0 = new, 1 = full). See `sunAzEl`
 /// for the argument shapes. Delegates to
 /// `sidereon_core::astro::bodies::moon_illumination`.
 #[wasm_bindgen(js_name = moonIllumination, unchecked_return_type = "MoonIlluminationResult")]
@@ -237,7 +237,7 @@ pub fn moon_illumination(
 }
 
 /// Topocentric geometric Moon (disk-center) elevation from a ground site,
-/// degrees. See [`sunAzEl`] for the argument shapes. Delegates to
+/// degrees. See `sunAzEl` for the argument shapes. Delegates to
 /// `sidereon_core::astro::bodies::moon_az_el` and returns its `elevationDeg`: the
 /// core `moon_elevation_deg` convenience wrapper `expect`s on the geometry, so a
 /// valid-shaped but out-of-range station (e.g. latitude 120) would panic the
@@ -361,7 +361,7 @@ fn moon_elevation_options(options: JsValue) -> Result<MoonElevationOptionsInput,
     }
 }
 
-/// [`findMoonElevationCrossings`] under a UT1 validity policy. The search
+/// `findMoonElevationCrossings` under a UT1 validity policy. The search
 /// checks every instant it evaluates, so under `"strict"` (the default) a
 /// window reaching past the UT1 table is refused rather than cut short.
 /// Returns `{ value, ut1Degraded }` with `value` the crossings.
@@ -400,7 +400,7 @@ pub fn find_moon_elevation_crossings_with_validity(
 }
 
 /// Topocentric geometric Sun (disk-center) elevation from a ground site, degrees. See
-/// [`sunAzEl`] for the argument shapes, and `sunAzElWithValidity` for an instant outside the
+/// `sunAzEl` for the argument shapes, and `sunAzElWithValidity` for an instant outside the
 /// UT1 table.
 #[wasm_bindgen(js_name = sunElevationDeg)]
 pub fn sun_elevation_deg(
@@ -521,7 +521,7 @@ fn sun_elevation_options(options: JsValue) -> Result<SunElevationOptionsInput, J
     }
 }
 
-/// [`findSunElevationCrossings`] under a UT1 validity policy. The search
+/// `findSunElevationCrossings` under a UT1 validity policy. The search
 /// checks every instant it evaluates, so under `"strict"` (the default) a
 /// window reaching past the UT1 table is refused rather than cut short.
 /// Returns `{ value, ut1Degraded }` with `value` the crossings.
@@ -629,8 +629,8 @@ fn transit_js(t: CoreMoonTransit) -> MoonTransit {
     }
 }
 
-/// [`findMoonTransits`] under a UT1 validity policy, as
-/// [`findMoonElevationCrossingsWithValidity`].
+/// `findMoonTransits` under a UT1 validity policy, as
+/// `findMoonElevationCrossingsWithValidity`.
 #[wasm_bindgen(
     js_name = findMoonTransitsWithValidity,
     unchecked_return_type = "Ut1Validated<MoonTransit[]>"

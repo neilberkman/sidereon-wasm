@@ -22,7 +22,7 @@ use crate::frames::{at_epochs, epoch_arg, polar_motion, polar_motions, scales_fr
 /// `moon` `Float64Array`s of length `3 * epochCount`, in **metres**.
 ///
 /// The frame (geocentric ECI of date vs Earth-fixed ITRS/ECEF) is fixed by which
-/// function produced this object: [`sunMoonEci`] or [`sunMoonEcef`].
+/// function produced this object: `sunMoonEci` or `sunMoonEcef`.
 #[wasm_bindgen]
 pub struct SunMoon {
     sun: Vec<f64>,
@@ -132,7 +132,7 @@ pub fn sun_moon_ecef_batch(
         .map_err(sun_moon_error)
 }
 
-/// [`sunMoonEcef`] under a UT1 validity policy: `"strict"` (the default) refuses an epoch
+/// `sunMoonEcef` under a UT1 validity policy: `"strict"` (the default) refuses an epoch
 /// outside the UT1 table, `"permissive"` accepts it. Returns `{ value, ut1Degraded }`.
 #[wasm_bindgen(js_name = sunMoonEcefWithValidity, unchecked_return_type = "Ut1Validated<SunMoon>")]
 pub fn sun_moon_ecef_with_validity(
