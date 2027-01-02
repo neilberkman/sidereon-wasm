@@ -1125,7 +1125,7 @@ pub fn ssr_corrected_state(
     // rather than declining the satellite.
     let Some(validated) = eph
         .try_position_clock_at_j2000_s(sat, t_j2000_s)
-        .map_err(|error| crate::positioning_error::core_source_error(&error))?
+        .map_err(|error| crate::core_error::core_source_error(&error))?
     else {
         store.record_oversized(eph.oversized_corrections());
         if let Some(size) = size_refusal {
@@ -1195,7 +1195,7 @@ pub fn ssr_corrected_state_exact(
             &epoch.core(),
             &selection_epoch.core(),
         )
-        .map_err(|error| crate::positioning_error::core_source_error(&error))?;
+        .map_err(|error| crate::core_error::core_source_error(&error))?;
     store.record_oversized(eph.oversized_corrections());
     let Some((position_ecef_m, clock_s, _)) = checked.value else {
         if let Some(size) = size_refusal {
@@ -1674,7 +1674,7 @@ impl SsrCorrectedEphemeris {
         let checked = self
             .inner
             .corrected_state_checked(satellite, epoch_j2000_s)
-            .map_err(|error| crate::positioning_error::core_source_error(&error))?;
+            .map_err(|error| crate::core_error::core_source_error(&error))?;
         let Some((position_ecef_m, clock_s)) = checked.value else {
             if self.inner.correction_size_policy() == CoreCorrectionSizePolicy::Strict {
                 if let Some(size) = size_refusal {
@@ -1717,7 +1717,7 @@ impl SsrCorrectedEphemeris {
                 &state_epoch.core(),
                 &selection_epoch.core(),
             )
-            .map_err(|error| crate::positioning_error::core_source_error(&error))?;
+            .map_err(|error| crate::core_error::core_source_error(&error))?;
         let Some((position_ecef_m, clock_s, _)) = checked.value else {
             if self.inner.correction_size_policy() == CoreCorrectionSizePolicy::Strict {
                 if let Some(size) = size_refusal {

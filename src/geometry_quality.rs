@@ -134,7 +134,7 @@ impl GeometryQuality {
     }
 }
 
-/// Configurable condition-number and GDOP cutoffs for [`classifyGeometryQuality`].
+/// Configurable condition-number and GDOP cutoffs for `classifyGeometryQuality`.
 #[wasm_bindgen]
 #[derive(Clone, Copy, PartialEq)]
 pub struct GeometryQualityThresholds {

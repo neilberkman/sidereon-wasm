@@ -61,7 +61,7 @@ export interface TimeCountOptions {
 
 /// The error of a refused conversion.
 pub(crate) fn time_error(error: TimeConversionError) -> JsValue {
-    crate::tropo::time_model_error(crate::marshal::time_input_error(error))
+    crate::core_error::time_model_error(crate::marshal::time_input_error(error))
 }
 
 pub(crate) fn clock_instant(
@@ -501,4 +501,30 @@ pub fn tdb_to_tcb_jd(#[wasm_bindgen(js_name = jdTdb)] jd_tdb: f64) -> Result<f64
 #[wasm_bindgen(js_name = tcbToTdbJd)]
 pub fn tcb_to_tdb_jd(#[wasm_bindgen(js_name = jdTcb)] jd_tcb: f64) -> Result<f64, JsValue> {
     finite(jd_tcb, "jdTcb").map(time::tcb_to_tdb_jd)
+}
+
+/// The JS label of a UT1 departure a permissive UT1 policy accepted.
+pub(crate) fn degrade_reason_label(
+    reason: sidereon_core::astro::time::DegradeReason,
+) -> &'static str {
+    match reason {
+        sidereon_core::astro::time::DegradeReason::BeforeCoverage => "beforeCoverage",
+        sidereon_core::astro::time::DegradeReason::AfterCoverage => "afterCoverage",
+    }
+}
+
+pub(crate) fn time_scale_label(scale: time::TimeScale) -> &'static str {
+    match scale {
+        time::TimeScale::Utc => "utc",
+        time::TimeScale::Tai => "tai",
+        time::TimeScale::Tt => "tt",
+        time::TimeScale::Tdb => "tdb",
+        time::TimeScale::Gpst => "gpst",
+        time::TimeScale::Gst => "gst",
+        time::TimeScale::Bdt => "bdt",
+        time::TimeScale::Glonasst => "glonasst",
+        time::TimeScale::Qzsst => "qzsst",
+        time::TimeScale::Tcg => "tcg",
+        time::TimeScale::Tcb => "tcb",
+    }
 }

@@ -13,18 +13,16 @@
 use serde::Deserialize;
 use wasm_bindgen::prelude::*;
 
-use sidereon_core::astro::time::{
-    instant_from_julian_date_split, Instant, TimeModelError, TimeScale,
-};
+use sidereon_core::astro::time::{instant_from_julian_date_split, Instant, TimeScale};
 use sidereon_core::atmosphere::troposphere::{
     tropo_mapping, tropo_mapping_at_rtklib_epoch, tropo_slant, tropo_slant_at_rtklib_epoch,
     tropo_zenith, tropo_zwd_delay_xyz as core_tropo_zwd_delay_xyz,
     zwd_zenith_wet_delay as core_zwd_zenith_wet_delay, AltitudeClamp, MappingModel, Met,
     TropoModel, ZwdEpoch, ZwdProfile, ZwdSlantOptions,
 };
-use sidereon_core::{Error as CoreError, FrameValueError, Wgs84Geodetic};
+use sidereon_core::{Error as CoreError, Wgs84Geodetic};
 
-use crate::core_error::CoreErrorDetail;
+use crate::core_error::{frame_value_error, time_model_error, CoreErrorDetail};
 use crate::error::{
     error_with_detail, range_error, reject_unknown_keys, require_finite, type_error, u16_arg,
 };
@@ -48,70 +46,11 @@ fn tropo_error(error: CoreError) -> JsValue {
     error_with_detail(name, &message, &detail)
 }
 
-#[derive(serde::Serialize)]
-#[serde(rename_all = "camelCase")]
-struct TroposphereInputErrorDetail<'a> {
-    family: &'static str,
-    kind: &'static str,
-    message: String,
-    field: &'a str,
-    reason: &'a str,
-}
-
-fn frame_value_error(error: FrameValueError) -> JsValue {
-    let message = error.to_string();
-    match error {
-        FrameValueError::InvalidInput { field, reason } => error_with_detail(
-            "RangeError",
-            &message,
-            &TroposphereInputErrorDetail {
-                family: "FrameValueError",
-                kind: "FRAME_VALUE_INVALID_INPUT",
-                message: message.clone(),
-                field,
-                reason,
-            },
-        ),
-    }
-}
-
-pub(crate) fn time_model_error(error: TimeModelError) -> JsValue {
-    let message = error.to_string();
-    time_model_error_with(error, "RangeError", &message)
-}
-
-pub(crate) fn time_model_error_with(
-    error: TimeModelError,
-    js_error_name: &str,
-    message: &str,
-) -> JsValue {
-    match error {
-        TimeModelError::InvalidInput { field, reason } => error_with_detail(
-            js_error_name,
-            message,
-            &TroposphereInputErrorDetail {
-                family: "TimeModelError",
-                kind: "TIME_MODEL_INVALID_INPUT",
-                message: error.to_string(),
-                field,
-                reason,
-            },
-        ),
-    }
-}
-
 #[wasm_bindgen(typescript_custom_section)]
 const TROPOSPHERE_ERROR_TYPES: &'static str = r#"
 /** An Error thrown by troposphere APIs with the complete refusal attached. */
 export interface TroposphereCoreError extends Error {
   readonly detail: CoreErrorDetail | TroposphereFrameValueErrorDetail | TimeModelCoreErrorDetail;
-}
-export interface TimeModelCoreErrorDetail {
-  readonly family: "TimeModelError";
-  readonly kind: "TIME_MODEL_INVALID_INPUT";
-  readonly message: string;
-  readonly field: string;
-  readonly reason: string;
 }
 export interface TroposphereFrameValueErrorDetail {
   readonly family: "FrameValueError";
@@ -493,7 +432,7 @@ pub fn tropo_slant_delay(
     tropo_slant(deg_to_rad(elevation_deg), receiver, met, epoch).map_err(tropo_error)
 }
 
-/// Hydrostatic and wet mapping factors at an [`RtklibEpoch`].
+/// Hydrostatic and wet mapping factors at an `RtklibEpoch`.
 ///
 /// Reads the whole seconds and binary64 second fraction of `epoch` directly
 /// without projecting through integer nanoseconds or a split Julian date.
@@ -518,11 +457,11 @@ pub fn tropo_mapping_factors_at_rtklib_epoch(
     })
 }
 
-/// Full slant tropospheric delay, positive metres, at an [`RtklibEpoch`].
+/// Full slant tropospheric delay, positive metres, at an `RtklibEpoch`.
 ///
 /// Reads the whole seconds and binary64 second fraction of `epoch` directly
-/// (such as one returned by [`passInstantToUtcEpoch`]), matching
-/// [`tropoSlantDelay`].
+/// (such as one returned by `passInstantToUtcEpoch`), matching
+/// `tropoSlantDelay`.
 #[wasm_bindgen(js_name = tropoSlantDelayAtRtklibEpoch)]
 pub fn tropo_slant_delay_at_rtklib_epoch(
     elevation_deg: f64,

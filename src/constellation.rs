@@ -697,7 +697,7 @@ struct CatalogJs {
 /// Build constellation identity records from a CelesTrak OMM JSON-array text,
 /// skipping (rather than throwing on) entries that do not resolve.
 ///
-/// The lenient sibling of [`fromCelestrakJson`]: feed it a raw combined CelesTrak
+/// The lenient sibling of `fromCelestrakJson`: feed it a raw combined CelesTrak
 /// `gnss` feed and it returns `{ records, skipped }`. `records` is the `Record[]`
 /// for `system` (the same shape `fromCelestrakJson` returns, sorted by
 /// `(system, prn)`), and `skipped` is a `SkippedOmm[]` of the entries whose
@@ -801,9 +801,9 @@ pub fn parse_navcen_at(
 
 /// Merge NAVCEN status rows into records by PRN.
 ///
-/// `records` is a `Record[]` (from [`fromCelestrakJson`]); `statuses` is a
-/// `NavcenStatus[]` (from [`parseNavcen`]). Returns the merged `Record[]` sorted
-/// by PRN, filling SVN/usability and NAVCEN provenance on compatible matches.
+/// Combine records from `fromCelestrakJson` with statuses from `parseNavcen`.
+/// Returns `ConstellationRecord[]` sorted by PRN. Compatible matches supply
+/// SVN, usability and NAVCEN provenance.
 #[wasm_bindgen(js_name = mergeNavcen, unchecked_return_type = "ConstellationRecord[]")]
 pub fn merge_navcen_js(
     #[wasm_bindgen(unchecked_param_type = "readonly ConstellationRecordInput[]")] records: JsValue,
@@ -1197,3 +1197,18 @@ export interface DatedCatalog {
     withoutNoradId: string[];
 }
 "#;
+
+/// NAVCEN endpoint metadata.
+#[wasm_bindgen(js_name = navcenSourceEntry, unchecked_return_type = "NavcenSourceEntry")]
+pub fn navcen_source() -> Result<JsValue, JsValue> {
+    let e = sidereon_core::data::navcen_source_entry();
+    crate::error::to_plain_js(
+        &serde_json::json!({"protocol":e.protocol.as_str(),"host":e.host,"rootUrl":e.root_url}),
+        "source",
+    )
+}
+/// NAVCEN constellation page.
+#[wasm_bindgen(js_name = navcenConstellationUrl)]
+pub fn navcen_url() -> String {
+    sidereon_core::data::navcen_constellation_url().into()
+}

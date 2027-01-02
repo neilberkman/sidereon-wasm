@@ -27,7 +27,7 @@ use sidereon_core::quality::{
 
 use crate::error::error_with_detail;
 use crate::label::{upper_snake_variant, Label};
-use crate::spp::degrade_reason_label;
+use crate::time_labels::degrade_reason_label;
 
 /// The JS error name every positioning failure carries.
 pub(crate) const POSITIONING_ERROR: &str = "PositioningError";
@@ -1073,25 +1073,6 @@ pub(crate) fn detail_to_js(detail: &PositioningErrorDetail) -> Result<JsValue, J
     crate::error::to_plain_js(detail, "positioning error detail")
 }
 
-pub(crate) fn core_source_error(error: &sidereon_core::Error) -> JsValue {
-    match error {
-        sidereon_core::Error::Ut1OutsideCoverage(reason) => {
-            ut1_refusal_error(*reason, error.to_string())
-        }
-        other => crate::core_error::core_error_js(other),
-    }
-}
-
-pub(crate) fn ut1_refusal_error(
-    reason: sidereon_core::astro::time::DegradeReason,
-    message: String,
-) -> JsValue {
-    positioning_error(&PositioningErrorDetail::Ut1OutsideCoverage {
-        message,
-        reason: degrade_reason_label(reason),
-    })
-}
-
 #[cfg(test)]
 mod rinex_spp_detail_tests {
     use super::rinex_spp_detail;
@@ -1624,102 +1605,4 @@ export interface FdeRaimResult {
   rmsM: number;
   dof: number;
 }
-
-/** Structured core error details from sidereon-core. */
-export interface CoreErrorExactFloat {
-  decimal: string;
-  bitsHex: string;
-}
-
-export type CoreDtedTileErrorDetail =
-  | { kind: "io"; path: string; message: string }
-  | { kind: "tooShort" | "missingUhl1"; path: string }
-  | { kind: "invalidEncoding" | "invalidField"; message: string }
-  | { kind: "invalidDimensions"; path: string; lonCount: number; latCount: number }
-  | { kind: "truncated"; path: string; actual: number; expected: number }
-  | {
-      kind: "outside";
-      longitude: CoreErrorExactFloat;
-      latitude: CoreErrorExactFloat;
-      originLongitude: CoreErrorExactFloat;
-      originLatitude: CoreErrorExactFloat;
-    }
-  | { kind: "postingIndexOutOfBounds"; longitudeIndex: number; latitudeIndex: number }
-  | { kind: "missingDataSentinel"; longitudeIndex: number }
-  | { kind: "checksum"; longitudeIndex: number; checksum: number; sum: number }
-  | { kind: "emptyCoordinate" }
-  | { kind: "invalidHemisphere"; hemisphere: string }
-  | { kind: "negativePostingIndex"; index: string }
-  | { kind: "coordinateOutOfRange" | "originNotWholeDegree"; field: string; text: string }
-  | { kind: "wrongHemisphere"; field: string; hemisphere: string; expected: string }
-  | { kind: "intervalCountMismatch"; field: string; intervalTenthsArcsec: number; count: number }
-  | { kind: "profileLongitudeCountMismatch"; longitudeIndex: number; declared: number }
-  | { kind: "unsupportedPartialProfile"; longitudeIndex: number; firstLatitudeIndex: number }
-  | { kind: "nullPosting"; longitudeIndex: number; latitudeIndex: number }
-  | { kind: "other"; message: string; debug: string };
-
-export type CoreIonexEpochErrorDetail =
-  | { kind: "notWholeSecond" | "fractionalUtcSecond" | "noExactUtcOffset" | "insertedLeapSecond" | "beforeIntegerLeapSeconds" | "outOfRange"; scale: string }
-  | { kind: "yearOutOfField"; utcJ2000S: string }
-  | { kind: "other"; message: string; debug: string };
-
-export type CoreSbasEncodeCause =
-  | Exclude<SbasEncodeCoreDetail, { kind: "unrecognizedSbasEncodeError" }>
-  | { kind: "other"; message: string; debug: string };
-
-export type CoreRtcmMsmOptionalProblem =
-  | Exclude<RtcmMsmOptionalProblem, { kind: "invalidValue" }>
-  | { kind: "invalidValue"; value: string };
-
-export type CoreRtcmDepartureDetail =
-  | { kind: "frameReservedBits"; reserved: number; message: string }
-  | { kind: "trailingBits"; messageNumber: number; bits: boolean[]; message: string }
-  | { kind: "msmCellMaskOver64"; messageNumber: number; cells: number; message: string }
-  | { kind: "orderExceedsDegree"; messageNumber: number; layerIndex: number; degree: number; order: number; message: string }
-  | { kind: "ssrRecordsShort"; messageNumber: number; declared: number; read: number; message: string }
-  | { kind: "recordsShort"; messageNumber: number; declared: number; read: number; message: string }
-  | { kind: "unrecognizedDeparture"; message: string };
-
-export type CoreRtcmEncodeCause =
-  | Exclude<RtcmEncodeCoreDetail, { kind: "negativeZeroWithValue" | "msmOptional" | "strictDeparture" }>
-  | { kind: "negativeZeroWithValue"; messageNumber: number; field: string; value: string }
-  | (Omit<Extract<RtcmEncodeCoreDetail, { kind: "msmOptional" }>, "problem"> & { problem: CoreRtcmMsmOptionalProblem })
-  | { kind: "strictDeparture"; departure: CoreRtcmDepartureDetail };
-
-export type CoreRtcmLnavRecordError =
-  | { kind: "notGps"; satellite: string }
-  | { kind: "invalidEpoch"; field: string }
-  | { kind: "weekMismatch"; fullWeek: number; decodedWeek: string }
-  | { kind: "noUraPrediction"; index: string }
-  | { kind: "fitIntervalUnsupported"; fitIntervalFlag: string; iode: string; iodc: string };
-
-export type CoreRtcmConversionCause =
-  | Exclude<RtcmConversionCoreDetail, { kind: "fitInterval" }>
-  | { kind: "fitInterval"; error: CoreRtcmLnavRecordError };
-
-export type CoreErrorDetail =
-  | { kind: "PARSE"; message: string }
-  | { kind: "UNKNOWN_SATELLITE"; satelliteId: string }
-  | { kind: "MISSING_GLONASS_CHANNEL" }
-  | { kind: "MISSING_TERRAIN_TILE"; latIndex: number; lonIndex: number }
-  | { kind: "UNKNOWN_TERRAIN_ELEVATION"; latIndex: number; lonIndex: number; latitudePosting: number; longitudePosting: number }
-  | { kind: "NON_WGS84_TERRAIN_TILE"; latIndex: number; lonIndex: number; datum: string }
-  | { kind: "TERRAIN_TILE"; latIndex: number; lonIndex: number; cause: CoreDtedTileErrorDetail }
-  | { kind: "TERRAIN_TILE_ORIGIN"; path: string; latIndex: number; lonIndex: number; originLatitude: number; originLongitude: number }
-  | { kind: "IONEX_OUT_OF_COVERAGE"; cause: IonexCoverageError }
-  | { kind: "IONEX_NODES_NOT_AVAILABLE"; cause: IonexNodeGap }
-  | { kind: "IONEX_SLANT_UNAVAILABLE"; cause: IonexSlantRefusal }
-  | { kind: "IONEX_EPOCH"; cause: CoreIonexEpochErrorDetail }
-  | { kind: "EPOCH_OUT_OF_RANGE" }
-  | { kind: "INSUFFICIENT_PRECISE_NODES"; satelliteId: string; nodes: number; required: number }
-  | { kind: "INVALID_INPUT"; message: string }
-  | { kind: "SP3_EPOCH_INTERVAL"; field: string; value: CoreErrorExactFloat; reason: string }
-  | { kind: "SP3_MERGE_TOLERANCE"; field: string; value: CoreErrorExactFloat; reason: string }
-  | { kind: "CONTINUITY_OPTIONS"; field: string; value: CoreErrorExactFloat; reason: string }
-  | { kind: "SBAS_ENCODE"; cause: CoreSbasEncodeCause }
-  | { kind: "RTCM_ENCODE"; cause: CoreRtcmEncodeCause }
-  | { kind: "RTCM_CONVERSION"; cause: CoreRtcmConversionCause }
-  | { kind: "UT1_OUTSIDE_COVERAGE"; reason: "beforeCoverage" | "afterCoverage" }
-  | { kind: "MISSING_BROADCAST_GROUP_DELAY"; message: string }
-  | { kind: "OTHER"; message: string; variant: string; debug: string };
 "#;

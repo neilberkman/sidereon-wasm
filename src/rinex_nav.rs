@@ -1643,6 +1643,7 @@ pub struct IonoCorrectionsJs {
     inner: IonoCorrections,
 }
 
+#[cfg(feature = "positioning")]
 impl IonoCorrectionsJs {
     pub(crate) fn from_core(inner: IonoCorrections) -> Self {
         Self { inner }
@@ -1910,7 +1911,7 @@ fn parse_week_tow_js(
         &format!("{container}.week"),
     )?;
     let tow_s = req_f64_prop(val, "towS", container)?;
-    GnssWeekTow::new(scale, week, tow_s).map_err(crate::tropo::time_model_error)
+    GnssWeekTow::new(scale, week, tow_s).map_err(crate::core_error::time_model_error)
 }
 
 pub(crate) fn parse_keplerian_js(
@@ -2354,7 +2355,7 @@ impl ModernBroadcastRecord {
 
 /// One supported RINEX NAV block that the core parser could not represent.
 ///
-/// The diagnostic is retained by [`parseRinexNavLenient`] instead of turning a
+/// The diagnostic is retained by `parseRinexNavLenient` instead of turning a
 /// malformed supported block into a fatal whole-file error.
 #[wasm_bindgen]
 pub struct SkippedNavBlock {
@@ -2643,7 +2644,7 @@ impl BroadcastEphemeris {
     }
 
     /// Create an empty broadcast ephemeris store (useful for populating with
-    /// [`extendModernRecords`]).
+    /// `extendModernRecords`).
     pub fn empty() -> Result<BroadcastEphemeris, JsValue> {
         let inner = Arc::new(CoreBroadcastStore::new(Vec::new()).map_err(|e| core_error_js(&e))?);
         Ok(BroadcastEphemeris {
@@ -2839,6 +2840,7 @@ impl BroadcastEphemeris {
     /// for satellite placement (`SppPlacementOptions`).
     ///
     /// The call is synchronous and blocks its thread; see `SppRequest`.
+    #[cfg(feature = "positioning")]
     #[wasm_bindgen(js_name = solveSppWithPlacementPseudoranges)]
     pub fn solve_spp_with_placement_pseudoranges(
         &self,
@@ -2853,9 +2855,10 @@ impl BroadcastEphemeris {
     }
 
     /// Solve SPP and Doppler velocity against this broadcast store with
-    /// explicit [`DopplerVelocityOptions`].
+    /// explicit `DopplerVelocityOptions`.
     ///
     /// The call is synchronous and blocks its thread; see `SppRequest`.
+    #[cfg(feature = "positioning")]
     #[wasm_bindgen(js_name = solveSppWithDopplerVelocityWithOptions)]
     pub fn solve_spp_with_doppler_velocity_with_options(
         &self,
@@ -3185,7 +3188,7 @@ pub fn parse_rinex_nav(bytes: &[u8]) -> Result<BroadcastEphemeris, JsValue> {
     })
 }
 
-/// Alias of [`parseRinexNav`] for callers that read a file as bytes.
+/// Alias of `parseRinexNav` for callers that read a file as bytes.
 #[wasm_bindgen(js_name = loadRinexNav)]
 pub fn load_rinex_nav(bytes: &[u8]) -> Result<BroadcastEphemeris, JsValue> {
     parse_rinex_nav(bytes)

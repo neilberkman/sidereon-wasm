@@ -586,7 +586,7 @@ fn transits_with_source_validity(
     validated_object(&value, validated.degraded)
 }
 
-/// [`meridianTransits`] under a UT1 validity policy: `"strict"` (the default)
+/// `meridianTransits` under a UT1 validity policy: `"strict"` (the default)
 /// refuses a window reaching past the UT1 table, `"permissive"` accepts it.
 /// Returns `{ value, ut1Degraded }` with `value` the transit events.
 ///
@@ -621,8 +621,8 @@ pub fn meridian_transits_with_validity(
     )
 }
 
-/// [`meridianTransitsSpk`] under a UT1 validity policy, as
-/// [`meridianTransitsWithValidity`].
+/// `meridianTransitsSpk` under a UT1 validity policy, as
+/// `meridianTransitsWithValidity`.
 ///
 /// `stepS` is the spacing of the samples, 1800 s by default, and `toleranceS` the
 /// accuracy of the time of an event, 1 s by default.
@@ -834,20 +834,18 @@ fn parse_split_jd(value: JsValue, name: &str) -> Result<JulianDateSplit, JsValue
             "{name} must be {{ jdWhole, fraction }}, [jdWhole, fraction], or a JulianDate"
         )));
     }
-    if let Ok(ptr) = js_sys::Reflect::get(&value, &JsValue::from_str("__wbg_ptr")) {
-        if let Some(raw_ptr) = ptr.as_f64() {
-            if raw_ptr == 0.0 {
-                return Err(type_error(&format!("{name} handle has been freed")));
-            }
-            reject_unknown_keys(&value, name, &[])?;
-            let whole = js_sys::Reflect::get(&value, &JsValue::from_str("whole"))?
-                .as_f64()
-                .ok_or_else(|| type_error(&format!("{name} must be a JulianDate handle")))?;
-            let fraction = js_sys::Reflect::get(&value, &JsValue::from_str("fraction"))?
-                .as_f64()
-                .ok_or_else(|| type_error(&format!("{name} must be a JulianDate handle")))?;
-            return Ok(carry_split_jd(whole, fraction));
+    if let Some(raw_ptr) = crate::handles::pointer(&value)?.as_f64() {
+        if raw_ptr == 0.0 {
+            return Err(type_error(&format!("{name} handle has been freed")));
         }
+        reject_unknown_keys(&value, name, &[])?;
+        let whole = js_sys::Reflect::get(&value, &JsValue::from_str("whole"))?
+            .as_f64()
+            .ok_or_else(|| type_error(&format!("{name} must be a JulianDate handle")))?;
+        let fraction = js_sys::Reflect::get(&value, &JsValue::from_str("fraction"))?
+            .as_f64()
+            .ok_or_else(|| type_error(&format!("{name} must be a JulianDate handle")))?;
+        return Ok(carry_split_jd(whole, fraction));
     }
     reject_unknown_keys(&value, name, &["jdWhole", "fraction"])?;
     let jd_whole = js_sys::Reflect::get(&value, &JsValue::from_str("jdWhole"))?
@@ -917,7 +915,7 @@ pub fn seasons_jd(
     )
 }
 
-/// SPK-backed variant of [`seasonsJd`].
+/// SPK-backed variant of `seasonsJd`.
 ///
 /// `stepS` is the spacing of the samples, 1 day by default, and `toleranceS` the
 /// accuracy of the time of an event, 1 s by default.
@@ -991,7 +989,7 @@ pub fn moon_phases_jd(
     )
 }
 
-/// SPK-backed variant of [`moonPhasesJd`].
+/// SPK-backed variant of `moonPhasesJd`.
 ///
 /// `stepS` is the spacing of the samples, 1 day by default, and `toleranceS` the
 /// accuracy of the time of an event, 1 s by default.
@@ -1015,7 +1013,7 @@ pub fn moon_phase_deg(epoch_unix_us: js_sys::BigInt) -> Result<f64, JsValue> {
     moon_phase_with_source(EphemerisSource::Analytic, epoch_unix_us)
 }
 
-/// SPK-backed variant of [`moonPhaseDeg`].
+/// SPK-backed variant of `moonPhaseDeg`.
 #[wasm_bindgen(js_name = moonPhaseDegSpk)]
 pub fn moon_phase_deg_spk(spk: &Spk, epoch_unix_us: js_sys::BigInt) -> Result<f64, JsValue> {
     moon_phase_with_source(source_spk(spk), epoch_unix_us)
@@ -1077,7 +1075,7 @@ pub fn apparent_geocentric(
     apparent_with_source(EphemerisSource::Analytic, naif_id, epoch)
 }
 
-/// SPK-backed variant of [`apparentGeocentric`], for every body of the kernel.
+/// SPK-backed variant of `apparentGeocentric`, for every body of the kernel.
 #[wasm_bindgen(js_name = apparentGeocentricSpk)]
 pub fn apparent_geocentric_spk(
     spk: &Spk,
@@ -1138,7 +1136,7 @@ pub fn topocentric_apparent(
     topocentric_with_source(EphemerisSource::Analytic, naif_id, station, epoch)
 }
 
-/// SPK-backed variant of [`topocentricApparent`], for every body of the kernel.
+/// SPK-backed variant of `topocentricApparent`, for every body of the kernel.
 #[wasm_bindgen(js_name = topocentricApparentSpk, unchecked_return_type = "TopocentricApparent")]
 pub fn topocentric_apparent_spk(
     spk: &Spk,
@@ -1168,7 +1166,7 @@ pub fn moon_phase_deg_jd(
     core_moon_phase_deg_jd(EphemerisSource::Analytic, scale, at).map_err(almanac_error)
 }
 
-/// SPK-backed variant of [`moonPhaseDegJd`].
+/// SPK-backed variant of `moonPhaseDegJd`.
 #[wasm_bindgen(js_name = moonPhaseDegSpkJd)]
 pub fn moon_phase_deg_spk_jd(
     spk: &Spk,
@@ -1242,7 +1240,7 @@ pub fn lunar_solar_eclipses_jd(
     )
 }
 
-/// SPK-backed variant of [`lunarSolarEclipsesJd`].
+/// SPK-backed variant of `lunarSolarEclipsesJd`.
 ///
 /// `stepS` is the spacing of the samples, 1 day by default, and `toleranceS` the
 /// accuracy of the time of an event, 1 s by default.

@@ -45,6 +45,7 @@ use sidereon_core::ssr::{MissingCorrectionAction, SsrCorrectedEphemeris, SsrFall
 use sidereon_core::{GnssSatelliteId, GnssSystem};
 
 use crate::dop::Dop;
+pub(crate) use crate::ephemeris_source::{nequick_input, KlobucharInput};
 use crate::ephemeris_source::{AnySource, AssemblyCall, EphemerisSource as JsEphemerisSource};
 use crate::error::{
     engine_error, enum_arg, fits_memory, index_arg, range_error, reject_unknown_keys,
@@ -53,6 +54,7 @@ use crate::error::{
 use crate::estimation_strategy::estimate;
 use crate::frames::{ExactEpochValue, RtklibEpoch, TimeScale};
 use crate::geometry_quality::GeometryQuality;
+pub(crate) use crate::gnss::parse_gnss_system;
 use crate::ionosphere::NequickGArithmeticInput;
 use crate::marshal::{mat3_flat, same_second};
 use crate::observables::VelocitySolution;
@@ -62,6 +64,7 @@ use crate::positioning_error::{
 use crate::rinex_nav::BroadcastEphemeris;
 use crate::rinex_obs::RinexObs;
 use crate::ssr::SsrCorrectionStore;
+pub(crate) use crate::time_labels::degrade_reason_label;
 
 fn to_js<T: Serialize>(value: &T) -> Result<JsValue, JsValue> {
     value
@@ -156,17 +159,6 @@ pub(crate) struct CorrectionsInput {
     _nequick_g_arithmetic: crate::ionosphere::MisplacedNequickGArithmetic,
 }
 
-/// GPS or BeiDou Klobuchar ionosphere coefficients.
-#[derive(Deserialize, Serialize, Clone, Copy)]
-pub(crate) struct KlobucharInput {
-    #[serde(deserialize_with = "crate::exact::vec4")]
-    alpha: [f64; 4],
-    #[serde(deserialize_with = "crate::exact::vec4")]
-    beta: [f64; 4],
-    #[serde(default, rename = "nequickGArithmetic", skip_serializing)]
-    _nequick_g_arithmetic: crate::ionosphere::MisplacedNequickGArithmetic,
-}
-
 /// The GPS Klobuchar coefficients of 2004-01-01, which RTKLIB takes where it has none.
 /// A solve does not take them by itself; state them as `klobuchar` to use them.
 #[wasm_bindgen(
@@ -184,55 +176,6 @@ pub fn klobuchar_gps_2004_01_01() -> Result<JsValue, JsValue> {
 /// that of the navigation product.
 pub(crate) fn gps_set(stated: Option<KlobucharInput>) -> KlobucharCoeffs {
     stated.map_or(KlobucharCoeffs::UNSTATED, Into::into)
-}
-
-impl From<KlobucharInput> for KlobucharCoeffs {
-    fn from(value: KlobucharInput) -> Self {
-        Self {
-            alpha: value.alpha,
-            beta: value.beta,
-        }
-    }
-}
-
-impl From<KlobucharCoeffs> for KlobucharInput {
-    fn from(value: KlobucharCoeffs) -> Self {
-        Self {
-            alpha: value.alpha,
-            beta: value.beta,
-            _nequick_g_arithmetic: Default::default(),
-        }
-    }
-}
-
-pub(crate) fn nequick_input<'de, D: serde::Deserializer<'de>>(
-    deserializer: D,
-) -> Result<Option<GalileoNequickCoeffs>, D::Error> {
-    struct Coefficients([f64; 3]);
-    impl<'de> Deserialize<'de> for Coefficients {
-        fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
-            crate::exact::vec3(deserializer).map(Self)
-        }
-    }
-    #[derive(Deserialize)]
-    #[serde(rename_all = "camelCase")]
-    enum Word {
-        GpsKlobuchar,
-    }
-    enum Stated {
-        Word(Word),
-        Coefficients(Coefficients),
-    }
-    crate::decode::decode_by_type!(Stated, "three coefficients or \"gpsKlobuchar\"", Text => Word, List => Coefficients);
-
-    Ok(
-        Option::<Stated>::deserialize(deserializer)?.map(|stated| match stated {
-            Stated::Word(Word::GpsKlobuchar) => GalileoNequickCoeffs::USE_GPS_KLOBUCHAR,
-            Stated::Coefficients(Coefficients([ai0, ai1, ai2])) => {
-                GalileoNequickCoeffs { ai0, ai1, ai2 }
-            }
-        }),
-    )
 }
 
 /// `SppRequest.galileoNequick` of assembled inputs.
@@ -821,16 +764,6 @@ impl SppRequest {
 
     fn arithmetic(&self) -> NequickGArithmetic {
         self.nequick_g_arithmetic.unwrap_or_default().into()
-    }
-}
-
-/// The JS label of a UT1 departure a permissive UT1 policy accepted.
-pub(crate) fn degrade_reason_label(
-    reason: sidereon_core::astro::time::DegradeReason,
-) -> &'static str {
-    match reason {
-        sidereon_core::astro::time::DegradeReason::BeforeCoverage => "beforeCoverage",
-        sidereon_core::astro::time::DegradeReason::AfterCoverage => "afterCoverage",
     }
 }
 
@@ -1723,7 +1656,7 @@ pub fn solve_spp_with_placement_pseudoranges(
 }
 
 /// Solve SPP and Doppler velocity against any [`EphemerisSource`] with
-/// explicit [`DopplerVelocityOptions`] (e.g. `DopplerEarthRotation.RangeDerivative`).
+/// explicit `DopplerVelocityOptions` (e.g. `DopplerEarthRotation.RangeDerivative`).
 ///
 /// The call is synchronous and blocks its thread; see `SppRequest`.
 #[wasm_bindgen(js_name = solveSppWithDopplerVelocityWithOptions)]
@@ -1798,21 +1731,6 @@ enum GalileoIonosphereModel {
     Broadcast,
     GpsKlobuchar,
     NequickG,
-}
-
-pub(crate) fn parse_gnss_system(label: &str) -> Result<GnssSystem, JsValue> {
-    match label {
-        "G" | "GPS" | "gps" | "Gps" => Ok(GnssSystem::Gps),
-        "R" | "GLO" | "GLONASS" | "glonass" | "Glonass" => Ok(GnssSystem::Glonass),
-        "E" | "GAL" | "GALILEO" | "galileo" | "Galileo" => Ok(GnssSystem::Galileo),
-        "C" | "BDS" | "BEIDOU" | "beidou" | "BeiDou" => Ok(GnssSystem::BeiDou),
-        "J" | "QZSS" | "qzss" | "Qzss" => Ok(GnssSystem::Qzss),
-        "I" | "IRNSS" | "NAVIC" | "navic" | "NavIC" | "Navic" => Ok(GnssSystem::Navic),
-        "S" | "SBAS" | "sbas" | "Sbas" => Ok(GnssSystem::Sbas),
-        other => Err(type_error(&format!(
-            "invalid GNSS system {other:?}: expected a RINEX system letter or label"
-        ))),
-    }
 }
 
 impl RinexSppOptionsInput {
@@ -2723,8 +2641,8 @@ pub(crate) fn solve_batch(
 
 /// The per-epoch results of a batch SPP solve, index-aligned to the input epochs.
 /// Each epoch independently either converged to a solution or failed; query an
-/// epoch with [`SppBatchSolution.isOk`] / [`SppBatchSolution.solution`] /
-/// [`SppBatchSolution.error`].
+/// epoch with `SppBatchSolution.isOk` / `SppBatchSolution.solution` /
+/// `SppBatchSolution.error`.
 #[wasm_bindgen]
 pub struct SppBatchSolution {
     epochs: Vec<Result<ReceiverSolution, PositioningErrorDetail>>,
@@ -2752,7 +2670,7 @@ impl SppBatchSolution {
 
     /// The solution for epoch `index`. Throws a `RangeError` for an out-of-range
     /// index and a `PositioningError` carrying that epoch's failure when the
-    /// epoch did not converge (check [`SppBatchSolution.isOk`] first).
+    /// epoch did not converge (check `SppBatchSolution.isOk` first).
     pub fn solution(&self, index: f64) -> Result<SppSolution, JsValue> {
         let index = crate::error::index_arg(index, "index")?;
 

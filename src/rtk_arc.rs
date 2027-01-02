@@ -2721,7 +2721,7 @@ pub fn build_rinex_rtk_arc_js(
 /// `source` is any ephemeris source. Defaults build the GPS `C1C`/`L1C` plus `C2W`/`L2W` arc used by the real
 /// WTZR/WTZZ fixtures. A satellite whose configured pairs leave a phase
 /// observable without a carrier frequency is reported in `unresolvedCarriers`
-/// exactly as [`buildRinexRtkArc`] reports it.
+/// exactly as `buildRinexRtkArc` reports it.
 #[wasm_bindgen(js_name = buildDualFrequencyRinexRtkArc, unchecked_return_type = "RtkRinexDualFrequencyArc")]
 pub fn build_dual_frequency_rinex_rtk_arc_js(
     source: &EphemerisSource,

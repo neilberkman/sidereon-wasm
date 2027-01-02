@@ -363,18 +363,14 @@ fn clone_table_handle_from_js(value: &JsValue) -> Result<SpaceWeatherTable, JsVa
     if !value.is_object() || value.is_null() {
         return Err(type_error("expected a SpaceWeatherTable handle"));
     }
-    let ptr = js_sys::Reflect::get(value, &JsValue::from_str("__wbg_ptr"))?;
+    let ptr = crate::handles::pointer(value)?;
     let Some(raw_ptr) = ptr.as_f64() else {
         return Err(type_error("expected a SpaceWeatherTable handle"));
     };
     if raw_ptr == 0.0 {
         return Err(type_error("SpaceWeatherTable handle has been freed"));
     }
-    let token_fn = js_sys::Reflect::get(value, &JsValue::from_str("__spaceWeatherTableToken"))?;
-    let func = token_fn
-        .dyn_into::<js_sys::Function>()
-        .map_err(|_| type_error("spaceWeather wasm handle is not a SpaceWeatherTable"))?;
-    let token_val = func.call0(value)?;
+    let token_val = crate::handles::token(value, "SpaceWeatherTable")?;
     let Some(token_num) = token_val.as_f64() else {
         return Err(type_error(
             "spaceWeather wasm handle is not a SpaceWeatherTable",
@@ -405,7 +401,7 @@ pub(crate) fn clone_space_weather_source_and_table_from_js(
         ));
     }
     let has_explicit_policy = !(explicit_policy.is_undefined() || explicit_policy.is_null());
-    let ptr = js_sys::Reflect::get(value, &JsValue::from_str("__wbg_ptr"))?;
+    let ptr = crate::handles::pointer(value)?;
     if ptr.as_f64().is_some() {
         let table = clone_table_handle_from_js(value)?;
         let source = if has_explicit_policy {

@@ -11,7 +11,9 @@
 
 use std::f64::consts::PI;
 
-use serde::de::{Error as _, IgnoredAny};
+pub(crate) use crate::ephemeris_source::MisplacedNequickGArithmetic;
+use crate::ephemeris_source::MISPLACED_NEQUICK_G_ARITHMETIC;
+use serde::de::Error as _;
 use serde::{Deserialize, Deserializer};
 use wasm_bindgen::prelude::*;
 
@@ -246,7 +248,7 @@ pub fn galileo_nequick_delay(
         |error| {
             let error = time_input_error(error);
             let message = error.to_string();
-            crate::tropo::time_model_error_with(error, "Error", &message)
+            crate::core_error::time_model_error_with(error, "Error", &message)
         },
     )?;
     let model = IonoModel::GalileoNequickG(GalileoNequickCoeffs { ai0, ai1, ai2 });
@@ -289,23 +291,6 @@ impl<'de> Deserialize<'de> for NequickGArithmeticInput {
             "exact" => Ok(Self::Exact),
             "fast" => Ok(Self::Fast),
             other => Err(D::Error::unknown_variant(other, &["exact", "fast"])),
-        }
-    }
-}
-
-/// The field of an options object that has no use for `nequickGArithmetic`:
-/// the name is refused there, so that the choice is never dropped unseen.
-#[derive(Clone, Copy, Default)]
-pub(crate) struct MisplacedNequickGArithmetic;
-
-const MISPLACED_NEQUICK_G_ARITHMETIC: &str =
-    "nequickGArithmetic has no effect here; set it on the request of a solve that evaluates NeQuick-G";
-
-impl<'de> Deserialize<'de> for MisplacedNequickGArithmetic {
-    fn deserialize<D: Deserializer<'de>>(value: D) -> Result<Self, D::Error> {
-        match Option::<IgnoredAny>::deserialize(value)? {
-            None => Ok(Self),
-            Some(_) => Err(D::Error::custom(MISPLACED_NEQUICK_G_ARITHMETIC)),
         }
     }
 }

@@ -72,14 +72,14 @@ pub fn decode_crinex_lines(bytes: &[u8]) -> Result<Vec<String>, JsValue> {
     Ok(lines)
 }
 
-/// Alias of [`decodeCrinex`] for callers that read a file as bytes.
+/// Alias of `decodeCrinex` for callers that read a file as bytes.
 #[wasm_bindgen(js_name = loadCrinex)]
 pub fn load_crinex(bytes: &[u8]) -> Result<String, JsValue> {
     decode_crinex(bytes)
 }
 
 /// Encode plain RINEX observation text into a Compact RINEX (Hatanaka) stream,
-/// the inverse of [`decodeCrinex`]. RINEX 2 is emitted as CRINEX 1.0 and RINEX 3
+/// the inverse of `decodeCrinex`. RINEX 2 is emitted as CRINEX 1.0 and RINEX 3
 /// as CRINEX 3.0, selected from the embedded `RINEX VERSION / TYPE` header. The
 /// output is the canonical all-reset compression form, so it round-trips
 /// (`decodeCrinex(encodeCrinex(rinex)) == rinex`) but is not byte-identical to an

@@ -6,38 +6,57 @@
 
 use wasm_bindgen::convert::TryFromJsValue;
 use wasm_bindgen::prelude::*;
-use wasm_bindgen::JsCast;
 
+#[cfg(feature = "positioning")]
 use crate::data_distribution::GnssProductIdentity;
 use crate::earth_orientation::{Iers2010EopSample, PolarMotionSample};
+#[cfg(feature = "orbits")]
 use crate::error::type_error;
+#[cfg(feature = "orbits")]
 use crate::force_models::ForceModel;
+#[cfg(feature = "orbits")]
 use crate::gnss_attitude::{GnssAttitudeLaw, OrbitAttitudeTrajectory};
+#[cfg(feature = "positioning")]
 use crate::ionex::Ionex;
+#[cfg(feature = "orbits")]
 use crate::oem::{OemCovariance, OemSegment, OemState};
+#[cfg(feature = "orbits")]
 use crate::opm::{OpmCovariance, OpmKeplerian, OpmManeuver, OpmSpacecraft};
+#[cfg(feature = "orbits")]
 use crate::orbit_determination::OrientedPreciseEphemerisStateSample;
+#[cfg(feature = "orbits")]
 use crate::orbit_parameters::InertialPositionSample;
+#[cfg(feature = "orbits")]
 use crate::orbit_scoring::TrajectorySample;
 use crate::orbit_state::CartesianState;
+#[cfg(feature = "positioning")]
 use crate::ppp_cycle_slip::PppCycleSlipConfig;
+#[cfg(feature = "positioning")]
 use crate::ppp_kinematic::{
     PppKinematicConfig, PppKinematicMotionModel, PppKinematicPositionProcessNoise,
     PppKinematicProcessNoise, PppKinematicState,
 };
+#[cfg(feature = "positioning")]
 use crate::ppp_raim::PppRaimConfig;
+#[cfg(feature = "positioning")]
 use crate::ppp_range::{
     PppCorrectionLookup, PppPcvSample, PppRangeCorrections, PppReceiverAntennaFrequency,
     PppReceiverAntennaOptions, PppSatelliteClockCorrections,
 };
+#[cfg(feature = "positioning")]
 use crate::ppp_ssr::PppPhaseContinuity;
+#[cfg(feature = "positioning")]
 use crate::ppp_tec::PppTecConfig;
 use crate::rinex_clock::ClockInstant;
 use crate::rinex_nav::{BroadcastRecordJs, ModernBroadcastRecord};
+#[cfg(feature = "positioning")]
 use crate::rinex_obs::{ObservationFilter, SignalPolicy};
+#[cfg(feature = "positioning")]
 use crate::sbas_pl::{AirborneModel, DegradationParams};
+#[cfg(feature = "orbits")]
 use crate::sgp4::GroundStation;
 use crate::sp3::Sp3;
+#[cfg(feature = "orbits")]
 use crate::variational::VariationalEpoch;
 
 macro_rules! copied_by_calls {
@@ -55,55 +74,76 @@ macro_rules! copied_by_calls {
 }
 
 copied_by_calls!(
+    BroadcastRecordJs,
+    CartesianState,
+    ClockInstant,
+    Iers2010EopSample,
+    ModernBroadcastRecord,
+    PolarMotionSample,
+    Sp3,
+);
+
+#[cfg(feature = "orbits")]
+copied_by_calls!(
+    ForceModel,
+    GnssAttitudeLaw,
+    GroundStation,
+    InertialPositionSample,
+    OemCovariance,
+    OemSegment,
+    OemState,
+    OpmCovariance,
+    OpmKeplerian,
+    OpmManeuver,
+    OpmSpacecraft,
+    OrbitAttitudeTrajectory,
+    OrientedPreciseEphemerisStateSample,
+    TrajectorySample,
+    VariationalEpoch,
+);
+
+#[cfg(feature = "positioning")]
+copied_by_calls!(
+    AirborneModel,
+    DegradationParams,
+    GnssProductIdentity,
     Ionex,
+    ObservationFilter,
+    PppCorrectionLookup,
     PppCycleSlipConfig,
     PppKinematicConfig,
     PppKinematicMotionModel,
     PppKinematicPositionProcessNoise,
     PppKinematicProcessNoise,
     PppKinematicState,
+    PppPcvSample,
+    PppPhaseContinuity,
     PppRaimConfig,
-    PppCorrectionLookup,
     PppRangeCorrections,
+    PppReceiverAntennaFrequency,
     PppReceiverAntennaOptions,
     PppSatelliteClockCorrections,
-    PppPhaseContinuity,
     PppTecConfig,
-    OpmCovariance,
-    OpmKeplerian,
-    OpmSpacecraft,
-    CartesianState,
-    ObservationFilter,
     SignalPolicy,
-    AirborneModel,
-    DegradationParams,
-    BroadcastRecordJs,
-    ClockInstant,
-    ForceModel,
-    GnssAttitudeLaw,
-    GnssProductIdentity,
-    GroundStation,
-    Iers2010EopSample,
-    InertialPositionSample,
-    ModernBroadcastRecord,
-    OemCovariance,
-    OemSegment,
-    OemState,
-    OpmManeuver,
-    OrbitAttitudeTrajectory,
-    OrientedPreciseEphemerisStateSample,
-    PolarMotionSample,
-    PppPcvSample,
-    PppReceiverAntennaFrequency,
-    Sp3,
-    TrajectorySample,
-    VariationalEpoch
 );
 
 #[wasm_bindgen]
 extern "C" {
     #[wasm_bindgen(js_name = __catchNextHandle)]
     fn catch_next_handle();
+
+    // Only a handle of this loader can supply a pointer or a registry token.
+    #[wasm_bindgen(catch, js_name = __handlePointer)]
+    pub(crate) fn pointer(value: &JsValue) -> Result<JsValue, JsValue>;
+
+    #[wasm_bindgen(catch, js_name = __handleToken)]
+    pub(crate) fn token(value: &JsValue, class: &str) -> Result<JsValue, JsValue>;
+
+    #[wasm_bindgen(catch, js_name = __cloneValue)]
+    pub(crate) fn clone_value(value: &JsValue) -> Result<JsValue, JsValue>;
+
+    #[wasm_bindgen(catch, js_name = __checkHandleEntry)]
+    pub(crate) fn check_entry(value: &JsValue) -> Result<(), JsValue>;
 }
 
 /// Only an individual conversion can take an exception from the loader.
@@ -122,6 +162,7 @@ pub(crate) fn take<T: TryFromJsValue>(
     }
 }
 
+#[cfg(feature = "orbits")]
 /// The value of a handle that stays with the caller: the class gives it as `clone()`, or
 /// another class as the property `member`.
 pub(crate) fn copy_of<T: TryFromJsValue>(
@@ -134,15 +175,14 @@ pub(crate) fn copy_of<T: TryFromJsValue>(
     if !value.is_object() {
         return Err(refused());
     }
-    let read = |name: &str| js_sys::Reflect::get(value, &JsValue::from_str(name));
-    match read("__wbg_ptr")?.as_f64() {
+    match pointer(value)?.as_f64() {
         None => return Err(refused()),
         Some(0.0) => return Err(type_error(&format!("{label} handle has been freed"))),
         Some(_) => {}
     }
-    let copy = match read("clone")?.dyn_into::<js_sys::Function>() {
-        Ok(clone) => clone.call0(value)?,
-        Err(_) => read(member)?,
-    };
+    let mut copy = clone_value(value)?;
+    if copy.is_undefined() {
+        copy = js_sys::Reflect::get(value, &JsValue::from_str(member))?;
+    }
     take(copy, refused)
 }

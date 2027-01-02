@@ -559,7 +559,7 @@ fn parse_vertical_datum_js(value: &JsValue) -> Result<CoreGeoidVerticalDatum, Js
 }
 
 /// Parse a reference-frame header label (such as an ISG 2.0 `ref frame` field)
-/// into a [`GeoidReferenceFrame`].
+/// into a `GeoidReferenceFrame`.
 #[wasm_bindgen(
     js_name = geoidReferenceFrameParseLabel,
     unchecked_return_type = "GeoidReferenceFrame"
@@ -569,7 +569,7 @@ pub fn geoid_reference_frame_parse_label(label: &str) -> Result<JsValue, JsValue
     to_plain_js(&frame_to_js(&frame), "GeoidReferenceFrame")
 }
 
-/// Format a [`GeoidReferenceFrame`] with its canonical engine display string.
+/// Format a `GeoidReferenceFrame` with its canonical engine display string.
 #[wasm_bindgen(js_name = geoidReferenceFrameDisplay)]
 pub fn geoid_reference_frame_display(
     #[wasm_bindgen(unchecked_param_type = "GeoidReferenceFrameInput")] frame: JsValue,
@@ -577,7 +577,7 @@ pub fn geoid_reference_frame_display(
     Ok(parse_reference_frame_js(&frame)?.to_string())
 }
 
-/// Whether two [`GeoidReferenceFrame`] designations refer to the same frame
+/// Whether two `GeoidReferenceFrame` designations refer to the same frame
 /// (comparing `named` labels case-insensitively after trimming).
 #[wasm_bindgen(js_name = geoidReferenceFrameMatches)]
 pub fn geoid_reference_frame_matches(
@@ -589,7 +589,7 @@ pub fn geoid_reference_frame_matches(
     Ok(a.matches(&b))
 }
 
-/// Convert a [`TerrestrialFrame`] enum value into its [`GeoidReferenceFrame`].
+/// Convert a `TerrestrialFrame` enum value into its `GeoidReferenceFrame`.
 #[wasm_bindgen(
     js_name = geoidReferenceFrameFromTerrestrialFrame,
     unchecked_return_type = "GeoidReferenceFrame"
@@ -603,7 +603,7 @@ pub fn geoid_reference_frame_from_terrestrial_frame(
 }
 
 /// Parse a vertical-datum header label (such as an ISG 2.0 `height datum`
-/// field) into a [`GeoidVerticalDatum`].
+/// field) into a `GeoidVerticalDatum`.
 #[wasm_bindgen(
     js_name = geoidVerticalDatumParseLabel,
     unchecked_return_type = "GeoidVerticalDatum"
@@ -613,7 +613,7 @@ pub fn geoid_vertical_datum_parse_label(label: &str) -> Result<JsValue, JsValue>
     to_plain_js(&vertical_datum_to_js(&datum), "GeoidVerticalDatum")
 }
 
-/// Format a [`GeoidVerticalDatum`] with its canonical engine display string.
+/// Format a `GeoidVerticalDatum` with its canonical engine display string.
 #[wasm_bindgen(js_name = geoidVerticalDatumDisplay)]
 pub fn geoid_vertical_datum_display(
     #[wasm_bindgen(unchecked_param_type = "GeoidVerticalDatumInput")] datum: JsValue,
@@ -678,18 +678,16 @@ fn parse_geoid_reference_js(value: &JsValue) -> Result<CoreGeoidReference, JsVal
             "reference must be a GeoidReference handle or plain object",
         ));
     }
-    if let Ok(ptr) = js_sys::Reflect::get(value, &JsValue::from_str("__wbg_ptr")) {
-        if let Some(raw_ptr) = ptr.as_f64() {
-            if raw_ptr == 0.0 {
-                return Err(type_error("GeoidReference handle has been freed"));
-            }
-            if let Ok(to_plain_fn) =
-                js_sys::Reflect::get(value, &JsValue::from_str("__toGeoidRefPlain"))
-            {
-                if let Some(func) = to_plain_fn.dyn_ref::<js_sys::Function>() {
-                    let plain = func.call0(value)?;
-                    return parse_geoid_reference_plain(&plain);
-                }
+    if let Some(raw_ptr) = crate::handles::pointer(value)?.as_f64() {
+        if raw_ptr == 0.0 {
+            return Err(type_error("GeoidReference handle has been freed"));
+        }
+        if let Ok(to_plain_fn) =
+            js_sys::Reflect::get(value, &JsValue::from_str("__toGeoidRefPlain"))
+        {
+            if let Some(func) = to_plain_fn.dyn_ref::<js_sys::Function>() {
+                let plain = func.call0(value)?;
+                return parse_geoid_reference_plain(&plain);
             }
             return Err(type_error(
                 "reference must be a GeoidReference handle or plain object",

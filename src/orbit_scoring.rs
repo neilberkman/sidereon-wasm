@@ -1245,7 +1245,7 @@ pub(crate) fn score_error(error: scoring::OrbitScoreError) -> JsValue {
                     json!({"kind":"invalidInput","field":field,"reason":reason})
                 }
                 FrameTransformError::Ut1OutsideCoverage { reason } => {
-                    json!({"kind":"ut1OutsideCoverage","reason":crate::spp::degrade_reason_label(*reason)})
+                    json!({"kind":"ut1OutsideCoverage","reason":crate::time_labels::degrade_reason_label(*reason)})
                 }
             };
             json!({"kind":"earthOrientation","error":cause})

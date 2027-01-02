@@ -1,12 +1,15 @@
 //! Exact-length serde adapters for fixed-size public numeric inputs.
 
+#[cfg(feature = "positioning")]
 use std::collections::BTreeMap;
 use std::fmt;
 
 use serde::de::{Error as _, IgnoredAny, SeqAccess, Visitor};
 use serde::{Deserialize, Deserializer};
+#[cfg(feature = "positioning")]
 use wasm_bindgen::JsValue;
 
+#[cfg(feature = "positioning")]
 use crate::error::type_error;
 
 #[derive(Clone, Copy)]
@@ -49,9 +52,11 @@ impl<'de, const N: usize> Deserialize<'de> for ExactVector<N> {
     }
 }
 
+#[cfg(feature = "positioning")]
 #[derive(Clone, Copy)]
 struct ExactMat3([[f64; 3]; 3]);
 
+#[cfg(feature = "positioning")]
 impl<'de> Deserialize<'de> for ExactMat3 {
     fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>
     where
@@ -106,12 +111,14 @@ pub fn vec4<'de, D: Deserializer<'de>>(deserializer: D) -> Result<[f64; 4], D::E
     Ok(ExactVector::<4>::deserialize(deserializer)?.0)
 }
 
+#[cfg(feature = "positioning")]
 pub fn option_vec4<'de, D: Deserializer<'de>>(
     deserializer: D,
 ) -> Result<Option<[f64; 4]>, D::Error> {
     Ok(Option::<ExactVector<4>>::deserialize(deserializer)?.map(|value| value.0))
 }
 
+#[cfg(feature = "positioning")]
 pub fn map_vec3<'de, D>(deserializer: D) -> Result<BTreeMap<String, [f64; 3]>, D::Error>
 where
     D: Deserializer<'de>,
@@ -122,6 +129,7 @@ where
         .collect())
 }
 
+#[cfg(feature = "positioning")]
 pub fn mat3<'de, D>(deserializer: D) -> Result<[[f64; 3]; 3], D::Error>
 where
     D: Deserializer<'de>,
@@ -129,6 +137,7 @@ where
     Ok(ExactMat3::deserialize(deserializer)?.0)
 }
 
+#[cfg(feature = "positioning")]
 pub fn option_mat3<'de, D>(deserializer: D) -> Result<Option<[[f64; 3]; 3]>, D::Error>
 where
     D: Deserializer<'de>,
@@ -136,6 +145,7 @@ where
     Ok(Option::<ExactMat3>::deserialize(deserializer)?.map(|value| value.0))
 }
 
+#[cfg(feature = "positioning")]
 pub fn mat3_from_js(value: JsValue) -> Result<[[f64; 3]; 3], JsValue> {
     crate::decode::from_value::<ExactMat3>(value)
         .map(|matrix| matrix.0)

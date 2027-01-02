@@ -65,10 +65,16 @@ export function catchHandleReads(text, path) {
   const patched = text.replace(conversions, (_, name, cls) => {
     count++;
     return `${name}function(value) {
-            if (!__catchHandle) return ${cls}.__unwrap(value);
+            if (!__catchHandle) {
+                const pointer = ${cls}.__unwrap(value);
+                if (!pointer) __checkHandleEntry(value, "${cls}");
+                return pointer;
+            }
             __catchHandle = false;
             return handleError(function (value) {
-                return ${cls}.__unwrap(value) >>> 0;
+                const pointer = ${cls}.__unwrap(value) >>> 0;
+                if (!pointer) __checkHandleEntry(value, "${cls}");
+                return pointer;
             }, [value]);
         }`;
   });

@@ -381,7 +381,7 @@ impl From<CoreQpConstraint> for QpConstraintJs {
     }
 }
 
-/// Solution and diagnostics from [`lsqLinearBvls`].
+/// Solution and diagnostics from `lsqLinearBvls`.
 #[wasm_bindgen]
 #[derive(Clone, PartialEq)]
 pub struct BvlsResult {
@@ -451,7 +451,7 @@ impl BvlsResult {
     }
 }
 
-/// Parameter estimates and residual norm from [`nnls`] / [`nnlsWithOptions`].
+/// Parameter estimates and residual norm from [`nnls`] / `nnlsWithOptions`.
 #[wasm_bindgen]
 #[derive(Clone, PartialEq)]
 pub struct NnlsResult {
@@ -490,7 +490,7 @@ impl NnlsResult {
     }
 }
 
-/// Solution and dual multipliers from [`solveDenseQp`].
+/// Solution and dual multipliers from `solveDenseQp`.
 #[wasm_bindgen]
 #[derive(Clone, PartialEq)]
 pub struct QpResult {

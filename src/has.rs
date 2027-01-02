@@ -695,7 +695,7 @@ impl HasMt1Context {
     }
 }
 
-/// Result of [`decodeHasMt1WithContext`]: the decoded message and any newly
+/// Result of `decodeHasMt1WithContext`: the decoded message and any newly
 /// validated mask context yielded by an inline mask block.
 #[wasm_bindgen]
 pub struct HasMt1DecodeResult {

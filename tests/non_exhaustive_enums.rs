@@ -1,3 +1,4 @@
+#![cfg(feature = "full")]
 #![deny(unreachable_patterns)]
 
 use sidereon_wasm::{

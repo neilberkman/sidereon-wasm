@@ -21,6 +21,7 @@ use sidereon_core::astro::time::{
     instant_from_julian_date_split, split_julian_date_from_binary_j2000_seconds, Instant,
     InstantRepr, JulianDateSplit, TimeModelError, TimeScale,
 };
+use sidereon_core::ephemeris::PreciseEphemerisStateSample as CoreStateSample;
 use sidereon_core::ephemeris::{
     sample_with_limit as core_sample, EphemerisSampleStatus,
     ObservableStateBatch as CoreObservableStateBatch,
@@ -34,10 +35,13 @@ use sidereon_core::ephemeris::{
 use sidereon_core::observables::{
     observable_states_at_j2000_s as core_observable_states_at_j2000_s,
     observable_states_at_shared_j2000_s as core_observable_states_at_shared_j2000_s,
+    ObservableEphemerisSource, ObservablesError as CoreObservablesError,
+};
+#[cfg(feature = "positioning")]
+use sidereon_core::observables::{
     predict_ranges as core_predict_ranges,
     predict_ranges_with_media as core_predict_ranges_with_media, MediaRangePrediction,
-    ObservableEphemerisSource, ObservablesError as CoreObservablesError, RangePrediction,
-    RangePredictionRequest,
+    RangePrediction, RangePredictionRequest,
 };
 use sidereon_core::positioning::EphemerisSource;
 use sidereon_core::GnssSatelliteId;
@@ -64,6 +68,7 @@ export interface EphemerisSampleRow {
 }
 "#;
 
+#[cfg(feature = "positioning")]
 #[wasm_bindgen(typescript_custom_section)]
 const RANGE_REQUEST_TYPES: &str = r#"
 export interface RangePredictionRequest {
@@ -405,8 +410,8 @@ fn samples_error(err: PreciseSamplesError) -> JsValue {
 /// A precise-ephemeris source built from samples rather than parsed SP3 text.
 ///
 /// Implements the same `ObservableEphemerisSource` contract as a parsed [`Sp3`]
-/// product and shares its interpolation substrate, so [`predictRanges`] accepts
-/// either handle. Build one with [`preciseEphemerisSamplesFromSamples`].
+/// product and shares its interpolation substrate, so `predictRanges` accepts
+/// either handle. Build one with `preciseEphemerisSamplesFromSamples`.
 #[wasm_bindgen]
 pub struct PreciseEphemerisSampleSource {
     pub(crate) inner: CoreSamples,
@@ -548,8 +553,9 @@ impl PreciseEphemerisSampleSource {
     }
 
     /// Predict geometric ranges for many requests in one call. See the shared
-    /// [`predictRanges`](crate::precise_samples::predict_ranges_over) contract;
+    /// `predictRanges` contract;
     /// this is the sample-source entry point.
+    #[cfg(feature = "positioning")]
     #[wasm_bindgen(js_name = predictRanges, unchecked_return_type = "RangePrediction[]")]
     pub fn predict_ranges(
         &self,
@@ -688,7 +694,7 @@ pub fn precise_ephemeris_samples_from_samples_with_accuracy(
 
 /// Build a sample-backed source with per-arc cubic clock splines.
 ///
-/// Takes the same `samples` as [`preciseEphemerisSamplesFromSamples`]. Each satellite's clock arc runs from one clock
+/// Takes the same `samples` as `preciseEphemerisSamplesFromSamples`. Each satellite's clock arc runs from one clock
 /// event to the next and is evaluated as SciPy `CubicSpline` (not-a-knot)
 /// through the samples that carry a clock. A sample without a clock adds no
 /// clock node and does not split the arc, so the spline spans an interval
@@ -714,7 +720,7 @@ pub fn precise_ephemeris_samples_from_cubic_clock_samples(
 /// Build a cubic-clock sample source with identity-aligned SP3 accuracy
 /// sidecars.
 ///
-/// Positions and clocks follow [`preciseEphemerisSamplesFromCubicClockSamples`].
+/// Positions and clocks follow `preciseEphemerisSamplesFromCubicClockSamples`.
 /// `accuracy` must have the same length and `(sat, epoch)` order as `samples`;
 /// a mismatch or an invalid variance throws a `PreciseSamplesError`. Delegates
 /// to `sidereon_core::sp3::PreciseEphemerisSamples::from_cubic_clock_samples_with_accuracy`.
@@ -775,7 +781,7 @@ impl PreciseEphemerisInterpolant {
     /// Build a cached interpolant directly from precise samples.
     ///
     /// `samples` is the same array accepted by
-    /// [`preciseEphemerisSamplesFromSamples`]: each item has `{ sat, epoch,
+    /// `preciseEphemerisSamplesFromSamples`: each item has `{ sat, epoch,
     /// positionEcefM, clockS?, clockEvent? }`, with epochs in seconds since
     /// J2000 and positions in ECEF metres. Throws a `TypeError` for malformed
     /// JS input and a `RangeError` for sample validation failures.
@@ -1020,7 +1026,8 @@ impl PreciseEphemerisInterpolant {
     ///
     /// `requests` is an array of `{ sat, receiverEcefM, tRxJ2000S }` objects.
     /// Positions are ECEF metres and epochs are seconds since J2000 on this
-    /// handle's time scale. The output matches [`Sp3.predictRanges`].
+    /// handle's time scale. The output matches `Sp3.predictRanges`.
+    #[cfg(feature = "positioning")]
     #[wasm_bindgen(js_name = predictRanges, unchecked_return_type = "RangePrediction[]")]
     pub fn predict_ranges(
         &self,
@@ -1078,13 +1085,13 @@ impl PreciseEphemerisInterpolant {
 /// sentinel record stays in the parsed product, where `state` and
 /// `recordAccuracy` still read it, and contributes no orbit node to its
 /// interpolation. Passing the result back to
-/// [`preciseEphemerisSamplesFromSamples`] rebuilds an interpolatable source that
+/// `preciseEphemerisSamplesFromSamples` rebuilds an interpolatable source that
 /// reproduces the parsed product's state and range interpolation when the
 /// samples contain every contributing record and epoch and both sources use
 /// the same interpolation options. Use the parsed product or its artifact
 /// when interpolation depends on omitted records or epochs, since they can
 /// change clock intervals, orbit stencils or scalar query resolution.
-/// [`sp3PreciseEphemerisAccuracySamples`] omits the same records. Delegates to
+/// `sp3PreciseEphemerisAccuracySamples` omits the same records. Delegates to
 /// `sidereon_core::sp3::Sp3::precise_ephemeris_samples`.
 #[wasm_bindgen(js_name = sp3PreciseEphemerisSamples, unchecked_return_type = "Sp3PreciseEphemerisSample[]")]
 pub fn sp3_precise_ephemeris_samples(sp3: &Sp3) -> Result<JsValue, JsValue> {
@@ -1106,7 +1113,7 @@ pub fn sp3_precise_ephemeris_samples(sp3: &Sp3) -> Result<JsValue, JsValue> {
 
 /// Extract identity-aligned position and clock variance sidecars from SP3.
 ///
-/// Holds one sidecar for each sample [`sp3PreciseEphemerisSamples`] returns, in
+/// Holds one sidecar for each sample `sp3PreciseEphemerisSamples` returns, in
 /// the same `(sat, epoch)` order, and omits the same records.
 #[wasm_bindgen(js_name = sp3PreciseEphemerisAccuracySamples, unchecked_return_type = "Sp3PreciseEphemerisAccuracySample[]")]
 pub fn sp3_precise_ephemeris_accuracy_samples(sp3: &Sp3) -> Result<JsValue, JsValue> {
@@ -1114,9 +1121,9 @@ pub fn sp3_precise_ephemeris_accuracy_samples(sp3: &Sp3) -> Result<JsValue, JsVa
 }
 
 /// The variances with which a position solve weights the satellites of a product, one for
-/// each sample of [`sp3PreciseEphemerisSamples`].
+/// each sample of `sp3PreciseEphemerisSamples`.
 ///
-/// They differ from those of [`sp3PreciseEphemerisAccuracySamples`] where a code is zero or
+/// They differ from those of `sp3PreciseEphemerisAccuracySamples` where a code is zero or
 /// negative, which gives a variance of 0, and for the codes 99 and 999, which are taken as
 /// exponents.
 #[wasm_bindgen(js_name = sp3PreciseEphemerisPositioningAccuracySamples, unchecked_return_type = "Sp3PreciseEphemerisAccuracySample[]")]
@@ -1138,6 +1145,7 @@ fn accuracy_samples_to_js(samples: Vec<CoreAccuracySample>) -> Result<JsValue, J
     to_js(&samples)
 }
 
+#[cfg(feature = "positioning")]
 /// One batch range-prediction request crossing the JS boundary: the satellite
 /// token, the static receiver ECEF position `[x, y, z]` in meters, and the
 /// receive epoch in seconds since J2000.
@@ -1150,6 +1158,7 @@ struct RangeRequestJs {
     t_rx_j2000_s: f64,
 }
 
+#[cfg(feature = "positioning")]
 /// The geometry-only result of one [`predictRanges`] request.
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -1483,6 +1492,7 @@ impl BroadcastEphemeris {
     }
 }
 
+#[cfg(feature = "positioning")]
 fn range_requests(requests: JsValue) -> Result<Vec<RangePredictionRequest>, JsValue> {
     let requests: Vec<RangeRequestJs> = crate::decode::from_value(requests)
         .map_err(|e| type_error(&format!("invalid requests: {e}")))?;
@@ -1510,6 +1520,7 @@ fn range_requests(requests: JsValue) -> Result<Vec<RangePredictionRequest>, JsVa
         .collect()
 }
 
+#[cfg(feature = "positioning")]
 const NO_RANGE: RangePrediction = RangePrediction {
     geometric_range_m: 0.0,
     sat_clock_s: None,
@@ -1517,6 +1528,7 @@ const NO_RANGE: RangePrediction = RangePrediction {
     sat_pos_ecef_m: [0.0; 3],
 };
 
+#[cfg(feature = "positioning")]
 impl From<RangePrediction> for RangePredictionJs {
     fn from(p: RangePrediction) -> Self {
         Self {
@@ -1528,6 +1540,7 @@ impl From<RangePrediction> for RangePredictionJs {
     }
 }
 
+#[cfg(feature = "positioning")]
 pub(crate) fn predict_ranges_over(
     source: &dyn ObservableEphemerisSource,
     requests: JsValue,
@@ -1550,6 +1563,7 @@ pub(crate) fn predict_ranges_over(
 /// `tRxJ2000S` is in the time scale of the source. The results have the order of
 /// `requests`. The first request without an ephemeris or with a malformed value ends the
 /// call with its error. `carrierHz` is refused: it has no effect on a range.
+#[cfg(feature = "positioning")]
 #[wasm_bindgen(js_name = predictRanges, unchecked_return_type = "RangePrediction[]")]
 pub fn predict_ranges(
     source: &crate::ephemeris_source::EphemerisSource,
@@ -1559,6 +1573,7 @@ pub fn predict_ranges(
     source.with_observable(|source| predict_ranges_over(source, requests, options))
 }
 
+#[cfg(feature = "positioning")]
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 struct MediaRangePredictionJs {
@@ -1570,6 +1585,7 @@ struct MediaRangePredictionJs {
 /// The ranges of `predictRanges` with the delays of the troposphere and the ionosphere.
 ///
 /// `options` and `ionex` are those of `predictWithMedia`.
+#[cfg(feature = "positioning")]
 #[wasm_bindgen(js_name = predictRangesWithMedia, unchecked_return_type = "MediaRangePrediction[]")]
 pub fn predict_ranges_with_media(
     source: &crate::ephemeris_source::EphemerisSource,
@@ -1674,4 +1690,62 @@ pub fn sample_ephemeris(
             max_rows,
         )
     })
+}
+
+#[derive(Serialize, Deserialize)]
+#[serde(rename(deserialize = "record"))]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct StateSampleInputJs {
+    sat: String,
+    #[serde(default)]
+    epoch: Option<f64>,
+    #[serde(default)]
+    instant: Option<InstantJs>,
+    #[serde(deserialize_with = "crate::exact::vec3")]
+    position_ecef_m: [f64; 3],
+    #[serde(deserialize_with = "crate::exact::vec3")]
+    velocity_ecef_m_s: [f64; 3],
+    #[serde(default)]
+    clock_s: Option<f64>,
+    #[serde(default)]
+    clock_rate_s_s: Option<f64>,
+    #[serde(default)]
+    clock_event: bool,
+}
+
+impl StateSampleInputJs {
+    fn to_core(&self) -> Result<CoreStateSample, JsValue> {
+        let sat = parse_sat(&self.sat)?;
+        let epoch = sample_epoch(self.epoch, self.instant.clone(), "state sample")?;
+        let mut sample = CoreStateSample::new(
+            sat,
+            epoch,
+            self.position_ecef_m,
+            self.velocity_ecef_m_s,
+            self.clock_s,
+            self.clock_rate_s_s,
+        );
+        sample.clock_event = self.clock_event;
+        Ok(sample)
+    }
+
+    #[cfg(feature = "orbits")]
+    pub(crate) fn from_core(sample: &CoreStateSample) -> Self {
+        Self {
+            sat: sample.sat.to_string(),
+            epoch: Some(instant_to_j2000_seconds(&sample.epoch)),
+            instant: Some(instant_to_js(&sample.epoch)),
+            position_ecef_m: sample.position_ecef_m,
+            velocity_ecef_m_s: sample.velocity_ecef_m_s,
+            clock_s: sample.clock_s,
+            clock_rate_s_s: sample.clock_rate_s_s,
+            clock_event: sample.clock_event,
+        }
+    }
+}
+
+pub(crate) fn state_sample(sample: JsValue) -> Result<CoreStateSample, JsValue> {
+    let sample: StateSampleInputJs = crate::decode::from_value(sample)
+        .map_err(|e| type_error(&format!("invalid state sample: {e}")))?;
+    sample.to_core()
 }

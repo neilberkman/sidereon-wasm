@@ -497,8 +497,8 @@ impl Antex {
 #[wasm_bindgen]
 impl Antex {
     /// Number of distinct `TYPE / SERIAL` ids. Each id's latest block is the
-    /// one [`Antex.antenna`] returns; every block is in
-    /// [`Antex.antennaBlocks`].
+    /// one `Antex.antenna` returns; every block is in
+    /// `Antex.antennaBlocks`.
     #[wasm_bindgen(getter, js_name = antennaCount)]
     pub fn antenna_count(&self) -> usize {
         self.inner.antennas.len()

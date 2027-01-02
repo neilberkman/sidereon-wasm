@@ -32,7 +32,7 @@ const uncertainty = {
   covarianceM2: [400, 0, 0, 0, 400, 0, 0, 0, 0],
 };
 
-test("geofence containment probability and crossing parity", () => {
+test("geofence containment probability and boundary crossings", () => {
   const fence = new Geofence(vertices);
   assert.equal(fence.edgeCount, 4);
   assert.equal(

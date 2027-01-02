@@ -257,6 +257,11 @@ test("batchMedia: predictBatch, predictWithMedia*, predictBatchWithMedia*, and M
 
   // null turns off the ionosphere of a product passed at the end, also beside a media without one
   const onMedia = (options) => s.predictWithMedia(sp3, sats[0], rx, tSp3, options, ionex);
+  const inherited = Object.create(structuredClone(sp3));
+  inherited.ionosphere = null;
+  for (const options of [inherited, { media: inherited }]) {
+    assert.throws(() => onMedia(options), /another Sidereon entry or instance/);
+  }
   // the product ends before the epoch, so that applying it is refused
   assert.throws(() => onMedia({ media: {} }), /IONEX out of coverage/);
   for (const options of [

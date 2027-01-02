@@ -30,6 +30,9 @@ extern "C" {
     #[wasm_bindgen(catch, js_name = debugString)]
     fn debug_string(value: &JsValue) -> Result<JsValue, JsValue>;
 
+    #[wasm_bindgen(catch, js_name = __recordIsArray)]
+    fn record_is_array(value: &JsValue) -> Result<bool, JsValue>;
+
     #[wasm_bindgen(catch, js_namespace = Array, js_name = isArray)]
     pub(crate) fn is_array(value: &JsValue) -> Result<bool, JsValue>;
 
@@ -159,6 +162,7 @@ pub(crate) fn from_value<T: DeserializeOwned>(value: JsValue) -> Result<T> {
     .map_err(diagnostic)
 }
 
+#[cfg(feature = "positioning")]
 /// Epoch lists also need the original objects for exact times or extra
 /// properties. Read each caller-owned slot or iterator just once.
 pub(crate) fn rows<T: DeserializeOwned>(value: JsValue) -> Result<(Array, Vec<T>)> {
@@ -183,6 +187,7 @@ pub(crate) fn part_from_value<T: DeserializeOwned>(value: JsValue) -> Result<T> 
     .map_err(diagnostic)
 }
 
+#[cfg(feature = "full")]
 /// A data record whose entire schema belongs to the engine. Extra properties
 /// are allowed at every depth and a present null is a value.
 pub(crate) fn data_from_value<T: DeserializeOwned>(value: JsValue) -> Result<T> {
@@ -410,7 +415,7 @@ impl Checked<'_> {
     }
 
     fn require_record(&self) -> Result<()> {
-        if is_array(&self.value)? {
+        if record_is_array(&self.value)? {
             let path = self.path.text();
             let place = if path.is_empty() { "argument" } else { &path };
             return Err(Error::custom(format!(

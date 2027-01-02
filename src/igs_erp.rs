@@ -23,7 +23,7 @@ use sidereon_core::igs_erp::{
     UT1S_TERM_COUNT,
 };
 
-use crate::astro_error::frame_transform_cause;
+use crate::domain_error::frame_transform_cause;
 use crate::earth_orientation::{
     Iers2010EarthOrientationProvider, Iers2010EopSample, PolarMotionSample,
 };
@@ -441,7 +441,7 @@ fn erp_error_detail(error: &CoreErpError) -> serde_json::Value {
             "line": line,
             "field": error.field(),
             "reason": error.reason(),
-            "cause": crate::nmea::field_error_js(error),
+            "cause": crate::core_error::field_error_js(error),
         }),
         CoreErpError::ZonalTidesRemoved { ut1, lod } => json!({
             "kind": "ZONAL_TIDES_REMOVED",
@@ -926,7 +926,7 @@ impl IgsErpFile {
         to_plain_js(&js_val, "ErpValue")
     }
 
-    /// Evaluate ERP values at `epoch` under explicit [`ErpEvalOptions`].
+    /// Evaluate ERP values at `epoch` under explicit `ErpEvalOptions`.
     #[wasm_bindgen(js_name = evaluateWithOptions, unchecked_return_type = "ErpValue")]
     pub fn evaluate_with_options(
         &self,
@@ -944,7 +944,7 @@ impl IgsErpFile {
     }
 
     /// Evaluate ERP values at a UTC Modified Julian Date under explicit
-    /// [`ErpEvalOptions`].
+    /// `ErpEvalOptions`.
     #[wasm_bindgen(js_name = evaluateAtUtcMjd, unchecked_return_type = "ErpValue")]
     pub fn evaluate_at_utc_mjd(
         &self,

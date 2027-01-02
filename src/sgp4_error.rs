@@ -3,7 +3,7 @@
 use serde::Serialize;
 use wasm_bindgen::prelude::*;
 
-use crate::astro_error::frame_transform_cause;
+use crate::domain_error::frame_transform_cause;
 use crate::error::error_with_detail;
 use sidereon::passes::{LookAngleError, PassError};
 use sidereon::sgp4::{
@@ -15,7 +15,6 @@ use sidereon_core::astro::omm::{
     Omm as CoreOmm, OmmComments, OmmCovariance, OmmEpoch, OmmSpacecraft, OmmUserDefined,
 };
 use sidereon_core::astro::sgp4::{ElementSet, FitStatistics, JulianDate};
-use sidereon_core::astro::time::DegradeReason;
 use trust_region_least_squares::trf::{BackendError, TrfError};
 
 #[derive(Serialize)]
@@ -165,10 +164,7 @@ fn pass_cause(error: &PassError) -> serde_json::Value {
         }
         PassError::Ut1OutsideCoverage(reason) => serde_json::json!({
             "kind":"ut1OutsideCoverage",
-            "reason":match reason {
-                DegradeReason::BeforeCoverage => "beforeCoverage",
-                DegradeReason::AfterCoverage => "afterCoverage",
-            },
+            "reason":crate::time_labels::degrade_reason_label(*reason),
         }),
     }
 }

@@ -32,7 +32,7 @@ export interface StationCoverage {
 "#;
 
 /// A computed look-angle grid for a set of satellites and ground stations at one
-/// epoch. Build with [`coverageLookAngles`].
+/// epoch. Build with `coverageLookAngles`.
 #[wasm_bindgen]
 pub struct CoverageGrid {
     grid: LookAngleGrid,
@@ -60,7 +60,7 @@ impl CoverageGrid {
     #[wasm_bindgen(getter, js_name = ut1Degraded, unchecked_return_type = "Ut1DegradeReason | undefined")]
     pub fn ut1_degraded(&self) -> Option<String> {
         self.ut1_degraded
-            .map(|reason| crate::spp::degrade_reason_label(reason).to_owned())
+            .map(|reason| crate::time_labels::degrade_reason_label(reason).to_owned())
     }
 
     /// The look angle for one satellite/station pair as `[azimuthDeg,

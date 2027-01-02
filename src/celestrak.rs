@@ -1,4 +1,4 @@
-//! Network-free CelesTrak and NAVCEN catalog and response interfaces.
+//! Network-free CelesTrak catalog and response interfaces.
 use crate::error::{error_with_detail, to_plain_js, type_error};
 use crate::gnss::GnssSystem;
 use sidereon_core::data::{
@@ -86,25 +86,6 @@ pub fn gp_source() -> Result<JsValue, JsValue> {
         &serde_json::json!({"protocol":e.protocol.as_str(),"host":e.host,"rootUrl":e.root_url}),
         "source",
     )
-}
-/// NAVCEN endpoint metadata.
-#[wasm_bindgen(js_name = navcenSourceEntry, unchecked_return_type = "NavcenSourceEntry")]
-pub fn navcen_source() -> Result<JsValue, JsValue> {
-    let e = data::navcen_source_entry();
-    to_plain_js(
-        &serde_json::json!({"protocol":e.protocol.as_str(),"host":e.host,"rootUrl":e.root_url}),
-        "source",
-    )
-}
-/// NAVCEN constellation page.
-#[wasm_bindgen(js_name = navcenConstellationUrl)]
-pub fn navcen_url() -> String {
-    data::navcen_constellation_url().into()
-}
-/// Catalog host allow-list.
-#[wasm_bindgen(js_name = allowedHosts)]
-pub fn allowed_hosts() -> Vec<String> {
-    data::allowed_hosts().iter().map(|s| (*s).into()).collect()
 }
 /// CelesTrak group for a GNSS constellation.
 #[wasm_bindgen(js_name = celestrakGroup)]

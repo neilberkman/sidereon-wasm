@@ -25,7 +25,7 @@ fn ensure_positive(name: &str, value: f64) -> Result<f64, JsValue> {
     }
 }
 
-/// Link-budget inputs for [`LinkBudget.margin`].
+/// Link-budget inputs for `LinkBudget.margin`.
 #[wasm_bindgen]
 #[derive(Clone, Copy)]
 pub struct LinkBudget {

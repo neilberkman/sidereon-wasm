@@ -765,7 +765,7 @@ impl PredictionEpochSeries {
     }
 }
 
-/// Result of [`assessPrediction`].
+/// Result of `assessPrediction`.
 #[wasm_bindgen]
 #[derive(Clone, PartialEq)]
 pub struct PredictionQualityReport {
@@ -853,7 +853,7 @@ impl PredictionQualityReport {
     }
 }
 
-/// Result of [`predictionContinuity`].
+/// Result of `predictionContinuity`.
 #[wasm_bindgen]
 #[derive(Clone, PartialEq)]
 pub struct PredictionContinuityReport {

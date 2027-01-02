@@ -256,7 +256,7 @@ test("a refused propagation epoch leaves no live copies of the additional forces
   const refs = wasm.__wbindgen_externrefs;
   for (let i = 0; i < refs.length; i++) {
     const ref = refs.get(i);
-    if (ref instanceof web.ForceModel && ref.__wbg_ptr) assert.equal(ref, force);
+    if (ref instanceof web.ForceModel) assert.equal(ref, force);
   }
   using result = propagator.propagateTo(1, options);
   using last = result.finalState;
@@ -272,4 +272,57 @@ test("PPP and horizon options are checked before reading handles", () => {
   using terrain = loadTerrain();
   const options = Object.defineProperty([], "earthModel", { get: fail });
   assert.throws(() => s.HorizonMask.compute(terrain, {}, options), /options must be an object/);
+});
+
+const foreign = { name: "TypeError", message: /another Sidereon entry or instance/ };
+
+test("a copy cannot supply or replace a clock pointer", () => {
+  using remote = web.ClockInstant.fromUnixSeconds(web.TimeScale.Utc, 333n);
+  using clock = s.ClockInstant.fromUnixSeconds(s.TimeScale.Utc, 999n);
+  assert.equal(s.ClockInstant.__wrap, undefined);
+  for (const copy of [structuredClone(remote), JSON.parse(JSON.stringify(clock))]) {
+    assert.deepEqual(copy, { __wbg_ptr: true });
+    const empty = Object.assign(new s.ClockInstant(), copy);
+    assert.throws(() => empty.toUnixSeconds(), foreign);
+    assert.throws(() => clock.equals(empty), foreign);
+    assert.throws(() => clock.free.call(copy), foreign);
+    assert.throws(() => clock[Symbol.dispose].call(remote), foreign);
+    Object.assign(clock, copy);
+    assert.equal(clock.toUnixSeconds(), 999n);
+  }
+  for (const view of [new Proxy(clock, {}), Object.freeze(Object.create(clock))]) {
+    assert.equal(view.toUnixSeconds(), 999n);
+    assert.ok(clock.equals(view));
+  }
+  clock.__destroy_into_raw = fail;
+});
+
+test("copies of thresholds cannot select the default record", () => {
+  class Thresholds extends s.GeometryQualityThresholds {}
+  using limits = new Thresholds(8, 2);
+  const classify = (value) => {
+    using result = s.classifyGeometryQuality(6, 6, 3, 12, 3, false, value);
+    return result.tier;
+  };
+  assert.equal(classify(limits), s.ObservabilityTier.Weak);
+  assert.equal(classify(Object.create(limits)), s.ObservabilityTier.Weak);
+  const copy = structuredClone(limits);
+  for (const value of [copy, Object.create(copy), JSON.parse(JSON.stringify(limits))]) {
+    assert.throws(() => classify(value), foreign);
+  }
+});
+
+test("context tokens and time scales use the original methods", () => {
+  using force = s.ForceModel.fromOptions({ twoBody: true });
+  using state = new s.CartesianState(87, [7500, 20, 35], [0, 7, 2]);
+  using context = new s.PropagationContext();
+  context.__propagationContextToken = fail;
+  using partials = s.differenceQuotientPartials(force, state, { context });
+  assert.ok(partials);
+  using instant = s.Instant.fromUnixMicros(1590000000000000n);
+  using scales = instant.timeScales();
+  scales.clone = fail;
+  assert.equal(s.sunMoonEciAt(scales).frame, "eci");
+  const fake = Object.create(s.TimeScales.prototype, { __destroy_into_raw: { value: fail } });
+  assert.throws(() => s.sunMoonEciAt({ timeScales: () => fake }), TypeError);
 });

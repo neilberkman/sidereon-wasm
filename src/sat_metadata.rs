@@ -1074,7 +1074,7 @@ impl SatelliteMetadata {
     }
 }
 
-/// Convenience entry point matching [`SatelliteMetadata.parse`].
+/// Convenience entry point matching `SatelliteMetadata.parse`.
 #[wasm_bindgen(js_name = parseSatMetadata)]
 pub fn parse_sat_metadata(text: &str) -> Result<SatelliteMetadata, JsValue> {
     SatelliteMetadata::parse(text)

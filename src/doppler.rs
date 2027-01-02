@@ -116,7 +116,7 @@ pub fn doppler_range_rate(
 
 /// Range rate, Doppler ratio, and carrier Doppler shift from a GCRS state.
 ///
-/// Same geometry and epoch inputs as [`dopplerRangeRate`], plus the transmit
+/// Same geometry and epoch inputs as `dopplerRangeRate`, plus the transmit
 /// `frequencyHz` whose shift is reported. Delegates to
 /// `sidereon_core::astro::doppler::doppler_shift`.
 #[wasm_bindgen(js_name = dopplerShift)]
@@ -160,7 +160,7 @@ pub fn doppler_shift_js(
 /// Range rate, Doppler ratio, and carrier Doppler shift from a GCRS state at stated time
 /// scales.
 ///
-/// The geometry is that of [`dopplerShift`]. `timeScales` holds the epoch, with the UT1 of
+/// The geometry is that of `dopplerShift`. `timeScales` holds the epoch, with the UT1 of
 /// the caller's Earth orientation where it was made with one, such as by
 /// `EopTable.timeScalesWithTables`. The caller keeps and frees it.
 #[wasm_bindgen(js_name = dopplerShiftAt)]

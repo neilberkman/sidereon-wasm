@@ -529,10 +529,9 @@ pub fn station_displacement_js(
         solid_earth_tide_ecef_m: validated.value.solid_earth_tide_ecef_m,
         pole_tide_ecef_m: validated.value.pole_tide_ecef_m,
         ocean_loading_ecef_m: validated.value.ocean_loading_ecef_m,
-        degraded: validated.degraded.map(|reason| match reason {
-            sidereon_core::astro::time::DegradeReason::BeforeCoverage => "beforeCoverage",
-            sidereon_core::astro::time::DegradeReason::AfterCoverage => "afterCoverage",
-        }),
+        degraded: validated
+            .degraded
+            .map(crate::time_labels::degrade_reason_label),
     };
     to_plain_js(&output, "station displacement")
 }
@@ -800,12 +799,7 @@ pub fn station_displacement_batch_js(
                     solid_earth_tide_ecef_m: value.solid_earth_tide_ecef_m,
                     pole_tide_ecef_m: value.pole_tide_ecef_m,
                     ocean_loading_ecef_m: value.ocean_loading_ecef_m,
-                    degraded: degraded.map(|reason| match reason {
-                        sidereon_core::astro::time::DegradeReason::BeforeCoverage => {
-                            "beforeCoverage"
-                        }
-                        sidereon_core::astro::time::DegradeReason::AfterCoverage => "afterCoverage",
-                    }),
+                    degraded: degraded.map(crate::time_labels::degrade_reason_label),
                 }),
                 error: None,
             },
@@ -1205,7 +1199,7 @@ pub fn parse_ocean_loading_blq_blocks_js(text: &str) -> Result<JsValue, JsValue>
 
 /// Write one BLQ station block.
 ///
-/// `block` has the shape [`parseOceanLoadingBlqBlock`] returns; `comments` may
+/// `block` has the shape `parseOceanLoadingBlqBlock` returns; `comments` may
 /// be omitted. The retained comments are written at their placements, the
 /// station line starts in the third column, and each row is written in the
 /// column order its retained header declares, or the standard order when none

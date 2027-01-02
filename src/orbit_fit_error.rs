@@ -2,11 +2,12 @@
 
 use wasm_bindgen::prelude::{wasm_bindgen, JsValue};
 
+use crate::domain_error::frame_transform_cause;
+use crate::time_labels::degrade_reason_label;
 use sidereon_core::astro::covariance::RtnFrameError;
 use sidereon_core::astro::error::PropagationError;
-use sidereon_core::astro::frames::transforms::FrameTransformError;
 use sidereon_core::astro::math::least_squares::SolveError;
-use sidereon_core::astro::time::{DegradeReason, ValidityMode};
+use sidereon_core::astro::time::ValidityMode;
 use sidereon_core::orbit_determination::{OrbitFitError, OrbitFitOptionsError, Ut1ProviderRole};
 
 use crate::error::error_with_detail;
@@ -15,24 +16,6 @@ fn mode_label(mode: ValidityMode) -> &'static str {
     match mode {
         ValidityMode::Strict => "strict",
         ValidityMode::Permissive => "permissive",
-    }
-}
-
-fn degrade_label(reason: DegradeReason) -> &'static str {
-    match reason {
-        DegradeReason::BeforeCoverage => "beforeCoverage",
-        DegradeReason::AfterCoverage => "afterCoverage",
-    }
-}
-
-fn frame_source(error: &FrameTransformError) -> serde_json::Value {
-    match error {
-        FrameTransformError::InvalidInput { field, reason } => {
-            serde_json::json!({"kind":"invalidInput","field":field,"reason":reason})
-        }
-        FrameTransformError::Ut1OutsideCoverage { reason } => {
-            serde_json::json!({"kind":"ut1OutsideCoverage","reason":degrade_label(*reason)})
-        }
     }
 }
 
@@ -52,7 +35,7 @@ fn propagation_source(error: &PropagationError) -> serde_json::Value {
             serde_json::json!({"kind":"forceModelFailure","message":message})
         }
         PropagationError::Ut1OutsideCoverage(reason) => {
-            serde_json::json!({"kind":"ut1OutsideCoverage","reason":degrade_label(*reason)})
+            serde_json::json!({"kind":"ut1OutsideCoverage","reason":degrade_reason_label(*reason)})
         }
     }
 }
@@ -126,7 +109,7 @@ pub(crate) fn detail(error: &OrbitFitError) -> serde_json::Value {
             "kind":"INVALID_OBSERVATION","message":message,"satellite":satellite.to_string(),"reason":reason
         }),
         E::Frame { satellite, source } => serde_json::json!({
-            "kind":"FRAME","message":message,"satellite":satellite.to_string(),"source":frame_source(source)
+            "kind":"FRAME","message":message,"satellite":satellite.to_string(),"source":frame_transform_cause(*source)
         }),
         E::Propagation { satellite, source } => serde_json::json!({
             "kind":"PROPAGATION","message":message,"satellite":satellite.to_string(),
@@ -157,7 +140,7 @@ pub(crate) fn detail(error: &OrbitFitError) -> serde_json::Value {
             "kind":"DID_NOT_CONVERGE","message":message,"satellite":satellite.to_string(),"iterations":iterations
         }),
         E::Ut1OutsideCoverage(reason) => serde_json::json!({
-            "kind":"UT1_OUTSIDE_COVERAGE","message":message,"reason":degrade_label(*reason)
+            "kind":"UT1_OUTSIDE_COVERAGE","message":message,"reason":degrade_reason_label(*reason)
         }),
         E::Ut1ValidityMismatch {
             fit,

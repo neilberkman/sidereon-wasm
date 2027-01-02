@@ -2,9 +2,11 @@
 //! and exact-cache core APIs.
 
 use serde::Serialize;
+use sidereon_core::astro::frames::transforms::FrameTransformError;
 use wasm_bindgen::JsValue;
 
 use crate::error::error_with_detail;
+use crate::time_labels::degrade_reason_label;
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -13,6 +15,7 @@ struct DomainErrorDetail {
     cause: serde_json::Value,
 }
 
+#[cfg(feature = "orbits")]
 fn exact_float(value: f64) -> serde_json::Value {
     serde_json::json!({
         "decimal": value.to_string(),
@@ -24,14 +27,17 @@ fn domain_error(family: &'static str, message: &str, cause: serde_json::Value) -
     error_with_detail("Error", message, &DomainErrorDetail { family, cause })
 }
 
+#[cfg(feature = "orbits")]
 pub(crate) fn anomaly_error(error: sidereon_core::astro::anomaly::AnomalyError) -> JsValue {
     domain_error("anomaly", &error.to_string(), anomaly_cause(error))
 }
 
+#[cfg(feature = "orbits")]
 pub(crate) fn elements_error(error: sidereon_core::astro::elements::ElementsError) -> JsValue {
     domain_error("elements", &error.to_string(), elements_cause(error))
 }
 
+#[cfg(feature = "orbits")]
 fn anomaly_cause(error: sidereon_core::astro::anomaly::AnomalyError) -> serde_json::Value {
     use sidereon_core::astro::anomaly::AnomalyError as E;
     match error {
@@ -54,6 +60,7 @@ fn anomaly_cause(error: sidereon_core::astro::anomaly::AnomalyError) -> serde_js
     }
 }
 
+#[cfg(feature = "orbits")]
 fn elements_cause(error: sidereon_core::astro::elements::ElementsError) -> serde_json::Value {
     use sidereon_core::astro::elements::ElementsError as E;
     match error {
@@ -65,6 +72,7 @@ fn elements_cause(error: sidereon_core::astro::elements::ElementsError) -> serde
     }
 }
 
+#[cfg(feature = "orbits")]
 pub(crate) fn equinoctial_error(
     error: sidereon_core::astro::equinoctial::EquinoctialError,
 ) -> JsValue {
@@ -78,6 +86,7 @@ pub(crate) fn equinoctial_error(
     domain_error("equinoctial", &error.to_string(), cause)
 }
 
+#[cfg(feature = "orbits")]
 pub(crate) fn propagation_error(error: sidereon_core::astro::error::PropagationError) -> JsValue {
     use sidereon_core::astro::error::PropagationError as E;
     let cause = match &error {
@@ -91,32 +100,31 @@ pub(crate) fn propagation_error(error: sidereon_core::astro::error::PropagationE
             serde_json::json!({"kind":"forceModelFailure","message":message})
         }
         E::Ut1OutsideCoverage(reason) => {
-            serde_json::json!({"kind":"ut1OutsideCoverage","reason":degrade_reason(*reason)})
+            serde_json::json!({"kind":"ut1OutsideCoverage","reason":degrade_reason_label(*reason)})
         }
     };
     domain_error("propagation", &error.to_string(), cause)
 }
 
-fn degrade_reason(reason: sidereon_core::astro::time::DegradeReason) -> &'static str {
-    match reason {
-        sidereon_core::astro::time::DegradeReason::BeforeCoverage => "beforeCoverage",
-        sidereon_core::astro::time::DegradeReason::AfterCoverage => "afterCoverage",
+pub(crate) fn frame_transform_cause(error: FrameTransformError) -> serde_json::Value {
+    use FrameTransformError as E;
+    match error {
+        E::InvalidInput { field, reason } => {
+            serde_json::json!({"kind":"invalidInput", "field":field, "reason":reason})
+        }
+        E::Ut1OutsideCoverage { reason } => serde_json::json!({
+            "kind":"ut1OutsideCoverage",
+            "reason":degrade_reason_label(reason),
+        }),
     }
 }
 
-pub(crate) fn frame_error(
-    error: sidereon_core::astro::frames::transforms::FrameTransformError,
-) -> JsValue {
-    use sidereon_core::astro::frames::transforms::FrameTransformError as E;
-    let cause = match error {
-        E::InvalidInput { field, reason } => {
-            serde_json::json!({"kind":"invalidInput","field":field,"reason":reason})
-        }
-        E::Ut1OutsideCoverage { reason } => {
-            serde_json::json!({"kind":"ut1OutsideCoverage","reason":degrade_reason(reason)})
-        }
-    };
-    domain_error("frameTransform", &error.to_string(), cause)
+pub(crate) fn frame_error(error: FrameTransformError) -> JsValue {
+    domain_error(
+        "frameTransform",
+        &error.to_string(),
+        frame_transform_cause(error),
+    )
 }
 
 pub(crate) fn nutation_error(
@@ -147,10 +155,12 @@ pub(crate) fn precession_error(
     )
 }
 
+#[cfg(feature = "full")]
 fn satellite_id(value: sidereon_core::GnssSatelliteId) -> String {
     value.to_string()
 }
 
+#[cfg(feature = "full")]
 pub(crate) fn scenario_error(error: sidereon_core::scenario::ScenarioError) -> JsValue {
     match scenario_cause(&error) {
         Ok(cause) => domain_error("scenario", &error.to_string(), cause),
@@ -165,6 +175,7 @@ pub(crate) fn scenario_error(error: sidereon_core::scenario::ScenarioError) -> J
     }
 }
 
+#[cfg(feature = "full")]
 fn scenario_cause(
     error: &sidereon_core::scenario::ScenarioError,
 ) -> Result<serde_json::Value, serde_json::Error> {
@@ -187,7 +198,7 @@ fn scenario_cause(
             serde_json::json!({"kind":"noEphemeris","satelliteId":satellite_id(*satellite)})
         }
         E::Ut1OutsideCoverage { satellite, reason } => {
-            serde_json::json!({"kind":"ut1OutsideCoverage","satelliteId":satellite_id(*satellite),"reason":degrade_reason(*reason)})
+            serde_json::json!({"kind":"ut1OutsideCoverage","satelliteId":satellite_id(*satellite),"reason":degrade_reason_label(*reason)})
         }
         E::Observable(inner) => {
             let detail = crate::core_error::ObservablesErrorDetail::from(inner);
@@ -328,6 +339,7 @@ pub(crate) fn catalog_error(error: &sidereon_core::data::DataCatalogError) -> se
     }
 }
 
+#[cfg(feature = "positioning")]
 pub(crate) fn exact_cache_error(error: sidereon_core::exact_cache::ExactCacheError) -> JsValue {
     use sidereon_core::exact_cache::ExactCacheError as E;
     let cause = match &error {
@@ -353,6 +365,7 @@ pub(crate) fn exact_cache_error(error: sidereon_core::exact_cache::ExactCacheErr
 mod tests {
     use super::*;
 
+    #[cfg(feature = "orbits")]
     #[test]
     fn exact_float_payload_keeps_exceptional_binary64_values() {
         for value in [f64::NAN, f64::INFINITY, f64::NEG_INFINITY, -0.0] {
@@ -362,6 +375,7 @@ mod tests {
         }
     }
 
+    #[cfg(feature = "full")]
     #[test]
     fn nested_scenario_observable_cause_is_typed() -> Result<(), serde_json::Error> {
         let error = sidereon_core::scenario::ScenarioError::Observable(
@@ -378,6 +392,7 @@ mod tests {
         Ok(())
     }
 
+    #[cfg(feature = "orbits")]
     #[test]
     fn anomaly_fields_use_exact_binary64_payloads() {
         use sidereon_core::astro::anomaly::AnomalyError as E;
@@ -397,6 +412,7 @@ mod tests {
         assert_eq!(residual["residual"]["bitsHex"], "7ff8000000000000");
     }
 
+    #[cfg(feature = "orbits")]
     #[test]
     fn element_payload_retains_the_field_or_unit_variant() {
         use sidereon_core::astro::elements::ElementsError as E;
@@ -637,6 +653,9 @@ export type PropagationErrorDetail = { family: "propagation"; cause:
   | { kind: "invalidInput" | "numericalFailure" | "eventFailure" | "forceModelFailure"; message: string }
   | { kind: "maxStepsExceeded" }
   | { kind: "ut1OutsideCoverage"; reason: "beforeCoverage" | "afterCoverage" } };
+export type FrameTransformCause =
+  | { kind: "invalidInput"; field: string; reason: string }
+  | { kind: "ut1OutsideCoverage"; reason: "beforeCoverage" | "afterCoverage" };
 export type FrameDomainErrorDetail = { family: "frameTransform"; cause:
   | { kind: "invalidInput"; field: string; reason: string }
   | { kind: "ut1OutsideCoverage"; reason: "beforeCoverage" | "afterCoverage" }

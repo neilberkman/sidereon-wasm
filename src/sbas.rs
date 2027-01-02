@@ -5,7 +5,6 @@ use std::sync::Arc;
 
 use serde::Serialize;
 use wasm_bindgen::prelude::*;
-use wasm_bindgen::JsCast;
 
 use sidereon_core::astro::time::model::{GnssWeekTow, TimeScale};
 use sidereon_core::frame::Wgs84Geodetic;
@@ -2009,18 +2008,14 @@ pub(crate) fn clone_sbas_iono_grid_from_js(
     if !value.is_object() || value.is_null() {
         return Ok(None);
     }
-    let ptr = js_sys::Reflect::get(value, &JsValue::from_str("__wbg_ptr"))?;
+    let ptr = crate::handles::pointer(value)?;
     let Some(raw_ptr) = ptr.as_f64() else {
         return Ok(None);
     };
     if raw_ptr == 0.0 {
         return Err(type_error("SbasIonoGrid handle has been freed"));
     }
-    let token_fn = js_sys::Reflect::get(value, &JsValue::from_str("__sbasIonoGridToken"))?;
-    let func = token_fn
-        .dyn_into::<js_sys::Function>()
-        .map_err(|_| type_error("sbasIono wasm handle is not an SbasIonoGrid"))?;
-    let token_val = func.call0(value)?;
+    let token_val = crate::handles::token(value, "SbasIonoGrid")?;
     let Some(token_num) = token_val.as_f64() else {
         return Err(type_error("sbasIono wasm handle is not an SbasIonoGrid"));
     };
@@ -2103,7 +2098,7 @@ impl SbasIonoGrid {
         self.inner.borrow().variance_model().into()
     }
 
-    /// Mutate the active variance model used by [`slantVarianceM2`].
+    /// Mutate the active variance model used by `slantVarianceM2`.
     #[wasm_bindgen(js_name = setVarianceModel)]
     pub fn set_variance_model(
         &mut self,

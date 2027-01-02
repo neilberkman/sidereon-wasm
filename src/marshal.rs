@@ -10,17 +10,22 @@
 use wasm_bindgen::prelude::*;
 
 use sidereon::passes::UtcInstant;
+#[cfg(feature = "orbits")]
 use sidereon_core::astro::covariance::{Covariance6, Covariance6Error};
+#[cfg(feature = "orbits")]
+use sidereon_core::astro::time::normalize_julian_date_split;
+#[cfg(any(test, feature = "orbits"))]
+use sidereon_core::astro::time::JulianDateSplit;
 use sidereon_core::astro::time::{
     instant_from_calendar, instant_to_calendar,
     instant_to_j2000_seconds as core_instant_to_j2000_seconds,
-    instant_to_rounded_whole_j2000_seconds, j2000_seconds_from_split, normalize_julian_date_split,
-    Instant, InstantRepr, JulianDateSplit, LeapSecondHandling, TimeConversionError, TimeModelError,
-    TimeRounding, TimeScale, TimeScales,
+    instant_to_rounded_whole_j2000_seconds, j2000_seconds_from_split, Instant, InstantRepr,
+    LeapSecondHandling, TimeConversionError, TimeModelError, TimeRounding, TimeScale, TimeScales,
 };
 
 use crate::error::{range_error, type_error};
 
+#[cfg(feature = "orbits")]
 /// Carry whole days from `fraction` (and any fractional part of `whole`) into
 /// `jd_whole` with the engine's `normalize_julian_date_split`, for example a
 /// `TimeScales.ttFraction` above `1.0`. A `*.5` or `*.0` whole part stays on
@@ -114,6 +119,7 @@ pub fn time_input_error(error: TimeConversionError) -> TimeModelError {
     TimeModelError::InvalidInput { field, reason }
 }
 
+#[cfg(feature = "orbits")]
 /// Build TEME instants from unix-microsecond epochs (a `BigInt64Array`).
 pub fn instants(epochs_unix_us: &[i64]) -> Vec<UtcInstant> {
     epochs_unix_us
@@ -138,6 +144,7 @@ pub fn utc_instant(name: &str, unix_us: i64) -> Result<UtcInstant, JsValue> {
     Ok(UtcInstant::from_unix_microseconds(unix_us))
 }
 
+#[cfg(feature = "orbits")]
 /// Build checked instants for a batch that enters the civil-UTC pipeline.
 pub fn utc_instants(name: &str, epochs_unix_us: &[i64]) -> Result<Vec<UtcInstant>, JsValue> {
     epochs_unix_us
@@ -202,6 +209,7 @@ pub fn rows3(name: &str, values: &[f64], require_finite: bool) -> Result<Vec<[f6
     Ok(rows)
 }
 
+#[cfg(feature = "orbits")]
 /// Require a non-empty flat batch (`TypeError`).
 pub fn reject_empty(name: &str, rows: &[[f64; 3]]) -> Result<(), JsValue> {
     if rows.is_empty() {
@@ -253,11 +261,13 @@ pub fn mat3_from_flat(name: &str, values: &[f64]) -> Result<[[f64; 3]; 3], JsVal
     ])
 }
 
+#[cfg(feature = "orbits")]
 /// Flatten a 2x2 matrix into a length-4 row-major `Float64Array`.
 pub fn mat2_flat(m: &[[f64; 2]; 2]) -> Vec<f64> {
     vec![m[0][0], m[0][1], m[1][0], m[1][1]]
 }
 
+#[cfg(feature = "orbits")]
 /// Flatten a typed 6x6 state covariance into a length-36 row-major
 /// `Float64Array`, the shape the CCSDS OEM/OPM covariance getters cross on.
 pub fn covariance6_flat(cov: &Covariance6) -> Vec<f64> {
@@ -268,6 +278,7 @@ pub fn covariance6_flat(cov: &Covariance6) -> Vec<f64> {
     out
 }
 
+#[cfg(feature = "orbits")]
 /// Read a length-36 row-major buffer as a validated 6x6 state covariance.
 /// Rejects a wrong length (`TypeError`) and a non-finite, asymmetric, or
 /// non-positive-semidefinite matrix (`RangeError`).
@@ -287,11 +298,13 @@ pub fn covariance6_from_flat(name: &str, values: &[f64]) -> Result<Covariance6, 
     Covariance6::try_from_matrix(matrix).map_err(|e| covariance6_error(name, e))
 }
 
+#[cfg(feature = "orbits")]
 /// Map a core 6x6 covariance failure to the binding's numeric-input error.
 pub fn covariance6_error(name: &str, error: Covariance6Error) -> JsValue {
     range_error(&format!("{name} {}", covariance6_error_message(error)))
 }
 
+#[cfg(feature = "orbits")]
 fn covariance6_error_message(error: Covariance6Error) -> &'static str {
     match error {
         Covariance6Error::NonFinite => "must contain only finite values",
@@ -304,6 +317,7 @@ fn covariance6_error_message(error: Covariance6Error) -> &'static str {
     }
 }
 
+#[cfg(feature = "orbits")]
 /// Read the 21 lower-triangle values of a 6x6 covariance as a CCSDS message
 /// holds them (`CX_X`, `CY_X`, `CY_Y`, `CZ_X`, ... row by row), from either the
 /// 21 values themselves or a length-36 row-major matrix. A full matrix whose
@@ -341,6 +355,7 @@ pub fn lower_triangle21_from_input(name: &str, values: &[f64]) -> Result<[f64; 2
     }
 }
 
+#[cfg(feature = "orbits")]
 /// Expand 21 lower-triangle values into a length-36 row-major symmetric
 /// matrix, without validation.
 pub fn lower_triangle21_to_full(values: &[f64; 21]) -> Vec<f64> {
@@ -360,6 +375,7 @@ pub fn lower_triangle21_to_full(values: &[f64; 21]) -> Vec<f64> {
 mod tests {
     use super::*;
 
+    #[cfg(feature = "orbits")]
     #[test]
     fn carried_dates_keep_their_boundary() {
         for (whole, fraction, expected) in [

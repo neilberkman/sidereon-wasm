@@ -12,7 +12,7 @@ use sidereon_core::nmea::{
     write_gga as core_write_gga, write_gns as core_write_gns, write_gst as core_write_gst,
     write_hdt as core_write_hdt, write_proprietary as core_write_proprietary,
     write_rot as core_write_rot, write_ths as core_write_ths, write_vtg as core_write_vtg,
-    Diagnostics, EpochSnapshot, FieldError, Gga, GgaQuality, Gll, Gns, GnsMode, Gsa, GsaFixMode,
+    Diagnostics, EpochSnapshot, Gga, GgaQuality, Gll, Gns, GnsMode, Gsa, GsaFixMode,
     GsaSelectionMode, Gst, Gsv, GsvGroup, GsvSatellite, Hdt,
     NmeaAccumulator as CoreNmeaAccumulator, NmeaBody, NmeaChecksumState, NmeaCoordinate, NmeaDate,
     NmeaError, NmeaLog, NmeaMessage, NmeaMessageBody, NmeaMessageLog,
@@ -22,11 +22,14 @@ use sidereon_core::nmea::{
 };
 use sidereon_core::GnssSystem;
 
+use crate::core_error::{field_error_js, FieldErrorJs};
 use crate::error::{
     engine_error, index_arg, range_error, reject_unknown_keys, to_plain_js, type_error,
     typed_error, u16_arg, u32_arg, u8_arg,
 };
 use crate::spp::parse_gnss_system;
+#[cfg(test)]
+use sidereon_core::nmea::FieldError;
 
 #[wasm_bindgen(typescript_custom_section)]
 const NMEA_RECORD_TYPES: &str = r#"
@@ -209,13 +212,6 @@ export interface NmeaRecordRef {
   satellite: string | null | undefined;
 }
 
-export type NmeaFieldError =
-  | { kind: "missing" | "nonFinite" | "notPositive" | "negative"; field: string }
-  | { kind: "outOfRange"; field: string; min: number; max: number; upperInclusive: boolean }
-  | { kind: "floatParse" | "intParse"; field: string; value: string }
-  | { kind: "invalidCivilDate"; field: string; year: string; month: string; day: string }
-  | { kind: "invalidCivilTime"; field: string; hour: string; minute: string; second: number };
-
 export type NmeaSkipReason =
   | { reasonKind: "unrepresentableSatellite" }
   | { reasonKind: "unsupportedRecordType"; recordType: string }
@@ -282,53 +278,6 @@ enum SkipReasonJs {
 }
 
 #[derive(Serialize)]
-#[serde(
-    tag = "kind",
-    rename_all = "camelCase",
-    rename_all_fields = "camelCase"
-)]
-pub(crate) enum FieldErrorJs {
-    Missing {
-        field: &'static str,
-    },
-    NonFinite {
-        field: &'static str,
-    },
-    NotPositive {
-        field: &'static str,
-    },
-    Negative {
-        field: &'static str,
-    },
-    OutOfRange {
-        field: &'static str,
-        min: f64,
-        max: f64,
-        upper_inclusive: bool,
-    },
-    FloatParse {
-        field: &'static str,
-        value: String,
-    },
-    IntParse {
-        field: &'static str,
-        value: String,
-    },
-    InvalidCivilDate {
-        field: &'static str,
-        year: String,
-        month: String,
-        day: String,
-    },
-    InvalidCivilTime {
-        field: &'static str,
-        hour: String,
-        minute: String,
-        second: f64,
-    },
-}
-
-#[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 struct WarningEntryJs {
     at: RecordRefJs,
@@ -354,56 +303,6 @@ pub(crate) struct DiagnosticsJs {
     warning_count: usize,
     skips: Vec<DiagnosticEntryJs>,
     warnings: Vec<WarningEntryJs>,
-}
-
-pub(crate) fn field_error_js(error: &FieldError) -> FieldErrorJs {
-    match error {
-        FieldError::Missing { field } => FieldErrorJs::Missing { field },
-        FieldError::NonFinite { field } => FieldErrorJs::NonFinite { field },
-        FieldError::NotPositive { field } => FieldErrorJs::NotPositive { field },
-        FieldError::Negative { field } => FieldErrorJs::Negative { field },
-        FieldError::OutOfRange {
-            field,
-            min,
-            max,
-            upper_inclusive,
-        } => FieldErrorJs::OutOfRange {
-            field,
-            min: *min,
-            max: *max,
-            upper_inclusive: *upper_inclusive,
-        },
-        FieldError::FloatParse { field, value } => FieldErrorJs::FloatParse {
-            field,
-            value: value.clone(),
-        },
-        FieldError::IntParse { field, value } => FieldErrorJs::IntParse {
-            field,
-            value: value.clone(),
-        },
-        FieldError::InvalidCivilDate {
-            field,
-            year,
-            month,
-            day,
-        } => FieldErrorJs::InvalidCivilDate {
-            field,
-            year: year.to_string(),
-            month: month.to_string(),
-            day: day.to_string(),
-        },
-        FieldError::InvalidCivilTime {
-            field,
-            hour,
-            minute,
-            second,
-        } => FieldErrorJs::InvalidCivilTime {
-            field,
-            hour: hour.to_string(),
-            minute: minute.to_string(),
-            second: *second,
-        },
-    }
 }
 
 fn skip_reason_js(reason: &SkipReason) -> SkipReasonJs {

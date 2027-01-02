@@ -71,7 +71,10 @@ test("every function refuses an unknown option by name", { timeout: 1_200_000 },
     // Without it the child reports to this process instead of running as its own.
     delete env.NODE_TEST_CONTEXT;
     const probe = new URL("../scripts/option-probe.mjs", import.meta.url).href;
-    spawnSync(process.execPath, ["--import", probe, "--test", ...files], { env, stdio: "ignore" });
+    spawnSync(process.execPath, ["--import", probe, "--test", "--test-concurrency=2", ...files], {
+      env,
+      stdio: "ignore",
+    });
 
     const outcomes = new Map();
     for (const line of readFileSync(log, "utf8").trim().split("\n")) {

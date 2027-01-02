@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import ts from "typescript";
-import { interfaceDir, readTable, root } from "./interface-files.mjs";
+import { featuresFor, interfaceDir, readTable, root, subjects } from "./interface-files.mjs";
 
 export const FEATURE_COLUMNS = ["feature", "digest", "title", "items"];
 export const COVERAGE_COLUMNS = ["feature", "digest", "status", "names", "reason"];
@@ -96,6 +96,61 @@ function packageNames() {
   return names;
 }
 
+export function subjectProblems(rows, coverage) {
+  const problems = [];
+  for (const [index, { feature, subject }] of rows.entries()) {
+    if (feature !== coverage[index]?.feature)
+      problems.push(`subjects.tsv: unexpected ${feature} at row ${index + 1}`);
+    if (!["orbits", "positioning", "both", "full only"].includes(subject))
+      problems.push(`${feature}: unknown subject "${subject}"`);
+  }
+  if (rows.length !== coverage.length)
+    problems.push("subjects.tsv: expected one subject per feature");
+  return problems;
+}
+
+export function entryProblems(coverage, features, names) {
+  const problems = [];
+  // A name used by two features is required if either one belongs here.
+  const expected = new Set(
+    coverage.filter((row) => features.has(row.feature)).flatMap((row) => row.names.split(" ")),
+  );
+  for (const { feature, names: listed } of coverage) {
+    if (!listed) continue;
+    const missing = listed.split(" ").filter((name) => !names.has(name));
+    if (features.has(feature)) {
+      if (missing.length) problems.push(`${feature}: missing ${missing.join(" ")}`);
+    } else {
+      const extra = listed.split(" ").filter((name) => names.has(name) && !expected.has(name));
+      if (extra.length)
+        problems.push(`${feature}: offered outside its subject: ${extra.join(" ")}`);
+    }
+  }
+  return problems;
+}
+
+// Classes, constants, enums and functions that coverage.tsv does not
+// already assign to a feature. A member also accounts for its owner.
+export function helperProblems(text, coverage, helpers, entry) {
+  const covered = new Set(
+    coverage.flatMap((row) => row.names.split(" ").map((name) => name.split(".")[0])),
+  );
+  const actual = new Set();
+  for (const [, name] of text.matchAll(/^export (?:class|enum|function|const) (\w+)/gm)) {
+    if (!covered.has(name) && name !== "initSync") actual.add(name);
+  }
+  const problems = [];
+  for (const { name, subject } of helpers) {
+    if (!["orbits", "positioning", "both", "full only"].includes(subject))
+      problems.push(`${name}: unknown subject "${subject}"`);
+    if (entry === "full" || subject === entry || subject === "both") {
+      if (!actual.delete(name)) problems.push(`missing or duplicate helper: ${name}`);
+    }
+  }
+  for (const name of actual) problems.push(`unexpected helper: ${name}`);
+  return problems;
+}
+
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const features = readTable(join(interfaceDir(), "features.tsv"), FEATURE_COLUMNS, "features.tsv");
   const coverage = readTable(
@@ -105,6 +160,27 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
   );
   if (features.length === 0) throw new Error("features.tsv has no rows");
   const problems = coverageProblems(features, coverage, packageNames());
+  const rows = subjects();
+  problems.push(...subjectProblems(rows, coverage));
+  const helpers = readTable(
+    join(root, "interface/helpers.tsv"),
+    ["name", "subject"],
+    "interface/helpers.tsv",
+  );
+  for (const entry of ["full", "orbits", "positioning"]) {
+    const selected = featuresFor(rows, entry);
+    for (const ext of ["ts", "cts"]) {
+      const path = `pkg/${entry === "full" ? "" : entry + "/"}sidereon.d.${ext}`;
+      const text = readFileSync(join(root, path), "utf8");
+      for (const issue of helperProblems(text, coverage, helpers, entry))
+        problems.push(`${path}: ${issue}`);
+      if (entry === "full") continue;
+      const names = declaredNames(text);
+      for (const issue of entryProblems(coverage, selected, names))
+        problems.push(`${path}: ${issue}`);
+    }
+    if (entry !== "full") process.stdout.write(`${entry}: ${selected.size} features\n`);
+  }
   for (const problem of problems) process.stderr.write(`${problem}\n`);
   const count = (status) => coverage.filter((row) => row.status === status).length;
   process.stdout.write(

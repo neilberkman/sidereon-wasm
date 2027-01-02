@@ -264,7 +264,7 @@ struct CorrectedObs {
 /// Apply base pseudorange corrections to rover observations by satellite token.
 ///
 /// `roverObservations` is `{ satelliteId, pseudorangeM }[]`; `corrections` is the
-/// `{ satelliteId, correctionM }[]` array from [`Sp3.dgnssCorrections`]. Output
+/// `{ satelliteId, correctionM }[]` array from `Sp3.dgnssCorrections`. Output
 /// order follows the rover order; rover satellites with no correction are
 /// reported in `dropped`. Duplicate corrections targeting the same satellite
 /// (whether with identical strings such as `"G05"` twice or distinct spellings

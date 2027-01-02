@@ -1,3 +1,5 @@
+#![cfg(feature = "orbits")]
+
 use sidereon_wasm::IntegrationMethod;
 
 #[test]

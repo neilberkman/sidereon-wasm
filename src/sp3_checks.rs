@@ -434,7 +434,7 @@ pub fn sp3_ecef_state_to_eci(
     #[wasm_bindgen(unchecked_param_type = "Sp3PreciseEphemerisStateSampleInput")] sample: JsValue,
     orientation: &EarthOrientation,
 ) -> Result<CartesianState, JsValue> {
-    let sample = crate::orbit_determination::state_sample(sample)?;
+    let sample = crate::precise_samples::state_sample(sample)?;
     core_sp3_ecef_state_to_eci(&sample, &orientation.0)
         .map(CartesianState)
         .map_err(crate::domain_error::frame_error)

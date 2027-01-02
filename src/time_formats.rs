@@ -27,6 +27,7 @@ use sidereon_core::astro::time::{
     ISO8601_LEAP_SECOND_GUARANTEED_FRACTIONAL_DIGITS, ISO8601_MAX_FIXED_FRACTIONAL_DIGITS,
 };
 
+use crate::core_error::time_model_error;
 use crate::error::{
     enum_arg, i32_arg, i64_bigint, opt_i32_arg, reject_unknown_keys, to_plain_js, type_error,
     typed_error, u128_bigint, u16_arg, u32_arg, u64_bigint, u8_arg,
@@ -34,7 +35,6 @@ use crate::error::{
 use crate::frames::{time_scale_arg, TimeScale, TimeScales};
 use crate::label::upper_snake_variant;
 use crate::rinex_clock::ClockInstant;
-use crate::tropo::time_model_error;
 
 #[wasm_bindgen(typescript_custom_section)]
 const TS_TIME_FORMATS: &str = r#"
@@ -708,7 +708,7 @@ pub(crate) fn parse_iso8601_format_options(
 /// Validated civil date-time parsed from an ISO 8601 or RFC 3339 string.
 ///
 /// Any UTC offset and `24:00:00` end-of-day rollover have already been applied.
-/// [`Iso8601DateTime.toInstant`] preserves the full split-Julian-date precision.
+/// `Iso8601DateTime.toInstant` preserves the full split-Julian-date precision.
 #[wasm_bindgen]
 #[derive(Clone, Copy, PartialEq)]
 pub struct Iso8601DateTime {

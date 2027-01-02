@@ -10,9 +10,6 @@
 //! run the per-row loop inside Rust.
 
 use serde::Serialize;
-use wasm_bindgen::prelude::*;
-use wasm_bindgen::JsCast;
-
 use sidereon_core::astro::frames::nutation::{
     build_skyfield_nutation_matrix, skyfield_iau2000a_radians, skyfield_mean_obliquity_radians,
 };
@@ -42,6 +39,9 @@ use sidereon_core::astro::time::{
     Ut1Provenance,
 };
 use sidereon_core::data::{day_of_year as core_data_day_of_year, ProductDate};
+use wasm_bindgen::prelude::*;
+#[cfg(feature = "orbits")]
+use wasm_bindgen::JsCast;
 
 use crate::domain_error::{frame_error, nutation_error, precession_error};
 use crate::eop::TimeTables;
@@ -185,7 +185,7 @@ export type TimeOffsetErrorDetail =
 /// Covers the atomic scales (TAI/TT/GPST/GST/QZSST/BDT), whose mutual offsets
 /// are constants fixed by their ICDs. Throws a `RangeError` when either scale is
 /// UTC-based (`Utc`/`Glonasst`): those carry leap seconds, so their offset is
-/// epoch-dependent and needs [`timescaleOffsetAtS`], or for `Tcg`, `Tdb`, or `Tcb` (no fixed
+/// epoch-dependent and needs `timescaleOffsetAtS`, or for `Tcg`, `Tdb`, or `Tcb` (no fixed
 /// offset; resolve it through an `Instant`).
 #[wasm_bindgen(js_name = timescaleOffsetS)]
 pub fn timescale_offset_s_js(from: TimeScale, to: TimeScale) -> Result<f64, JsValue> {
@@ -236,6 +236,7 @@ pub struct ExactEpochValue {
     inner: CoreExactEpoch,
 }
 
+#[cfg(feature = "positioning")]
 impl ExactEpochValue {
     pub(crate) fn from_core(inner: CoreExactEpoch) -> Self {
         Self { inner }
@@ -246,10 +247,7 @@ impl ExactEpochValue {
             return Ok(None);
         }
         let refused = || type_error(&format!("{field} must be an ExactEpoch instance or null"));
-        let clone = js_sys::Reflect::get(value, &JsValue::from_str("clone"))?
-            .dyn_into::<js_sys::Function>()
-            .map_err(|_| refused())?
-            .call0(value)?;
+        let clone = crate::handles::clone_value(value)?;
         let epoch: Self = crate::handles::take(clone, refused)?;
         Ok(Some(epoch.inner))
     }
@@ -631,7 +629,7 @@ impl JulianDate {
             minute.unwrap_or(0),
             second.unwrap_or(0.0),
         )
-        .map_err(crate::tropo::time_model_error)?;
+        .map_err(crate::core_error::time_model_error)?;
         let split = instant
             .julian_date()
             .ok_or_else(|| engine_error("civil instant did not resolve to a split Julian date"))?;
@@ -670,7 +668,7 @@ impl JulianDate {
                 whole: split.jd_whole,
                 fraction: split.fraction,
             })
-            .map_err(|error| crate::tropo::time_model_error(time_input_error(error)))
+            .map_err(|error| crate::core_error::time_model_error(time_input_error(error)))
     }
 }
 
@@ -796,6 +794,7 @@ impl TimeScales {
         })
     }
 
+    #[cfg(feature = "orbits")]
     pub(crate) fn core(&self) -> &CoreTimeScales {
         &self.inner
     }
@@ -812,7 +811,7 @@ impl TimeScales {
         Ok(Self { inner })
     }
 
-    /// Coverage-policy-enforced variant of [`TimeScales.fromTtSplit`].
+    /// Coverage-policy-enforced variant of `TimeScales.fromTtSplit`.
     /// Returns `{ value, ut1Degraded }` with `value` the `TimeScales`.
     #[wasm_bindgen(js_name = fromTtSplitValidated, unchecked_return_type = "Ut1Validated<TimeScales>")]
     pub fn from_tt_split_validated(
@@ -1092,7 +1091,7 @@ impl TimeScales {
     pub fn ut1_degraded(&self) -> Option<String> {
         self.inner
             .ut1_degraded
-            .map(|reason| crate::spp::degrade_reason_label(reason).to_owned())
+            .map(|reason| crate::time_labels::degrade_reason_label(reason).to_owned())
     }
 
     /// IAU mean obliquity of the ecliptic, radians.
@@ -1522,10 +1521,10 @@ impl Instant {
         Ok(self
             .time_scales()?
             .ut1_degraded
-            .map(|reason| crate::spp::degrade_reason_label(reason).to_owned()))
+            .map(|reason| crate::time_labels::degrade_reason_label(reason).to_owned()))
     }
 
-    /// [`gmstRadians`] under a UT1 validity policy: `"strict"` (the default)
+    /// `gmstRadians` under a UT1 validity policy: `"strict"` (the default)
     /// refuses an instant outside the UT1 table, `"permissive"` accepts it.
     /// Returns `{ value, ut1Degraded }`.
     #[wasm_bindgen(js_name = gmstRadiansWithValidity, unchecked_return_type = "Ut1Validated<number>")]
@@ -1539,8 +1538,8 @@ impl Instant {
         validated_object(&JsValue::from_f64(validated.value), validated.degraded)
     }
 
-    /// [`gastRadians`] under a UT1 validity policy, as
-    /// [`gmstRadiansWithValidity`].
+    /// `gastRadians` under a UT1 validity policy, as
+    /// `gmstRadiansWithValidity`.
     #[wasm_bindgen(js_name = gastRadiansWithValidity, unchecked_return_type = "Ut1Validated<number>")]
     pub fn gast_radians_with_validity(&self, ut1: Option<String>) -> Result<JsValue, JsValue> {
         let validated = with_ut1_validity(
@@ -1638,7 +1637,7 @@ impl GnssWeekTow {
 
         Ok(GnssWeekTow {
             inner: CoreGnssWeekTow::new(system.into(), week, tow_s)
-                .map_err(crate::tropo::time_model_error)?,
+                .map_err(crate::core_error::time_model_error)?,
         })
     }
 
@@ -1667,7 +1666,7 @@ impl GnssWeekTow {
             inner: self
                 .inner
                 .normalized()
-                .map_err(crate::tropo::time_model_error)?,
+                .map_err(crate::core_error::time_model_error)?,
         })
     }
 
@@ -1678,7 +1677,7 @@ impl GnssWeekTow {
 
         self.inner
             .unrolled_week(rollovers)
-            .map_err(crate::tropo::time_model_error)
+            .map_err(crate::core_error::time_model_error)
     }
 }
 
@@ -1784,7 +1783,7 @@ impl Ut1Coverage {
         check_ut1_coverage(&self.0, jd_tt, ut1_validity(ut1)?)
             .map(|reason| {
                 reason.map_or(JsValue::NULL, |reason| {
-                    crate::spp::degrade_reason_label(reason).into()
+                    crate::time_labels::degrade_reason_label(reason).into()
                 })
             })
             .map_err(coverage_error)
@@ -1808,7 +1807,7 @@ fn leap_seconds_on(year: i32, month: i32, day: i32) -> f64 {
 /// TAI-UTC (cumulative leap seconds) in effect on a UTC calendar date.
 ///
 /// This is **not** the GNSS "GPS - UTC" offset; for the quantity a GPS receiver
-/// applies use [`gpsUtcOffsetS`] (they differ by a constant 19 s). Delegates to
+/// applies use `gpsUtcOffsetS` (they differ by a constant 19 s). Delegates to
 /// `sidereon_core::astro::time::scales::tai_utc_offset_s`.
 #[wasm_bindgen(js_name = taiUtcOffsetS)]
 pub fn tai_utc_offset_s(year: f64, month: f64, day: f64) -> Result<f64, JsValue> {
@@ -1821,7 +1820,7 @@ pub fn tai_utc_offset_s(year: f64, month: f64, day: f64) -> Result<f64, JsValue>
 
 /// GPS - UTC (the GNSS leap-second offset since the GPS epoch) on a UTC calendar
 /// date: the IS-GPS-200 quantity broadcast in the navigation message (18 s from
-/// 2017-01-01). Equals `taiUtcOffsetS - 19`. Use this, not [`taiUtcOffsetS`],
+/// 2017-01-01). Equals `taiUtcOffsetS - 19`. Use this, not `taiUtcOffsetS`,
 /// whenever you mean the leap seconds a GPS receiver applies. Delegates to
 /// `sidereon_core::astro::time::scales::gps_utc_offset_s`.
 #[wasm_bindgen(js_name = gpsUtcOffsetS)]
@@ -1851,7 +1850,7 @@ pub fn ut1_coverage_info() -> Ut1Coverage {
     Ut1Coverage(ut1_coverage())
 }
 
-/// A batch of transformed states from [`temeToGcrs`]: flat row-major
+/// A batch of transformed states from `temeToGcrs`: flat row-major
 /// `positionKm` and `velocityKmS` `Float64Array`s, each length `3 * epochCount`.
 #[wasm_bindgen]
 pub struct FrameStates {
@@ -1886,12 +1885,14 @@ const TS_EPOCH_INPUT: &str = r#"
 export type EpochInput = bigint | Instant | TimeScales;
 "#;
 
+#[cfg(feature = "orbits")]
 /// The time scales of an `EpochInput`.
 pub(crate) fn epoch_arg(value: &JsValue, name: &str) -> Result<CoreTimeScales, JsValue> {
     if let Some(unix_us) = value.dyn_ref::<js_sys::BigInt>() {
         return utc_time_scales(name, crate::error::i64_arg(unix_us.clone(), name)?);
     }
     let expected = "a bigint of unix microseconds, an Instant or a TimeScales";
+    crate::handles::check_entry(value)?;
     let resolve = crate::decode::member(value, "timeScales")?;
     let scales = match resolve.dyn_ref::<js_sys::Function>() {
         Some(resolve) => crate::handles::take(resolve.call0(value)?, || {
@@ -2147,7 +2148,7 @@ pub(crate) fn at_epochs<T, E: From<FrameTransformError>>(
     Ok((out, degraded))
 }
 
-/// [`gcrsToItrs`] under a UT1 validity policy: `"strict"` (the default)
+/// `gcrsToItrs` under a UT1 validity policy: `"strict"` (the default)
 /// refuses an epoch outside the UT1 table, `"permissive"` accepts it. Returns
 /// `{ value, ut1Degraded }` with `value` the flat `(n, 3)` `Float64Array` and
 /// `ut1Degraded` the first departure accepted.
@@ -2175,7 +2176,7 @@ pub fn gcrs_to_itrs_with_validity(
     validated_object(&value.into(), degraded)
 }
 
-/// [`itrsToGcrs`] under a UT1 validity policy, as [`gcrsToItrsWithValidity`].
+/// `itrsToGcrs` under a UT1 validity policy, as `gcrsToItrsWithValidity`.
 #[wasm_bindgen(js_name = itrsToGcrsWithValidity, unchecked_return_type = "Ut1Validated<Float64Array>")]
 pub fn itrs_to_gcrs_with_validity(
     position_km: &[f64],
@@ -2224,7 +2225,7 @@ pub fn itrs_to_gcrs(
     Ok(flat3(&out))
 }
 
-/// [`temeToGcrs`] evaluated against caller-loaded [`TimeTables`] under `ut1`
+/// `temeToGcrs` evaluated against caller-loaded [`TimeTables`] under `ut1`
 /// (`"strict"` by default, or `"permissive"`). Returns `{ value, ut1Degraded }`.
 /// `skyfieldCompat` defaults to false.
 #[wasm_bindgen(js_name = temeToGcrsWithTables, unchecked_return_type = "Ut1Validated<FrameStates>")]
@@ -2248,7 +2249,7 @@ pub fn teme_to_gcrs_with_tables(
     validated_object(&JsValue::from(states), degraded)
 }
 
-/// [`gcrsToTeme`] evaluated against caller-loaded [`TimeTables`] under `ut1`
+/// `gcrsToTeme` evaluated against caller-loaded [`TimeTables`] under `ut1`
 /// (`"strict"` by default, or `"permissive"`). Returns `{ value, ut1Degraded }`.
 /// `skyfieldCompat` defaults to false.
 #[wasm_bindgen(js_name = gcrsToTemeWithTables, unchecked_return_type = "Ut1Validated<FrameStates>")]
@@ -2272,7 +2273,7 @@ pub fn gcrs_to_teme_with_tables(
     validated_object(&JsValue::from(states), degraded)
 }
 
-/// [`gcrsToItrs`] evaluated against caller-loaded [`TimeTables`] under `ut1`
+/// `gcrsToItrs` evaluated against caller-loaded [`TimeTables`] under `ut1`
 /// (`"strict"` by default, or `"permissive"`). Returns `{ value, ut1Degraded }`.
 /// `skyfieldCompat` defaults to false.
 #[wasm_bindgen(js_name = gcrsToItrsWithTables, unchecked_return_type = "Ut1Validated<Float64Array>")]
@@ -2301,7 +2302,7 @@ pub fn gcrs_to_itrs_with_tables(
     validated_object(&value.into(), degraded)
 }
 
-/// [`itrsToGcrs`] evaluated against caller-loaded [`TimeTables`] under `ut1`
+/// `itrsToGcrs` evaluated against caller-loaded [`TimeTables`] under `ut1`
 /// (`"strict"` by default, or `"permissive"`). Returns `{ value, ut1Degraded }`.
 #[wasm_bindgen(js_name = itrsToGcrsWithTables, unchecked_return_type = "Ut1Validated<Float64Array>")]
 pub fn itrs_to_gcrs_with_tables(
@@ -2713,6 +2714,7 @@ pub struct ItrfPositionM {
     inner: sidereon::frame::ItrfPositionM,
 }
 
+#[cfg(feature = "positioning")]
 impl ItrfPositionM {
     pub(crate) fn core(&self) -> sidereon::frame::ItrfPositionM {
         self.inner
@@ -2812,7 +2814,7 @@ impl ItrfVelocityMS {
     }
 }
 
-/// Convert a [`Wgs84Geodetic`] position (radians, metres) to [`ItrfPositionM`]
+/// Convert a `Wgs84Geodetic` position (radians, metres) to [`ItrfPositionM`]
 /// (metres), matching `sidereon::frame::geodetic_to_itrf` bit for bit.
 #[wasm_bindgen(js_name = geodeticToItrf)]
 pub fn geodetic_to_itrf(geodetic: &crate::dop::Wgs84Geodetic) -> Result<ItrfPositionM, JsValue> {
@@ -2820,7 +2822,7 @@ pub fn geodetic_to_itrf(geodetic: &crate::dop::Wgs84Geodetic) -> Result<ItrfPosi
     Ok(ItrfPositionM { inner })
 }
 
-/// Convert an [`ItrfPositionM`] position (metres) to [`Wgs84Geodetic`]
+/// Convert an [`ItrfPositionM`] position (metres) to `Wgs84Geodetic`
 /// (radians, metres), matching `sidereon::frame::itrf_to_geodetic` bit for bit.
 #[wasm_bindgen(js_name = itrfToGeodetic)]
 pub fn itrf_to_geodetic(position: &ItrfPositionM) -> Result<crate::dop::Wgs84Geodetic, JsValue> {

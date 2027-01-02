@@ -841,7 +841,11 @@ const GLUE =
  */
 export function errorOutcome(error) {
   if (error instanceof Refusal) return error.outcome;
-  if (!(error instanceof Error) || !/pkg[/\\]sidereon\.cjs:/.test(error.stack ?? "")) throw error;
+  if (
+    !(error instanceof Error) ||
+    !/pkg[/\\](?:(?:orbits|positioning)[/\\])?sidereon\.cjs:/.test(error.stack ?? "")
+  )
+    throw error;
   const { message } = error;
   if (error instanceof WebAssembly.RuntimeError || GLUE.test(message)) throw error;
   const known = error.detail === undefined && TEXTS.find(([text]) => text.test(message));

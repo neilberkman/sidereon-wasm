@@ -185,7 +185,7 @@ struct SourceLocateOptionsJs {
     xtol: Option<f64>,
     gtol: Option<f64>,
     max_nfev: Option<usize>,
-    subproblem: Option<crate::trls::EnumOrLabel>,
+    subproblem: Option<crate::fit_options::EnumOrLabel>,
 }
 
 #[derive(Deserialize, Default)]
@@ -433,7 +433,7 @@ fn parse_loss(value: Option<&str>) -> Result<Loss, JsValue> {
     let Some(label) = value else {
         return Ok(Loss::default());
     };
-    crate::trls::loss_from_label(label).ok_or_else(|| {
+    crate::fit_options::loss_from_label(label).ok_or_else(|| {
         type_error(&format!(
             "unknown loss {label:?}; expected linear, softL1, huber, cauchy, or arctan"
         ))
@@ -503,7 +503,7 @@ fn parse_options(value: JsValue) -> Result<CoreSourceLocateConfig, JsValue> {
     if let Some(include_influence) = input.include_influence {
         config.include_influence = include_influence;
     }
-    if let Some(subproblem) = crate::trls::parse_subproblem(input.subproblem)? {
+    if let Some(subproblem) = crate::fit_options::parse_subproblem(input.subproblem)? {
         config.subproblem = subproblem;
     }
     Ok(config)
@@ -558,7 +558,7 @@ pub fn locate_source(
 ///
 /// `arrivalTimesS` is an array with the arrival times of one event in each
 /// element, a number array or a `Float64Array`. The other arguments are those of
-/// [`locateSource`], with the same defaults.
+/// `locateSource`, with the same defaults.
 ///
 /// The result has one row per event, in the order of the events:
 /// `{ ok: true, solution, error: null, detail: null }` with the solution that
@@ -612,11 +612,11 @@ fn closed_form_initial_guess_impl(
     to_js(&SourceInitialGuessJs::from(guess))
 }
 
-/// Compute the closed-form spherical-intersection seed used by [`locateSource`].
+/// Compute the closed-form spherical-intersection seed used by `locateSource`.
 ///
 /// `mode` is `"toa"`, `"tdoa"`, or `{ mode: "tdoa", referenceSensor }`.
 /// Per-sensor speed overrides are not used by the closed-form equations, but
-/// they are used by [`locateSource`] during iterative refinement.
+/// they are used by `locateSource` during iterative refinement.
 #[wasm_bindgen(js_name = closedFormInitialGuess)]
 pub fn closed_form_initial_guess(
     sensors: JsValue,

@@ -219,7 +219,7 @@ test("lnavTow and lnavSubframeId read the HOW of each subframe", () => {
   assert.equal(lnavTow(Uint8Array.from([0, 1, 0])), undefined);
 });
 
-test("full-subframe HOW helpers remove the preceding TLM parity complement", () => {
+test("full-subframe HOW helpers undo data inversion when TLM bit D30 is set", () => {
   const tow = 54_321;
   const sf = lnavEncode(PARAMS, { ...OPTIONS, tow, integrity: 1 });
   const transmittedHow = sf.subframe1.slice(30, 60);
@@ -231,7 +231,7 @@ test("full-subframe HOW helpers remove the preceding TLM parity complement", () 
   assert.equal(lnavSubframeId(transmittedHow), BigInt(0b111 ^ 1));
 });
 
-test("the encoded HOW word passes the parity check", () => {
+test("the encoded HOW word passes lnavParityValid with the previous D29 and D30", () => {
   const sf = lnavEncode(PARAMS, OPTIONS);
   const word1 = sf.subframe1.slice(0, 30);
   const word2 = sf.subframe1.slice(30, 60);

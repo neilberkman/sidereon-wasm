@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { interfaceDir } from "../scripts/interface-files.mjs";
+import { featuresFor, interfaceDir, subjects } from "../scripts/interface-files.mjs";
 import { adapters, errorOutcome } from "./interface/adapters.mjs";
 import { decodeInput, judge, readCases, readExceptions, tracked } from "./interface/runner.mjs";
 
@@ -17,7 +17,10 @@ const file = (input) =>
   input.text === undefined ? readFileSync(join(dir, input.file)) : Buffer.from(input.text);
 let ran = 0;
 
+const entry = process.env.SIDEREON_ENTRY;
+const selected = entry && featuresFor(subjects(), entry);
 for (const item of cases) {
+  if (selected && !selected.has(item.feature)) continue;
   test(`${item.id}: ${item.title}`, () => {
     const adapter = adapters[item.call];
     const whole = exceptions.some((row) => row.case === item.id && row.what === "*");
