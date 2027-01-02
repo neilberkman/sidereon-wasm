@@ -4,7 +4,7 @@
 
 ### Added
 
-- Previously all imports loaded the complete WebAssembly file. Use `@neilberkman/sidereon/orbits` for orbit calculations or `@neilberkman/sidereon/positioning` for GNSS positioning to load a smaller file. The existing package import keeps the full API. The npm download grows because it includes all three entries.
+- Previously all imports loaded the complete WebAssembly file. Use `@neilberkman/sidereon/orbits` for orbit calculations or `@neilberkman/sidereon/positioning` for GNSS positioning to load a smaller file. The existing package import keeps the full API. Compressed with gzip, the files are 4.4 MB for orbits, 5.6 MB for positioning and 8.5 MB for the full API. The npm download grows from 10.6 MB to 22.6 MB because it includes all three.
 - TypeScript distinguishes handle classes from different entries, including in inputs that also accept records. Copies made with `structuredClone` or sent by `postMessage` could select unrelated data or empty defaults. Handle checks now reject these copies and handles from other loader instances with a `TypeError`. Load the same SP3 or RINEX navigation bytes in each entry, or make both calls through one full instance.
 
 ### Changed
